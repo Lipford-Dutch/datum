@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require "formula"
+require_relative "../../../lib/formula"
 
 # docs/FORMULAS.md is the reference members read. These tests keep it in step
 # with the library: every function documented, and every example's result true.

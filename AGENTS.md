@@ -8,7 +8,7 @@ For small teams who would otherwise pay per seat for a hosted tool.
 
 ## Status
 M0 done (2026-11-29): the Rails 8.1 app, CI, the design tokens, fonts and
-icons are in place and `scripts/accept.sh` passes. The shape, stack, feature
+icons are in place and `scripts/accept.sh` passes. M3 done (2026-11-29): the formula engine in `lib/formula`, its reference in `docs/FORMULAS.md`. The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
 is every row marked v1 in `docs/PLAN.md` §3 passing `scripts/accept.sh` on

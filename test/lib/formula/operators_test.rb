@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require "formula"
+require_relative "../../../lib/formula"
 
 class FormulaOperatorsTest < Minitest::Test
   FIELDS = [
