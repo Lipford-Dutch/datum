@@ -1,5 +1,23 @@
 require "test_helper"
 
+# Capybara 3.40 (the latest) resets a Chrome session with
+# Storage.clearDataForOrigin(origin: "*"), which Chrome 158 and later reject as
+# "not a valid URL", failing every system test. Clear the test server's origin
+# instead, which is the only origin system tests visit. Drop this once a
+# Capybara release fixes it.
+module ClearStorageForTestServer
+  def execute_cdp(cmd, params = {})
+    if cmd == "Storage.clearDataForOrigin" && params[:origin] == "*"
+      server = Capybara.current_session.server
+      return unless server
+
+      params = params.merge(origin: "http://#{server.host}:#{server.port}")
+    end
+    super
+  end
+end
+Capybara::Selenium::Driver::ChromeDriver.prepend(ClearStorageForTestServer)
+
 # Icon buttons are named by aria-label; let click_on and assert_button find them.
 Capybara.enable_aria_label = true
 
@@ -13,5 +31,11 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   driven_by :selenium, using: :headless_chrome, screen_size: [ 1280, 800 ] do |options|
     options.binary = ENV["CHROME_BIN"] if ENV["CHROME_BIN"].present?
     options.add_argument("--no-sandbox") if ENV["CI"]
+    options.add_argument("--disable-dev-shm-usage")
+    # Chrome's password manager warns about test passwords and takes the
+    # keyboard when it does. The tests do not need it.
+    options.add_preference("credentials_enable_service", false)
+    options.add_preference("profile.password_manager_enabled", false)
+    options.add_preference("profile.password_manager_leak_detection", false)
   end
 end
