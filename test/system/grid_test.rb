@@ -279,7 +279,7 @@ class GridTest < ApplicationSystemTestCase
     send_keys :up, :right, :right, :enter
     within("[role=menu]") { click_on "Sort descending" }
     assert_selector "[role=columnheader][aria-sort=descending]", text: "Status"
-    assert_equal %w[Fence Roof], all("[role=row][data-row] .grid-cell__title").map(&:text)
+    assert_titles %w[Fence Roof]
     send_keys :left, :enter
     within("[role=menu]") { click_on "Hide" }
     assert_no_selector "[role=columnheader]", text: "Price"
@@ -288,12 +288,12 @@ class GridTest < ApplicationSystemTestCase
     click_on "Add a view"
     assert_selector ".view-tabs [aria-current=page]", text: "Grid 2"
     assert_selector "[role=columnheader]", text: "Price"
-    assert_equal %w[Roof Fence], all("[role=row][data-row] .grid-cell__title").map(&:text)
+    assert_titles %w[Roof Fence]
 
     click_on "All rows"
     assert_selector "[role=columnheader][aria-sort=descending]", text: "Status"
     assert_no_selector "[role=columnheader]", text: "Price"
-    assert_equal %w[Fence Roof], all("[role=row][data-row] .grid-cell__title").map(&:text)
+    assert_titles %w[Fence Roof]
   end
 
   test "filter, sort and group from the controls above the grid; groups collapse; the page fits a phone" do
@@ -322,7 +322,7 @@ class GridTest < ApplicationSystemTestCase
       assert_text "Saved."
     end
     send_keys :escape
-    assert_equal %w[Roof Gate], all("[role=row][data-row] .grid-cell__title").map(&:text)
+    assert_titles %w[Roof Gate]
 
     click_on "Group"
     within("[role=dialog][aria-label=Group]") do
@@ -334,7 +334,7 @@ class GridTest < ApplicationSystemTestCase
     assert_selector ".grid-row--group", text: /\$1,200.00\s+1 row/
     find(".grid-row--group", text: "$80.00").click
     assert_selector ".grid-row--group[aria-expanded=false]", text: "$80.00"
-    assert_equal %w[Roof], all("[role=row][data-row] .grid-cell__title").map(&:text)
+    assert_titles %w[Roof]
 
     view = @jobs.table.default_view.reload
     assert_equal [ { "field" => @jobs.status.key, "op" => "is", "value" => @jobs.open } ], view.filters
@@ -366,7 +366,7 @@ class GridTest < ApplicationSystemTestCase
     fence.hover
     mouse.click_and_hold(fence.find(".grid-grip").native).move_by(0, -40).release.perform
     wait_for { @jobs.table.live_rows.ordered.map(&:title) == %w[Fence Roof] }
-    assert_equal %w[Fence Roof], all("[role=row][data-row] .grid-cell__title").map(&:text)
+    assert_titles %w[Fence Roof]
   end
 
   test "fields from the header: add a choice from the editor, rename, change type after the count, delete" do
@@ -506,6 +506,20 @@ class GridTest < ApplicationSystemTestCase
 
     def assert_value(row, field, expected)
       wait_for { value_of(row, field) == expected }
+    end
+
+    # The rows' titles top to bottom, read in one go (the grid may redraw
+    # them at any moment), waiting until they are as expected.
+    def assert_titles(expected)
+      titles = -> {
+        page.evaluate_script(<<~JS)
+          [ ...document.querySelectorAll("[role=row][data-row]") ].filter(row => row.dataset.row)
+            .sort((a, b) => Number(a.getAttribute("aria-rowindex")) - Number(b.getAttribute("aria-rowindex")))
+            .map(row => row.querySelector(".grid-cell__title")?.textContent)
+        JS
+      }
+      wait_for { titles.() == expected }
+      assert_equal expected, titles.()
     end
 
     def wait_for(seconds = Capybara.default_max_wait_time)
