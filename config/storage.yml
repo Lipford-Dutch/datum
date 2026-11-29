@@ -1,0 +1,9 @@
+# Stored files live in Datum.data_path, beside the databases
+# (config/application.rb). Local disk only: nothing needs a paid service.
+test:
+  service: Disk
+  root: <%= Datum.data_path.join("test_files") %>
+
+local:
+  service: Disk
+  root: <%= Datum.data_path.join("files") %>

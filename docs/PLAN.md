@@ -91,9 +91,9 @@ Decided on 2026-11-29.
 
 ## 4. Architecture
 
-Rails 8.1 the way it ships: Hotwire with import maps and Propshaft (no Node),
-SQLite for the database, queue, cache and cable, Minitest, the built-in
-authentication generator, Action Text with Lexxy, Active Storage on local disk.
+Rails 8.1 (8.1.4.1 when M0 generated the app) the way it ships: Hotwire with
+import maps and Propshaft (no Node), SQLite for the database, queue, cache and
+cable, Minitest, the built-in authentication generator, Action Text with Lexxy, Active Storage on local disk.
 Prefer the Rails convention over a cleverer structure.
 
 ```
@@ -175,8 +175,29 @@ Give a reason here before adding a gem.
 | Lexxy | The page editor (`RESEARCH.md` §1) |
 | A spreadsheet reader for Excel import, chosen in M13 | Parsing `.xlsx` by hand is not worth it; must be MIT and pure Ruby |
 
-Fonts (IBM Plex, SIL Open Font License) are self-hosted in the app. An icon
-set (MIT or ISC) is chosen in M0.
+Fonts (IBM Plex, SIL Open Font License) are self-hosted in the app.
+
+Icons are [Lucide](https://lucide.dev) (ISC; the few icons it took from
+Feather are MIT), chosen in M0 because it is open source with no paid tier,
+draws every icon on one 24px grid with a stroke that takes the text color,
+and has an icon for every field type. Only the SVGs in use are vendored, in
+`app/assets/images/icons` beside the licence, and `icon "name"`
+(`IconsHelper`) inlines one; add a field type's icon from the same Lucide
+release (1.83.0) when it is first shown:
+
+| Field type | Icon | Field type | Icon |
+|---|---|---|---|
+| text | `type` | URL | `globe` |
+| long text | `text-align-start` | email | `mail` |
+| number | `hash` | phone | `phone` |
+| currency | `circle-dollar-sign` | attachment | `paperclip` |
+| percent | `percent` | autonumber | `list-ordered` |
+| checkbox | `square-check` | created time | `calendar-plus` |
+| date | `calendar` | updated time | `calendar-sync` |
+| single select | `circle-chevron-down` | link | `link` |
+| multi select | `list-checks` | lookup | `text-search` |
+| person | `user` | rollup | `sigma` |
+| | | formula | `square-function` |
 
 ## 5. Data model
 
