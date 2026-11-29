@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>datum grid prototype (throwaway)</title>
+<link rel="stylesheet" href="proto.css">
+</head>
+<body>
+<header>
+  <strong>datum</strong> <span class="muted">grid prototype, throwaway</span>
+  <nav>
+    <a href="?grid=hand" id="nav-hand">A. Hand-written</a>
+    <a href="?grid=tabulator" id="nav-tabulator">B. Tabulator</a>
+  </nav>
+  <input id="q" type="search" placeholder="Filter by name">
+  <label><input id="sim" type="checkbox"> Someone else is editing</label>
+  <span id="stat" class="muted"></span>
+</header>
+<main id="grid"></main>
+<script type="module">
+  const variant = new URLSearchParams(location.search).get("grid") || "hand"
+  document.getElementById("nav-" + variant).classList.add("on")
+  if (variant === "tabulator") {
+    const link = document.createElement("link")
+    link.rel = "stylesheet"
+    link.href = "https://unpkg.com/tabulator-tables@6.7.1/dist/css/tabulator_simple.min.css"
+    document.head.append(link)
+  }
+  const fields = await (await fetch("/fields")).json()
+  const { mount } = await import(variant === "tabulator" ? "./grid-tabulator.js" : "./grid-hand.js")
+  const stat = document.getElementById("stat")
+  const grid = await mount(document.getElementById("grid"), fields, text => { stat.textContent = text })
+  window.protoGrid = grid
+
+  document.getElementById("q").addEventListener("input", e => grid.filter(e.target.value))
+  document.getElementById("sim").addEventListener("change", e => fetch("/simulate?on=" + (e.target.checked ? 1 : 0)))
+  new EventSource("/events").onmessage = e => grid.remoteEdit(JSON.parse(e.data))
+</script>
+</body>
+</html>
