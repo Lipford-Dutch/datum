@@ -1,14 +1,17 @@
 #!/usr/bin/env ruby
 # datum's command line. `version` and `help` stay plain Ruby: they must not
-# load Rails, so they answer at once and work without a database.
+# load Rails, so they answer at once and work without a database. Commands
+# that need the database load Rails themselves.
 require_relative "../lib/datum/version"
 
 USAGE = <<~TEXT
   Usage: bin/datum <command>
 
   Commands:
-    version   Print the datum version
-    help      Show this help
+    version      Print the datum version
+    member add   Add a member: --name N --email E --role owner|editor|viewer,
+                 with the password on standard input
+    help         Show this help
 TEXT
 
 case ARGV.first
@@ -16,6 +19,14 @@ when nil, "help", "--help", "-h"
   puts USAGE
 when "version", "--version"
   puts "datum #{Datum::VERSION}"
+when "member"
+  if ARGV[1] == "add"
+    require_relative "../lib/datum/member_add"
+    exit Datum::MemberAdd.new(ARGV.drop(2)).run
+  else
+    warn "datum: unknown member command \"#{ARGV[1]}\"\n\n#{USAGE}"
+    exit 2
+  end
 else
   warn "datum: unknown command \"#{ARGV.first}\"\n\n#{USAGE}"
   exit 2

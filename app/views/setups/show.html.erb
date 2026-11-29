@@ -1,0 +1,9 @@
+<% content_for :title, "Set up datum" %>
+
+<h1 class="panel__title">Set up datum</h1>
+<p class="muted">Create the owner's account. The owner invites everyone else.</p>
+
+<%= form_with model: @member, url: setup_path, method: :post, class: "form" do |form| %>
+  <%= render "shared/member_fields", form: form %>
+  <%= form.submit "Create owner and sign in", class: "button button--primary" %>
+<% end %>

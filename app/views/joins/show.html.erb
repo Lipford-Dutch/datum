@@ -1,0 +1,10 @@
+<% content_for :title, "Join datum" %>
+
+<h1 class="panel__title">Join datum</h1>
+<p class="muted">You are invited as <%= @invite.role %>. Choose how you sign in.</p>
+
+<%= form_with model: @member, url: join_path, method: :post, class: "form" do |form| %>
+  <%= hidden_field_tag :token, params[:token] %>
+  <%= render "shared/member_fields", form: form %>
+  <%= form.submit "Join and sign in", class: "button button--primary" %>
+<% end %>

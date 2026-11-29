@@ -76,7 +76,7 @@ Decided on 2026-11-29.
 | 25 | Export any view to CSV; export the whole workspace as files | v1 | M13 | |
 | 26 | Search over pages and rows | v1 | M13 | SQLite FTS5 |
 | 27 | Phone layout and installable web app | v1 | M14 | 16px inputs, 44px tap targets (`DESIGN.md` §6) |
-| 28 | Jobs tracker demo workspace, Docker image and compose file, backup and restore, install guide | v1 | M15 | |
+| 28 | Jobs tracker demo workspace, Docker image and compose file, backup and restore, install guide | v1 | M15 | Deployment must set trusted proxies so `request.remote_ip` is the real client address (the sign-in rate limits key on it) |
 | 29 | Checklists in a page body | Later | | Waits on Lexxy or an extension of ours |
 | 30 | A full block editor; several cursors typing in one paragraph | Later | | |
 | 31 | Many workspaces in one install | Later | | |
@@ -124,6 +124,40 @@ Rules that hold the design together:
 - **The formula engine takes data and returns data.** Datum hands it a row's
   values and the field definitions; it returns values or errors. It never
   touches the database.
+
+### Accounts (settled in M1)
+
+- The Rails 8 authentication generator, with `User` renamed `Member`.
+  `Current.member` is the signed-in member; `Member` holds every rule
+  (sign-in, roles, the last owner, deactivation, password changes) so the web
+  UI, `bin/datum` and later the API share them.
+- `owner?`, `editor?` and `viewer?` mean "at least": an owner is also an
+  editor and a viewer. All three are false for a deactivated member.
+  `require_role :owner` in a controller answers 404 to anyone below it.
+- The workspace always keeps one active owner, and first-run setup makes
+  only one. Both checks run inside a transaction, which SQLite begins
+  `IMMEDIATE`, and read uncached: the request's query cache could otherwise
+  answer from before the transaction, and two requests at once would both
+  pass.
+- Sessions end after 30 days without use (`last_active_at`, touched at most
+  hourly) and at once when the member is deactivated. The cookie is signed,
+  HttpOnly, SameSite=Lax, and Secure over HTTPS.
+- Sign-in is rate limited to 10 tries in 3 minutes from one address and,
+  separately, 10 tries in 3 minutes for one email, so a forged
+  `X-Forwarded-For` does not get round it; joining and resetting are limited
+  the same way per address and per link. The per-email limit can hold off a
+  real member for 3 minutes; that is accepted. A wrong email, a wrong
+  password and a deactivated member get the same message.
+- Invite and reset links carry their token as `?token=`, never in the path,
+  so the log's filtered path masks it.
+- A request with a null byte in any parameter gets 400 before anything else
+  runs.
+- Invite links (7 days) and password reset links (24 hours, made by an owner
+  on the members page) work once. Only a SHA-256 digest of the token is
+  stored, so a link is shown once, when it is made; a member's new reset link
+  revokes the earlier one, and so does deactivating the member. A used, expired or revoked link answers 410 with
+  a plain page. Nothing sends email; there is no self-service reset.
+- Passwords are at least 12 characters.
 
 ### Formula language (v1)
 
@@ -205,6 +239,7 @@ Give a reason here before adding a gem.
 | Dependency | Why |
 |---|---|
 | Lexxy | The page editor (`RESEARCH.md` §1) |
+| bcrypt | `has_secure_password` hashes member passwords with it; the Rails authentication generator turns it on (M1) |
 | A spreadsheet reader for Excel import, chosen in M13 | Parsing `.xlsx` by hand is not worth it; must be MIT and pure Ruby |
 
 Fonts (IBM Plex, SIL Open Font License) are self-hosted in the app.
@@ -237,7 +272,9 @@ A sketch; each milestone settles its own tables.
 
 | Table | Holds |
 |---|---|
-| `members` | People and agents: name, kind, role, sign-in or owner |
+| `members` | People and agents: name, email, password digest, kind, role, `deactivated_at`. Never deleted; the change log points at them |
+| `sessions` | A signed-in browser: member, address, user agent, `last_active_at` |
+| `invites`, `password_resets` | One-time links: token digest, role or member, who made it, `expires_at`, `used_at`, `revoked_at` |
 | `tokens` | An agent's API tokens, stored hashed |
 | `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `trashed_at`. The body is Action Text |
 | `fields` | A table's fields: stable id used as the key in `vals`, name, type, position, options (select choices, link target, formula text, number format) |
@@ -311,7 +348,9 @@ through M15 is #19.
 the Minitest suite including system tests, the formula engine's own tests),
 then live checks a unit test cannot express, each added by the milestone that
 makes it true: it starts the app on a scratch port with a scratch data folder,
-signs in, and by M15 builds the demo workspace through the API.
+signs in, and by M15 builds the demo workspace through the API. The live app runs in the development environment, so CSRF is
+checked as in production while plain HTTP still works; `start_server` and
+`stop_server` in the script are shared by every milestone's checks.
 
 **The demo workspace, Jobs tracker.** It ships as sample data and is the
 walk-through that proves v1. Tables: Customers, Jobs, Tasks, Materials. Links

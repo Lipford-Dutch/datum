@@ -1,0 +1,19 @@
+<li class="list__item" id="<%= dom_id(member) %>">
+  <div class="list__main">
+    <span><%= member.name %><%= " (you)" if member == Current.member %></span>
+    <span class="muted label"><%= member.email %><%= " · deactivated" unless member.active? %></span>
+  </div>
+  <div class="list__actions">
+    <%= form_with model: member, url: member_path(member), method: :patch, class: "inline-form" do |form| %>
+      <%= form.label :role, "Role for #{member.name}", class: "visually-hidden", for: "role_#{member.id}" %>
+      <%= form.select :role, Member::ROLES.map { [ it.capitalize, it ] }, {}, class: "input", id: "role_#{member.id}" %>
+      <%= form.submit "Change role", class: "button" %>
+    <% end %>
+    <% if member.active? %>
+      <%= button_to "Reset link", member_reset_link_path(member), class: "button" %>
+      <%= button_to "Deactivate", member_deactivation_path(member), class: "button button--danger" %>
+    <% else %>
+      <%= button_to "Reactivate", member_deactivation_path(member), method: :delete, class: "button" %>
+    <% end %>
+  </div>
+</li>

@@ -8,7 +8,10 @@ For small teams who would otherwise pay per seat for a hosted tool.
 
 ## Status
 M0 done (2026-11-29): the Rails 8.1 app, CI, the design tokens, fonts and
-icons are in place and `scripts/accept.sh` passes. M3 done (2026-11-29): the formula engine in `lib/formula`, its reference in `docs/FORMULAS.md`. The shape, stack, feature
+icons are in place and `scripts/accept.sh` passes. M1 done (2026-11-29):
+members, first-run setup, sign-in, invite and reset links, roles. M3 done
+(2026-11-29): the formula engine in `lib/formula`, its reference in
+`docs/FORMULAS.md`. The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
 is every row marked v1 in `docs/PLAN.md` §3 passing `scripts/accept.sh` on
@@ -24,6 +27,7 @@ bin/rubocop                    # lint
 bin/brakeman --no-pager        # security scan
 bash scripts/accept.sh         # the acceptance: the whole gate, ends "accept: PASS"
 bin/datum version              # the datum command line
+bin/datum member add --name N --email E --role owner   # add a member; password on stdin
 ```
 `DATUM_DATA=<dir>` puts every SQLite database and stored file in `<dir>`;
 unset, development and test use `storage/`.

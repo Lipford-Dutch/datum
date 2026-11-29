@@ -39,3 +39,19 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     options.add_preference("profile.password_manager_leak_detection", false)
   end
 end
+
+# Signing in through the real form.
+module SystemSignIn
+  def sign_in_as(member, password: SessionTestHelper::PASSWORD)
+    visit new_session_path
+    fill_in "Email", with: member.email
+    fill_in "Password", with: password
+    click_on "Sign in"
+    assert_link "Account"
+  end
+
+  def assert_no_sideways_scroll
+    assert_equal 0, page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+  end
+end
+ApplicationSystemTestCase.include(SystemSignIn)

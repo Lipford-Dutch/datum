@@ -1,0 +1,10 @@
+<%= render "shared/errors", record: form.object %>
+<div class="field">
+  <%= form.label :name %>
+  <%= form.text_field :name, required: true, maxlength: 100, autocomplete: "name", autofocus: true, class: "input" %>
+</div>
+<div class="field">
+  <%= form.label :email %>
+  <%= form.email_field :email, required: true, autocomplete: "username", class: "input" %>
+</div>
+<%= render "shared/new_password_fields", form: form, label: "Password" %>
