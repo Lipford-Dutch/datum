@@ -14,6 +14,7 @@ Hotwire on SQLite. Research, the feature matrix and milestones are not written.
 ## Pointers
 - `CONTEXT.md` — the glossary. Use its words (table, row, field, view, rule) in code, UI and docs.
 - `docs/PLAN.md` — goal, decisions, what is not in v1, the demo workspace, open questions.
+- `docs/DESIGN.md` — colors, type, spacing and wording rules. A starter until `tokens.css` exists.
 - `docs/adr/` — decisions that are hard to reverse.
 
 ## Conventions & Gotchas
