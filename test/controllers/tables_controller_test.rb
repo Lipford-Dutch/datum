@@ -77,14 +77,15 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
     get page_path(@jobs.table)
     assert_response :success
     assert_select "#fields .field-item", 3
-    assert_select "main form", 0
+    # Only the comment box (M10): commenting is not editing.
+    assert_select "main form:not(.comment-form)", 0
     assert_select "main button", 0
 
     get page_path(@jobs.roof)
     assert_select "main h1", "Roof"
     assert_select "main dd", text: "$1,200.00"
-    assert_select "main input", 0
-    assert_select "main form", 0
+    assert_empty css_select("main input").reject { it.ancestors(".comment-form").any? }
+    assert_select "main form:not(.comment-form)", 0
   end
 
   test "an editor adds, renames, reorders and deletes fields by form" do

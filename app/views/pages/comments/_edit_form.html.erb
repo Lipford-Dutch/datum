@@ -1,0 +1,13 @@
+<turbo-frame id="<%= dom_id(comment) %>" target="_top" class="comment">
+  <%= form_with model: comment, url: page_comment_path(page, comment), method: :patch, class: "comment-form" do |form| %>
+    <% if problems.any? %>
+      <div class="flash flash--alert" role="alert"><%= problems.to_sentence %></div>
+    <% end %>
+    <%= render "pages/comments/editor", form: form, page: page, label: "Edit your comment", placeholder: "" %>
+    <div class="comment__actions">
+      <%= form.submit "Save", class: "button button--primary" %>
+      <%= link_to "Cancel", page_activity_path(page), class: "button button--quiet",
+            data: { turbo_frame: Activity::Signal.list_id(page) } %>
+    </div>
+  <% end %>
+</turbo-frame>

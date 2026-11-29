@@ -1,0 +1,88 @@
+/*
+ * Activity (M10): the panel on every page with comments and the change log,
+ * the comment box, mentions, the bell and the notifications list. Tokens only.
+ */
+
+.activity { max-width: 720px; }
+.activity__filters { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0 var(--space-2); }
+.activity__filter {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font: var(--type-label);
+  text-decoration: none;
+}
+.activity__filter[aria-current] { border-color: var(--brand); background: var(--selection); }
+.activity__entries { margin: 0 0 var(--space-4); padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.activity__entry {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.activity__entry--change { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; color: var(--ink-muted); }
+.activity__sentence { color: var(--ink); }
+
+.comment { display: block; }
+.comment__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.comment__author { font-weight: 600; }
+.comment__body > .lexxy-content > :first-child { margin-top: var(--space-1); }
+.comment__body > .lexxy-content > :last-child { margin-bottom: 0; }
+.comment__deleted { margin: var(--space-1) 0 0; font-style: italic; }
+.comment__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+.comment__actions form { margin: 0; }
+
+.comment-form { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.comment-form .button { justify-self: start; }
+.comment-editor { min-height: 88px; }
+
+/* A comment's toolbar: bold, italic, lists, links and code only. */
+.comment-form lexxy-toolbar :is(
+  button[name="image"], button[name="file"], button[name="strikethrough"], button[name="underline"],
+  button[name="quote"], button[name="table"], button[name="divider"], button[name="undo"], button[name="redo"],
+  lexxy-toolbar-dropdown:not(.lexxy-editor__toolbar-dropdown--link), lexxy-highlight-dropdown
+) { display: none; }
+
+.mention {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--selection);
+  color: var(--ink);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* The bell in the header. */
+.bell { display: inline-flex; }
+.bell__link { position: relative; color: var(--ink); }
+.bell__count {
+  position: absolute;
+  top: var(--space-1);
+  right: 0;
+  min-width: 18px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--brand);
+  color: var(--on-brand);
+  font: var(--type-label);
+  text-align: center;
+}
+
+/* The notifications list. */
+.notifications__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.notification--unread .notification__link { font-weight: 600; }
+.notification__link { color: var(--ink); }
+.notification__unread { color: var(--brand); }
+.notification__excerpt { font: var(--type-label); }
+
+@media (max-width: 720px) {
+  /* With the bell, an owner's header can be wider than a phone: let it wrap. */
+  .app-header { flex-wrap: wrap; }
+  .app-nav { flex-wrap: wrap; justify-content: flex-end; }
+  .comment-form lexxy-toolbar button { min-width: 44px; min-height: 44px; }
+  .activity__filter { min-height: 44px; display: inline-flex; align-items: center; }
+  .comment__actions .button { min-height: 44px; }
+}
+
+/* A mention sits in the line of text, in a body and in a comment. */
+action-text-attachment[content-type="application/vnd.actiontext.mention"] { display: inline; }

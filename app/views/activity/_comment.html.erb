@@ -1,0 +1,23 @@
+<%# A comment in the list. Its author may edit it; its author or an owner may delete it. %>
+<turbo-frame id="<%= dom_id(comment) %>" target="_top" class="comment">
+  <div class="comment__head">
+    <span class="comment__author"><%= comment.member.name %></span>
+    <time class="label muted" datetime="<%= comment.created_at.utc.iso8601 %>"><%= comment.created_at.utc.strftime("%Y-%m-%d %H:%M") %></time>
+    <% if comment.edited? && !comment.deleted? %><span class="label muted">(edited)</span><% end %>
+  </div>
+  <% if comment.deleted? %>
+    <p class="comment__deleted muted"><%= Comment::DELETED %></p>
+  <% else %>
+    <div class="comment__body"><%= comment.body %></div>
+    <% mine = comment.member_id == Current.member&.id %>
+    <% if mine || Current.member&.owner? %>
+      <div class="comment__actions">
+        <%= link_to "Edit", edit_page_comment_path(comment.page_id, comment), class: "button button--quiet",
+              data: { turbo_frame: dom_id(comment) } if mine %>
+        <%= button_to "Delete", page_comment_path(comment.page_id, comment), method: :delete,
+              class: "button button--quiet button--danger", form_class: "inline-form",
+              form: { data: { turbo_confirm: "Delete this comment? It will read “#{Comment::DELETED}”." } } %>
+      </div>
+    <% end %>
+  <% end %>
+</turbo-frame>

@@ -12,3 +12,13 @@ Turbo.StreamActions.reload_branch = function () {
     if (frame.getAttribute("src")) frame.reload()
   })
 }
+
+// A frame's content changed on the server (an activity list, the bell). Each
+// copy reloads itself through the normal endpoint, which asks Access for this
+// member. One first rendered inline loads from its data-src.
+Turbo.StreamActions.reload_frame = function () {
+  this.targetElements.forEach(frame => {
+    if (frame.getAttribute("src")) frame.reload()
+    else if (frame.dataset.src) frame.src = frame.dataset.src
+  })
+}

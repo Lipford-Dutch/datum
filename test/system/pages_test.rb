@@ -10,33 +10,33 @@ class PagesTest < ApplicationSystemTestCase
     assert_selector ".save-status", text: "Saved"
     within("#sidebar") { assert_selector "[role=treeitem]", text: "Site visits" }
 
-    find("lexxy-editor [contenteditable]").click
-    find("lexxy-editor [contenteditable]").send_keys("Bring the plans")
+    find(".page-form lexxy-editor [contenteditable]").click
+    find(".page-form lexxy-editor [contenteditable]").send_keys("Bring the plans")
     assert_selector ".save-status", text: "Saved"
     assert_equal "Bring the plans", Page.find_by!(title: "Site visits").body.to_plain_text
 
     visit current_path
-    assert_selector "lexxy-editor", text: "Bring the plans"
+    assert_selector ".page-form lexxy-editor", text: "Bring the plans"
   end
 
   test "an image added to the body is stored and shown" do
     sign_in_as members(:editor)
     visit page_path(pages(:handbook))
 
-    find("lexxy-editor [contenteditable]").click
+    find(".page-form lexxy-editor [contenteditable]").click
     attach_file Rails.root.join("public/icon.png"), make_visible: true do
       find("lexxy-toolbar [name=image], lexxy-toolbar [data-command=uploadImage]", match: :first).click
     end
     # The upload and the save after it can take a while on a busy machine.
-    assert_selector "lexxy-editor img", wait: 15
+    assert_selector ".page-form lexxy-editor img", wait: 15
     assert_selector ".save-status", text: /\ASaved\z/, wait: 15
     assert_equal [ "icon.png" ], pages(:handbook).reload.body.embeds.blobs.map { it.filename.to_s }
 
     visit current_path
-    assert_selector "lexxy-editor img"
+    assert_selector ".page-form lexxy-editor img"
     assert_equal 200, page.evaluate_async_script(<<~JS)
       const done = arguments[0]
-      fetch(document.querySelector("lexxy-editor img").src).then(response => done(response.status))
+      fetch(document.querySelector(".page-form lexxy-editor img").src).then(response => done(response.status))
     JS
   end
 
@@ -117,7 +117,7 @@ class PagesTest < ApplicationSystemTestCase
   test "two members writing in one page: the later save is told, and chooses whose text to keep" do
     sign_in_as members(:editor)
     visit page_path(pages(:handbook))
-    assert_selector "lexxy-editor [contenteditable]"
+    assert_selector ".page-form lexxy-editor [contenteditable]"
 
     using_session(:owner) do
       sign_in_as members(:owner)
@@ -130,7 +130,7 @@ class PagesTest < ApplicationSystemTestCase
     assert_text "Someone else changed this page while you were writing"
     assert_selector ".save-status", text: "Not saved: someone else changed this page."
     assert_equal "Owner's plan", pages(:handbook).reload.body.to_plain_text
-    assert_selector "lexxy-editor", text: "Editor's notes"
+    assert_selector ".page-form lexxy-editor", text: "Editor's notes"
 
     click_on "Keep mine"
     assert_selector ".save-status", text: /\ASaved\z/
@@ -140,7 +140,7 @@ class PagesTest < ApplicationSystemTestCase
       write " and more"
       assert_text "Someone else changed this page while you were writing"
       click_on "Load their version"
-      assert_selector "lexxy-editor", text: "Editor's notes"
+      assert_selector ".page-form lexxy-editor", text: "Editor's notes"
       assert_no_text "Someone else changed this page"
     end
   end
@@ -176,7 +176,7 @@ class PagesTest < ApplicationSystemTestCase
 
   private
     def write(text)
-      editor = find("lexxy-editor [contenteditable]")
+      editor = find(".page-form lexxy-editor [contenteditable]")
       editor.click
       editor.send_keys(text)
     end

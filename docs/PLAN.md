@@ -488,6 +488,92 @@ Rules that hold the design together:
   with a sentence, so a copied reference cannot move a file from a page a
   member cannot see into one everyone can.
 
+### Comments, the change log shown, notifications (settled in M10)
+
+- **Comments** (`comments`: page, member, Action Text body, `edited_at`,
+  `deleted_at`) are a flat list on any page, row or table, oldest first, never
+  threaded. They are written only through `Comments::Write`
+  (`app/models/comments/write.rb`), in an IMMEDIATE transaction that reads
+  uncached and asks Access about the page as it is now. Any member who may
+  view a page may comment (a viewer too: commenting is not editing); only the
+  author edits; the author or an owner deletes. A deleted comment keeps its
+  place, loses its body and reads "This comment was deleted". Anyone else
+  gets 404, as for any refusal. The editor is Lexxy with a small toolbar
+  (bold, italic, lists, links, code; the rest hidden by CSS) and
+  `permitted-attachment-types` set to mentions only; the server refuses any
+  other attachment or image in a comment, so no file can come in by paste.
+- **Mentions** (`Mentions`) are Action Text attachments that name the member
+  by signed global id (`Member` is attachable; `members/_mention` renders it),
+  so a mention reads as the member's name now and survives a rename. Typing
+  @ in a comment or a page body asks `GET /pages/:id/mentions?filter=`, which
+  lists the members who may view the page (`Access.members_who_may_view`, 20
+  at most) as Lexxy prompt items. A save that mentions a member who may not
+  view the page, or a deactivated one, is refused with a sentence, in a
+  comment and in a body, so a copied mention cannot be forged in. A public
+  page shows a mention as "@member", never the name.
+- **The activity panel** sits below every page, row and table (a table's
+  through the layout, since `tables/show` belongs to the grid): the comment
+  box, then the page's comments and its change log merged in time order, 50 at
+  a time (`Activity`). "All activity" is newest first, like the log; "Comments
+  only" is oldest first, as a thread reads. Paging is by a cursor (time, kind,
+  id of the last entry shown) over the `(page_id, created_at)` indexes, so a
+  batch costs the same queries at the 5,000th change as at the first
+  (`test/integration/activity_scale_test.rb`). A notification opens its page
+  at the comment's anchor; a comment older than the first batch is reached by
+  "Show earlier activity".
+- **The change log as sentences** (`Activity::Sentences`): "Sam changed Status
+  from Quoted to Scheduled", "set … to …", "cleared … (it was …)", "ticked" and
+  "unticked". A value is read with the field as it was defined when the change
+  was made, from the table's own log of definitions, so a select choice reads
+  by its name then, with "(now …)" when it was renamed since; a value changed
+  by a retype reads its old value with the old type and its new value with
+  the new. A field deleted since reads by its last name; a member by name,
+  marked "(deactivated)" as in a cell; the author by name whatever their state.
+  A date reads in the member's locale (`I18n.l`, `:long`; members have no
+  locale of their own yet, so it is the app's, English), a date and time in
+  UTC; long text as at most 60 characters before and after. A table's log
+  says a field was added, renamed, moved, retyped, its choices or options
+  changed, or deleted. Who made a change is named in one place,
+  `Activity::Sentences.actor_name`: a member by name, and a change with no
+  member as "Someone", where M8's public form and M12's rules name theirs. Times in the panel are absolute (`2026-11-29 14:02`,
+  UTC; `DESIGN.md` §2). The public form actor waits for M8.
+- **Live.** After a comment, a change to a row or a change to a table's
+  fields commits, `Activity::Signal` sends a small `reload_frame` signal
+  naming the panel's list, no content: on the page's own stream when the page
+  is open to every member, or to each member who may view it on their own
+  stream when it is under a restricted page (as the sidebar's branches do). A
+  panel that shows the list reloads it through `GET /pages/:id/activity`,
+  which asks Access.
+- **Notifications** (`notifications`: member, kind, page, actor, comment or
+  change, `message`, `read_at`) are made only through `Notifier`: `mention`
+  (in a comment, or newly in a page body), `comment` (someone commented on a
+  page the member commented on or created), `person` (a person field set to
+  them, from `Rows::Write` with the logged change) and `rule`. Never for the
+  actor, a deactivated member, or a member who cannot view the page when it is
+  made; `Notifications::Inbox` asks again, in one query over `Access#visible`,
+  whenever the list or the bell's count is read, so one about a page hidden
+  since is neither listed nor counted, nor marked by "mark all read". A bulk
+  retype into a person field does not notify.
+- **Floods collapse.** While a member has an unread notification of a kind
+  about a page, a new one of that kind replaces it and counts the times
+  (`times`: "Sam mentioned you 12 times on Roof"), so it moves to the top and
+  stays one row; once read, the next starts again. A mention in a page body
+  notifies a member at most once a day for that page, so taking a mention out
+  and putting it back does not notify again. The bell in the header shows the unread count and reloads on a
+  signal on the member's own stream; the list shows 50 at a time, with mark
+  read, mark all read, and a link (`GET /notifications/:id`) that marks it
+  read and opens the page at the comment, or the row. `RemoveOldNotificationsJob`
+  removes notifications older than 90 days, one at a time, daily at 3:30am
+  (`config/recurring.yml`). There is no email and no push:
+  `Notifier::Delivery.deliver` is the one marked hook every committed
+  notification passes through, where a later milestone adds delivery.
+- **Rules (M12) reuse it**: the "notify a member" action calls
+  `Notifier.new(nil).rule_message(member, page: row, message: text)`, which
+  makes a `rule` notification with the message (500 characters at most)
+  under the same checks, so the member sees it in the bell and the list.
+- **Phone.** The panel and the bell work at 360px; the header wraps onto a
+  second line there when an owner's links and the bell do not fit on one.
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -610,7 +696,8 @@ A sketch; each milestone settles its own tables.
 | `links` | One row per link: field, from row, to row |
 | `views` | A table's views: name, layout, filters, sorts, grouping, visible fields, layout options |
 | `changes` | The change log: page, field key, old value, new value (JSON), member, time. On a table, field definitions |
-| `comments` | Comments on a page, with mentions |
+| `comments` | Comments on a page: member, rich text body (mentions are attachments naming members), `edited_at`, `deleted_at` |
+| `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; removed after 90 days |
 | `shares` | A page shared with a member at a level, or a public link (token digest, `revoked_at`); `pages.restricted` says which pages the member shares decide |
 | `rules` | A table's rules: trigger, action, their settings, last run |
 | `webhooks`, `deliveries` | Where to send events, and each attempt |

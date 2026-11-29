@@ -1,0 +1,10 @@
+<%# The list's frame, or (with a cursor) the next batch's frame. %>
+<% if @cursor && params[:frame].to_s.match?(/\Aactivity_more_\d+_\w+\z/) %>
+  <turbo-frame id="<%= params[:frame] %>" target="_top">
+    <%= render "activity/batch", page: @page, activity: @activity %>
+  </turbo-frame>
+<% else %>
+  <turbo-frame id="<%= Activity::Signal.list_id(@page) %>" target="_top">
+    <%= render "activity/list", page: @page, activity: @activity %>
+  </turbo-frame>
+<% end %>

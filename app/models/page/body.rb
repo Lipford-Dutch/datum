@@ -8,6 +8,9 @@
 # file into a body makes this page hold it, and so shows it to whoever may
 # view this page; a reference to a file from a page they cannot see is
 # refused with a sentence.
+#
+# A mention added to a body must name a member who may view the page (M10,
+# Mentions); a member newly mentioned is notified (Notifier).
 module Page::Body
   extend ActiveSupport::Concern
 
@@ -45,6 +48,13 @@ module Page::Body
       errors.add(:base, "This page refers to a file you cannot use here. Remove it, or upload the file again, and save.")
       return false
     end
+    # Only mentions added here are checked: one already in the body stays
+    # even if that member has lost access since.
+    added = Mentions.in(html) - Mentions.in(body)
+    if (refusal = Mentions.refusal(self, added))
+      errors.add(:base, refusal)
+      return false
+    end
 
     transaction do
       current = self.class.uncached { self.class.where(id: id).pick(:body_version) }
@@ -52,7 +62,9 @@ module Page::Body
 
       self.body = html
       self.body_version = current + 1
-      save
+      saved = save
+      Notifier.new(session&.member).mentioned_in_body(self, added) if saved
+      saved
     end
   end
 

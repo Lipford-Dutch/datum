@@ -1,0 +1,33 @@
+<% content_for :title, "Notifications · datum" %>
+
+<div class="notifications__head">
+  <h1 class="page-title">Notifications</h1>
+  <%= button_to "Mark all read", notifications_reading_path, class: "button", form_class: "inline-form" if @notifications.any?(&:unread?) %>
+</div>
+
+<% if @notifications.empty? %>
+  <p class="muted"><%= params[:before] ? "No earlier notifications." : "Nothing yet. You are told here when someone mentions you, comments where you have, or sets a person field to you." %></p>
+<% else %>
+  <ul class="list notifications">
+    <% @notifications.each do |notification| %>
+      <li class="list__item notification<%= " notification--unread" unless notification.read? %>">
+        <div class="list__main">
+          <%= link_to notification_sentence(notification), notification_path(notification), class: "notification__link" %>
+          <span class="label muted">
+            <% unless notification.read? %><span class="notification__unread">Unread · </span><% end %>
+            <time datetime="<%= notification.created_at.utc.iso8601 %>"><%= notification.created_at.utc.strftime("%Y-%m-%d %H:%M") %></time>
+          </span>
+          <% if (excerpt = notification_excerpt(notification)) %><span class="notification__excerpt muted"><%= excerpt %></span><% end %>
+        </div>
+        <% unless notification.read? %>
+          <div class="list__actions">
+            <%= button_to "Mark read", notification_reading_path(notification, before: params[:before]), class: "button button--quiet" %>
+          </div>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+  <% if @next %>
+    <p class="section"><%= link_to "Show earlier notifications", notifications_path(before: @next), class: "button" %></p>
+  <% end %>
+<% end %>

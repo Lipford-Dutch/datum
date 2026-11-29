@@ -6,22 +6,28 @@ require "test_helper"
 class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   PAGE_CONTROLLERS = %w[ home pages pages/trees pages/children pages/bodies pages/moves trashes trash/pages trash/restorations
     tables pages/fields pages/fields/retypes pages/fields/moves pages/rows pages/values
-    pages/sharings pages/shares pages/public_links pages/shared_with_you ].freeze
+    pages/sharings pages/shares pages/public_links pages/shared_with_you
+    pages/comments pages/activities pages/mentions ].freeze
   # Signed out, through a public link's token; never a member's controls.
   PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
-    members/reset_links accounts accounts/passwords rails/health ].freeze
+    members/reset_links accounts accounts/passwords rails/health
+    notifications notifications/bells notifications/readings ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
   TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows ].freeze
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.
   EDIT_SCREENS = %w[ pages/moves#edit pages/fields#edit pages/fields/retypes#edit pages/sharings#show ].freeze
+  # A viewer may comment: commenting is not editing (M10).
+  VIEWER_WRITES = %w[ pages/comments#create ].freeze
+  # Name a comment, and the page's id names none: 404 for anyone.
+  COMMENT_SCREENS = %w[ pages/comments#edit ].freeze
   # For a browser, the rows' JSON endpoint sends it to the table page.
   REDIRECTS = %w[ pages/rows#index ].freeze
 
   PARAMS = { page: { title: "Renamed", body: "<p>Mine</p>", body_version: 0 }, parent_id: "",
-             field: { name: "Renamed" }, values: { "f0" => "x" }, type: "text" }.freeze
+             field: { name: "Renamed" }, values: { "f0" => "x" }, type: "text", comment: { body: "<p>Hello</p>" } }.freeze
 
   setup do
     @jobs = create_jobs_table
@@ -89,9 +95,9 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     page_routes.each do |verb, path, controller, action|
       request_route(verb, path, target_for(controller), params: PARAMS)
 
-      if verb == "GET" && REDIRECTS.include?(action)
+      if (verb == "GET" && REDIRECTS.include?(action)) || VIEWER_WRITES.include?(action)
         assert_response :redirect, "#{verb} #{path}"
-      elsif verb == "GET" && !EDIT_SCREENS.include?(action)
+      elsif verb == "GET" && !EDIT_SCREENS.include?(action) && !COMMENT_SCREENS.include?(action)
         assert_response :success, "#{verb} #{path}"
       else
         assert_response :not_found, "#{verb} #{path}"

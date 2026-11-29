@@ -61,6 +61,7 @@ class PagesController < ApplicationController
       @fields = @page.fields.to_a
       @batch = [ params[:batch].to_i, 1 ].max
       @rows = Rows::Query.new(@page, member: Current.member, offset: (@batch - 1) * ROWS_PER_PAGE, limit: ROWS_PER_PAGE).result
+      @activity_page = @page # the table's own log, below the table (M10)
       render "tables/show"
     end
 

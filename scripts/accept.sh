@@ -292,6 +292,51 @@ jar="$visitor_jar"
 expect "$(request GET "$link_path")" "404 " "the switched-off link answers 404"
 jar="$scratch/cookies.txt"
 
+# M10: comments, mentions, the change log shown and notifications. The editor
+# comments on the Gate row mentioning the owner; the owner's bell counts 1 and
+# the notification links to the row. The editor changes a cell and the row's
+# activity says so in a sentence. The viewer comments, and cannot delete the
+# editor's comment.
+jar="$editor_jar"
+request GET "/pages/$gate_id" >/dev/null
+editor_csrf="$(meta_token)"
+request GET "/pages/$gate_id/mentions" -G --data-urlencode "filter=Owner" >/dev/null
+owner_sgid="$(sed -n 's/.*search="Owner" sgid="\([^"]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
+[ -n "$owner_sgid" ] || fail "typing @ does not offer the owner on the row"
+echo "ok: typing @ on the row offers the owner"
+body="<p>Can you check this, <action-text-attachment sgid=\"$owner_sgid\" content-type=\"application/vnd.actiontext.mention\"></action-text-attachment>?</p>"
+posted="$(request POST "/pages/$gate_id/comments" -H "X-CSRF-Token: $editor_csrf" --data-urlencode "comment[body]=$body")"
+case "$posted" in "302 $base/pages/$gate_id#comment_"*) echo "ok: the editor comments on the row, mentioning the owner" ;; *) fail "commenting: got \"$posted\"" ;; esac
+editor_comment="${posted##*#comment_}"
+
+jar="$owner_jar"
+request GET /notifications/bell >/dev/null
+expect "$(sed -n 's/.*data-unread="\([0-9]*\)".*/\1/p' "$scratch/body.html" | head -n 1)" "1" "the owner's unread count is 1"
+request GET /notifications >/dev/null
+notification="$(sed -n 's/.*href="\/notifications\/\([0-9]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
+[ -n "$notification" ] || fail "the owner's notifications list is empty"
+expect "$(request GET "/notifications/$notification")" "302 $base/pages/$gate_id#comment_$editor_comment" \
+  "the notification links to the row, at the comment"
+
+jar="$editor_jar"
+csrf="$editor_csrf"
+expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"120\"}}")" "200 " "the editor changes a cell"
+request GET "/pages/$gate_id/activity" >/dev/null
+grep -q "Editor changed Price from 95.50 to 120.00" "$scratch/body.html" \
+  || fail "the row's activity does not say \"Editor changed Price from 95.50 to 120.00\""
+echo "ok: the row's activity reads \"Editor changed Price from 95.50 to 120.00\""
+
+jar="$scratch/cookies.txt" # still the viewer's
+request GET "/pages/$gate_id" >/dev/null
+viewer_csrf="$(meta_token)"
+posted="$(request POST "/pages/$gate_id/comments" -H "X-CSRF-Token: $viewer_csrf" --data-urlencode "comment[body]=<p>Seen it.</p>")"
+case "$posted" in "302 $base/pages/$gate_id#comment_"*) echo "ok: the viewer comments" ;; *) fail "the viewer commenting: got \"$posted\"" ;; esac
+expect "$(request DELETE "/pages/$gate_id/comments/$editor_comment" -H "X-CSRF-Token: $viewer_csrf")" "404 " \
+  "the viewer cannot delete the editor's comment"
+request GET "/pages/$gate_id/activity" -G --data-urlencode "filter=comments" >/dev/null
+grep -q "Can you check this" "$scratch/body.html" || fail "the editor's comment is gone"
+echo "ok: the editor's comment is still there"
+
 stop_server
 
 echo "accept: PASS"

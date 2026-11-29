@@ -218,7 +218,9 @@ class Fields::Shape
       writer.replace_field(table, field, autonumbers_for(field, ids), old: {})
     end
 
+    # The table's own log; its activity panel hears of it (M10).
     def log(field, before, after)
       Change.create!(page: table, field_key: field.key, old_value: before, new_value: after, member: member)
+      Activity::Signal.new(table).send_after_commit
     end
 end

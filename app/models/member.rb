@@ -7,6 +7,8 @@ class Member < ApplicationRecord
   # Raised when the first owner is set up a second time.
   class AlreadySetUp < StandardError; end
 
+  include ActionText::Attachable # a mention in a comment or a page body (Mentions)
+
   has_secure_password
   has_many :sessions, dependent: :destroy
   has_many :password_resets, dependent: :destroy
@@ -60,6 +62,11 @@ class Member < ApplicationRecord
 
   # The stream that tells this member's open subscriptions to check their access again.
   def access_stream = "access:member:#{id}"
+
+  # A mention reads as the member's name now, whatever it was when written.
+  def to_attachable_partial_path = "members/mention"
+  def attachable_content_type = Mentions::CONTENT_TYPE
+  def attachable_plain_text_representation(_caption = nil) = "@#{name}"
 
   def change_role(new_role) = update(role: new_role)
 

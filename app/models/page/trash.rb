@@ -127,6 +127,8 @@ module Page::Trash
         blob_ids = attachments.pluck(:blob_id)
         attachments.delete_all
         texts.delete_all
+        Notification.where(page_id: slice).delete_all
+        Comment.delete_for_pages(slice)
         Change.where(page_id: slice).delete_all
         self.class.where(id: slice).delete_all
         ActiveStorage::Blob.where(id: blob_ids).find_each(&:purge)

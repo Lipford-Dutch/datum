@@ -12,6 +12,9 @@ class Page < ApplicationRecord
   belongs_to :created_by, class_name: "Member"
   has_many :children, -> { ordered }, class_name: "Page", foreign_key: :parent_id, inverse_of: :parent
   has_rich_text :body
+  # M10: removed before the change log, since notifications point at changes.
+  has_many :notifications, dependent: :delete_all
+  has_many :comments, -> { thread }, dependent: :destroy
   has_many :change_log, class_name: "Change", dependent: :delete_all
   has_many :shares, dependent: :delete_all
 

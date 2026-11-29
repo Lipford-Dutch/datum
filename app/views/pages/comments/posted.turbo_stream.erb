@@ -1,0 +1,4 @@
+<%# A fresh comment box, and the list again (other members hear the signal). %>
+<%= turbo_stream.replace "comment_form_#{@page.id}", partial: "pages/comments/form",
+      locals: { page: @page, comment: Comment.new, problems: [] } %>
+<%= turbo_stream.action :reload_frame, Activity::Signal.list_id(@page) %>
