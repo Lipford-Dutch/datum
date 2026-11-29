@@ -122,6 +122,7 @@ class GridTest < ApplicationSystemTestCase
   test "the grid's roles, names and counts follow the ARIA grid pattern" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
+    assert_selector "[role=row][data-row]", count: 2
 
     grid = find("[role=grid]")
     assert_equal "Rows of Jobs", grid["aria-label"]
@@ -386,6 +387,21 @@ class GridTest < ApplicationSystemTestCase
     assert_selector "[role=columnheader][aria-colindex='63']", text: "Extra 59"
     assert_selector "[role=columnheader][aria-colindex='1']", text: "Name"
     assert_operator all("[role=columnheader]").size, :<, 20
+  end
+
+  test "when the table is restricted away from the member, the grid says it is no longer available and stops" do
+    jobs = create_jobs_table(parent: pages(:projects))
+    sign_in_as members(:editor)
+    visit page_path(jobs.table)
+    assert_selector "[data-live=connected]"
+    assert_selector "[role=row][data-row]", count: 2
+
+    Sharing.new(members(:owner), pages(:projects)).restrict
+    assert_text "This table is no longer available to you."
+    assert_selector "[data-live=closed]"
+    assert_no_selector "[role=row][data-row]"
+    Rows::Write.new(members(:owner)).update(jobs.roof, { jobs.price.key => "5" })
+    assert_no_selector "[role=row][data-row]"
   end
 
   private

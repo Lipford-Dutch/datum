@@ -47,7 +47,7 @@ export class Grid {
     this.reshape()
     this.source = new RowSource(this.rowsUrl(), {
       onLoad: () => this.loaded(),
-      onError: errors => this.say(errors.join(" "))
+      onError: (errors, status) => (status === 404 ? this.lost() : this.say(errors.join(" ")))
     })
     this.source.load(0)
     this.listening = listen(this.tableId, this)
@@ -150,6 +150,7 @@ export class Grid {
 
   // Reads the rows on screen again, keeping them shown until the answer.
   async refreshVisible() {
+    if (this.closed) return
     const first = Math.floor(this.viewport.scrollTop / ROW_HEIGHT)
     const last = first + Math.ceil(this.viewport.clientHeight / ROW_HEIGHT) + BUFFER
     const index = line => this.display?.item(Math.min(line, Math.max(0, this.display.count - 1)))?.row ?? 0
@@ -161,6 +162,7 @@ export class Grid {
 
   // Everything again from the server (the view's filters or order changed).
   reload() {
+    if (this.closed) return
     this.source.url = this.rowsUrl()
     this.source.clear()
     this.refused.clear()

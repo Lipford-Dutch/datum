@@ -114,4 +114,37 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     get page_rows_path(@jobs.table, format: :json), params: { view: other.table.views.sole.id }
     assert_response :not_found
   end
+
+  test "a restricted table: views, grouped rows and cells answer 404 to a member not shared on it; an edit share does not let a viewer edit" do
+    jobs = create_jobs_table(parent: pages(:projects))
+    view = jobs.table.views.sole
+    sharing = Sharing.new(members(:owner), pages(:projects))
+    sharing.restrict
+    sharing.add(members(:viewer), "edit")
+
+    sign_in_as members(:editor)
+    get page_view_path(jobs.table, view)
+    assert_response :not_found
+    get page_view_path(jobs.table, view, format: :json)
+    assert_response :not_found
+    get page_rows_path(jobs.table, format: :json), params: { view: view.id, group_by: { field: jobs.status.key }.to_json }
+    assert_response :not_found
+    post page_views_path(jobs.table), as: :json, params: { view: { name: "Mine" } }
+    assert_response :not_found
+    patch page_cells_path(jobs.table), as: :json, params: { rows: [ { id: jobs.roof.id, values: { jobs.price.key => "1" } } ] }
+    assert_response :not_found
+
+    sign_in_as members(:viewer)
+    get page_rows_path(jobs.table, format: :json), params: { view: view.id }
+    assert_response :success, "a viewer with a share reads the rows"
+    patch page_view_path(jobs.table, view), as: :json, params: { view: { name: "Mine" } }
+    assert_response :not_found
+    post page_view_duplicate_path(jobs.table, view)
+    assert_response :not_found
+    patch page_cells_path(jobs.table), as: :json, params: { rows: [ { id: jobs.roof.id, values: { jobs.price.key => "1" } } ] }
+    assert_response :not_found
+    assert_raises(Access::Denied) { Rows::Batch.new(members(:viewer), jobs.table).call(rows: []) }
+    assert_raises(Access::Denied) { Views::Edit.new(members(:viewer), jobs.table).update(view, "name" => "Mine") }
+    assert_equal [ "All rows", 1200 ], [ view.reload.name, jobs.roof.reload.values[jobs.price.key] ]
+  end
 end

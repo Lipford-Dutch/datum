@@ -44,7 +44,7 @@ export class RowSource {
     const answer = await get(this.blockUrl(block))
     if (gen !== this.gen) return
     if (!answer.ok) {
-      this.onError(answer.errors)
+      this.onError(answer.errors, answer.status)
       return
     }
     this.store(block, answer.data)
@@ -79,7 +79,7 @@ export class RowSource {
     if (gen !== this.gen) return false
     const failed = answers.find(answer => !answer.ok)
     if (failed) {
-      this.onError(failed.errors)
+      this.onError(failed.errors, failed.status)
       return false
     }
     this.blocks = new Map()

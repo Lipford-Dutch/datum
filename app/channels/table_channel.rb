@@ -3,8 +3,10 @@
 # Only a member who may view the table can subscribe. When who may see the
 # table changes (Page::Broadcasts::RECHECK on its stream), or what this member
 # may see does (the same on Member#access_stream: a role change), each
-# subscription asks Access again and stops streaming if the answer is now no;
-# that message is not passed on. The grid (M5) listens.
+# subscription asks Access again and stops streaming if the answer is now no,
+# sending one last { event: "closed" } so the grid can say the table is gone
+# instead of waiting on a silent stream; the recheck itself is not passed on.
+# The grid (M5) listens.
 class TableChannel < ApplicationCable::Channel
   RECHECK = Page::Broadcasts::RECHECK.stringify_keys
 
@@ -22,7 +24,10 @@ class TableChannel < ApplicationCable::Channel
 
   private
     def recheck
-      stop_all_streams unless allowed?
+      return if allowed?
+
+      transmit({ event: "closed" })
+      stop_all_streams
     end
 
     def allowed?

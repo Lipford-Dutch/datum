@@ -653,6 +653,10 @@ Rules that hold the design together:
   removed or moved read the lines on screen again, and so does a
   reconnection. A change to a field the view filters, sorts or groups by
   shows "Rows have changed" with a Refresh button instead of moving rows.
+  When `TableChannel`'s recheck finds the member may no longer see the
+  table (M9), it sends one `{ event: "closed" }` before it stops streaming;
+  the grid, and any 404 for its rows, empties the grid, stops editing and
+  says the table is no longer available, once, with no retries.
 - **Copying** gives text that pastes back as the same value: numbers as plain
   digits (currency without its symbol, so a spreadsheet reads a number),
   dates as `2026-11-29` or `2026-11-29 14:02:05`, choices and people by

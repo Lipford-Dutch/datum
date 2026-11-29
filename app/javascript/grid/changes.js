@@ -13,7 +13,30 @@ export default {
       case "created": case "trashed": case "restored": case "moved": return this.soon(() => this.refreshVisible())
       case "fields": return this.soon(() => this.reloadShape())
       case "view": if (signal.view === this.view.id && signal.by !== this.memberId) this.soon(() => this.reloadShape())
+        return
+      case "closed": return this.lost()
     }
+  },
+
+  // The member may no longer see this table (a share removed, the table
+  // restricted or moved away): the rows go, editing stops, and the grid says
+  // so once. Nothing is retried; a reload shows what they may see now.
+  lost() {
+    if (this.closed) return
+    this.closed = true
+    clearTimeout(this.soonTimer)
+    this.editor?.cancel()
+    this.editable = false
+    this.ctx.editable = false
+    this.element.dataset.live = "closed"
+    this.listening?.then(subscription => subscription.unsubscribe())
+    this.source.clear()
+    this.source.total = 0
+    this.source.groups = null
+    this.updateDisplay()
+    this.repaint()
+    this.hint(false)
+    this.say("This table is no longer available to you. Reload the page to see what you can.")
   },
 
   // Several signals in a burst (a paste) make one read.
