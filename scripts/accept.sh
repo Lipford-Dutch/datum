@@ -155,7 +155,8 @@ expect "$(request GET "/pages/$child_id")" "302 $base/session/new" "signed out, 
 viewer_email="viewer@example.com"
 printf '%s\n' "$password" | live_env bin/datum member add --name Viewer --email "$viewer_email" --role viewer >/dev/null \
   || fail "bin/datum member add did not add the viewer"
-expect "$(sign_in "$viewer_email" "$password")" "302 $base/" "the viewer signs in"
+expect "$(sign_in "$viewer_email" "$password")" "302 $base/pages/$child_id" \
+  "the viewer signs in and lands on the page asked for while signed out"
 expect "$(request GET "/pages/$child_id")" "200 " "the viewer reads the page"
 csrf="$(meta_token)"
 expect "$(request PATCH "/pages/$child_id" -H "X-CSRF-Token: $csrf" --data-urlencode "page[title]=Mine now")" \
