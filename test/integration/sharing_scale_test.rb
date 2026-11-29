@@ -40,11 +40,13 @@ class SharingScaleTest < ActionDispatch::IntegrationTest
     branch = queries { access.children_of(deep).to_a }
     top = queries { access.children_of(nil).to_a }
     trash = queries { access.trashed.to_a }
+    shared = queries { access.outside_tree.limit(Page::BRANCH_SIZE).to_a }
 
     assert_operator home, :<=, 1, "home"
     assert_operator branch, :<=, 3, "a branch 14 levels down: the walk up, the share, the children"
     assert_operator top, :<=, 1, "the top level"
     assert_operator trash, :<=, 1, "the trash"
+    assert_operator shared, :<=, 1, "shared with you"
   end
 
   test "the lists agree with the one-page answers" do

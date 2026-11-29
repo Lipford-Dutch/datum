@@ -97,6 +97,73 @@ class RestrictedPagesTest < ActionDispatch::IntegrationTest
     assert_no_match(/Projects|Plans/, response.body)
   end
 
+  test "an editor cannot move to the trash a page holding a page restricted away from them" do
+    Sharing.new(members(:owner), @projects).open
+    Sharing.new(members(:owner), pages(:drawings)).restrict # Projects > Plans > Drawings, owners only
+    sign_in_as members(:editor)
+
+    delete page_path(@projects)
+    assert_redirected_to page_path(@projects)
+    assert_equal "This page holds pages you cannot change. Ask an owner to delete it.", flash[:alert]
+    assert_not @projects.reload.trashed?
+    delete page_path(pages(:plans)), as: :json
+    assert_response :unprocessable_entity
+
+    Sharing.new(members(:owner), pages(:drawings)).add(members(:editor), "edit")
+    delete page_path(@projects)
+    assert @projects.reload.trashed?, "with an edit share on everything under it, the editor may"
+  end
+
+  test "an editor cannot delete for good a page holding a page restricted away from them; an owner and the purge can" do
+    Sharing.new(members(:owner), @projects).open
+    Sharing.new(members(:owner), pages(:drawings)).restrict
+    @projects.trash(by: members(:owner))
+    sign_in_as members(:editor)
+
+    delete trash_page_path(@projects)
+    assert_redirected_to trash_path
+    assert_equal "This page holds pages you cannot change. Ask an owner to delete it.", flash[:alert]
+    assert Page.exists?(pages(:drawings).id)
+
+    @projects.update_columns(trashed_at: 31.days.ago)
+    assert_equal 0, Page.purge_expired
+    assert_not Page.exists?(pages(:drawings).id)
+  end
+
+  test "an owner may move to the trash and delete for good whatever is under the page" do
+    Sharing.new(members(:owner), @projects).open
+    sharing = Sharing.new(members(:owner), pages(:drawings))
+    sharing.restrict
+    sign_in_as members(:owner)
+
+    delete page_path(@projects)
+    assert @projects.reload.trashed?
+    delete trash_page_path(@projects)
+    assert_not Page.exists?(pages(:drawings).id)
+  end
+
+  test "a page shared with a member under a page they cannot see is listed as shared with them, and can be moved" do
+    drawings = pages(:drawings)
+    sharing = Sharing.new(members(:owner), drawings)
+    sharing.restrict
+    sharing.add(members(:editor), "edit")
+
+    sign_in_as members(:editor)
+    get shared_with_you_path
+    assert_select "#page_children_shared h2", "Shared with you"
+    assert_select "#page_children_shared a.tree__link[href='#{page_path(drawings)}']", text: "Drawings"
+    assert_no_match(/Projects|Plans/, response.body)
+
+    get edit_page_move_path(drawings)
+    assert_response :success, "the move dialog starts at the top level, not at a parent they cannot see"
+    assert_select "button", text: "Move here, last"
+    sign_out
+
+    sign_in_as members(:viewer)
+    get shared_with_you_path
+    assert_select "#page_children_shared *", count: 0
+  end
+
   test "a viewer with an edit share cannot edit" do
     Sharing.new(members(:owner), @projects).add(members(:viewer), "edit")
     sign_in_as members(:viewer)
@@ -151,6 +218,24 @@ class RestrictedPagesTest < ActionDispatch::IntegrationTest
 
     patch page_sharing_path(handbook), params: { restricted: "0" }
     assert_not handbook.reload.restricted?
+  end
+
+  test "a deactivated member's share is listed, marked, removable, and copied by a child's own list" do
+    @projects.shares.create!(member: members(:former), level: "edit", created_by: members(:owner))
+    sign_in_as members(:owner)
+
+    get page_sharing_path(@projects)
+    assert_select "li", text: /Fran Former \(deactivated\)/
+    share = @projects.shares.find_by!(member: members(:former))
+    assert_select "form[action='#{page_share_path(@projects, share)}'] input[name=_method][value=delete]"
+    assert_select "select#level_#{share.id}", count: 0
+
+    patch page_sharing_path(pages(:plans)), params: { restricted: "1" }
+    get page_sharing_path(pages(:plans))
+    assert_select "li", text: /Fran Former \(deactivated\)/
+
+    delete page_share_path(@projects, share)
+    assert_not @projects.shares.exists?(member: members(:former))
   end
 
   test "the share page of a page that follows another says where its sharing comes from" do
@@ -224,6 +309,41 @@ class RestrictedPagesTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     assert_nil pages(:handbook).reload.parent_id
     assert_equal @projects, pages(:plans).reload.parent
+  end
+
+  test "the share page of a restricted page with a live public link says so at the top, and restricting offers to switch it off" do
+    link = Sharing.new(members(:owner), pages(:handbook)).create_link
+    sign_in_as members(:editor)
+
+    get page_sharing_path(pages(:handbook))
+    assert_select ".notice", count: 0, message: "an open page needs no warning"
+    assert_select "#restrict-links-note", text: /The public link on Handbook will stay on/
+    assert_select "button", text: "Restrict to named members, keep the links on"
+
+    patch page_sharing_path(pages(:handbook)), params: { restricted: "1" }
+    follow_redirect!
+    assert_select ".flash", text: /1 public link at or under it is still on/
+    assert_select ".notice", text: /The public link on Handbook is on: anyone holding it can see that page/
+
+    patch page_sharing_path(pages(:handbook)), params: { restricted: "0" }
+    patch page_sharing_path(pages(:handbook)), params: { restricted: "1", switch_off_links: "1" }
+    assert_nil Share.find_link(link.token)
+  end
+
+  test "the move dialog says a public link stays on and offers to switch it off; a drag says so too" do
+    link = Sharing.new(members(:owner), pages(:handbook)).create_link
+    sign_in_as members(:owner)
+
+    patch page_move_path(pages(:handbook)), params: { parent_id: @projects.id }, as: :json
+    assert_match "The public link on Handbook stays on", response.parsed_body["error"]
+
+    get edit_page_move_path(pages(:handbook), within: @projects.id)
+    assert_select "#move-sharing-notice", text: /The public link on Handbook stays on/
+    assert_select "form input[name=switch_off_links]"
+
+    patch page_move_path(pages(:handbook)), params: { parent_id: @projects.id, sharing_confirmed: "1", switch_off_links: "1" }
+    assert_equal @projects, pages(:handbook).reload.parent
+    assert_nil Share.find_link(link.token)
   end
 
   private

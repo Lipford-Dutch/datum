@@ -23,6 +23,10 @@ class Member < ApplicationRecord
   validates :kind, inclusion: { in: KINDS }
   validate :keeps_an_active_owner, on: :update
 
+  # A role change or (re)activation can lower what a member may see: their
+  # open table streams ask Access again (TableChannel).
+  after_update_commit :recheck_access, if: -> { saved_change_to_role? || saved_change_to_deactivated_at? }
+
   scope :active, -> { where(deactivated_at: nil) }
   scope :owners, -> { where(role: "owner") }
 
@@ -53,6 +57,9 @@ class Member < ApplicationRecord
   def viewer? = active? && role.in?(ROLES)
 
   def active? = deactivated_at.nil?
+
+  # The stream that tells this member's open subscriptions to check their access again.
+  def access_stream = "access:member:#{id}"
 
   def change_role(new_role) = update(role: new_role)
 
@@ -90,6 +97,10 @@ class Member < ApplicationRecord
   end
 
   private
+    def recheck_access
+      ActionCable.server.broadcast(access_stream, Page::Broadcasts::RECHECK)
+    end
+
     # The workspace always keeps one active owner. This runs inside the save's
     # transaction, which SQLite begins IMMEDIATE, so two requests that would
     # each remove one of the last two owners are checked one after the other.

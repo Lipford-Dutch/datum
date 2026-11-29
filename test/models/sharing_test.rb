@@ -150,6 +150,45 @@ class SharingTest < ActiveSupport::TestCase
     assert_empty Sharing.move_notice(@plans, nil), "a page with its own list keeps it wherever it goes"
   end
 
+  test "moving a page with public links under a restricted page says the links stay on, naming what the mover may see" do
+    Sharing.new(members(:owner), @projects).restrict
+    Sharing.new(members(:owner), @handbook).create_link
+    child = Page.add(parent: @handbook, created_by: members(:owner), title: "Hidden child")
+    Sharing.new(members(:owner), child).restrict
+    Sharing.new(members(:owner), child).create_link
+
+    notice = Sharing.move_notice(@handbook, @projects, member: members(:editor))
+    assert_includes notice, "The public links on Handbook and 1 other page stay on: anyone holding them can still see " \
+      "those pages and what is under them, whoever is on the list."
+    assert_includes Sharing.move_notice(@handbook, @projects, member: members(:owner)).last, "on Handbook and Hidden child stay on"
+    assert_nil Sharing.move_links_notice(pages(:plans), @projects), "a move within the same restriction changes nothing"
+  end
+
+  test "a move can switch off, in the same step, the links the mover may edit; the others stay on" do
+    Sharing.new(members(:owner), @projects).restrict
+    Sharing.new(members(:owner), @projects).add(members(:editor), "edit")
+    mine = Sharing.new(members(:owner), @handbook).create_link
+    child = Page.add(parent: @handbook, created_by: members(:owner), title: "Hidden child")
+    Sharing.new(members(:owner), child).restrict
+    theirs = Sharing.new(members(:owner), child).create_link
+
+    @handbook.move_to(parent: @projects, sharing_confirmed: true, switch_off_links: true, by: members(:editor))
+
+    assert_nil Share.find_link(mine.token)
+    assert Share.find_link(theirs.token), "a link on a page the mover cannot edit is not theirs to switch off"
+  end
+
+  test "restricting a page leaves its public link on, unless asked to switch it off" do
+    link = Sharing.new(members(:owner), @handbook).create_link
+    Sharing.new(members(:owner), @handbook).restrict
+    assert Share.find_link(link.token)
+    assert Access.new(nil, link: Share.find_link(link.token)).allow?(:view, @handbook.reload)
+
+    Sharing.new(members(:owner), @handbook).open
+    Sharing.new(members(:owner), @handbook).restrict(switch_off_links: true)
+    assert_nil Share.find_link(link.token)
+  end
+
   test "a restored page whose parent is gone keeps the members it was restricted to" do
     sharing = Sharing.new(members(:owner), @projects)
     sharing.restrict
@@ -195,10 +234,15 @@ class SharingTest < ActiveSupport::TestCase
   end
 
   test "a change of sharing reloads the page's branch, and a rename reaches only who may see the page" do
-    assert_turbo_stream_broadcasts(Page::Broadcasts::TREE_STREAM, count: 1) { Sharing.new(members(:owner), @projects).restrict }
+    assert_turbo_stream_broadcasts(Page::Broadcasts::TREE_STREAM, count: 2) { Sharing.new(members(:owner), @projects).restrict } # its branch and the shared group
 
     assert_no_turbo_stream_broadcasts(Page::Broadcasts.stream_for(members(:editor))) { @plans.update!(title: "Secret plans") }
     assert_turbo_stream_broadcasts(Page::Broadcasts.stream_for(members(:owner)), count: 1) { @plans.update!(title: "Plans") }
+  end
+
+  test "a change of sharing reloads every sidebar's shared-with-you group, naming no page" do
+    signals = capture_turbo_stream_broadcasts(Page::Broadcasts::TREE_STREAM) { Sharing.new(members(:owner), @plans).restrict }
+    assert_includes signals.map { it["target"] }, Page::Broadcasts::SHARED_BRANCH
   end
 
   test "a change of sharing tells the streams of the tables under the page to check their members" do

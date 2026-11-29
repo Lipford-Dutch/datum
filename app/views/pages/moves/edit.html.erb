@@ -35,6 +35,13 @@
             params: { parent_id: @within&.id, before_id: "first", **confirmed }, form: confirm,
             aria: { label: "Move #{here}, first", describedby: ("move-sharing-notice" if @sharing_notice.any?) } %>
     </div>
+    <% if @links_notice %>
+      <div class="dialog__row">
+        <%= button_to "Move here, last, and switch the links off", page_move_path(@page), method: :patch, class: "button",
+              params: { parent_id: @within&.id, before_id: "", switch_off_links: 1, **confirmed }, form: confirm,
+              aria: { describedby: "move-sharing-notice" } %>
+      </div>
+    <% end %>
   <% end %>
 
   <% if @pages.any? %>

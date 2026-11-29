@@ -16,9 +16,57 @@ class Sharing
     @page = page
   end
 
+  # The pages at or under :id, walked down through pages (rows have no links).
+  PAGES_BELOW = <<~SQL.squish
+    WITH RECURSIVE down(id, kind, depth) AS (
+      SELECT id, kind, 0 FROM pages WHERE id = :id
+      UNION ALL
+      SELECT pages.id, pages.kind, down.depth + 1 FROM pages JOIN down ON pages.parent_id = down.id
+      WHERE down.kind = 'page' AND down.depth < #{Page::Tree::WALK_LIMIT}
+    )
+    SELECT id FROM down
+  SQL
+
+  # The public links switched on at page or anywhere under it. A public link
+  # is an explicit grant on its own page: restricting the page, or moving it
+  # under a restricted page, leaves it on until someone switches it off.
+  def self.links_below(page)
+    return Share.none if page.row?
+
+    ids = Page.connection.select_values(Page.sanitize_sql([ PAGES_BELOW, { id: page.id } ]))
+    Share.links.switched_on.where(page_id: ids).includes(:page)
+  end
+
+  # A sentence saying these links are on (:now), stay on (:stays) or will
+  # stay on (:will_stay), naming the linked pages member may see and counting
+  # the rest; nil when there are none.
+  def self.links_sentence(member, links, tense: :stays)
+    links = links.to_a
+    return if links.empty?
+
+    access = Access.new(member)
+    seen, unseen = links.map(&:page).partition { access.allow?(:view, it) }
+    places = seen.map(&:name)
+    places << "#{unseen.size} other #{"page".pluralize(unseen.size)}" if unseen.any?
+    one = links.one?
+    state = { now: one ? "is on" : "are on", stays: one ? "stays on" : "stay on", will_stay: "will stay on" }.fetch(tense)
+    "The public #{one ? "link" : "links"} on #{places.to_sentence} #{state}: anyone holding #{one ? "it" : "them"} " \
+      "can #{"still " unless tense == :now}see #{one ? "that page and what is under it" : "those pages and what is under them"}, " \
+      "whoever is on the list."
+  end
+
+  # Switches off the links among links on pages member may edit; returns how
+  # many stay on because they may not.
+  def self.switch_off_links(member, links)
+    access = Access.new(member)
+    mine, others = links.to_a.partition { access.allow?(:edit, it.page) }
+    Share.where(id: mine.map(&:id)).update_all(revoked_at: Time.current) if mine.any?
+    others.size
+  end
+
   # What a move of page into parent (nil: the top level) would change about
-  # who can see it, as sentences for the mover; empty when nothing changes.
-  def self.move_notice(page, parent)
+  # who can see it, as sentences for member; empty when nothing changes.
+  def self.move_notice(page, parent, member: Current.member)
     return [] if page.row?
 
     notes = []
@@ -33,7 +81,18 @@ class Sharing
     end
     gained = link_pages([ path.first ] + parent_path) - link_pages(path)
     gained.each { notes << "Anyone with the public link of #{it.name} will see it." }
-    notes
+    notes << move_links_notice(page, parent, member: member)
+    notes.compact
+  end
+
+  # When a move puts page under a different restricted page, the public links
+  # at or under it stay on: said in a sentence, or nil.
+  def self.move_links_notice(page, parent, member: Current.member)
+    return if page.row? || page.self_and_ancestors.first.restricted?
+
+    before = page.self_and_ancestors.find(&:restricted?)
+    after = parent&.self_and_ancestors&.find(&:restricted?)
+    links_sentence(member, links_below(page)) if after && after != before
   end
 
   # Before page goes to the top level by itself (a restore whose parent is
@@ -55,11 +114,13 @@ class Sharing
 
   def inherited? = decider.present? && decider != page
 
-  # The members on the deciding list, with their shares, by name.
+  # The members on the deciding list, with their shares, by name. A
+  # deactivated member's share is listed too: it lets nobody in now, but
+  # would again on reactivation, so it stays visible and removable.
   def member_shares
     return Share.none unless decider
 
-    decider.shares.for_members.joins(:member).merge(Member.active).includes(:member).order("members.name")
+    decider.shares.for_members.joins(:member).includes(:member).order("members.name")
   end
 
   # The public link switched on for this page, if any.
@@ -75,10 +136,13 @@ class Sharing
 
   # Gives the page its own list: the list it inherited, if any, and the
   # member restricting it with edit, so they never lock themselves out.
-  def restrict
+  # Public links at or under it stay on unless switch_off_links (only those
+  # on pages the member may edit).
+  def restrict(switch_off_links: false)
     change do
       next if page.restricted?
 
+      Sharing.switch_off_links(member, Sharing.links_below(page)) if switch_off_links
       inherited = Access.decider(page)
       inherited&.shares&.for_members&.find_each { put(it.member_id, it.level) }
       put(member.id, "edit") unless member.owner?

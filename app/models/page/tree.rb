@@ -122,11 +122,14 @@ module Page::Tree
   # descendants, or in the trash, or one that would put the page or anything
   # under it deeper than MAX_DEPTH. A move that changes who can see the page
   # (Sharing.move_notice) needs sharing_confirmed: the mover was told first.
-  def move_to(parent:, before: nil, sharing_confirmed: false)
+  # switch_off_links: the public links at or under the page that the mover
+  # (by) may edit are switched off in the same step.
+  def move_to(parent:, before: nil, sharing_confirmed: false, switch_off_links: false, by: Current.member)
     transaction do
       self.class.uncached do
         check_move_into(parent)
-        check_sharing_confirmed(parent) unless sharing_confirmed
+        check_sharing_confirmed(parent, by) unless sharing_confirmed
+        Sharing.switch_off_links(by, Sharing.links_below(self)) if switch_off_links
         siblings = self.class.where(parent_id: parent&.id).where.not(id: id).ordered.to_a
         index = siblings.index { it.id == before&.id } || siblings.size
         siblings.insert(index, self)
@@ -157,8 +160,8 @@ module Page::Tree
       raise InvalidMove, self.class.too_deep_message if path.size + subtree_height > MAX_DEPTH
     end
 
-    def check_sharing_confirmed(parent)
-      notice = Sharing.move_notice(self, parent)
+    def check_sharing_confirmed(parent, by)
+      notice = Sharing.move_notice(self, parent, member: by)
       return if notice.empty?
 
       raise InvalidMove, "Moving #{name} there changes who can see it. #{notice.join(" ")} Use Move to… to see this and confirm"

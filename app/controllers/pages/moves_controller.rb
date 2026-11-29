@@ -10,12 +10,14 @@ class Pages::MovesController < ApplicationController
   def edit
     raise ActiveRecord::RecordNotFound if @page.row? # a row moves within its table, by position
 
-    @within = find_parent(:view, params.key?(:within) ? params[:within] : @page.parent_id)
+    # By default, the nearest page above it the member may see, or the top level.
+    @within = params.key?(:within) ? find_parent(:view, params[:within]) : access.visible_ancestors(@page).last
     @batch = [ params[:batch].to_i, 1 ].max
     @pages = access.children_of(@within).where.not(id: @page.id)
       .offset((@batch - 1) * Page::BRANCH_SIZE).limit(Page::BRANCH_SIZE + 1).to_a
     @can_move_here = @within != @page && (@within.nil? || @within.page?) && access.allow?(:edit, @within)
     @sharing_notice = @can_move_here ? Sharing.move_notice(@page, @within) : []
+    @links_notice = Sharing.move_links_notice(@page, @within) if @can_move_here
     siblings = access.children_of(@page.parent)
     @previous = siblings.where("(position, id) < (?, ?)", @page.position, @page.id).reorder(position: :desc, id: :desc).first
     @later = siblings.where("(position, id) > (?, ?)", @page.position, @page.id).limit(2).to_a
@@ -26,7 +28,8 @@ class Pages::MovesController < ApplicationController
     return move_row if @page.row?
 
     parent = find_parent(:edit, params[:parent_id])
-    @page.move_to(parent: parent, before: before_in(parent), sharing_confirmed: params[:sharing_confirmed].present?)
+    @page.move_to(parent: parent, before: before_in(parent), sharing_confirmed: params[:sharing_confirmed].present?,
+      switch_off_links: params[:switch_off_links].present?)
     respond_to do |format|
       format.html { redirect_to @page, notice: "#{@page.name} is moved." }
       format.json { head :no_content }

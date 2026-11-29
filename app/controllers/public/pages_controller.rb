@@ -8,6 +8,7 @@ class Public::PagesController < Public::BaseController
   prepend_view_path Rails.root.join("app/views/public/overrides") # files in a body go through the link
 
   helper_method :link, :public_path_for
+  before_action :html_only # a page through a link is HTML and nothing else; any other format is 404
 
   def show
     @page = find_page(:view, params[:id] || link&.page_id)
@@ -23,6 +24,10 @@ class Public::PagesController < Public::BaseController
   end
 
   private
+    def html_only
+      raise ActiveRecord::RecordNotFound unless request.format.html?
+    end
+
     def show_table
       @fields = public_fields(@page)
       @rows = Rows::Query.new(@page, member: nil, access: access, offset: (@batch - 1) * ROWS_PER_PAGE, limit: ROWS_PER_PAGE).result

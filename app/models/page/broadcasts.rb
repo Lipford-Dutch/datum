@@ -22,6 +22,9 @@ module Page::Broadcasts
   # The stream every sidebar hears branch signals on.
   TREE_STREAM = :page_tree
 
+  # The sidebar group of pages shared with a member under a page they cannot see.
+  SHARED_BRANCH = "page_children_shared".freeze
+
   # The message that tells a table's subscribers to check their access again.
   RECHECK = { event: "access" }.freeze
 
@@ -53,6 +56,7 @@ module Page::Broadcasts
   # subscribers again.
   def signal_sharing_changed
     signal_branches(parent_id) unless row?
+    signal_shared_group
     recheck_tables
   end
 
@@ -60,6 +64,7 @@ module Page::Broadcasts
     def broadcast_tree_changes
       signal_moves unless row?
       recheck_tables if !row? && (saved_change_to_parent_id? || saved_change_to_trashed_at?)
+      signal_shared_group if restricted? && (saved_change_to_parent_id? || saved_change_to_trashed_at? || saved_change_to_title?)
       self.tree_moved = false
       broadcast_name if saved_change_to_title?
     end
@@ -91,6 +96,12 @@ module Page::Broadcasts
           Turbo::StreamsChannel.broadcast_action_to Page::Broadcasts.stream_for(member), action: :reload_branch, target: target
         end
       end
+    end
+
+    # Every sidebar's "Shared with you" group reloads through Access; the
+    # signal names no page.
+    def signal_shared_group
+      Turbo::StreamsChannel.broadcast_action_to TREE_STREAM, action: :reload_branch, target: SHARED_BRANCH
     end
 
     def recheck_tables

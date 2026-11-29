@@ -418,14 +418,36 @@ Rules that hold the design together:
   When who may see a table can change (its sharing, a move, the trash), its
   table stream gets `{ event: "access" }`: each subscription asks Access
   again and stops streaming if the answer is no, and the message is not
-  passed on to the grid. The member's next request is a 404.
+  passed on to the grid. A change to a member's role or activation sends the
+  same on that member's own stream (`Member#access_stream`), which every one
+  of their table subscriptions also hears, so a demoted owner stops hearing
+  a table restricted away from them. The member's next request is a 404.
 - **Changing sharing** goes through `Sharing` (`app/models/sharing.rb`),
   for members who may edit the page, in an IMMEDIATE transaction that reads
   uncached. Restricting adds the member who restricts with `edit` (an owner
   needs no share), and a child's own list starts as a copy of the list it
   inherited. Members are added only to a page's own list; a page that
   follows another says so and links to it. No one but an owner can change
-  their own share. Opening a page removes its list.
+  their own share. Opening a page removes its list. A deactivated member's
+  share is listed, marked, and removable: it lets nobody in, but would again
+  on reactivation, and a child's own list copies it like any other.
+- **"Shared with you."** A member on a page's list but not on its parent's
+  cannot reach it through the tree. The sidebar lists such pages under
+  "Shared with you" (`Access#outside_tree`: restricted pages with a share
+  for them whose parent is in the hidden set; one query, 200 at most), and
+  the "Move to…" dialog starts from the nearest page above it they may see,
+  or the top level. Breadcrumbs, the move dialog and the trash name only
+  ancestors the member may see (`Access#visible_ancestors`).
+- **Removing a page.** A member may move a page to the trash, or delete it
+  for good, only if they may edit every page under it (rows follow their
+  table and are not checked one by one): `Access#allow_below?`, one query
+  walked down from the page, read inside the transaction that removes it.
+  Otherwise: "This page holds pages you cannot change. Ask an owner to
+  delete it." The trade: that sentence admits that some page the member
+  cannot see exists under a page they edit, and nothing more (not its name,
+  how many, or where); without it, an editor could take a page away from
+  the members it was restricted to without ever seeing it. Owners are never
+  refused, and neither is the 30-day purge.
 - **Moves.** A move that changes who can see a page (it starts or stops
   following a restricted page, or comes under a public link) is said in the
   "Move to…" dialog before the member confirms; a drag in the sidebar is
@@ -438,13 +460,22 @@ Rules that hold the design together:
   on its own.
 - **Public links.** One switched-on link per page (`shares` with
   `token_digest`, `revoked_at`); making a new one switches the old one off.
+  A link is an explicit grant on its own page, like a member share below a
+  restricted parent: restricting its page, or moving it (or a page above
+  it) under a restricted page, leaves it on until someone switches it off.
+  So every notice says so: restricting a page, or a move under a restricted
+  page, with links at or under it names the linked pages the member may see,
+  counts the rest, and offers to switch them off in the same step (those on
+  pages the member may edit; the others stay on). The share page of a
+  restricted page with a live link says so at the top.
   The token is `?token=` (masked in the log), shown once with "Copy link",
   and only its SHA-256 digest is kept. `Access.new(nil, link:)` views the
   linked page and everything under it up to the first restricted page below
   it, never edits, and nothing in the trash. `/public?token=` is the linked
   page, `/public/pages/:id?token=` a page, table or row under it, and
   `/public/files/:signed_id?token=` a file held by a page the link reaches,
-  streamed through the app. They show no sidebar, no member names (person
+  streamed through the app. Public pages answer HTML only; any other format
+  is 404. They show no sidebar, no member names (person
   fields are left out), no forms and no scripts; they send
   `X-Robots-Tag: noindex, nofollow`, a robots meta tag and
   `Referrer-Policy: no-referrer`. Requests are limited to 300 a minute per

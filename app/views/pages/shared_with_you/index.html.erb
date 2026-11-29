@@ -1,0 +1,8 @@
+<turbo-frame id="<%= Page::Broadcasts::SHARED_BRANCH %>" target="_top">
+  <% if @pages.any? %>
+    <h2 class="sidebar__title sidebar__subtitle" id="shared-with-you">Shared with you</h2>
+    <div role="tree" aria-labelledby="shared-with-you" class="tree" data-controller="tree" data-action="keydown->tree#keydown">
+      <%= render partial: "pages/tree/item", collection: @pages, as: :page, locals: { editable: false } %>
+    </div>
+  <% end %>
+</turbo-frame>

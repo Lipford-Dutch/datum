@@ -25,6 +25,7 @@ Rails.application.routes.draw do
   # Pages. Every controller here asks Access and answers 404 when it says no.
   get "tree" => "pages/trees#show", as: :page_tree
   get "tree/children" => "pages/children#index", as: :root_page_children
+  get "tree/shared" => "pages/shared_with_you#index", as: :shared_with_you # M9: pages the tree cannot reach
   resources :tables, only: :create
   resources :pages, only: %i[ show create update destroy ] do
     scope module: :pages do

@@ -15,8 +15,9 @@ class Pages::SharingsController < ApplicationController
   def update
     sharing = Sharing.new(Current.member, @page)
     if params[:restricted] == "1"
-      sharing.restrict
-      redirect_to page_sharing_path(@page), notice: "#{@page.name} is restricted to the members below."
+      links = Sharing.links_below(@page).to_a
+      sharing.restrict(switch_off_links: params[:switch_off_links] == "1")
+      redirect_to page_sharing_path(@page), notice: "#{@page.name} is restricted to the members below.#{links_said(links)}"
     else
       sharing.open
       redirect_to page_sharing_path(@page), notice: "#{@page.name} no longer has its own list."
@@ -26,6 +27,14 @@ class Pages::SharingsController < ApplicationController
   end
 
   private
+    # What became of the public links at or under the page.
+    def links_said(links)
+      return "" if links.empty?
+
+      on = Share.where(id: links.map(&:id)).switched_on.count
+      on.zero? ? " Its public links are off." : " #{on} public #{"link".pluralize(on)} at or under it #{on == 1 ? "is" : "are"} still on."
+    end
+
     def set_page
       @page = find_page(:edit, params[:page_id])
     end

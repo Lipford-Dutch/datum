@@ -109,6 +109,17 @@ class PublicLinkTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a public page answers HTML only; any other format is 404" do
+    %w[json xml txt].each do |format|
+      get public_page_path(pages(:plans), format: format, token: @token)
+      assert_response :not_found, format
+      get public_link_page_path(format: format, token: @token)
+      assert_response :not_found, format
+    end
+    get public_page_path(pages(:plans), token: @token), headers: { "Accept" => "application/json" }
+    assert_response :not_found
+  end
+
   test "the raw token is in no log and no database table" do
     get @url
     get public_page_path(@jobs.roof, token: @token)

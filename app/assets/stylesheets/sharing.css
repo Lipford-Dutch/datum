@@ -29,3 +29,6 @@
 
 /* The share page: a hint under a button keeps its distance. */
 .button_to + .hint, .inline-form + .hint { margin-top: var(--space-2); }
+
+/* "Shared with you" in the sidebar, below the tree. */
+.sidebar__subtitle { margin-top: var(--space-4); }

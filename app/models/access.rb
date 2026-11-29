@@ -40,6 +40,21 @@ class Access
     SELECT id FROM hidden
   SQL
 
+  # Whether any page under :id is restricted without an edit share for the
+  # member, walked down through pages (a table's rows follow it, so none is
+  # walked), trashed ones too.
+  LOCKED_BELOW = <<~SQL.squish
+    WITH RECURSIVE down(id, kind, restricted, depth) AS (
+      SELECT id, kind, restricted, 0 FROM pages WHERE id = :id
+      UNION ALL
+      SELECT pages.id, pages.kind, pages.restricted, down.depth + 1 FROM pages JOIN down ON pages.parent_id = down.id
+      WHERE down.kind = 'page' AND down.depth < #{Page::Tree::WALK_LIMIT}
+    )
+    SELECT 1 FROM down WHERE down.depth > 0 AND down.restricted AND down.id NOT IN (
+      SELECT shares.page_id FROM shares WHERE shares.member_id = :member_id AND shares.level = 'edit')
+    LIMIT 1
+  SQL
+
   attr_reader :member, :link
 
   # member: who is asking (nil: nobody signed in). link: a public link that
@@ -82,6 +97,17 @@ class Access
     else
       path.none?(&:trashed?) && grants?(level, path)
     end
+  end
+
+  # May this member edit every page under page: what moving it to the trash,
+  # or deleting it for good, needs besides editing the page itself. Owners
+  # always may. One query, walked down from the page.
+  def allow_below?(page)
+    checked!
+    return false unless member&.editor?
+    return true if member.owner?
+
+    Page.connection.select_value(Page.sanitize_sql([ LOCKED_BELOW, { id: page.id, member_id: member.id } ])).nil?
   end
 
   # The ancestors of page this member or link may view, top level first:
@@ -128,6 +154,18 @@ class Access
     return children if member&.owner?
 
     children.where(restricted: false).or(children.where(id: shares(:view).select(:page_id)))
+  end
+
+  # The live pages this member may see whose parent they may not, by title:
+  # each is restricted with a share for them, under a page restricted away
+  # from them, so the tree cannot reach it ("Shared with you" in the
+  # sidebar). One query; the caller limits it.
+  def outside_tree
+    checked!
+    return Page.none unless member&.viewer? && !member.owner?
+
+    Page.live.where(restricted: true, id: shares(:view).select(:page_id))
+      .where("pages.parent_id IN (#{HIDDEN_IDS})", hidden_binds(:view)).order(:title, :id)
   end
 
   # The live rows of a table this member or link may see. Asked once, for
