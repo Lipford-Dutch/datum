@@ -7,11 +7,20 @@ that other apps (a CRM, a scheduler, agent tools) can read from and write to.
 For small teams who would otherwise pay per seat for a hosted tool.
 
 ## Status
-seed, no code yet. Last touched 2026-11-29. Features, stack and architecture
-are not decided; `docs/PLAN.md` does not exist until they are.
+planned, no code yet. Last touched 2026-11-29. The shape and stack are decided
+(`docs/PLAN.md` §2): a Notion-style workspace where tables lead, Rails 8 with
+Hotwire on SQLite. Research, the feature matrix and milestones are not written.
+
+## Pointers
+- `CONTEXT.md` — the glossary. Use its words (table, row, field, view, rule) in code, UI and docs.
+- `docs/PLAN.md` — goal, decisions, what is not in v1, the demo workspace, open questions.
+- `docs/adr/` — decisions that are hard to reverse.
 
 ## Conventions & Gotchas
 - Nothing in the build or at runtime may need a paid service.
-- Stands alone: it must install and run without any other project.
+- Stands alone: it must install and run without any other project. Other
+  programs reach it through the API, webhooks and MCP, never the SQLite file.
+- The formula engine is a plain Ruby library with no knowledge of Rails or
+  datum's models (ADR 0002).
 - Commits: `<type>: <description>`. The author is the person who ran the
   session; no tool credits and no co-author trailers.
