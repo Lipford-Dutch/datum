@@ -164,6 +164,74 @@ expect "$(request PATCH "/pages/$child_id" -H "X-CSRF-Token: $csrf" --data-urlen
 request GET "/pages/$child_id" >/dev/null
 grep -q "Site visits" "$scratch/body.html" || fail "the viewer's rename changed the title"
 
+# M4: a table, its fields and rows through the JSON the grid uses, as the
+# owner; then the viewer's write is refused.
+
+# json METHOD PATH [JSON]: a JSON request with the session's CSRF token ($csrf).
+json() {
+  if [ $# -ge 3 ]; then
+    request "$1" "$2" -H "X-CSRF-Token: $csrf" -H "Accept: application/json" -H "Content-Type: application/json" --data "$3"
+  else
+    request "$1" "$2" -H "X-CSRF-Token: $csrf" -H "Accept: application/json"
+  fi
+}
+
+# json_value KEY...: a value from the last JSON response, by keys and list indexes.
+json_value() {
+  ruby -rjson -e 'puts JSON.parse(File.read(ARGV.shift)).dig(*ARGV.map { |k| k.match?(/\A\d+\z/) ? k.to_i : k })' "$scratch/body.html" "$@"
+}
+
+# rows QUERY_ARGS...: the table's rows, as "title,title,..." and the total.
+rows() {
+  request GET "/pages/$table_id/rows.json" -G "$@" >/dev/null
+  ruby -rjson -e 'body = JSON.parse(File.read(ARGV[0])); puts "#{body["rows"].map { _1["title"] }.join(",")} #{body["total"]}"' "$scratch/body.html"
+}
+
+expect "$(request DELETE /session -H "X-CSRF-Token: $csrf")" "303 $base/session/new" "the viewer signs out"
+expect "$(sign_in "$email" "$password")" "302 $base/" "the owner signs in for tables"
+request GET / >/dev/null
+csrf="$(meta_token)"
+created="$(request POST /tables -H "X-CSRF-Token: $csrf")"
+case "$created" in "302 $base/pages/"*) echo "ok: the owner creates a table" ;; *) fail "creating a table: got \"$created\"" ;; esac
+table_id="${created##*/}"
+expect "$(json POST "/pages/$table_id/fields" '{"field":{"name":"Price","type":"number","options":{"decimals":2}}}')" \
+  "201 " "the owner adds a number field"
+price="$(json_value field key)"
+expect "$(json POST "/pages/$table_id/fields" '{"field":{"name":"Status","type":"single_select","options":{"choices":["Open","Done"]}}}')" \
+  "201 " "the owner adds a select field"
+status="$(json_value field key)"
+open="$(json_value field options choices 0 id)"
+done_id="$(json_value field options choices 1 id)"
+request GET "/pages/$table_id/rows.json" >/dev/null
+name="$(json_value fields 0 key)"
+
+for row in "Roof 1200 $open" "Fence 450.5 $done_id" "Gate 80 $open"; do
+  set -- $row
+  expect "$(json POST "/pages/$table_id/rows" "{\"values\":{\"$name\":\"$1\",\"$price\":$2,\"$status\":\"$3\"}}")" \
+    "201 " "the owner adds the row $1 through JSON"
+done
+gate_id="$(json_value row id)"
+
+expect "$(rows --data-urlencode "sorts=[{\"field\":\"$price\",\"direction\":\"desc\"}]")" "Roof,Fence,Gate 3" \
+  "the rows read back sorted by price, highest first"
+expect "$(rows --data-urlencode "filters=[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}]" \
+  --data-urlencode "sorts=[{\"field\":\"$price\"}]")" "Gate,Roof 2" "the open rows read back sorted by price"
+expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"95.5\"}}")" "200 " "the owner changes one cell"
+expect "$(json_value row values "$price")" "95.5" "the changed cell reads back"
+expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"lots\"}}")" "422 " "a bad value is refused"
+expect "$(json_value errors 0)" "Price is not a number: write it like 1234.5 or 1,234.5." "the refusal is a sentence naming the field"
+expect "$(request GET "/pages/$table_id/rows.json" -G --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"; DROP TABLE pages\"}]")" \
+  "422 " "a filter with an operator Price does not have is refused"
+
+expect "$(request DELETE /session -H "X-CSRF-Token: $csrf")" "303 $base/session/new" "the owner signs out"
+expect "$(sign_in "$viewer_email" "$password")" "302 $base/" "the viewer signs in"
+request GET / >/dev/null
+csrf="$(meta_token)"
+expect "$(rows)" "Roof,Fence,Gate 3" "the viewer reads the rows"
+expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"1\"}}")" "404 " "the viewer's write is refused"
+expect "$(rows --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"=\",\"value\":95.5}]")" "Gate 1" \
+  "the viewer's write changed nothing"
+
 stop_server
 
 echo "accept: PASS"

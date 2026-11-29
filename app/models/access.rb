@@ -10,6 +10,10 @@
 class Access
   LEVELS = %i[view edit].freeze
 
+  # Raised by the objects that change data (Rows::Write, Fields::Shape) when
+  # the member may not; controllers have already answered 404 by then.
+  class Denied < StandardError; end
+
   attr_reader :member
 
   def initialize(member)
@@ -41,11 +45,20 @@ class Access
     role_allows?(:view, []) ? Page.live : Page.none
   end
 
-  # The live children of parent (nil: the top level) this member may see, in order.
+  # The live children of parent (nil: the top level) this member may see, in
+  # order. Rows are not among them: a table lists its rows through rows_of.
   def children_of(parent)
     return Page.none unless allow?(:view, parent)
 
-    Page.untrashed.where(parent_id: parent&.id).ordered
+    Page.untrashed.not_rows.where(parent_id: parent&.id).ordered
+  end
+
+  # The live rows of a table this member may see. Asked once, for the table:
+  # rows follow their table, so no row is walked on its own.
+  def rows_of(table)
+    return Page.none unless table&.table? && allow?(:view, table)
+
+    table.live_rows
   end
 
   # The trashed pages this member could edit: what the trash screen lists.

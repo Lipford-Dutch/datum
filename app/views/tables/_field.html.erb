@@ -1,0 +1,16 @@
+<%# One field of a table, on one line. Its controls load when it is opened (Pages::FieldsController#edit). %>
+<% type = field.value_type %>
+<li class="list__item field-item" id="<%= dom_id(field) %>" data-field-key="<%= field.key %>">
+  <div class="list__main">
+    <span class="field-item__name"><%= field.name %></span>
+    <span class="muted label"><%= type.label %><%= " · primary field, the row's title" if field.primary? %><%= field_options_summary(field) %></span>
+  </div>
+  <% if editable %>
+    <details class="field-item__edit">
+      <summary class="button button--quiet" aria-label="Change <%= field.name %>">Change</summary>
+      <turbo-frame id="<%= dom_id(field, :controls) %>" src="<%= edit_page_field_path(field.table, field) %>" loading="lazy" target="_top">
+        <p class="muted">Loading…</p>
+      </turbo-frame>
+    </details>
+  <% end %>
+</li>

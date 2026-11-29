@@ -25,11 +25,21 @@ Rails.application.routes.draw do
   # Pages. Every controller here asks Access and answers 404 when it says no.
   get "tree" => "pages/trees#show", as: :page_tree
   get "tree/children" => "pages/children#index", as: :root_page_children
+  resources :tables, only: :create
   resources :pages, only: %i[ show create update destroy ] do
     scope module: :pages do
       resources :children, only: :index
       resource :body, only: :update
       resource :move, only: %i[ edit update ]
+      # A table's fields and rows, and a row's values. The grid's JSON is here too.
+      resources :fields, only: %i[ edit create update destroy ] do
+        scope module: :fields do
+          resource :retype, only: %i[ edit update ]
+          resource :move, only: :update
+        end
+      end
+      resources :rows, only: %i[ index create ]
+      resource :values, only: :update
     end
   end
   resource :trash, only: %i[ show destroy ]

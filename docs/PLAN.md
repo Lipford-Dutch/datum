@@ -245,6 +245,138 @@ Rules that hold the design together:
   while a file uploads; autosave waits for that to clear. Nothing else
   needed a workaround; checklists remain unavailable as `RESEARCH.md` §1 says.
 
+### Tables, fields and rows (settled in M4)
+
+- **Kinds.** A table is a page (`kind` `table`) whose children are its rows
+  (`kind` `row`) and nothing else; a row's parent is always a table, and a
+  row holds no pages (its body is where its notes go). A table and a page sit
+  at the top level or in a page. A table keeps one level free for its rows,
+  so it cannot be added or moved to `MAX_DEPTH`. Rows never move out of their
+  table; within it they move by position.
+- **Rows stay out of the tree's lists.** `Page.live` (home's recent list)
+  and `Access#children_of` (the sidebar, the move dialog) exclude rows, and
+  the trash walk never steps into a table's rows, so none of them grows with
+  a table's size: at 10,000 rows the sidebar answers in about 8 ms and home
+  in about 30 ms. Access is asked once, for the table (`Access#rows_of`);
+  rows are then read by `parent_id` with no walk per row. The trash lists a
+  row only when it was trashed on its own; trashing a table writes one page.
+  Deleting a table for good takes its rows (trashed ones too), their files and
+  their changes in a few statements per 500 rows, not one destroy each.
+- **Fields** (`Field`) belong to a table: `key`, `name` (unique in the table
+  ignoring capitals), `type`, `position`, `primary`, `options` (JSON). The key
+  is `f` and the field's id, set once the id is known; SQLite's AUTOINCREMENT
+  never reuses an id, so a deleted field's key is never issued again. The
+  primary field is created with the table ("Name"): text, first, never
+  deleted, retyped or moved, and its value is the row's title, which the
+  write path keeps in `pages.title`.
+- **Field types** are classes in `app/models/field/types`, named in
+  `Field::TYPES` (the registry). Each casts a submitted value (raising
+  `Field::Type::Invalid` with a sentence that names the field), reads,
+  formats, sends as JSON, describes its options, and declares its filter
+  operators and whether it sorts; filter and sort SQL is built in the type
+  from its own key. A new type (link, lookup, rollup, formula in M6) is a new
+  class and a new name in the list.
+- **Stored values.** Blank is no key at all: a blank value removes its key,
+  and an empty checkbox, multi select or attachment stores nothing.
+- **Numbers** are read through `BigDecimal`, rounded half up to the field's
+  decimal places when it has them (currency: 2 unless set; number and
+  percent: as entered), limited to 15 significant digits and below 10^15, and
+  stored as a JSON integer or float, which reads back exactly at that size.
+  Text is digits with an optional sign, decimal point and exponent; a comma
+  only as a thousands separator in its place (`1,234,567.89`). Anything else
+  (`1,5`, `1 000 000`, `12,34`) is refused with a sentence that says how to
+  write it, never guessed at, and so is an exponent that would overflow or
+  underflow. A currency symbol may be written once, at the start (after any
+  sign) or the end, and may not hold a digit, `.`, `,`, `+`, `-` or `e`. A
+  percent sign may end a percent. A float from JSON is rounded to 15
+  significant digits rather than refused (`0.30000000000000004` stores 0.3).
+  Percent stores the number shown (50 means 50%).
+- **Dates** are `YYYY-MM-DD`; with "include a time", ISO 8601 in UTC to the
+  second, and a time with no offset is read as UTC (members have no time zone
+  yet). Parsing is strict: the date must exist and the time be 00:00 to
+  23:59:59 before anything is built, so nothing rolls forward (`2026-02-30`
+  and `24:00` are refused), and the stored UTC year must be 1 to 9999. A
+  date-only field takes the date as written and ignores any time and offset.
+- **Select choices** live in the options as `{ id, name }`. An id is opaque,
+  `opt_` and 10 random characters, never reused, and no choice may be named
+  in that shape. A submitted value is an id only when it has that shape and
+  the field has it; otherwise it is a name, ignoring capitals. Retyping (and
+  later import and paste) resolves names only, never ids.
+- **People.** A person is a member id. A new value must be an active member;
+  a value stored before its member was deactivated stays, and shows as their
+  name marked "(deactivated)".
+- **Other types.** An attachment is a list of signed blob ids for files attached
+  to the row (`Page#files`); a value may name a file just uploaded or already
+  on that row, never one that belongs to something else. Autonumber keeps its
+  last number in its options; created time and updated time are the row's own
+  `created_at` and `updated_at` (a value, the title or the body counts as an
+  update). Text is one line (10,000 characters; the primary field 255), long
+  text keeps line breaks; a URL without a scheme gets `https://`, and any
+  scheme but http and https is refused.
+- **The one write path** is `Rows::Write` (`app/models/rows/write.rb`):
+  `create`, `update`, `trash`, `restore`, `move`, and for `Fields::Shape` the
+  bulk `remove_field` and `replace_field`. Its parts, called only from it,
+  are in `app/models/rows/write/`: `Cast` (values through their types),
+  `Bulk` (one field in every row), `Files`, `Log` and `Signal`. Each runs in one IMMEDIATE
+  transaction, reads uncached, asks Access about the page as it is inside the
+  transaction, merges only the changed keys with `json_patch` in SQL, logs one
+  change per changed field, and calls `after_write`, the one hook where M6
+  recalculates and M11 queues webhooks. After commit it broadcasts
+  `{ event, row, changed: { key: value }, by }` on the table's stream
+  (`TableChannel`, which only members who may view the table can join).
+  `Page::Row` has no writer for `vals`, and
+  `test/integration/one_write_path_test.rb` fails if any other file assigns
+  it. A row's title and trash go through it from the page screens too.
+- **Stale forms.** A write may name the values the member saw (`expected`).
+  Then a field whose submitted value is what the form showed (the type's
+  input of the expected value) is dropped before it is cast, so a value that
+  would not read back exactly (a price shown at fewer places, say) is never
+  written as the member's change. A field they did not change is left alone, so a row form left open
+  never undoes someone else's change to another field, and a field they
+  changed that someone else changed first answers 409 and says so. The grid
+  sends only the cells it changes.
+- **Changes** (`changes`): page, field key, old and new value (JSON; nil is
+  blank), member, time. On a row they are values; on a table they are field
+  definitions (`{ name, type, options }`, or `position` for a move), so
+  adding, renaming, moving, retyping and deleting a field are logged too.
+- **Changing a table's shape** goes through `Fields::Shape`: add, rename,
+  move (the primary field stays first), delete (the key is removed from every
+  row, trashed rows too, each value logged), edit a select's choices
+  (renaming touches no row; a removed choice is taken out of every row) and
+  retype. `preview_retype` counts the values that will not convert and
+  changes nothing; the screen shows it before the member confirms. A retype
+  converts each value through the old type's text, blanks what will not
+  convert, and logs every value it changes. Retyping to a select with no
+  choices given keeps a select's choices or makes one per distinct value; to
+  autonumber numbers the rows in table order; to created or updated time
+  removes the stored values.
+- **Reading rows** is `Rows::Query`: filters, sorts, offset and limit (1 to
+  500), and the total. A filter or sort names a field of this table and an
+  operator its type declares, or it is refused with a sentence; values are
+  bound. Blanks sort last either way, and ties fall back to position, then id.
+  Text compares ignoring capitals (ASCII); a single select sorts in the order
+  of its choices; a person by name. Multi select and attachment do not sort.
+  10,000 rows of 30 fields filter, sort and count in about 30 ms
+  (`test/integration/rows_scale_test.rb`).
+- **The grid's JSON** (session cookie, CSRF token, Access; 401 signed out,
+  404 without access, 422 with `errors` sentences, 409 for a conflict):
+  `GET /pages/:table/rows.json` (`fields`, `rows`, `total`; `filters` and
+  `sorts` as JSON text), `POST /pages/:table/rows`,
+  `PATCH /pages/:row/values` (one or several cells), `DELETE /pages/:row`,
+  `PATCH /pages/:row/move` (`before_id`), and the fields under
+  `/pages/:table/fields`. A body of the wrong shape (values or options that
+  are not an object, a choice that is neither a name nor an id and a name) is
+  422 with a sentence, and the offset is at most 10,000,000. A row's title
+  saves only when `page[title]` is sent. A row is `{ id, title, position, values: { key:
+  value }, created_at, updated_at }`.
+- **Screens** are plain HTML until the grid: "Add a table" in the sidebar and
+  "Add a table inside" on a page; the table page lists its fields, one line
+  each, whose controls (rename, change type with the preview, move up and
+  down, delete, edit choices) load when the line is opened, so a table of
+  500 fields stays a small page; and
+  its rows 50 at a time with an "Add row" form; the row page has an input per
+  type and the body below. Field type icons wait for the grid.
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -362,11 +494,11 @@ A sketch; each milestone settles its own tables.
 | `sessions` | A signed-in browser: member, address, user agent, `last_active_at` |
 | `invites`, `password_resets` | One-time links: token digest, role or member, who made it, `expires_at`, `used_at`, `revoked_at` |
 | `tokens` | An agent's API tokens, stored hashed |
-| `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id`, `body_version`, `trashed_at`. The body is Action Text |
-| `fields` | A table's fields: stable id used as the key in `vals`, name, type, position, options (select choices, link target, formula text, number format) |
+| `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id`, `body_version`, `trashed_at`. The body is Action Text; a row's attachment fields hold files attached to it |
+| `fields` | A table's fields: `table_id`, `key` (the key in `vals`), `name`, `type`, `position`, `primary`, `options` (select choices, decimals, symbol, include time; later link target, formula text) |
 | `links` | One row per link: field, from row, to row |
 | `views` | A table's views: name, layout, filters, sorts, grouping, visible fields, layout options |
-| `changes` | The change log: page, field, old value, new value, member, time |
+| `changes` | The change log: page, field key, old value, new value (JSON), member, time. On a table, field definitions |
 | `comments` | Comments on a page, with mentions |
 | `shares` | A page shared with a member at a level, or a public link token |
 | `rules` | A table's rules: trigger, action, their settings, last run |

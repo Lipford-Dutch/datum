@@ -1,0 +1,5 @@
+<%= form_with url: page_rows_path(table), class: "inline-form section", id: "new_row" do |form| %>
+  <%= label_tag "new_row_title", primary.name %>
+  <%= text_field_tag "values[#{primary.key}]", "", id: "new_row_title", class: "input input--short", maxlength: Page::TITLE_MAXIMUM, autocomplete: "off" %>
+  <%= form.submit "Add row", class: "button button--primary" %>
+<% end %>

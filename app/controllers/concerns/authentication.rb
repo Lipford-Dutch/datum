@@ -32,7 +32,10 @@ module Authentication
       end
     end
 
+    # The grid's JSON gets 401; a browser goes to sign in and comes back.
     def request_authentication
+      return head(:unauthorized) if request.format.json?
+
       session[:return_to_after_authenticating] = request.url
       redirect_to new_session_path
     end

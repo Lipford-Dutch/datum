@@ -1,0 +1,34 @@
+# Part of Rows::Write: the change log for rows. One change per field value
+# that changed: page, field key, old and new value (nil is blank), member,
+# time.
+class Rows::Write::Log
+  def initialize(member)
+    @member = member
+  end
+
+  # One row's changes: { key => [old, new] }.
+  def values(row, changes)
+    now = Time.current
+    Change.insert_all(changes.map { |key, (old, new)| entry(row.id, key, old, new, now) }) if changes.any?
+  end
+
+  # One field's new value in many rows: { row id => new }, old: { row id => old }.
+  def field_values(key, changes, old:)
+    now = Time.current
+    Change.insert_all(changes.map { |id, new| entry(id, key, old[id], new, now) })
+  end
+
+  # A field's value removed from every row of table that had one, read in SQL.
+  def removed(table, key, path)
+    Change.connection.exec_insert(Change.sanitize_sql([ <<~SQL.squish, { key: key, path: path, member: @member.id, now: Time.current, table: table.id } ]))
+      INSERT INTO changes (page_id, field_key, old_value, new_value, member_id, created_at)
+      SELECT id, :key, pages.vals -> :path, NULL, :member, :now FROM pages
+      WHERE parent_id = :table AND kind = 'row' AND pages.vals -> :path IS NOT NULL
+    SQL
+  end
+
+  private
+    def entry(page_id, key, old, new, now)
+      { page_id: page_id, field_key: key, old_value: old, new_value: new, member_id: @member.id, created_at: now }
+    end
+end

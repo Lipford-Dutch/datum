@@ -1,0 +1,14 @@
+<% if editable %>
+  <%# The title saves on its own, sending only itself. %>
+  <%= form_with model: page, url: page_path(page), class: "page-form",
+        data: { controller: "autosave", autosave_status_value: "save-status",
+                action: "submit->autosave#submit input->autosave#change" } do |form| %>
+    <h1 class="page-title">
+      <%= form.text_field :title, class: "page-title__input", placeholder: "Untitled", maxlength: Page::TITLE_MAXIMUM,
+            autocomplete: "off", autofocus: page.title.blank?, aria: { label: "Title" } %>
+    </h1>
+  <% end %>
+  <p class="save-status" id="save-status" role="status"></p>
+<% else %>
+  <h1 class="page-title"><span data-page-name="<%= page.id %>"><%= page.name %></span></h1>
+<% end %>

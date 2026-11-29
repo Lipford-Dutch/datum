@@ -1,0 +1,45 @@
+<% content_for :title, "#{@page.name} · datum" %>
+<% fields = @page.table.fields.to_a %>
+<% primary = fields.find(&:primary?) %>
+
+<div class="page-head">
+  <%= render "pages/breadcrumb", page: @page %>
+  <%= render "pages/actions", page: @page if @editable %>
+</div>
+
+<% if @editable %>
+  <%# The form names the values it showed, so only what the member changes is written. %>
+  <%= form_with url: page_values_path(@page), method: :patch, multipart: true, class: "row-form", id: "row_values" do |form| %>
+    <% if @problems.present? %>
+      <div class="flash flash--alert" role="alert">
+        <ul class="errors"><% @problems.each do |problem| %><li><%= problem %></li><% end %></ul>
+      </div>
+    <% end %>
+    <%= hidden_field_tag :expected, params[:expected].presence || @page.values.to_json, id: nil %>
+    <h1 class="page-title">
+      <%= text_field_tag "values[#{primary.key}]", value_input(primary, @page, @submitted), id: "value_#{primary.key}",
+            class: "page-title__input", placeholder: "Untitled", maxlength: Page::TITLE_MAXIMUM, autocomplete: "off",
+            aria: { label: primary.name } %>
+    </h1>
+    <div class="row-values">
+      <% fields.reject(&:primary?).each do |field| %>
+        <%= render "rows/input", field: field, row: @page, value: value_input(field, @page, @submitted) %>
+      <% end %>
+    </div>
+    <%= form.submit "Save", class: "button button--primary" %>
+  <% end %>
+<% else %>
+  <h1 class="page-title"><span data-page-name="<%= @page.id %>"><%= @page.name %></span></h1>
+  <dl class="row-values">
+    <% fields.reject(&:primary?).each do |field| %>
+      <% type = field.value_type %>
+      <div class="row-value">
+        <dt class="label muted"><%= field.name %></dt>
+        <dd><%= render "rows/value", field: field, row: @page %></dd>
+      </div>
+    <% end %>
+  </dl>
+<% end %>
+
+<h2 class="section__title section">Notes</h2>
+<%= render "pages/body", page: @page, editable: @editable, empty: "This row has no notes.", own_status: true %>

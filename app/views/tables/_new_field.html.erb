@@ -1,0 +1,18 @@
+<%= form_with url: page_fields_path(table), scope: :field, class: "form section", id: "new_field" do |form| %>
+  <h3 class="section__title">Add a field</h3>
+  <div class="field">
+    <%= form.label :name, "Name" %>
+    <%= form.text_field :name, class: "input", maxlength: Field::NAME_MAXIMUM, autocomplete: "off", required: true %>
+  </div>
+  <div class="field">
+    <%= form.label :type, "Type" %>
+    <%= form.select :type, field_type_options, {}, class: "input" %>
+  </div>
+  <details>
+    <summary>Options</summary>
+    <div class="form">
+      <%= render "tables/type_options", form: form, scope: "field[options]", choices_name: "field[choices_text]", options: {} %>
+    </div>
+  </details>
+  <%= form.submit "Add field", class: "button button--primary" %>
+<% end %>

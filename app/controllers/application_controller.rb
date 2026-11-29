@@ -13,6 +13,17 @@ class ApplicationController < ActionController::Base
 
   private
     def render_not_found
-      render file: Rails.public_path.join("404.html"), status: :not_found, layout: false
+      if request.format.json?
+        head :not_found
+      else
+        render file: Rails.public_path.join("404.html"), status: :not_found, layout: false
+      end
+    end
+
+    # Values and options arrive as nested params of any shape; the objects
+    # they go to (Rows::Write, Fields::Shape) accept only known keys and cast
+    # every value, so they are passed on as plain hashes.
+    def plain(value)
+      value.respond_to?(:to_unsafe_h) ? value.to_unsafe_h : value
     end
 end

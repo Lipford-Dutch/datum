@@ -1,0 +1,49 @@
+<% content_for :title, "Change the type of #{@field.name} · datum" %>
+<% target = @preview.type %>
+
+<div class="page-head">
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <ol class="breadcrumb__list">
+      <li><%= link_to @table.name, page_path(@table, anchor: "fields"), class: "breadcrumb__link" %></li>
+    </ol>
+  </nav>
+</div>
+
+<h1 class="page-title">Change the type of <%= @field.name %></h1>
+<p>From <strong><%= @field.value_type.label.downcase %></strong> to <strong><%= target.label.downcase %></strong>.</p>
+
+<div class="retype-preview" role="status">
+  <% if @preview.with_value.zero? %>
+    <p>No row has a value in <%= @field.name %> yet, so nothing is lost.</p>
+  <% elsif target.system? %>
+    <p><%= target.label %> is set by datum, so the <%= pluralize(@preview.with_value, "value") %> now in <%= @field.name %> will be replaced.</p>
+  <% elsif @preview.will_not_convert.zero? %>
+    <p>All <%= pluralize(@preview.with_value, "value") %> in <%= @field.name %> will convert.</p>
+  <% else %>
+    <p><strong><%= pluralize(@preview.will_not_convert, "row") %> of <%= @preview.with_value %></strong> with a value
+      <%= @preview.will_not_convert == 1 ? "has a value that" : "have values that" %> will not convert to <%= target.label.downcase %>,
+      and will be blank. The change log keeps the old values.</p>
+  <% end %>
+</div>
+
+<%= form_with url: edit_page_field_retype_path(@table, @field), method: :get, class: "form section" do |form| %>
+  <div class="field">
+    <%= label_tag :type, "New type" %>
+    <%= select_tag :type, options_for_select(field_type_options, @type), class: "input" %>
+  </div>
+  <%= render "tables/type_options", form: form, scope: "options", choices_name: "choices_text", options: target.field.options %>
+  <%= form.submit "Check again", class: "button", name: nil %>
+<% end %>
+
+<%= form_with url: page_field_retype_path(@table, @field), method: :patch, class: "form section" do |form| %>
+  <%= hidden_field_tag :type, @type, id: nil %>
+  <% target.field.options.except("last").each do |name, value| %>
+    <% if name == "choices" %>
+      <%= hidden_field_tag :choices_text, Array(value).map { it["name"] }.join("\n"), id: nil %>
+    <% else %>
+      <%= hidden_field_tag "options[#{name}]", value, id: nil %>
+    <% end %>
+  <% end %>
+  <%= form.submit "Change to #{target.label.downcase}", class: "button button--primary" %>
+  <%= link_to "Cancel", page_path(@table, anchor: "fields"), class: "button button--quiet" %>
+<% end %>
