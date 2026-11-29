@@ -1,8 +1,8 @@
 # datum — Build Plan
 
 Status: **draft**, no code yet (2026-11-29). The shape and stack below were
-decided in a design interview on 2026-11-29. Research, the feature matrix and
-milestones are not written yet. Terms are defined in `../CONTEXT.md`; how it
+decided in a design interview on 2026-11-29 and tested the same day
+(`RESEARCH.md`). The feature matrix and milestones are not written yet. Terms are defined in `../CONTEXT.md`; how it
 looks and talks is in `DESIGN.md`.
 
 ## 1. Goal
@@ -22,7 +22,8 @@ All decided on 2026-11-29.
 |---|---|
 | Shape | Notion-style: one tree of pages; a table is a page, a row is a page. Tables lead, pages are the wrapper |
 | First user | A non-technical small team |
-| Page body | Rich text (headings, lists, checkboxes, images, links) and embedded views, using an existing MIT editor library. No nested blocks, columns, toggles or drag-to-reorder |
+| Page body | Rich text (headings, lists, checkboxes, images, links) and embedded views. No nested blocks, columns, toggles or drag-to-reorder |
+| Editor | Lexxy through Action Text; an embedded view is an Action Text attachable (`RESEARCH.md` §1) |
 | Fields | Text, long text, number, currency, percent, checkbox, date, single select, multi select, person, URL, email, phone, attachment, autonumber, created time, updated time, link, lookup, rollup, formula |
 | Formulas | Own engine (ADR 0002). Spreadsheet style: `{Qty} * {Price}`, `IF(...)`, functions in capitals. Per row, not per cell. Recalculates only what changed |
 | Views | Grid, board, calendar, form |
@@ -36,7 +37,8 @@ All decided on 2026-11-29.
 | Import and export | CSV or Excel into a new table with guessed field types; any view to CSV; the whole workspace as files |
 | Phone | Responsive, installable web app: browse, edit fields, fill forms, move cards. Building tables and formulas is a desktop job |
 | Stack | Rails 8 with Hotwire on SQLite |
-| Storage | Rows are pages with field values in one JSON column (ADR 0001) |
+| Storage | Rows are pages with field values in one JSON column of plain JSON text, keyed by field id (ADR 0001). Links also get their own table. Expression indexes are the way past 10,000 rows (`RESEARCH.md` §3) |
+| Grid | Written here as a Stimulus controller: only visible rows in the page, rows fetched as JSON in blocks, sort and filter on the server, live edits over one Action Cable channel per table. No grid library, no Turbo Streams for cells (`RESEARCH.md` §2) |
 | Size | Smooth to 10,000 rows per table |
 
 ## 3. Not in v1
@@ -66,8 +68,8 @@ calendar of jobs by date, a public request form that creates a job, and a rule.
 
 ## 5. Still to settle
 
-- Which editor library, and how the grid is built under Hotwire (the largest
-  technical risk: fast cell editing and scrolling 10,000 rows). Both need
-  research and probably a prototype.
+- Checklists in the page body: Lexxy cannot do them in an import map setup yet
+  (`RESEARCH.md` §1). Write a small extension, wait for upstream, or leave them
+  out of the first version.
 - The formula function list and how errors are shown.
 - Milestones and their order.

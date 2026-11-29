@@ -9,11 +9,13 @@ For small teams who would otherwise pay per seat for a hosted tool.
 ## Status
 planned, no code yet. Last touched 2026-11-29. The shape and stack are decided
 (`docs/PLAN.md` §2): a Notion-style workspace where tables lead, Rails 8 with
-Hotwire on SQLite. Research, the feature matrix and milestones are not written.
+Hotwire on SQLite. Editor, grid and storage are researched (`docs/RESEARCH.md`);
+the feature matrix and milestones are not written.
 
 ## Pointers
 - `CONTEXT.md` — the glossary. Use its words (table, row, field, view, rule) in code, UI and docs.
 - `docs/PLAN.md` — goal, decisions, what is not in v1, the demo workspace, open questions.
+- `docs/RESEARCH.md` — the editor, grid and storage findings with measurements, and what was not checked.
 - `docs/DESIGN.md` — colors, type, spacing and wording rules. A starter until `tokens.css` exists.
 - `docs/adr/` — decisions that are hard to reverse.
 
