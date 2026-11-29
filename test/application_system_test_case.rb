@@ -54,7 +54,8 @@ module SystemSignIn
     fill_in "Email", with: member.email
     fill_in "Password", with: password
     click_on "Sign in"
-    assert_link "Account"
+    # The first request of a run also warms the server up (assets, the editor), so allow it longer.
+    assert_link "Account", wait: 30
   end
 
   def assert_no_sideways_scroll
