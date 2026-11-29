@@ -338,6 +338,8 @@ grep -q "Can you check this" "$scratch/body.html" || fail "the editor's comment 
 echo "ok: the editor's comment is still there"
 
 # M5: views and the grid's batch of cells, as the owner.
+request GET / >/dev/null
+csrf="$(meta_token)"
 expect "$(request DELETE /session -H "X-CSRF-Token: $csrf")" "303 $base/session/new" "the viewer signs out again"
 expect "$(sign_in "$email" "$password")" "302 $base/" "the owner signs in for views"
 request GET / >/dev/null

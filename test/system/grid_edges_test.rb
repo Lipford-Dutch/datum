@@ -174,6 +174,33 @@ class GridEdgesTest < ApplicationSystemTestCase
     assert_equal [ "Ticked 1 row", "Not ticked 1 row" ], all(".grid-row--group").map { it.text.squish }
   end
 
+  test "the row panel's activity: a comment posts inside the panel, and a change made in the grid appears there" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_selector "[data-live=connected]"
+    assert_selector "#notification_bell"
+    find("[role=row][data-row='#{@jobs.roof.id}']").hover
+    click_on "Open Roof"
+
+    within(".row-panel") do
+      assert_selector "#activity"
+      editor = find(".comment-form lexxy-editor [contenteditable]")
+      editor.click
+      editor.send_keys("Check the flashing")
+      click_on "Comment"
+      assert_selector "#activity .comment__body", text: "Check the flashing"
+    end
+    assert_current_path page_path(@jobs.table)
+    assert_selector "[role=grid]"
+    assert_equal "Check the flashing", @jobs.roof.comments.sole.body.to_plain_text
+
+    enter_grid
+    send_keys :right, "75", :enter
+    within(".row-panel #activity") { assert_text "Price", wait: 10 }
+    assert_value @jobs.roof, @jobs.price, 75
+    assert_equal 0, page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+  end
+
   private
     def seed_rows(count)
       Rows::Write.new(members(:owner)).create_rows(@jobs.table, count.times.map { { @jobs.name.key => "Seeded #{it}", @jobs.price.key => "1" } }).map(&:row)
