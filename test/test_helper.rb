@@ -4,6 +4,7 @@ require "rails/test_help"
 require_relative "test_helpers/session_test_helper"
 require_relative "test_helpers/table_test_helper"
 require_relative "test_helpers/cable_test_helper"
+require_relative "test_helpers/activity_test_helper"
 
 module ActiveSupport
   class TestCase

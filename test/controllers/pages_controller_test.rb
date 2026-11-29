@@ -25,9 +25,10 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "main h1", "Handbook"
     assert_select "main h2", "Welcome"
-    assert_select "main form", false
+    # Only the comment box (M10): commenting is not editing.
+    assert_select "main form:not(.comment-form)", false
     assert_select "main button", false
-    assert_select "lexxy-editor", false
+    assert_select "lexxy-editor:not(.comment-editor)", false
 
     get page_tree_path
     assert_select "button", false

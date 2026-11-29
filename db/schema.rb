@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_201721) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_214035) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -60,6 +60,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_201721) do
     t.index ["page_id", "created_at"], name: "index_changes_on_page_id_and_created_at"
   end
 
+  create_table "comments", force: :cascade do |t|
+    t.integer "page_id", null: false
+    t.integer "member_id", null: false
+    t.datetime "edited_at"
+    t.datetime "deleted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["member_id"], name: "index_comments_on_member_id"
+    t.index ["page_id", "created_at"], name: "index_comments_on_page_id_and_created_at"
+  end
+
   create_table "fields", force: :cascade do |t|
     t.integer "table_id", null: false
     t.string "key"
@@ -99,6 +110,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_201721) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["email"], name: "index_members_on_email", unique: true
+  end
+
+  create_table "notifications", force: :cascade do |t|
+    t.integer "member_id", null: false
+    t.string "kind", null: false
+    t.integer "page_id", null: false
+    t.integer "actor_id"
+    t.integer "comment_id"
+    t.integer "change_id"
+    t.string "message"
+    t.datetime "read_at"
+    t.datetime "created_at", null: false
+    t.index ["actor_id"], name: "index_notifications_on_actor_id"
+    t.index ["change_id"], name: "index_notifications_on_change_id"
+    t.index ["comment_id"], name: "index_notifications_on_comment_id"
+    t.index ["created_at"], name: "index_notifications_on_created_at"
+    t.index ["member_id", "created_at"], name: "index_notifications_on_member_id_and_created_at"
+    t.index ["page_id"], name: "index_notifications_on_page_id"
   end
 
   create_table "pages", force: :cascade do |t|
@@ -164,9 +193,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_201721) do
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "changes", "members"
   add_foreign_key "changes", "pages"
+  add_foreign_key "comments", "members"
+  add_foreign_key "comments", "pages"
   add_foreign_key "fields", "pages", column: "table_id"
   add_foreign_key "invites", "members"
   add_foreign_key "invites", "members", column: "created_by_id"
+  add_foreign_key "notifications", "changes", on_delete: :cascade
+  add_foreign_key "notifications", "comments", on_delete: :cascade
+  add_foreign_key "notifications", "members"
+  add_foreign_key "notifications", "members", column: "actor_id"
+  add_foreign_key "notifications", "pages", on_delete: :cascade
   add_foreign_key "pages", "members", column: "created_by_id"
   add_foreign_key "pages", "pages", column: "parent_id"
   add_foreign_key "password_resets", "members"

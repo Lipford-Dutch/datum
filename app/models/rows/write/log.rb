@@ -6,10 +6,13 @@ class Rows::Write::Log
     @member = member
   end
 
-  # One row's changes: { key => [old, new] }.
+  # One row's changes: { key => [old, new] }. Returns { key => change id }.
   def values(row, changes)
+    return {} if changes.empty?
+
     now = Time.current
-    Change.insert_all(changes.map { |key, (old, new)| entry(row.id, key, old, new, now) }) if changes.any?
+    Change.insert_all(changes.map { |key, (old, new)| entry(row.id, key, old, new, now) }, returning: %w[id field_key])
+      .rows.to_h { |id, key| [ key, id ] }
   end
 
   # One field's new value in many rows: { row id => new }, old: { row id => old }.

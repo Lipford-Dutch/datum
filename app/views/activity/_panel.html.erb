@@ -1,0 +1,11 @@
+<%# The activity panel: the comment box, then comments and changes. The list
+    reloads on its own when someone comments or changes the page (Activity::Signal). %>
+<% list_id = Activity::Signal.list_id(page) %>
+<section class="activity section" id="activity" aria-labelledby="activity_title_<%= page.id %>">
+  <%= turbo_stream_from(*Activity::Signal.stream(page)) %>
+  <h2 class="section__title" id="activity_title_<%= page.id %>">Activity</h2>
+  <%= render "pages/comments/form", page: page, comment: Comment.new, problems: [] %>
+  <turbo-frame id="<%= list_id %>" target="_top" data-src="<%= page_activity_path(page) %>">
+    <%= render "activity/list", page: page, activity: Activity.new(page) %>
+  </turbo-frame>
+</section>

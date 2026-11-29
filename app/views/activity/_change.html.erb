@@ -1,0 +1,4 @@
+<li class="activity__entry activity__entry--change">
+  <span class="activity__sentence"><%= sentence %></span>
+  <time class="label muted" datetime="<%= change.created_at.utc.iso8601 %>"><%= change.created_at.utc.strftime("%Y-%m-%d %H:%M") %></time>
+</li>

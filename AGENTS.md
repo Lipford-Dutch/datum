@@ -17,7 +17,9 @@ access check (`Access`). M3 done
 write path (`Rows::Write`), table shape changes (`Fields::Shape`), reading
 rows (`Rows::Query`), the change log and the JSON the grid will use. M9 done
 (2026-11-29): restricted pages, member shares and public links, all decided by
-`Access`, changed through `Sharing`. The shape, stack, feature
+`Access`, changed through `Sharing`. M10 done (2026-11-29): comments with mentions
+(`Comments::Write`, `Mentions`), the change log shown in an activity panel on
+every page (`Activity`), and in-app notifications (`Notifier`, the bell). The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
 is every row marked v1 in `docs/PLAN.md` §3 passing `scripts/accept.sh` on

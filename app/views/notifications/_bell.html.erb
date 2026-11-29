@@ -1,0 +1,8 @@
+<%# The bell: unread notifications, reloaded on its own when the member is notified. %>
+<turbo-frame id="<%= Notification::BELL %>" target="_top" class="bell" data-src="<%= notifications_bell_path %>">
+  <%= link_to notifications_path, class: "icon-button bell__link",
+        aria: { label: count.positive? ? "Notifications, #{count} unread" : "Notifications" } do %>
+    <%= icon "bell" %>
+    <% if count.positive? %><span class="bell__count" data-unread="<%= count %>"><%= count > 99 ? "99+" : count %></span><% end %>
+  <% end %>
+</turbo-frame>

@@ -1,0 +1,18 @@
+<%# One batch of entries, and the link to the next, which loads in its own frame. %>
+<ol class="activity__entries">
+  <% activity.entries.each do |entry| %>
+    <% if entry.comment? %>
+      <li class="activity__entry activity__entry--comment"><%= render "activity/comment", comment: entry.record %></li>
+    <% else %>
+      <%= render "activity/change", change: entry.record, sentence: activity.sentences.for(entry.record) %>
+    <% end %>
+  <% end %>
+</ol>
+<% if (cursor = activity.next_cursor) %>
+  <% older_id = "activity_more_#{page.id}_#{cursor.gsub(/[^0-9A-Za-z_]/, "")}" %>
+  <turbo-frame id="<%= older_id %>" target="_top">
+    <%= link_to activity.comments_only? ? "Show later comments" : "Show earlier activity",
+          page_activity_path(page, filter: (activity.filter if activity.comments_only?), cursor: cursor, frame: older_id),
+          class: "button", data: { turbo_frame: older_id } %>
+  </turbo-frame>
+<% end %>

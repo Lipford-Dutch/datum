@@ -16,3 +16,6 @@ production:
   purge_trash:
     class: PurgeTrashJob
     schedule: every day at 3am
+  remove_old_notifications:
+    class: RemoveOldNotificationsJob
+    schedule: every day at 3:30am

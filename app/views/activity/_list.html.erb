@@ -1,0 +1,12 @@
+<% list_id = Activity::Signal.list_id(page) %>
+<nav class="activity__filters" aria-label="Activity to show">
+  <%= link_to "All activity", page_activity_path(page), class: "activity__filter",
+        aria: { current: (true unless activity.comments_only?) }, data: { turbo_frame: list_id } %>
+  <%= link_to "Comments only", page_activity_path(page, filter: "comments"), class: "activity__filter",
+        aria: { current: (true if activity.comments_only?) }, data: { turbo_frame: list_id } %>
+</nav>
+<% if activity.entries.empty? %>
+  <p class="muted"><%= activity.comments_only? ? "No comments yet." : "Nothing has happened here yet." %></p>
+<% else %>
+  <%= render "activity/batch", page: page, activity: activity %>
+<% end %>

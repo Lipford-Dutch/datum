@@ -45,7 +45,21 @@ Rails.application.routes.draw do
       resource :sharing, only: %i[ show update ]
       resources :shares, only: %i[ create update destroy ]
       resource :public_link, only: %i[ create destroy ]
+      # Activity (M10): comments, the panel with the change log, who may be mentioned.
+      resources :comments, only: %i[ create edit update destroy ]
+      resource :activity, only: :show
+      resources :mentions, only: :index
     end
+  end
+
+  # Notifications (M10): the bell, the list, marking read. Opening one marks
+  # it read and goes to its page.
+  namespace :notifications do
+    resource :bell, only: :show
+    resource :reading, only: :create # all of them
+  end
+  resources :notifications, only: %i[ index show ] do
+    resource :reading, only: :create, module: :notifications
   end
   resource :trash, only: %i[ show destroy ]
   namespace :trash do

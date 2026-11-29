@@ -1,0 +1,7 @@
+<%# Lexxy with a small toolbar (comments.css hides the rest) and no files:
+    the only attachment it takes is a mention, offered when @ is typed. %>
+<%= form.rich_text_area :body, class: "lexxy-content comment-editor", placeholder: placeholder,
+      aria: { label: label }, "tables" => "false", "permitted-attachment-types" => Mentions::CONTENT_TYPE do %>
+  <lexxy-prompt trigger="@" name="mention" src="<%= page_mentions_path(page) %>" remote-filtering
+                empty-results="No member who can see this page matches"></lexxy-prompt>
+<% end %>

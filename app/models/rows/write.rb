@@ -45,7 +45,7 @@ class Rows::Write
       row = Page.add(parent: table, kind: "row", created_by: member, title: "")
       changed = cast.compact.merge(autonumbers(fields))
       write_values(row, fields, changed)
-      log.values(row, changed.to_h { |key, value| [ key, [ nil, value ] ] })
+      logged(row, fields, changed.to_h { |key, value| [ key, [ nil, value ] ] })
       after_write(:created, row, changed)
       done(row, fields, changed, :created)
     rescue Page::Tree::InvalidMove => error
@@ -74,7 +74,7 @@ class Rows::Write
       changed = cast.reject { |key, value| same?(current[key], value) }
       if changed.any?
         write_values(row, fields, changed)
-        log.values(row, changed.to_h { |key, value| [ key, [ current[key], value ] ] })
+        logged(row, fields, changed.to_h { |key, value| [ key, [ current[key], value ] ] })
         after_write(:changed, row, changed)
       end
       done(row, fields, changed, (:changed if changed.any?))
@@ -193,6 +193,14 @@ class Rows::Write
     # changed keys here, and M11 queues the webhooks for the event here.
     # event: :created, :changed, :trashed, :restored or :moved.
     def after_write(event, row, changed)
+    end
+
+    # Logs a row's changes ({ key => [old, new] }); then (M10) notifies the
+    # members a person field was set to, and signals the row's activity panel.
+    def logged(row, fields, changes)
+      ids = log.values(row, changes)
+      Notifier.new(member).people_set(row, fields, changes, ids)
+      Activity::Signal.new(row).send_after_commit
     end
 
     # The row's values now, read inside the transaction.
