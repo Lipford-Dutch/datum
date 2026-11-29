@@ -574,6 +574,95 @@ Rules that hold the design together:
 - **Phone.** The panel and the bell work at 360px; the header wraps onto a
   second line there when an owner's links and the bell do not fit on one.
 
+### The grid and views (settled in M5)
+
+- **Views** (`View`, `views`): `table_id`, `name`, `layout` (`grid`; M7 and
+  M8 add theirs to `View::LAYOUTS`), `position`, and JSON text for
+  `filters` and `sorts` (Rows::Query's shape), `group_by` (one
+  `{ field, direction }` or null), `hidden_fields`, `field_order` and
+  `field_widths`. One more column the brief did not list: `frozen_fields`,
+  how many visible fields from the left stay put (1 to 10; the header menu's
+  "Freeze up to here"). A new table gets a grid called "All rows"; a table
+  made before views gets it when first shown (`Page::Table#default_view`).
+  A table keeps at least one view and at most 100.
+- **Changing views** goes through `Views::Edit` (create, update, duplicate,
+  move, delete): Access for `:edit` on the table inside an IMMEDIATE
+  transaction read uncached, like `Fields::Shape`. Everyone shares a view's
+  settings; a viewer changes none. Each change sends `{ event: "view", view }`
+  on the table's stream so other open grids of that view reload it.
+- **Checked when saved, never built here.** `Rows::Query#problems` answers
+  the sentences a view's filters, sorts and grouping would be refused with,
+  without reading a row, so a view holds only what the query can answer. The
+  field lists are cosmetic: unknown keys are dropped rather than refused, the
+  primary field is never hidden, widths are clamped to 60 to 800 pixels.
+- **Views follow the fields.** Deleting or retyping a field, or removing a
+  choice, calls `Page::Table#fit_views!`: each view keeps every filter, sort
+  and grouping that still passes `Rows::Query#problems` on its own and drops
+  the rest, and drops the field from its lists. No view is ever invalid.
+- **Grouping** is part of `Rows::Query` (`group_by:`): rows come ordered by
+  the group field first, blanks last, then the value itself (so `Roof` and
+  `roof`, which sort alike, still form groups of their own), then the view's
+  sorts. The result carries `groups`, `{ value, count, start }` in order,
+  each value read from one row of the group through its type, as cells are.
+  At most 1,000 groups are listed; the rest count as one `{ more: true }`.
+  A field groups when it sorts. Collapsing a group is the member's own and is
+  not saved.
+- **Reading through a view.** `GET /pages/:table/rows.json?view=:id` uses
+  that view's filters, sorts and grouping (`filters`, `sorts` and `group_by`
+  as JSON text still work without one) and answers `groups` when grouped.
+  Each field in the JSON also says its `id`, `cell` (the grid's cell type,
+  `Field::Type.cell`), `system`, `operators` and `sortable`. A row of a table
+  with attachment fields carries `files`: its files by signed id, with name,
+  type, URL and a 64px thumbnail for images. The table page sends no field
+  list, so a table of 500 fields stays a small page; the grid takes the
+  fields from its first block of rows.
+- **Pasting** is `PATCH /pages/:table/cells` (`rows: [{ id, values }]`,
+  `add: [{ values }]`, at most 500 rows): `Rows::Batch` sends each row
+  through `Rows::Write` in its own transaction, partially
+  (`update(..., partial: true)`, `create_partial`): a value its field refuses
+  is reported as `{ row, field, message }` and the row's other values still
+  save. The answer has the rows as written, the rows added, `refused` and
+  `saved` (values accepted). Clearing a selection uses it too.
+- **The grid** is `grid_controller.js` and the modules in
+  `app/javascript/grid` (pinned under `grid/`): `grid.js` draws and moves,
+  and mixes in `editing`, `clipboard`, `header`, `row_actions` and `changes`;
+  `rows.js` caches blocks of 200; `columns.js` lays fields out; `toolbar.js`,
+  `menu.js`, `live.js`. Lines are 32px; 8 lines either side of the screen
+  are drawn; with more than 40 fields only the fields on screen (and two
+  either side) are. How a type is drawn, copied and edited is a cell type in
+  `grid/cells` and an editor in `grid/editors`, registered by name; M6's
+  computed fields are new entries there, not changes to the core.
+- **Keys** follow the ARIA grid pattern with roving focus. The header is a
+  line of its own (Up from the first row), so every header menu and "+" (add
+  a field, counted in `aria-colcount` for editors) is reachable; a group
+  heading is a line too, and Enter or Space folds it. Beyond the brief's
+  list: Ctrl/Cmd+Enter opens the row beside the grid, Shift+F10 or the menu
+  key opens the row or header menu, and Tab wraps to the next row and leaves
+  the grid at either end. The header menu also has Move left and right, and
+  Wider and Narrower, the keyboard's way to reorder and resize.
+- **Saving a cell** sends what was typed (a number stays text; the server's
+  cast decides) and `expected`, the value the edit began from, so a value
+  someone else changed first answers 409: the cell goes back to theirs and
+  offers "Keep mine". The cell shows the new value at once and goes back,
+  with the server's sentence beside it, when refused. A value heard for a
+  cell being edited is held, never drawn under the cursor, and shown when
+  the edit is cancelled.
+- **Live.** A changed value updates the cached row and the cell on screen,
+  highlighted when someone else made it; one that matches what the grid
+  already shows (its own edit coming back) changes nothing. Rows added,
+  removed or moved read the lines on screen again, and so does a
+  reconnection. A change to a field the view filters, sorts or groups by
+  shows "Rows have changed" with a Refresh button instead of moving rows.
+- **Copying** gives text that pastes back as the same value: numbers as plain
+  digits (currency without its symbol, so a spreadsheet reads a number),
+  dates as `2026-11-29` or `2026-11-29 14:02:05`, choices and people by
+  name. Only rows already loaded copy; otherwise the grid asks to copy again.
+  Pasting more than 20 new rows asks first.
+- **Opening a row** shows the row page in a Turbo Frame (`row_panel`) beside
+  the grid; its form saves inside the panel and its links leave for the whole
+  page. The table page lost M4's paged list of rows; its field list stays,
+  folded under the grid, as the full form for each field.
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -694,7 +783,7 @@ A sketch; each milestone settles its own tables.
 | `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id`, `body_version`, `trashed_at`. The body is Action Text; a row's attachment fields hold files attached to it |
 | `fields` | A table's fields: `table_id`, `key` (the key in `vals`), `name`, `type`, `position`, `primary`, `options` (select choices, decimals, symbol, include time; later link target, formula text) |
 | `links` | One row per link: field, from row, to row |
-| `views` | A table's views: name, layout, filters, sorts, grouping, visible fields, layout options |
+| `views` | A table's views: name, layout, position, filters, sorts, group_by, hidden_fields, field_order, field_widths, frozen_fields (M5); layout options later |
 | `changes` | The change log: page, field key, old value, new value (JSON), member, time. On a table, field definitions |
 | `comments` | Comments on a page: member, rich text body (mentions are attachments naming members), `edited_at`, `deleted_at` |
 | `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; removed after 90 days |

@@ -337,6 +337,29 @@ request GET "/pages/$gate_id/activity" -G --data-urlencode "filter=comments" >/d
 grep -q "Can you check this" "$scratch/body.html" || fail "the editor's comment is gone"
 echo "ok: the editor's comment is still there"
 
+# M5: views and the grid's batch of cells, as the owner.
+expect "$(request DELETE /session -H "X-CSRF-Token: $csrf")" "303 $base/session/new" "the viewer signs out again"
+expect "$(sign_in "$email" "$password")" "302 $base/" "the owner signs in for views"
+request GET / >/dev/null
+csrf="$(meta_token)"
+expect "$(json POST "/pages/$table_id/views" "{\"view\":{\"name\":\"Open by price\",\"filters\":[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}],\"sorts\":[{\"field\":\"$price\",\"direction\":\"desc\"}]}}")" \
+  "201 " "the owner saves a view with a filter and a sort"
+view_id="$(json_value view id)"
+expect "$(rows --data-urlencode "view=$view_id")" "Roof,Gate 2" "the rows read back through the view, filtered and sorted"
+expect "$(json PATCH "/pages/$table_id/views/$view_id" "{\"view\":{\"filters\":[{\"field\":\"$price\",\"op\":\"contains\",\"value\":\"1\"}]}}")" \
+  "422 " "a view filter with an operator Price does not have is refused"
+expect "$(request GET "/pages/$table_id/views/$view_id")" "200 " "the view has a page of its own"
+
+request GET "/pages/$table_id/rows.json" >/dev/null
+set -- $(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["rows"].map { _1["id"] }.join(" ")' "$scratch/body.html")
+cells() { printf '{"id":%s,"values":{"%s":"%s","%s":"%s","%s":"%s"}}' "$1" "$name" "$2" "$price" "$3" "$status" "$4"; }
+batch="{\"rows\":[$(cells "$1" "Roof 2" 10 Done),$(cells "$2" "Fence 2" lots Open),$(cells "$3" "Gate 2" 30 Done)]}"
+expect "$(json PATCH "/pages/$table_id/cells" "$batch")" "200 " "a 3 by 3 paste goes through the batch endpoint"
+expect "$(json_value saved)" "8" "8 of the pasted values are saved"
+expect "$(ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0]))["refused"]; puts "#{b.size} #{b[0]["message"]}"' "$scratch/body.html")" \
+  "1 Price is not a number: write it like 1234.5 or 1,234.5." "the bad value is refused with a sentence"
+expect "$(rows)" "Roof 2,Fence 2,Gate 2 3" "the pasted names read back"
+
 stop_server
 
 echo "accept: PASS"

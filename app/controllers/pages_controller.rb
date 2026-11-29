@@ -1,16 +1,16 @@
 # A page: showing it, adding one, saving its title or body, and moving it
-# to the trash. A table shows its fields and its rows, 50 at a time; a row
+# to the trash. A table shows its first view's grid (TablePage); a row
 # shows its values. A row's title is its primary field, so it saves, and the
 # row goes to the trash, through Rows::Write.
 class PagesController < ApplicationController
   include PageAccess
-
-  ROWS_PER_PAGE = 50
+  include TablePage
 
   def show
     @page = find_page(:view, params[:id])
     @editable = access.allow?(:edit, @page)
-    show_table if @page.table?
+    return show_table(@page, @page.default_view) if @page.table?
+
     render "rows/show" if @page.row?
   end
 
@@ -57,14 +57,6 @@ class PagesController < ApplicationController
   end
 
   private
-    def show_table
-      @fields = @page.fields.to_a
-      @batch = [ params[:batch].to_i, 1 ].max
-      @rows = Rows::Query.new(@page, member: Current.member, offset: (@batch - 1) * ROWS_PER_PAGE, limit: ROWS_PER_PAGE).result
-      @activity_page = @page # the table's own log, below the table (M10)
-      render "tables/show"
-    end
-
     def update_row_title
       key = @page.table.primary_field.key
       result = Rows::Write.new(Current.member).update(@page, { key => params.expect(page: [ :title ])[:title] })

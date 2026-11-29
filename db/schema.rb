@@ -191,6 +191,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_221329) do
     t.index ["token_digest"], name: "index_shares_on_token_digest", unique: true
   end
 
+  create_table "views", force: :cascade do |t|
+    t.integer "table_id", null: false
+    t.string "name", null: false
+    t.string "layout", default: "grid", null: false
+    t.integer "position", default: 0, null: false
+    t.text "filters", default: "[]", null: false
+    t.text "sorts", default: "[]", null: false
+    t.text "group_by"
+    t.text "hidden_fields", default: "[]", null: false
+    t.text "field_order", default: "[]", null: false
+    t.text "field_widths", default: "{}", null: false
+    t.integer "frozen_fields", default: 1, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["table_id", "position"], name: "index_views_on_table_id_and_position"
+  end
+
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "changes", "members"
@@ -213,4 +230,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_221329) do
   add_foreign_key "shares", "members"
   add_foreign_key "shares", "members", column: "created_by_id"
   add_foreign_key "shares", "pages"
+  add_foreign_key "views", "pages", column: "table_id"
 end

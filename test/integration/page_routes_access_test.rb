@@ -7,14 +7,16 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   PAGE_CONTROLLERS = %w[ home pages pages/trees pages/children pages/bodies pages/moves trashes trash/pages trash/restorations
     tables pages/fields pages/fields/retypes pages/fields/moves pages/rows pages/values
     pages/sharings pages/shares pages/public_links pages/shared_with_you
-    pages/comments pages/activities pages/mentions ].freeze
+    pages/comments pages/activities pages/mentions
+    pages/views pages/views/duplicates pages/views/moves pages/cells ].freeze
   # Signed out, through a public link's token; never a member's controls.
   PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
     members/reset_links accounts accounts/passwords rails/health
     notifications notifications/bells notifications/readings ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
-  TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows ].freeze
+  TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows
+    pages/views pages/views/duplicates pages/views/moves pages/cells ].freeze
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.
@@ -43,7 +45,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   test "every route belongs to a page controller or to a known other one" do
     unknown = @route_list.map { it[2] }.uniq - PAGE_CONTROLLERS - PUBLIC_CONTROLLERS - OTHER_CONTROLLERS
     assert_empty unknown, "classify these controllers in this test"
-    assert_operator page_routes.size, :>=, 27
+    assert_operator page_routes.size, :>=, 36
   end
 
   test "every page route asks Access" do
@@ -149,11 +151,12 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
       end
     end
 
-    # A field route names a field of the table; any other id is the page's.
+    # A field or view route names a field or view of the table; any other id is the page's.
     def request_route(verb, path, page, params: {})
       field = @jobs.price.id.to_s
-      path = path.sub(":page_id", page.id.to_s).sub(":field_id", field)
-      path = path.sub(":id", path.include?("/fields/") ? field : page.id.to_s)
+      view = @jobs.table.default_view.id.to_s
+      path = path.sub(":page_id", page.id.to_s).sub(":field_id", field).sub(":view_id", view)
+      path = path.sub(":id", path.include?("/fields/") ? field : (path.include?("/views/") ? view : page.id.to_s))
       send(verb.downcase, path, params: params)
     end
 end

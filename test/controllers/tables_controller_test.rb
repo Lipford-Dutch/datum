@@ -1,8 +1,9 @@
 require "test_helper"
 
-# The plain HTML screens for tables and rows: adding a table, its fields and
-# rows, and a row page with an input per field type, all through the same
-# objects the JSON uses. Viewers see values and no inputs.
+# The HTML screens for tables and rows: adding a table, its field list, its
+# views and the grid's frame (the grid reads rows as JSON), and a row page
+# with an input per field type, all through the same objects the JSON uses.
+# Viewers see values and no inputs.
 class TablesControllerTest < ActionDispatch::IntegrationTest
   setup do
     @jobs = create_jobs_table
@@ -39,7 +40,7 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-page-id='#{@jobs.table.id}'] .tree__add", 0
   end
 
-  test "the table page lists its fields and rows, and an editor's controls" do
+  test "the table page lists its fields, its views and the grid of the first, and an editor's controls" do
     sign_in_as members(:editor)
     get page_path(@jobs.table)
 
@@ -52,24 +53,13 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame button", text: "Delete", count: 0
     assert_select "turbo-frame input[name='field[name]'][value=Name]"
     get page_path(@jobs.table)
-    assert_select "#rows tbody tr", 2
-    assert_select "#rows tbody th a[href='#{page_path(@jobs.roof)}']", "Roof"
-    assert_select "#rows td", text: "$1,200.00"
-    assert_select "form#new_row"
+    view = @jobs.table.views.sole
+    assert_select ".view-tabs a[href='#{page_view_path(@jobs.table, view)}'][aria-current=page]", "All rows"
+    assert_select "[data-controller=grid][data-grid-table-value='#{@jobs.table.id}'][data-grid-editable-value=true]"
+    assert_select "[data-grid-target=viewport][aria-label='Rows of Jobs']"
+    assert_select "button", text: "Add a row"
+    assert_select "form[action='#{page_views_path(@jobs.table)}'] button", "Add a view"
     assert_select "form#new_field"
-  end
-
-  test "rows are listed 50 a page" do
-    write = Rows::Write.new(members(:owner))
-    53.times { write.create(@jobs.table, { @jobs.name.key => "Row #{it}" }) }
-    sign_in_as members(:viewer)
-
-    get page_path(@jobs.table)
-    assert_select "#rows tbody tr", 50
-    assert_select "a", text: "Next rows"
-    get page_path(@jobs.table, batch: 2)
-    assert_select "#rows tbody tr", 5
-    assert_select "a", text: "Previous rows"
   end
 
   test "a viewer sees the fields and rows with no controls" do
@@ -79,7 +69,9 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#fields .field-item", 3
     # Only the comment box (M10): commenting is not editing.
     assert_select "main form:not(.comment-form)", 0
-    assert_select "main button", 0
+    assert_select "[data-grid-editable-value=false]"
+    assert_select "main button", text: /Add/, count: 0
+    assert_select "main summary", text: "View options", count: 0
 
     get page_path(@jobs.roof)
     assert_select "main h1", "Roof"

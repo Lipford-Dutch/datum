@@ -1,0 +1,227 @@
+import { openPanel, element, select } from "grid/menu"
+
+// The controls above the grid: which fields show, filters (each from its
+// field's declared operators, joined by "and"), sorts on several levels and
+// grouping by one field. Each change saves the view (save(patch) answers
+// { ok, errors }); a viewer sees what the view does, with no controls.
+const OPERATORS = {
+  contains: "contains", does_not_contain: "does not contain", is: "is", is_not: "is not",
+  is_empty: "is empty", is_not_empty: "is not empty", "=": "=", "!=": "≠", "<": "<", "<=": "≤", ">": ">", ">=": "≥",
+  is_any_of: "is any of", is_none_of: "is none of", has_any_of: "has any of", has_all_of: "has all of", has_none_of: "has none of"
+}
+const NO_VALUE = [ "is_empty", "is_not_empty" ]
+const MANY = [ "is_any_of", "is_none_of", "has_any_of", "has_all_of", "has_none_of" ]
+
+export class Toolbar {
+  constructor(element, grid) {
+    this.element = element
+    this.grid = grid
+  }
+
+  get view() { return this.grid.view }
+  get fields() { return this.grid.fields }
+
+  field(key) {
+    return this.fields.find(field => field.key === key)
+  }
+
+  render() {
+    const { view } = this
+    const filters = view.filters.length
+    const sorts = view.sorts.map(sort => this.field(sort.field)?.name).filter(Boolean)
+    const group = view.group_by && this.field(view.group_by.field)?.name
+    const hidden = view.hidden_fields.length
+    if (!this.grid.editable) {
+      const said = [
+        filters && `${filters === 1 ? "1 filter" : `${filters} filters`}`,
+        sorts.length && `sorted by ${sorts.join(", then ")}`,
+        group && `grouped by ${group}`,
+        hidden && `${hidden === 1 ? "1 field" : `${hidden} fields`} hidden`
+      ].filter(Boolean)
+      this.element.replaceChildren(element("p", { className: "muted label", text: said.length ? `This view: ${said.join(" · ")}.` : "" }))
+      return
+    }
+    const button = (text, open, active) => element("button", {
+      type: "button", className: `button grid-toolbar__button${active ? " grid-toolbar__button--on" : ""}`,
+      "aria-haspopup": "dialog", text, onclick: event => open(event.currentTarget)
+    })
+    this.filterButton = button(filters ? `Filter: ${filters}` : "Filter", anchor => this.openFilters(anchor), filters)
+    this.element.replaceChildren(
+      button(hidden ? `Fields: ${hidden} hidden` : "Fields", anchor => this.openFields(anchor), hidden),
+      this.filterButton,
+      button(sorts.length ? `Sort: ${sorts.length}` : "Sort", anchor => this.openSorts(anchor), sorts.length),
+      button(group ? `Group: ${group}` : "Group", anchor => this.openGroup(anchor), group)
+    )
+  }
+
+  async save(patch, status) {
+    status.textContent = "Saving…"
+    const answer = await this.grid.saveView(patch)
+    status.textContent = answer.ok ? "Saved." : `Not saved: ${answer.errors.join(" ")}`
+    this.render()
+    return answer.ok
+  }
+
+  status() {
+    return element("p", { className: "hint", role: "status" })
+  }
+
+  // Which fields show. The primary field always does.
+  openFields(anchor) {
+    openPanel({ anchor, title: "Fields in this view", build: body => {
+      const status = this.status()
+      const list = element("ul", { className: "popup__list" })
+      this.fields.filter(field => !field.primary).forEach(field => {
+        const box = element("input", { type: "checkbox", id: `grid-show-${field.key}` })
+        box.checked = !this.view.hidden_fields.includes(field.key)
+        box.addEventListener("change", () => {
+          const hidden = this.view.hidden_fields.filter(key => key !== field.key)
+          this.save({ hidden_fields: box.checked ? hidden : [ ...hidden, field.key ] }, status)
+        })
+        list.append(element("li", { className: "field--check" }, box, element("label", { for: box.id, text: field.name })))
+      })
+      body.append(list, status)
+    } })
+  }
+
+  // added: a filter to start with (the header's "Filter by this field").
+  openFilters(anchor, added) {
+    openPanel({ anchor, title: "Filters", build: body => {
+      this.drafts = this.view.filters.map(filter => ({ ...filter }))
+      if (added) this.drafts.push(added)
+      const rows = element("div", { className: "popup__rows" })
+      const status = this.status()
+      const save = () => {
+        const complete = this.drafts.filter(filter => this.complete(filter))
+        if (complete.length < this.drafts.length) status.textContent = "Choose a value for each filter to use it."
+        if (JSON.stringify(complete) !== JSON.stringify(this.view.filters)) this.save({ filters: complete }, status)
+      }
+      const draw = () => {
+        rows.replaceChildren(...this.drafts.map((filter, index) => this.filterRow(filter, index, draw, save)))
+        if (this.drafts.length === 0) rows.append(element("p", { className: "muted", text: "No filters: every row shows." }))
+      }
+      const add = element("button", { type: "button", className: "button", text: "Add a filter", onclick: () => {
+        const field = this.fields[0]
+        this.drafts.push({ field: field.key, op: field.operators[0] })
+        draw()
+        rows.lastElementChild?.querySelector("select")?.focus()
+      } })
+      draw()
+      body.append(rows, add, status)
+      if (added) save()
+    } })
+  }
+
+  complete(filter) {
+    if (NO_VALUE.includes(filter.op)) return true
+    const value = filter.value
+    return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && String(value).trim() !== ""
+  }
+
+  filterRow(filter, index, draw, save) {
+    const field = this.field(filter.field) || this.fields[0]
+    const fieldSelect = select("Field", this.fields.map(f => [ f.name, f.key ]), field.key)
+    fieldSelect.addEventListener("change", () => {
+      const next = this.field(fieldSelect.value)
+      this.drafts[index] = { field: next.key, op: next.operators[0] }
+      draw()
+      save()
+    })
+    const opSelect = select("Operator", field.operators.map(op => [ OPERATORS[op] || op, op ]), filter.op)
+    opSelect.addEventListener("change", () => {
+      const many = MANY.includes(opSelect.value)
+      this.drafts[index] = { field: field.key, op: opSelect.value, ...(NO_VALUE.includes(opSelect.value) ? {} : { value: many ? [] : "" }) }
+      draw()
+      save()
+    })
+    const remove = element("button", { type: "button", className: "button button--quiet", text: "Remove", "aria-label": `Remove the filter on ${field.name}`, onclick: () => {
+      this.drafts.splice(index, 1)
+      draw()
+      save()
+    } })
+    const value = NO_VALUE.includes(filter.op) ? null : this.valueInput(field, filter, value => {
+      this.drafts[index] = { ...this.drafts[index], value }
+      save()
+    })
+    return element("div", { className: "popup__row" }, element("span", { className: "label muted", text: index === 0 ? "Where" : "and" }), fieldSelect, opSelect, value, remove)
+  }
+
+  // The value input that suits the field and operator.
+  valueInput(field, filter, changed) {
+    const many = MANY.includes(filter.op)
+    const listed = this.listedOptions(field)
+    let input
+    if (listed) {
+      input = select("Value", many ? listed : [ [ "Choose…", "" ], ...listed ], filter.value, many ? { multiple: true, size: Math.min(5, listed.length) } : {})
+      input.addEventListener("change", () => {
+        const chosen = [ ...input.selectedOptions ].map(option => option.value)
+        changed(many ? chosen : chosen[0] || "")
+      })
+    } else {
+      const type = [ "date", "created_time", "updated_time" ].includes(field.type) ? "date" : "text"
+      input = element("input", { className: "input", type, "aria-label": "Value", inputmode: field.cell === "number" || [ "number", "currency", "percent", "autonumber" ].includes(field.type) ? "decimal" : null })
+      input.value = filter.value ?? ""
+      let timer
+      input.addEventListener("input", () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => changed(input.value), 400)
+      })
+    }
+    return input
+  }
+
+  // [label, value] for fields whose values are a list to pick from.
+  listedOptions(field) {
+    if (field.type === "checkbox") return [ [ "Ticked", "true" ], [ "Not ticked", "false" ] ]
+    if (field.type === "person") return [ ...this.grid.members.values() ].map(member => [ member.name, String(member.id) ])
+    if (field.options?.choices) return field.options.choices.map(choice => [ choice.name, choice.id ])
+    return null
+  }
+
+  openSorts(anchor) {
+    openPanel({ anchor, title: "Sorts", build: body => {
+      const sortable = this.fields.filter(field => field.sortable)
+      let sorts = this.view.sorts.map(sort => ({ direction: "asc", ...sort }))
+      const rows = element("div", { className: "popup__rows" })
+      const status = this.status()
+      const save = () => this.save({ sorts }, status)
+      const draw = () => {
+        rows.replaceChildren(...sorts.map((sort, index) => {
+          const field = select("Field", sortable.map(f => [ f.name, f.key ]), sort.field)
+          field.addEventListener("change", () => { sorts[index].field = field.value; save() })
+          const direction = select("Direction", [ [ "Ascending", "asc" ], [ "Descending", "desc" ] ], sort.direction)
+          direction.addEventListener("change", () => { sorts[index].direction = direction.value; save() })
+          const remove = element("button", { type: "button", className: "button button--quiet", text: "Remove", "aria-label": `Remove the sort on ${this.field(sort.field)?.name}`, onclick: () => {
+            sorts = sorts.filter((_, k) => k !== index)
+            draw()
+            save()
+          } })
+          return element("div", { className: "popup__row" }, element("span", { className: "label muted", text: index === 0 ? "Sort by" : "then by" }), field, direction, remove)
+        }))
+        if (sorts.length === 0) rows.append(element("p", { className: "muted", text: "No sorts: rows keep the table's order." }))
+      }
+      const add = element("button", { type: "button", className: "button", text: "Add a sort", onclick: () => {
+        if (sorts.length >= 5) return
+        const unused = sortable.find(field => !sorts.some(sort => sort.field === field.key)) || sortable[0]
+        sorts.push({ field: unused.key, direction: "asc" })
+        draw()
+        save()
+      } })
+      draw()
+      body.append(rows, add, status)
+    } })
+  }
+
+  openGroup(anchor) {
+    openPanel({ anchor, title: "Group", build: body => {
+      const status = this.status()
+      const group = this.view.group_by || {}
+      const field = select("Group by", [ [ "Not grouped", "" ], ...this.fields.filter(f => f.sortable).map(f => [ f.name, f.key ]) ], group.field)
+      const direction = select("Group order", [ [ "Ascending", "asc" ], [ "Descending", "desc" ] ], group.direction || "asc")
+      const save = () => this.save({ group_by: field.value ? { field: field.value, direction: direction.value } : null }, status)
+      field.addEventListener("change", save)
+      direction.addEventListener("change", save)
+      body.append(element("div", { className: "popup__row" }, element("span", { className: "label muted", text: "Group by" }), field, direction), status)
+    } })
+  }
+}

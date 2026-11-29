@@ -1,0 +1,53 @@
+// Live changes from the table's stream, mixed into Grid. A changed value
+// updates the cached row and, on screen, the cell, with a brief highlight
+// when someone else made it; an edit of our own comes back with the value
+// we already show and changes nothing. A cell being edited is never drawn
+// over: the value is held for when the member finishes. Rows added, removed
+// or moved are read again for the lines on screen. When a change could move
+// a row in or out of the view's filter or order, a quiet hint offers to
+// refresh rather than the grid jumping.
+export default {
+  heard(signal) {
+    switch (signal.event) {
+      case "changed": return this.heardChange(signal)
+      case "created": case "trashed": case "restored": case "moved": return this.soon(() => this.refreshVisible())
+      case "fields": return this.soon(() => this.reloadShape())
+      case "view": if (signal.view === this.view.id && signal.by !== this.memberId) this.soon(() => this.reloadShape())
+    }
+  },
+
+  // Several signals in a burst (a paste) make one read.
+  soon(action) {
+    clearTimeout(this.soonTimer)
+    this.soonTimer = setTimeout(action, 150)
+  },
+
+  heardChange({ row: id, changed, by }) {
+    const keys = Object.keys(changed)
+    const row = this.source.find(id)
+    if (row) {
+      const flash = []
+      let redraw = false
+      keys.forEach(key => {
+        const value = changed[key]
+        if (this.editing?.rowId === id && this.editing.key === key) {
+          this.editing.held = { value, by }
+          return
+        }
+        if (JSON.stringify(row.values[key] ?? null) === JSON.stringify(value ?? null)) return
+        row.values = { ...row.values, [key]: value }
+        if (this.fields.find(field => field.primary)?.key === key) row.title = value || ""
+        redraw = true
+        if (by !== this.memberId) flash.push(key)
+      })
+      if (redraw) this.redrawRow(id, flash)
+    }
+    if (keys.some(key => this.queryKeys().has(key))) this.hint(true)
+  },
+
+  // The fields the view's filters, sorts and grouping read.
+  queryKeys() {
+    const { filters, sorts, group_by: group } = this.view
+    return new Set([ ...filters.map(f => f.field), ...sorts.map(s => s.field), group?.field ].filter(Boolean))
+  }
+}

@@ -6,18 +6,16 @@
 </div>
 
 <%= render "pages/title", page: @page, editable: @editable %>
-<%= render "pages/body", page: @page, editable: @editable, empty: "This table has no notes." %>
+<%= render "tables/views", table: @page, views: @views, current: @view, editable: @editable %>
+<%= render "tables/grid", table: @page, view: @view, members: @members, editable: @editable %>
 
-<section id="fields" class="section" aria-labelledby="fields-title">
-  <h2 id="fields-title" class="section__title">Fields</h2>
+<details class="section table-fields" id="fields">
+  <summary class="section__title">Fields</summary>
   <ul class="list">
     <%= render partial: "tables/field", collection: @fields, as: :field, locals: { editable: @editable } %>
   </ul>
   <%= render "tables/new_field", table: @page if @editable %>
-</section>
+</details>
 
-<section id="rows" class="section" aria-labelledby="rows-title">
-  <h2 id="rows-title" class="section__title">Rows</h2>
-  <%= render "tables/new_row", table: @page, primary: @fields.first if @editable %>
-  <%= render "tables/rows", table: @page, fields: @fields, rows: @rows, batch: @batch %>
-</section>
+<h2 class="section__title section">Notes</h2>
+<%= render "pages/body", page: @page, editable: @editable, empty: "This table has no notes." %>

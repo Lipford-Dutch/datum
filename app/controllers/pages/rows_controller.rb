@@ -1,6 +1,7 @@
-# A table's rows. JSON (the grid, from M5): the table's fields and a block of
-# rows with filters, sorts, offset and limit (up to 500), and adding a row. A form adds a row
-# and goes back to the table, where the rows are listed.
+# A table's rows. JSON (the grid): the table's fields and a block of rows
+# with filters, sorts, grouping, offset and limit (up to 500), or with a
+# view's saved filters, sorts and grouping (view=id); and adding a row. A
+# form adds a row and goes back to the table, where the rows are listed.
 class Pages::RowsController < ApplicationController
   include PageAccess
 
@@ -10,9 +11,8 @@ class Pages::RowsController < ApplicationController
     respond_to do |format|
       format.html { redirect_to page_path(@table) }
       format.json do
-        result = Rows::Query.new(@table, member: Current.member, filters: list_param(:filters), sorts: list_param(:sorts),
-          offset: params.fetch(:offset, 0), limit: params.fetch(:limit, 100)).result
-        render json: { fields: result.fields, rows: result.rows.map { Rows::Json.row(it, result.fields) }, total: result.total }
+        result = Rows::Query.new(@table, member: Current.member, **query, offset: params.fetch(:offset, 0), limit: params.fetch(:limit, 100)).result
+        render json: { fields: result.fields, rows: Rows::Json.rows(result.rows, result.fields), total: result.total, groups: result.groups }.compact
       rescue Rows::Query::Invalid => invalid
         render json: { errors: invalid.problems }, status: :unprocessable_entity
       end
@@ -40,6 +40,15 @@ class Pages::RowsController < ApplicationController
   end
 
   private
+    def query
+      if params[:view].present?
+        view = @table.views.find(params[:view])
+        { filters: view.filters, sorts: view.sorts, group_by: view.group_by }
+      else
+        { filters: list_param(:filters), sorts: list_param(:sorts), group_by: group_param }
+      end
+    end
+
     def set_table
       @table = find_table(action_name == "index" ? :view : :edit, params[:page_id])
     end
@@ -54,5 +63,12 @@ class Pages::RowsController < ApplicationController
       JSON.parse(given.to_s)
     rescue JSON::ParserError
       raise Rows::Query::Invalid, [ "#{name.to_s.capitalize} must be JSON: a list of objects." ]
+    end
+
+    def group_param
+      given = plain(params[:group_by])
+      given.is_a?(String) && given.present? ? JSON.parse(given) : given.presence
+    rescue JSON::ParserError
+      raise Rows::Query::Invalid, [ "A grouping must be JSON: an object with a field and a direction." ]
     end
 end

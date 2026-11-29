@@ -7,6 +7,12 @@
 # from those (Field::Type#filter_sql, #sort_sql), never from the request
 # text, and values are bound. Rows with no value sort last either way; ties
 # go by the table's own order (position, then id).
+#
+# Grouping (group_by: { "field" => key, "direction" => "asc" | "desc" }) puts
+# rows in the order of the group field first, blanks last, and the result
+# carries each group's value and count, at most MAXIMUM_GROUPS of them (the
+# rest are counted together as one more). Views are checked when saved with
+# #problems, which reads no row.
 class Rows::Query
   # The problems with a request, as sentences.
   class Invalid < StandardError
@@ -22,18 +28,30 @@ class Rows::Query
   MAXIMUM_OFFSET = 10_000_000
   MAXIMUM_FILTERS = 20
   MAXIMUM_SORTS = 5
+  MAXIMUM_GROUPS = 1_000
 
-  Result = Data.define(:rows, :total, :fields)
+  # groups: nil when not grouped; otherwise [{ value:, count:, start: }] in
+  # order, and a last { more: true, count:, start: } past MAXIMUM_GROUPS.
+  Result = Data.define(:rows, :total, :fields, :groups)
 
   # access: who is asking, when it is not a member (a public link).
-  def initialize(table, member:, access: Access.new(member), filters: [], sorts: [], offset: 0, limit: 100)
+  def initialize(table, member:, access: Access.new(member), filters: [], sorts: [], group_by: nil, offset: 0, limit: 100)
     @table = table
     @member = member
     @access = access
     @filters = filters
     @sorts = sorts
+    @group_by = group_by
     @offset = offset
     @limit = limit
+  end
+
+  # The sentences a request's filters, sorts and grouping would be refused
+  # with (none: it is fine), without reading any row. For saving a view.
+  def problems
+    raise ArgumentError, "not a table" unless @table&.table?
+
+    compile(@table.fields.to_a).last
   end
 
   # Raises Access::Denied for a member who may not view the table and
@@ -42,22 +60,68 @@ class Rows::Query
     raise ArgumentError, "not a table" unless @table&.table?
     raise Access::Denied, "#{@member&.name || "Nobody"} may not see #{@table.name}" unless @access.allow?(:view, @table)
 
-    rows = @table.live_rows
-
     fields = @table.fields.to_a
-    by_key = fields.index_by(&:key)
-    problems = []
-    offset, limit = paging(problems)
-    filters = list(@filters, "Filters", MAXIMUM_FILTERS, problems).filter_map { filter(it, by_key, problems) }
-    order = list(@sorts, "Sorts", MAXIMUM_SORTS, problems).filter_map { sort(it, by_key, problems) }
+    paging_problems = []
+    offset, limit = paging(paging_problems)
+    (filters, order, group), problems = compile(fields)
+    problems = paging_problems + problems
     raise Invalid, problems if problems.any?
 
-    rows = filters.reduce(rows) { |scope, condition| scope.where(*condition) }
-    order = (order.flatten + [ "pages.position ASC", "pages.id ASC" ]).join(", ")
-    Result.new(rows: rows.reorder(Arel.sql(order)).offset(offset).limit(limit).to_a, total: rows.count, fields: fields)
+    rows = filters.reduce(@table.live_rows) { |scope, condition| scope.where(*condition) }
+    order = ((group ? grouped_order(*group) : []) + order.flatten + [ "pages.position ASC", "pages.id ASC" ]).join(", ")
+    Result.new(rows: rows.reorder(Arel.sql(order)).offset(offset).limit(limit).to_a, total: rows.count, fields: fields,
+      groups: (groups(rows, *group) if group))
   end
 
   private
+    # [[filter conditions, sort fragments, [group field, direction] or nil], problems]
+    def compile(fields)
+      by_key = fields.index_by(&:key)
+      problems = []
+      filters = list(@filters, "Filters", MAXIMUM_FILTERS, problems).filter_map { filter(it, by_key, problems) }
+      order = list(@sorts, "Sorts", MAXIMUM_SORTS, problems).filter_map { sort(it, by_key, problems) }
+      group = grouping(by_key, problems)
+      [ [ filters, order, group ], problems ]
+    end
+
+    def grouping(by_key, problems)
+      return if @group_by.blank?
+      unless @group_by.is_a?(Hash)
+        problems << "A grouping is an object with a field and a direction."
+        return
+      end
+
+      given = @group_by.transform_keys(&:to_s)
+      field = field_for(given, by_key, problems) or return
+      direction = given.fetch("direction", "asc").to_s.downcase
+      problems << "Rows cannot be grouped by #{field.name}." unless field.value_type.sortable?
+      problems << "A grouping goes \"asc\" or \"desc\", not #{direction.truncate(40).inspect}." unless direction.in?(%w[asc desc])
+      [ field, direction == "desc" ? "DESC" : "ASC" ] if field.value_type.sortable? && direction.in?(%w[asc desc])
+    end
+
+    # Rows in group order, blanks last; the value itself breaks ties so that
+    # values sorting alike (Roof and roof) still form groups of their own.
+    def grouped_order(field, direction)
+      type = field.value_type
+      [ "(#{type.sql}) IS NULL", "#{type.sort_sql} #{direction}", "#{type.sql} #{direction}" ]
+    end
+
+    # Each group's value (read from one of its rows, as the grid reads
+    # values) and count, in the rows' order.
+    def groups(rows, field, direction)
+      type = field.value_type
+      counts = rows.reorder(Arel.sql(grouped_order(field, direction).join(", "))).group(Arel.sql(type.sql))
+        .limit(MAXIMUM_GROUPS + 1).pluck(Arel.sql("MIN(pages.id)"), Arel.sql("COUNT(*)"))
+      shown = counts.first(MAXIMUM_GROUPS)
+      samples = Page.where(id: shown.map(&:first)).select(:id, :kind, :vals, :created_at, :updated_at).index_by(&:id)
+      start = 0
+      list = shown.map do |id, count|
+        { value: type.json(type.read(samples.fetch(id))), count: count, start: start }.tap { start += count }
+      end
+      list << { more: true, count: rows.count - start, start: start } if counts.size > MAXIMUM_GROUPS
+      list
+    end
+
     def paging(problems)
       offset = whole(@offset)
       limit = whole(@limit)

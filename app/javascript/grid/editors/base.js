@@ -1,0 +1,84 @@
+// What every editor shares: a box over the cell, keys that finish it, and a
+// line for a problem found before anything is sent.
+//
+// An editor is made with { layer, box, field, value, initial, ctx, onDone }
+// and calls onDone once: { commit: true, raw, value, move } or { commit: false }.
+// raw is what is sent to the server; value is what the cell shows until the
+// server answers. move is "down", "right", "left" or null.
+export class Editor {
+  constructor({ layer, box, field, value, initial, ctx, onDone }) {
+    this.field = field
+    this.value = value
+    this.initial = initial
+    this.ctx = ctx
+    this.onDone = onDone
+    this.element = document.createElement("div")
+    this.element.className = "grid-editor"
+    Object.assign(this.element.style, { top: `${box.top}px`, left: `${box.left}px`, minWidth: `${box.width}px`, minHeight: `${box.height}px` })
+    this.element.addEventListener("keydown", event => event.stopPropagation())
+    // Focus leaving the editor saves it, unless it comes straight back (an
+    // editor that redraws itself moves focus inside it again at once).
+    this.element.addEventListener("focusout", event => {
+      if (this.element.contains(event.relatedTarget)) return
+      setTimeout(() => {
+        if (!this.done && this.element.isConnected && !this.element.contains(document.activeElement)) this.leave()
+      })
+    })
+    this.build()
+    layer.append(this.element)
+  }
+
+  // Clicking away saves, like a spreadsheet.
+  leave() {
+    this.commit(null)
+  }
+
+  commit(move) {
+    const answer = this.read()
+    if (answer.problem) {
+      this.problem(answer.problem)
+      return false
+    }
+    this.finish({ commit: true, raw: answer.raw, value: answer.value, move })
+    return true
+  }
+
+  cancel() {
+    this.finish({ commit: false })
+  }
+
+  finish(result) {
+    if (this.done) return
+    this.done = true
+    this.onDone(result)
+  }
+
+  problem(text) {
+    if (!this.note) {
+      this.note = document.createElement("p")
+      this.note.className = "grid-editor__problem"
+      this.note.setAttribute("role", "alert")
+      this.element.append(this.note)
+    }
+    this.note.textContent = text
+  }
+
+  // Enter saves and moves down, Tab right (Shift+Tab left), Escape cancels.
+  finishingKeys(event, { enter = true } = {}) {
+    if (event.key === "Escape") {
+      event.preventDefault()
+      this.cancel()
+    } else if (event.key === "Tab") {
+      event.preventDefault()
+      this.commit(event.shiftKey ? "left" : "right")
+    } else if (enter && event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault()
+      this.commit("down")
+    }
+  }
+
+  destroy() {
+    this.done = true
+    this.element.remove()
+  }
+}

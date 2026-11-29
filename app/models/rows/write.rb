@@ -16,10 +16,13 @@
 #     updated_at) and attaches or purges files (Files);
 #   - runs after_write, the one hook for what depends on a write.
 # After commit it sends a small JSON signal on the table's stream (Signal).
+# A paste writes partially (create_partial, update(..., partial: true)): a
+# value its field refuses is left out and reported, and the rest are written.
 class Rows::Write
   # A write that changed nothing still succeeds. problems are sentences; a
   # conflict means a value changed since the member read it (expected:).
-  Result = Data.define(:row, :changed, :problems, :conflict) do
+  # refused: { key => sentence } for the values a partial write left out.
+  Result = Data.define(:row, :changed, :problems, :conflict, :refused) do
     def ok? = problems.empty?
   end
 
@@ -34,13 +37,19 @@ class Rows::Write
   def self.stream(table) = "table:#{table.id}"
 
   # Adds a row to table with values ({ field key => submitted value }).
-  def create(table, values = {})
+  def create(table, values = {}) = add_row(table, values, partial: false)
+
+  # The same, pasting: writes the values that cast, and reports the others
+  # in the result's refused rather than refusing the whole row.
+  def create_partial(table, values) = add_row(table, values, partial: true)
+
+  def add_row(table, values, partial:)
     raise ArgumentError, "not a table" unless table&.table?
 
     in_transaction(:edit, table) do
       fields = table.fields.reload.to_a
-      cast, problems = Cast.new(fields, row: nil).call(values)
-      next refused(nil, problems) if problems.any?
+      cast, problems, @refused = Cast.new(fields, row: nil).call(values, partial: partial)
+      next refused(nil, problems) if problems.any? && !partial
 
       row = Page.add(parent: table, kind: "row", created_by: member, title: "")
       changed = cast.compact.merge(autonumbers(fields))
@@ -57,13 +66,13 @@ class Rows::Write
   # member saw, as a form was rendered with them), a field they did not
   # change is left alone, and one they changed that someone else changed
   # first is a conflict.
-  def update(row, values, expected: nil)
+  def update(row, values, expected: nil, partial: false)
     table = table_of(row)
     in_transaction(:edit, row) do
       fields = table.fields.reload.to_a
       current = current_values(row)
-      cast, problems = Cast.new(fields, row: row).call(values, expected: expected)
-      next refused(row, problems) if problems.any?
+      cast, problems, @refused = Cast.new(fields, row: row).call(values, expected: expected, partial: partial)
+      next refused(row, problems) if problems.any? && !partial
 
       if expected
         cast = cast.reject { |key, value| same?(expected[key], value) }
@@ -140,6 +149,8 @@ class Rows::Write
     Bulk.new(table, log: log).replace(field, new_values.reject { |id, value| same?(old[id], value) }, old: old, files: files)
   end
 
+  private :add_row
+
   private
     attr_reader :access
 
@@ -161,6 +172,7 @@ class Rows::Write
     # the outer transaction does when there is one.
     def in_transaction(level, page, trashed: false)
       @signal = nil
+      @refused = {}
       result = Page.transaction do
         Page.uncached do
           page.reload
@@ -174,12 +186,12 @@ class Rows::Write
 
     def done(row, fields, changed, event)
       @signal = event && Signal.new(row.parent, event, row: row, fields: fields, changed: changed, by: member)
-      Result.new(row: row, changed: changed, problems: [], conflict: false)
+      Result.new(row: row, changed: changed, problems: [], conflict: false, refused: @refused || {})
     end
 
     # Refusals come before anything is written, so there is nothing to undo.
     def refused(row, problems)
-      Result.new(row: row, changed: {}, problems: problems, conflict: false)
+      Result.new(row: row, changed: {}, problems: problems, conflict: false, refused: {})
     end
 
     def conflicted(row, fields, keys)

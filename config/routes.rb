@@ -49,6 +49,14 @@ Rails.application.routes.draw do
       resources :comments, only: %i[ create edit update destroy ]
       resource :activity, only: :show
       resources :mentions, only: :index
+      # M5: a table's views (each with its own URL) and the grid's batch of cells.
+      resources :views, only: %i[ show create update destroy ] do
+        scope module: :views do
+          resource :duplicate, only: :create
+          resource :move, only: :update
+        end
+      end
+      resource :cells, only: :update
     end
   end
 

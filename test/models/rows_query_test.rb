@@ -115,10 +115,50 @@ class RowsQueryTest < ActiveSupport::TestCase
     assert_raises(Access::Denied) { Rows::Query.new(@table.reload, member: members(:owner)).result }
   end
 
+  test "grouping orders rows by the group field first, blanks last, with each group's value and count" do
+    result = Rows::Query.new(@table, member: members(:viewer), group_by: { field: @jobs.status.key }, sorts: [ { field: @jobs.name.key, direction: "desc" } ]).result
+    assert_equal %w[Roof Fence gate], result.rows.map(&:title)
+    assert_equal [ { value: @jobs.open, count: 1, start: 0 }, { value: @jobs.done, count: 1, start: 1 }, { value: nil, count: 1, start: 2 } ], result.groups
+
+    result = Rows::Query.new(@table, member: members(:viewer), group_by: { "field" => @jobs.price.key, "direction" => "desc" },
+      sorts: [ { field: @jobs.name.key, direction: "desc" } ], offset: 1, limit: 2).result
+    assert_equal %w[gate Fence], result.rows.map(&:title), "a block far in keeps the groups' order"
+    assert_equal [ [ 1200, 1, 0 ], [ 450.5, 2, 1 ] ], result.groups.map { it.values_at(:value, :count, :start) }
+
+    result = Rows::Query.new(@table, member: members(:viewer), group_by: { field: @done.key }).result
+    assert_equal [ [ true, 1 ], [ false, 2 ] ], result.groups.map { it.values_at(:value, :count) }
+    assert_nil Rows::Query.new(@table, member: members(:viewer)).result.groups
+  end
+
+  test "past the most groups, the rest are counted as one more" do
+    stub_const(Rows::Query, :MAXIMUM_GROUPS, 2) do
+      groups = Rows::Query.new(@table, member: members(:viewer), group_by: { field: @jobs.name.key }).result.groups
+      assert_equal [ 1, 1, 1 ], groups.map { it[:count] }
+      assert_equal [ nil, nil, true ], groups.map { it[:more] }
+    end
+  end
+
+  test "a grouping the table cannot answer is refused with a sentence" do
+    error = assert_raises(Rows::Query::Invalid) { Rows::Query.new(@table, member: members(:viewer), group_by: { field: @tags.key }).result }
+    assert_equal [ "Rows cannot be grouped by Tags." ], error.problems
+    error = assert_raises(Rows::Query::Invalid) { Rows::Query.new(@table, member: members(:viewer), group_by: "Status").result }
+    assert_equal [ "A grouping is an object with a field and a direction." ], error.problems
+  end
+
   private
     def query(**options)
       Rows::Query.new(@table, member: members(:viewer), **options).result
     end
 
     def titles_for(**options) = query(**options).rows.map(&:title)
+
+    def stub_const(owner, name, value)
+      before = owner.const_get(name)
+      owner.send(:remove_const, name)
+      owner.const_set(name, value)
+      yield
+    ensure
+      owner.send(:remove_const, name)
+      owner.const_set(name, before)
+    end
 end

@@ -1,0 +1,31 @@
+<%# The grid of one view (grid_controller.js, app/javascript/grid). Rows arrive as JSON; this is its frame. %>
+<%= tag.div class: "grid", data: { controller: "grid", grid_table_value: table.id, grid_view_value: view.to_json,
+      grid_members_value: members.to_json, grid_types_value: grid_types.to_json,
+      grid_editable_value: editable, grid_member_value: Current.member.id } do %>
+  <div class="grid-toolbar" data-grid-target="toolbar"></div>
+  <div class="grid-frame">
+    <div class="grid-viewport" data-grid-target="viewport" aria-label="Rows of <%= table.name %>"
+         aria-keyshortcuts="Enter F2 Shift+Enter Control+Enter Delete Space Control+C Control+V"></div>
+    <aside class="row-panel" data-grid-target="panel" aria-labelledby="row-panel-title" data-action="keydown->grid#panelKey" hidden>
+      <div class="row-panel__head">
+        <h2 id="row-panel-title" class="row-panel__title" data-grid-target="panelTitle"></h2>
+        <a class="button button--quiet" data-grid-target="panelLink" href="<%= page_path(table) %>">Open as a page</a>
+        <button type="button" class="button button--quiet" data-grid-target="panelClose" data-action="grid#closeRow">Close</button>
+      </div>
+      <turbo-frame id="row_panel" class="row-panel__body" data-grid-target="panelFrame" target="_top"></turbo-frame>
+    </aside>
+  </div>
+  <div class="grid-footer">
+    <% if editable %>
+      <button type="button" class="button button--quiet grid-footer__add" data-action="grid#addRow"><%= icon "plus" %> Add a row</button>
+    <% end %>
+    <p class="label muted grid-footer__count" data-grid-target="count" aria-live="polite"></p>
+    <p class="grid-hint label" data-grid-target="hint" hidden>
+      Rows have changed. <button type="button" class="button button--quiet" data-action="grid#refresh">Refresh</button>
+    </p>
+    <p class="label grid-footer__status" data-grid-target="status" role="status"></p>
+  </div>
+  <% grid_icons.each do |name| %>
+    <template data-grid-target="icon" data-icon="<%= name %>"><%= icon name %></template>
+  <% end %>
+<% end %>

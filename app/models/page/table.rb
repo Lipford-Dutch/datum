@@ -1,7 +1,8 @@
 # Tables and rows are kinds of page. A table's children are its rows and
 # nothing else; a row's parent is always a table and a row holds no pages
 # (its body is where its notes go). A table has fields; the first is its
-# primary field, whose value is each row's title.
+# primary field, whose value is each row's title. A table always has at least
+# one view; a new one starts with a grid called "All rows".
 module Page::Table
   extend ActiveSupport::Concern
 
@@ -9,6 +10,7 @@ module Page::Table
 
   included do
     has_many :fields, -> { ordered }, foreign_key: :table_id, inverse_of: :table, dependent: :delete_all
+    has_many :views, -> { ordered }, foreign_key: :table_id, inverse_of: :table, dependent: :delete_all
 
     scope :rows, -> { where(kind: "row") }
     scope :not_rows, -> { where.not(kind: "row") }
@@ -21,6 +23,7 @@ module Page::Table
       transaction do
         table = add(created_by: created_by, parent: parent, title: title, kind: "table")
         table.fields.create!(name: PRIMARY_FIELD_NAME, type: "text", primary: true, position: 0)
+        table.views.create!(name: View::DEFAULT_NAME)
         table
       end
     end
@@ -34,6 +37,22 @@ module Page::Table
   def table = (parent if row?)
 
   def primary_field = fields.find(&:primary?)
+
+  # The view a table opens with: its first. A table from before views
+  # existed gets its "All rows" here.
+  def default_view
+    views.first || views.create!(name: View::DEFAULT_NAME)
+  end
+
+  # After a field is deleted or retyped, or a choice removed: every view
+  # drops what no longer fits (View#fit_to_fields!).
+  def fit_views!
+    fields.reload
+    views.reload.each do |view|
+      view.table = self
+      view.fit_to_fields!
+    end
+  end
 
   # The table's rows outside the trash, by parent_id alone: the caller has
   # decided access once, for the table.

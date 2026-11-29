@@ -5,6 +5,8 @@ pin "@hotwired/turbo-rails", to: "turbo.min.js"
 pin "@hotwired/stimulus", to: "stimulus.min.js"
 pin "@hotwired/stimulus-loading", to: "stimulus-loading.js"
 pin_all_from "app/javascript/controllers", under: "controllers"
+# The grid (M5): grid_controller.js and the modules it imports.
+pin_all_from "app/javascript/grid", under: "grid"
 
 # The page editor, served from the lexxy gem; it loads Active Storage's
 # direct upload code (from the activestorage gem) when a file is attached.

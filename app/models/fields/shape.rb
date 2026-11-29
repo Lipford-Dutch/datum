@@ -3,7 +3,8 @@
 # all of it; each change asks Access whether the member may edit the table
 # (a viewer may not), runs in one transaction, and is logged on the table
 # page with the field's definition before and after. Values in rows change
-# only through Rows::Write.
+# only through Rows::Write. Deleting or retyping a field, or removing a
+# choice, leaves every view of the table valid (Page::Table#fit_views!).
 class Fields::Shape
   Result = Data.define(:field, :problems) do
     def ok? = problems.empty?
@@ -65,6 +66,7 @@ class Fields::Shape
       old = values_of(field, Page.rows.where(parent_id: table.id))
       new = old.transform_values { |value| Array(value).select { kept.include?(it) }.then { field.type == "single_select" ? it.first : it.presence } }
       writer.replace_field(table, field, new, old: old)
+      table.fit_views!
       log(field, before, field.definition) unless before == field.definition
       done(field)
     rescue Field::Type::Invalid => invalid
@@ -98,6 +100,7 @@ class Fields::Shape
       writer.remove_field(table, field)
       log(field, field.definition, nil)
       field.destroy!
+      table.fit_views!
       done(field)
     end
   end
@@ -129,6 +132,7 @@ class Fields::Shape
       new = autonumbers_for(field, old.keys) if field.type == "autonumber"
       new = old.transform_values { nil } if target.system? && field.type != "autonumber"
       writer.replace_field(table, field, new, old: old, files: source.is_a?(Field::Types::Attachment))
+      table.fit_views!
       log(field, before, field.definition)
       done(field)
     rescue Field::Type::Invalid => invalid
