@@ -138,7 +138,10 @@ class PagesTest < ApplicationSystemTestCase
   end
 
   private
+    # Tab from the top of the page until a tree item has focus. The tree loads
+    # after the page, so wait for it first.
     def tab_to_tree
+      assert_selector "[role=treeitem][tabindex='0']", text: "Projects"
       30.times do
         break if page.evaluate_script("document.activeElement.getAttribute('role')") == "treeitem"
 
