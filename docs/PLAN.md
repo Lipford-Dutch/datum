@@ -1,28 +1,27 @@
 # datum — Build Plan
 
-Status: **draft**, no code yet (2026-11-29). The shape and stack below were
-decided in a design interview on 2026-11-29 and tested the same day
-(`RESEARCH.md`). The feature matrix and milestones are not written yet. Terms are defined in `../CONTEXT.md`; how it
-looks and talks is in `DESIGN.md`.
+Status: **planned**, no code yet (2026-11-29). The shape and stack were decided
+in a design interview on 2026-11-29 and tested the same day (`RESEARCH.md`).
+Terms are defined in `../CONTEXT.md`; how it looks and talks is in `DESIGN.md`.
 
 ## 1. Goal
 
 A self-hosted web app where a small, non-technical team keeps its working data
 in tables and pages: a Notion-style workspace in which tables lead and pages
 wrap them. It stands alone, and other programs and agents reach it through an
-API, webhooks and an MCP server. v1 is done when the Jobs tracker demo
-workspace (§4) can be built end to end and `scripts/accept.sh` passes on Linux
-and macOS.
+API, webhooks and an MCP server. v1 is done when every row marked **v1** in §3
+works, the Jobs tracker demo workspace (§8) can be built end to end, and
+`scripts/accept.sh` passes on Linux and macOS from a clean clone.
 
 ## 2. Decisions
 
-All decided on 2026-11-29.
+Decided on 2026-11-29.
 
 | Area | Decision |
 |---|---|
 | Shape | Notion-style: one tree of pages; a table is a page, a row is a page. Tables lead, pages are the wrapper |
 | First user | A non-technical small team |
-| Page body | Rich text (headings, lists, checkboxes, images, links) and embedded views. No nested blocks, columns, toggles or drag-to-reorder |
+| Page body | Rich text (headings, lists, images, links, mentions) and embedded views. No nested blocks, columns, toggles or drag-to-reorder |
 | Editor | Lexxy through Action Text; an embedded view is an Action Text attachable (`RESEARCH.md` §1) |
 | Fields | Text, long text, number, currency, percent, checkbox, date, single select, multi select, person, URL, email, phone, attachment, autonumber, created time, updated time, link, lookup, rollup, formula |
 | Formulas | Own engine (ADR 0002). Spreadsheet style: `{Qty} * {Price}`, `IF(...)`, functions in capitals. Per row, not per cell. Recalculates only what changed |
@@ -36,40 +35,225 @@ All decided on 2026-11-29.
 | Rules | One trigger and one action each. Triggers: row created, a field changes to a value, a date field arrives. Actions: set a field, notify a member, call a webhook. Anything larger leaves through the webhook |
 | Import and export | CSV or Excel into a new table with guessed field types; any view to CSV; the whole workspace as files |
 | Phone | Responsive, installable web app: browse, edit fields, fill forms, move cards. Building tables and formulas is a desktop job |
-| Stack | Rails 8 with Hotwire on SQLite |
+| Stack | Rails 8 with Hotwire on SQLite, kept to Rails defaults |
 | Storage | Rows are pages with field values in one JSON column of plain JSON text, keyed by field id (ADR 0001). Links also get their own table. Expression indexes are the way past 10,000 rows (`RESEARCH.md` §3) |
 | Grid | Written here as a Stimulus controller: only visible rows in the page, rows fetched as JSON in blocks, sort and filter on the server, live edits over one Action Cable channel per table. No grid library, no Turbo Streams for cells (`RESEARCH.md` §2) |
 | Size | Smooth to 10,000 rows per table |
+| Checklists in a page body | Later. Lexxy cannot do them in an import map setup yet (`RESEARCH.md` §1). Checkbox fields in tables are unaffected |
+| Deleting | A deleted page, table or row goes to the trash and can be restored for 30 days |
+| Search | One search box over page titles, page bodies and row values, limited to what the member may see |
 
-## 3. Not in v1
+## 3. Feature matrix
 
-None of these is ruled out for good.
+**v1** = in scope now. **Later** = not in v1, and not ruled out.
 
-- A full block editor; several cursors typing in one paragraph.
-- Many workspaces in one install.
-- A hosted service with paid extras. It is a possibility, not a plan. If it
-  happens, each customer gets their own install and SQLite file, so one
-  workspace per install does not block it; paid extras would live in a
-  separate repo and this one stays MIT.
-- Permissions on single rows or fields.
-- Timeline and gallery views.
-- Rules with several steps or conditions; sending email to outside addresses.
-- Importers for Airtable bases and Notion exports.
-- One-click restore of earlier versions.
-- A native mobile or desktop app.
-- Tables beyond 10,000 rows.
+| # | Feature | Decision | Milestone | Notes |
+|---|---|---|---|---|
+| 1 | Sign-in with local accounts; first run creates the owner; people join by invite link; roles owner, editor, viewer | v1 | M1 | |
+| 2 | Page tree: create, rename, move, reorder and nest pages; a sidebar that shows the tree | v1 | M2 | |
+| 3 | Page body: headings, lists, links, images and files, edited with Lexxy | v1 | M2 | |
+| 4 | Trash: deleted pages, tables and rows restorable for 30 days | v1 | M2 | Rows inherit it by being pages |
+| 5 | Formula engine: parser, evaluator, dependency graph, the function list in §4, errors in plain words | v1 | M3 | A plain Ruby library; no Rails |
+| 6 | Tables: create a table as a page; add, rename, retype, reorder and delete fields | v1 | M4 | Simple field types only; computed ones are row 10 |
+| 7 | Rows: create, edit, delete; a row opens as a page with its fields and a body | v1 | M4 | |
+| 8 | Change log: every write records who changed which field from what to what | v1 | M4 | Recorded from M4; shown in M10 |
+| 9 | Grid view: scroll 10,000 rows, arrow keys, an editor per field type, add rows and fields, resize and reorder fields, copy and paste, frozen first field, live edits from others | v1 | M5 | |
+| 10 | Saved views: each view keeps its own filters, sorts, grouping and visible fields | v1 | M5 | |
+| 11 | Link fields between tables, both directions visible; lookup and rollup through a link | v1 | M6 | Rollups: sum, average, min, max, count, count filled |
+| 12 | Formula fields, recalculated when anything they read changes | v1 | M6 | Circular formulas refused when saved |
+| 13 | Board view: cards in columns by a select field; drag to change | v1 | M7 | |
+| 14 | Calendar view: rows on a month by a date field; drag to change the date | v1 | M7 | |
+| 15 | Form view: a form that creates a row, for members or by public link | v1 | M8 | Public forms are rate limited |
+| 16 | Embedded views: a view of any table placed in a page body | v1 | M8 | |
+| 17 | Sharing: restrict a page to named members; public read-only link; children inherit | v1 | M9 | |
+| 18 | Comments with @mentions on any page or row; the change log shown on each row; in-app notifications | v1 | M10 | |
+| 19 | Agents as members with their own role and token | v1 | M11 | |
+| 20 | REST API over pages, tables, fields, rows and views | v1 | M11 | Contract in §6 |
+| 21 | Webhooks when rows are created, changed or deleted, signed and retried | v1 | M11 | |
+| 22 | MCP server at `/mcp` | v1 | M11 | Streamable HTTP with the agent's token |
+| 23 | Rules: one trigger and one action each | v1 | M12 | Uses M11's webhook delivery |
+| 24 | Import a CSV or Excel file into a new table with guessed field types | v1 | M13 | |
+| 25 | Export any view to CSV; export the whole workspace as files | v1 | M13 | |
+| 26 | Search over pages and rows | v1 | M13 | SQLite FTS5 |
+| 27 | Phone layout and installable web app | v1 | M14 | 16px inputs, 44px tap targets (`DESIGN.md` §6) |
+| 28 | Jobs tracker demo workspace, Docker image and compose file, backup and restore, install guide | v1 | M15 | |
+| 29 | Checklists in a page body | Later | | Waits on Lexxy or an extension of ours |
+| 30 | A full block editor; several cursors typing in one paragraph | Later | | |
+| 31 | Many workspaces in one install | Later | | |
+| 32 | A hosted service with paid extras | Later | | A possibility, not a plan. Each customer would get their own install and SQLite file, so one workspace per install does not block it; paid extras would live in a separate repo and this one stays MIT |
+| 33 | Permissions on single rows or fields | Later | | |
+| 34 | Timeline and gallery views | Later | | |
+| 35 | Rules with several steps or conditions; email to outside addresses | Later | | |
+| 36 | Importers for Airtable bases and Notion exports | Later | | |
+| 37 | One-click restore of earlier versions | Later | | The change log already holds the old values |
+| 38 | A native mobile or desktop app | Later | | |
+| 39 | Tables beyond 10,000 rows | Later | | Expression indexes first (`RESEARCH.md` §3) |
 
-## 4. Demo workspace: Jobs tracker
+## 4. Architecture
 
-Ships as sample data and is what the acceptance test builds. Tables: Customers,
-Jobs, Tasks, Materials. It uses links and lookups between them, a rollup of
-material cost onto a job, a formula for margin, a board of jobs by status, a
-calendar of jobs by date, a public request form that creates a job, and a rule.
+Rails 8.1 the way it ships: Hotwire with import maps and Propshaft (no Node),
+SQLite for the database, queue, cache and cable, Minitest, the built-in
+authentication generator, Action Text with Lexxy, Active Storage on local disk.
+Prefer the Rails convention over a cleverer structure.
 
-## 5. Still to settle
+```
+app/models            Page (and its kinds), Field, View, Link, Change, Comment, Share, Rule, Member, Token
+app/models/rows       reading and writing rows: the one place values change (validates, logs, recalculates, broadcasts)
+app/controllers       server-rendered pages; app/controllers/api for JSON
+app/javascript        Stimulus controllers; grid_controller.js is the grid
+lib/formula           the formula engine: plain Ruby, no Rails, no models
+lib/datum             the command-line entry point (bin/datum)
+```
 
-- Checklists in the page body: Lexxy cannot do them in an import map setup yet
-  (`RESEARCH.md` §1). Write a small extension, wait for upstream, or leave them
-  out of the first version.
-- The formula function list and how errors are shown.
-- Milestones and their order.
+Rules that hold the design together:
+
+- **One write path.** The web UI, the API, MCP, forms, rules and import all
+  change a row through the same object. It checks access, validates by field
+  type, writes the JSON, records the change, recalculates what depends on it,
+  and broadcasts. Nothing writes `vals` directly.
+- **One access check.** A single method answers "may this member see or edit
+  this page", walking up the tree to the nearest share. Every controller and
+  every API action calls it; public links and forms go through it too.
+- **The grid speaks JSON; everything else is HTML.** The grid reads blocks of
+  rows and writes cells through JSON endpoints and hears changes on one Action
+  Cable channel per table. The page tree, dialogs, row pages, forms and
+  settings are server-rendered with Turbo.
+- **Sort and filter on the server**, translated to SQL over the JSON column
+  from a small, fixed set of operators per field type. Field ids in SQL come
+  from the table's own field list, never from the request.
+- **The formula engine takes data and returns data.** Datum hands it a row's
+  values and the field definitions; it returns values or errors. It never
+  touches the database.
+
+### Formula language (v1)
+
+- Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
+- Operators: `+ - * /`, `&` to join text, `= != < <= > >=`, brackets.
+- Functions: `IF`, `AND`, `OR`, `NOT`, `SWITCH`, `IFERROR`, `ISBLANK`, `SUM`,
+  `AVERAGE`, `MIN`, `MAX`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`, `CONCAT`,
+  `LEN`, `LOWER`, `UPPER`, `TRIM`, `LEFT`, `RIGHT`, `MID`, `TODAY`, `NOW`,
+  `DATEADD`, `DATEDIF`, `YEAR`, `MONTH`, `DAY`, `WEEKDAY`.
+- No silent type changes: adding text to a number is an error, not a guess.
+- An error is a value. The cell shows "Error"; the row page and a tooltip say
+  what is wrong in a sentence ("Price is empty in this row", "Cannot divide by
+  zero"). A formula that fails to parse, names a missing field or would loop
+  is refused when saved, with the position of the problem.
+
+### Dependencies and why
+
+Give a reason here before adding a gem.
+
+| Dependency | Why |
+|---|---|
+| Lexxy | The page editor (`RESEARCH.md` §1) |
+| A spreadsheet reader for Excel import, chosen in M13 | Parsing `.xlsx` by hand is not worth it; must be MIT and pure Ruby |
+
+Fonts (IBM Plex, SIL Open Font License) are self-hosted in the app. An icon
+set (MIT or ISC) is chosen in M0.
+
+## 5. Data model
+
+A sketch; each milestone settles its own tables.
+
+| Table | Holds |
+|---|---|
+| `members` | People and agents: name, kind, role, sign-in or owner |
+| `tokens` | An agent's API tokens, stored hashed |
+| `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `trashed_at`. The body is Action Text |
+| `fields` | A table's fields: stable id used as the key in `vals`, name, type, position, options (select choices, link target, formula text, number format) |
+| `links` | One row per link: field, from row, to row |
+| `views` | A table's views: name, layout, filters, sorts, grouping, visible fields, layout options |
+| `changes` | The change log: page, field, old value, new value, member, time |
+| `comments` | Comments on a page, with mentions |
+| `shares` | A page shared with a member at a level, or a public link token |
+| `rules` | A table's rules: trigger, action, their settings, last run |
+| `webhooks`, `deliveries` | Where to send events, and each attempt |
+
+## 6. HTTP API and MCP contract
+
+Agents authenticate with `Authorization: Bearer <token>`. Fields are addressed
+by id or by name. Settled in M11, with `docs/API.md` as the reference.
+
+```
+GET    /api/pages                      the tree the token may see
+GET    /api/pages/:id                  one page with its body
+POST   /api/pages   PATCH /api/pages/:id   DELETE /api/pages/:id
+GET    /api/tables/:id                 a table with its fields and views
+POST   /api/tables/:id/fields   PATCH /api/fields/:id   DELETE /api/fields/:id
+GET    /api/tables/:id/rows            ?view= &filter= &sort= &offset= &limit=
+POST   /api/tables/:id/rows            create one or many
+GET    /api/rows/:id   PATCH /api/rows/:id   DELETE /api/rows/:id
+POST   /api/rows/:id/comments
+GET    /api/search?q=
+POST   /mcp                            MCP over streamable HTTP
+GET    /up
+```
+
+MCP tools: `list_pages`, `read_page`, `read_table`, `list_rows`, `read_row`,
+`create_row`, `update_row`, `add_comment`, `search`.
+
+Webhook events: `row.created`, `row.updated`, `row.deleted`, each with the
+table, the row, the fields that changed and who changed them, signed with a
+shared secret.
+
+## 7. Milestones
+
+Each milestone is one GitHub issue, one branch, one PR, one worker thread in
+its own worktree. `Depends on` shows which milestones can run in parallel.
+
+| M | Deliverable | Depends on | Done when |
+|---|---|---|---|
+| M0 | `rails new` on SQLite, CI on Linux (macOS by manual dispatch), `scripts/accept.sh` passing, `tokens.css` and fonts from `DESIGN.md`, an icon set chosen | – | `accept.sh` passes with `bin/datum version` |
+| M1 | Accounts: sign-in, first-run owner, invites, roles | M0 | §3 row 1 |
+| M2 | Pages: tree, sidebar, Lexxy body, trash, the access check | M1 | §3 rows 2–4 |
+| M3 | Formula engine in `lib/formula` | M0 | §3 row 5 |
+| M4 | Tables, fields and rows; the one write path; the change log recorded | M2 | §3 rows 6–8 |
+| M5 | Grid view and saved views | M4 | §3 rows 9–10 |
+| M6 | Links, lookups, rollups and formula fields | M3, M5 | §3 rows 11–12 |
+| M7 | Board and calendar views | M5 | §3 rows 13–14 |
+| M8 | Form view and embedded views | M5 | §3 rows 15–16 |
+| M9 | Sharing: restricted pages and public links | M4 | §3 row 17 |
+| M10 | Comments, mentions, the change log shown, notifications | M5 | §3 row 18 |
+| M11 | Agents, REST API, webhooks, MCP | M6, M9, M10 | §3 rows 19–22 |
+| M12 | Rules | M11 | §3 row 23 |
+| M13 | Import, export and search | M6 | §3 rows 24–26 |
+| M14 | Phone layout and installable web app | M7, M8 | §3 row 27 |
+| M15 | Demo workspace, Docker, backup and restore, install guide | all of the above | §3 row 28 and the §8 walk-through |
+
+M3 runs beside M1 and M2. M5 and M9 can run side by side once M4 lands; M7,
+M8 and M10 once M5 lands. M6 touches the grid's cells, so it lands before M7
+and M8 start changing them. Each milestone is a GitHub issue: M0 is #4
+through M15 is #19.
+
+## 8. Acceptance
+
+`scripts/accept.sh` is the acceptance. It runs the gate (RuboCop, Brakeman,
+the Minitest suite including system tests, the formula engine's own tests),
+then live checks a unit test cannot express, each added by the milestone that
+makes it true: it starts the app on a scratch port with a scratch data folder,
+signs in, and by M15 builds the demo workspace through the API.
+
+**The demo workspace, Jobs tracker.** It ships as sample data and is the
+walk-through that proves v1. Tables: Customers, Jobs, Tasks, Materials. Links
+and lookups between them, a rollup of material cost onto a job, a formula for
+margin, a board of jobs by status, a calendar of jobs by date, a public
+request form that creates a job, and a rule that notifies a member when a job
+is marked done.
+
+## 9. Still open
+
+- Select option colours, success and warning colours, the logo (`DESIGN.md` §8).
+- Date format in the change log for an office team (`DESIGN.md` §2 uses
+  `2026-11-29 14:02`).
+
+## 10. Process
+
+- One milestone per worker session in its own worktree, delivered as a draft
+  PR. A maintainer reads the full diff and reruns `scripts/accept.sh` before
+  the PR is marked ready and squash-merged.
+- A diff that touches input handling, concurrency, permissions or stored data
+  gets a short edge-case test pass from someone who did not write it.
+- Before a release tag: a sceptical review of main from a fresh session on
+  each shipping platform, one labelled issue per confirmed bug, each fixed
+  with a test.
+- GitHub issues are the record of what is planned and what is done.
