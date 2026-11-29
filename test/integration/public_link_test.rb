@@ -118,6 +118,8 @@ class PublicLinkTest < ActionDispatch::IntegrationTest
     end
     get public_page_path(pages(:plans), token: @token), headers: { "Accept" => "application/json" }
     assert_response :not_found
+    get public_page_path(pages(:plans), token: @token), headers: { "Accept" => "*/*" }
+    assert_response :success, "a client that takes anything gets the page"
   end
 
   test "the raw token is in no log and no database table" do

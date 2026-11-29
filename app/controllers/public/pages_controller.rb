@@ -25,7 +25,7 @@ class Public::PagesController < Public::BaseController
 
   private
     def html_only
-      raise ActiveRecord::RecordNotFound unless request.format.html?
+      raise ActiveRecord::RecordNotFound unless request.format.html? || request.format == Mime::ALL # */*: a plain client
     end
 
     def show_table
