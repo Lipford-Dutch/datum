@@ -1,0 +1,22 @@
+#!/usr/bin/env ruby
+# datum's command line. `version` and `help` stay plain Ruby: they must not
+# load Rails, so they answer at once and work without a database.
+require_relative "../lib/datum/version"
+
+USAGE = <<~TEXT
+  Usage: bin/datum <command>
+
+  Commands:
+    version   Print the datum version
+    help      Show this help
+TEXT
+
+case ARGV.first
+when nil, "help", "--help", "-h"
+  puts USAGE
+when "version", "--version"
+  puts "datum #{Datum::VERSION}"
+else
+  warn "datum: unknown command \"#{ARGV.first}\"\n\n#{USAGE}"
+  exit 2
+end

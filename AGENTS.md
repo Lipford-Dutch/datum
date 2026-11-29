@@ -7,16 +7,26 @@ that other apps (a CRM, a scheduler, agent tools) can read from and write to.
 For small teams who would otherwise pay per seat for a hosted tool.
 
 ## Status
-planned, no code yet. Last touched 2026-11-29. The shape, stack, feature
+M0 done (2026-11-29): the Rails 8.1 app, CI, the design tokens, fonts and
+icons are in place and `scripts/accept.sh` passes. The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
-researched (`docs/RESEARCH.md`); M0 has not happened. Issues #4 to #19 are M0
-to M15. "Done" for v1 is every row marked v1 in `docs/PLAN.md` §3 passing
-`scripts/accept.sh` on Linux and macOS.
+researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
+is every row marked v1 in `docs/PLAN.md` §3 passing `scripts/accept.sh` on
+Linux and macOS.
 
 ## Commands
 ```bash
-bash scripts/accept.sh   # the acceptance; passes once M0 lands (needs the generated Rails app)
+bin/setup                      # install gems, prepare the databases, start the dev server
+bin/dev                        # the dev server (PORT=<n> to pick the port)
+bin/rails test                 # unit and integration tests
+bin/rails test:system          # system tests in headless Chrome
+bin/rubocop                    # lint
+bin/brakeman --no-pager        # security scan
+bash scripts/accept.sh         # the acceptance: the whole gate, ends "accept: PASS"
+bin/datum version              # the datum command line
 ```
+`DATUM_DATA=<dir>` puts every SQLite database and stored file in `<dir>`;
+unset, development and test use `storage/`.
 
 ## Pointers
 - `CONTEXT.md` — the glossary. Use its words (table, row, field, view, rule) in code, UI and docs.

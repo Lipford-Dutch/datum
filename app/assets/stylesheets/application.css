@@ -1,0 +1,145 @@
+/*
+ * datum's base styles and the application layout. Hand-written, tokens only:
+ * every color, type style, space step and radius comes from tokens.css.
+ */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--surface-100);
+  color: var(--ink);
+  font: var(--type-body);
+  -webkit-text-size-adjust: 100%;
+}
+
+body { margin: 0; }
+
+a { color: var(--brand); }
+
+/* Focus: a 2px brand ring on every focusable control, never removed. */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.muted { color: var(--ink-muted); }
+
+.icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.icon-button:hover { border-color: var(--line); }
+
+.skip-link {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 10;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--brand);
+  color: var(--on-brand);
+  font: var(--type-label);
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; }
+
+/* Layout: a header across the top, the sidebar on the left, the main area. */
+.app {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "header header"
+    "sidebar main";
+  min-height: 100vh;
+}
+
+.app-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-6);
+  border-bottom: 1px solid var(--line);
+}
+
+.wordmark {
+  color: var(--ink);
+  font: var(--type-heading);
+  font-size: 20px;
+  text-decoration: none;
+}
+
+.sidebar-toggle { display: none; }
+
+.app-sidebar {
+  grid-area: sidebar;
+  padding: var(--space-4);
+  border-right: 1px solid var(--line);
+  background: var(--surface-200);
+}
+
+.app-main {
+  grid-area: main;
+  min-width: 0;
+  padding: var(--space-6);
+}
+.app-main:focus { outline: none; }
+
+.page-title {
+  margin: 0 0 var(--space-2);
+  font: var(--type-display);
+  overflow-wrap: anywhere;
+}
+
+.flash {
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+}
+.flash--alert {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Narrow screens: one column, the sidebar slides in behind a button. */
+@media (max-width: 720px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "header"
+      "main";
+  }
+
+  .app-header { padding: var(--space-1) var(--space-4); }
+  .app-main { padding: var(--space-4); }
+  .page-title { font: var(--type-title); }
+
+  .sidebar-toggle { display: inline-flex; }
+
+  /* Shares the main area's grid cell, so it covers the page below the header. */
+  .app-sidebar {
+    display: none;
+    grid-area: main;
+    z-index: 1;
+    width: min(280px, 85vw);
+  }
+  .app--sidebar-open .app-sidebar { display: block; }
+}
