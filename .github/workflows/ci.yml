@@ -24,6 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Image previews (Active Storage variants) need libvips.
+      - name: Install libvips
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips
       - uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
@@ -35,6 +38,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install libvips
+        run: brew install vips
       - uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
