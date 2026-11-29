@@ -2,7 +2,8 @@
 
 Status: **draft**, no code yet (2026-11-29). The shape and stack below were
 decided in a design interview on 2026-11-29. Research, the feature matrix and
-milestones are not written yet. Terms are defined in `../CONTEXT.md`.
+milestones are not written yet. Terms are defined in `../CONTEXT.md`; how it
+looks and talks is in `DESIGN.md`.
 
 ## 1. Goal
 
@@ -43,7 +44,11 @@ All decided on 2026-11-29.
 None of these is ruled out for good.
 
 - A full block editor; several cursors typing in one paragraph.
-- Many workspaces in one install; a hosted service.
+- Many workspaces in one install.
+- A hosted service with paid extras. It is a possibility, not a plan. If it
+  happens, each customer gets their own install and SQLite file, so one
+  workspace per install does not block it; paid extras would live in a
+  separate repo and this one stays MIT.
 - Permissions on single rows or fields.
 - Timeline and gallery views.
 - Rules with several steps or conditions; sending email to outside addresses.
