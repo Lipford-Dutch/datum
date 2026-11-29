@@ -25,8 +25,15 @@ class Activity::Sentences
   end
 
   def for(change)
-    actor = change.member.name
+    actor = self.class.actor_name(change)
     @page.table? ? definition_sentence(actor, change) : value_sentence(actor, change)
+  end
+
+  # Who made a change, by name: the one place a change's actor is named.
+  # A member reads by name (deactivated or not); a change with no member
+  # reads "Someone". M8 (a public form) and M12 (a rule) name theirs here.
+  def self.actor_name(change)
+    change.member&.name || "Someone"
   end
 
   private

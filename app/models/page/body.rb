@@ -63,7 +63,7 @@ module Page::Body
       self.body = html
       self.body_version = current + 1
       saved = save
-      Notifier.new(session&.member).mentioned(self, added) if saved
+      Notifier.new(session&.member).mentioned_in_body(self, added) if saved
       saved
     end
   end

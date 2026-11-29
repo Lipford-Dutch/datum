@@ -23,6 +23,13 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".bell__count", 0
   end
 
+  test "a collapsed notification says how many times" do
+    2.times { comment!(members(:editor), @jobs.roof, "<p>#{mention(members(:owner))}</p>") }
+    sign_in_as members(:owner)
+    get notifications_path
+    assert_select ".notification__link", "Eddie Editor mentioned you 3 times on Roof in Jobs"
+  end
+
   test "mark one read, and mark all read" do
     comment!(members(:editor), @jobs.fence, "<p>#{mention(members(:owner))}</p>")
     sign_in_as members(:owner)

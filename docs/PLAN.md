@@ -533,7 +533,9 @@ Rules that hold the design together:
   locale of their own yet, so it is the app's, English), a date and time in
   UTC; long text as at most 60 characters before and after. A table's log
   says a field was added, renamed, moved, retyped, its choices or options
-  changed, or deleted. Times in the panel are absolute (`2026-11-29 14:02`,
+  changed, or deleted. Who made a change is named in one place,
+  `Activity::Sentences.actor_name`: a member by name, and a change with no
+  member as "Someone", where M8's public form and M12's rules name theirs. Times in the panel are absolute (`2026-11-29 14:02`,
   UTC; `DESIGN.md` §2). The public form actor waits for M8.
 - **Live.** After a comment, a change to a row or a change to a table's
   fields commits, `Activity::Signal` sends a small `reload_frame` signal
@@ -550,8 +552,14 @@ Rules that hold the design together:
   actor, a deactivated member, or a member who cannot view the page when it is
   made; `Notifications::Inbox` asks again, in one query over `Access#visible`,
   whenever the list or the bell's count is read, so one about a page hidden
-  since is neither listed nor counted. A bulk retype into a person field does
-  not notify. The bell in the header shows the unread count and reloads on a
+  since is neither listed nor counted, nor marked by "mark all read". A bulk
+  retype into a person field does not notify.
+- **Floods collapse.** While a member has an unread notification of a kind
+  about a page, a new one of that kind replaces it and counts the times
+  (`times`: "Sam mentioned you 12 times on Roof"), so it moves to the top and
+  stays one row; once read, the next starts again. A mention in a page body
+  notifies a member at most once a day for that page, so taking a mention out
+  and putting it back does not notify again. The bell in the header shows the unread count and reloads on a
   signal on the member's own stream; the list shows 50 at a time, with mark
   read, mark all read, and a link (`GET /notifications/:id`) that marks it
   read and opens the page at the comment, or the row. `RemoveOldNotificationsJob`

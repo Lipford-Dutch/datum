@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_214035) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_221329) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -122,11 +122,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_214035) do
     t.string "message"
     t.datetime "read_at"
     t.datetime "created_at", null: false
+    t.integer "times", default: 1, null: false
     t.index ["actor_id"], name: "index_notifications_on_actor_id"
     t.index ["change_id"], name: "index_notifications_on_change_id"
     t.index ["comment_id"], name: "index_notifications_on_comment_id"
     t.index ["created_at"], name: "index_notifications_on_created_at"
     t.index ["member_id", "created_at"], name: "index_notifications_on_member_id_and_created_at"
+    t.index ["member_id", "page_id", "kind"], name: "index_notifications_unread_on_member_page_kind", where: "read_at IS NULL"
     t.index ["page_id"], name: "index_notifications_on_page_id"
   end
 

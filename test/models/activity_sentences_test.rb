@@ -110,6 +110,13 @@ class ActivitySentencesTest < ActiveSupport::TestCase
     ], sentences(@jobs.table).first(6)
   end
 
+  test "a change with no member reads as Someone" do
+    change = Change.new(page: @jobs.roof, field_key: @jobs.price.key, old_value: nil, new_value: 5, created_at: Time.current)
+    assert_equal "Someone set Price to $5.00", Activity::Sentences.new(@jobs.roof, [ change ]).for(change)
+    table_change = Change.new(page: @jobs.table, field_key: "f1", old_value: nil, new_value: { "name" => "Crew", "type" => "text" }, created_at: Time.current)
+    assert_equal "Someone added the field Crew (Text)", Activity::Sentences.new(@jobs.table, [ table_change ]).for(table_change)
+  end
+
   private
     def sentences(page)
       activity = Activity.new(page)

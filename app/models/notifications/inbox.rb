@@ -38,8 +38,9 @@ class Notifications::Inbox
     signal_bell
   end
 
+  # Only those the member may still see, as the list and the bell count them.
   def mark_all_read
-    Notification.where(member_id: member.id, read_at: nil).update_all(read_at: Time.current)
+    Notification.where(id: visible.unread.select(:id)).update_all(read_at: Time.current)
     signal_bell
   end
 

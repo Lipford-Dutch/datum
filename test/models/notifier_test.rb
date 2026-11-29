@@ -22,7 +22,7 @@ class NotifierTest < ActiveSupport::TestCase
 
     second = comment!(members(:owner), @page)
     assert_equal [ [ members(:viewer), "comment", second ] ], notified(members(:viewer))
-    assert_equal 2, notified(members(:editor)).size
+    assert_equal [ 2 ], Notification.where(member: members(:editor)).pluck(:times), "collapsed while unread"
     assert_empty notified(members(:owner))
 
     comment!(members(:editor), @page, "<p>#{mention(members(:viewer))}</p>")
@@ -79,8 +79,49 @@ class NotifierTest < ActiveSupport::TestCase
     assert_equal [ [ "reload_frame", Notification::BELL ] ], signals.map { [ it["action"], it["target"] ] }
   end
 
+  test "a flood of mentions collapses into one unread notification that counts them, at the top" do
+    other = comment!(members(:viewer), pages(:projects), "<p>#{mention(members(:owner))}</p>")
+    last = nil
+    30.times { last = comment!(members(:editor), @page, "<p>#{mention(members(:owner))}</p>") }
+    flood = Notification.where(member: members(:owner), page: @page, kind: "mention")
+    assert_equal 1, flood.count
+    assert_equal [ 30, last ], [ flood.sole.times, flood.sole.comment ]
+    assert_equal [ @page, pages(:projects) ], Notifications::Inbox.new(members(:owner)).batch.first.map(&:page)
+    assert_equal 1, Notification.where(comment: other).sole.times
+
+    Notifications::Inbox.new(members(:owner)).mark_all_read
+    comment!(members(:editor), @page, "<p>#{mention(members(:owner))}</p>")
+    assert_equal [ 1 ], flood.unread.pluck(:times), "once read, the next one starts again"
+  end
+
+  test "a mention in a page body notifies a member at most once a day for that page" do
+    Current.session = members(:editor).sessions.create!
+    with = "<p>For #{mention(members(:viewer))}</p>"
+    assert @page.update_body(with, version: 0)
+    assert @page.update_body("<p>For no one</p>", version: 1)
+    assert @page.update_body(with, version: 2)
+    assert_equal 1, Notification.where(member: members(:viewer)).count
+
+    travel 25.hours do
+      assert @page.update_body("<p>Gone</p>", version: 3)
+      assert @page.update_body(with, version: 4)
+      assert_equal 2, Notification.where(member: members(:viewer)).sum(:times)
+    end
+  ensure
+    Current.reset
+  end
+
+  test "mark all read leaves alone what the member can no longer see" do
+    comment!(members(:editor), pages(:projects), "<p>#{mention(members(:viewer))}</p>")
+    comment!(members(:editor), @page, "<p>#{mention(members(:viewer))}</p>")
+    Sharing.new(members(:owner), pages(:projects)).restrict
+    Notifications::Inbox.new(members(:viewer)).mark_all_read
+    assert_equal [ pages(:projects) ], Notification.where(member: members(:viewer)).unread.map(&:page)
+  end
+
   test "mark read and mark all read" do
-    2.times { comment!(members(:viewer), @page, "<p>#{mention(members(:owner))}</p>") }
+    comment!(members(:viewer), @page, "<p>#{mention(members(:owner))}</p>")
+    comment!(members(:viewer), pages(:projects), "<p>#{mention(members(:owner))}</p>")
     inbox = Notifications::Inbox.new(members(:owner))
     inbox.mark_read(inbox.batch.first.first)
     assert_equal 1, inbox.unread_count
@@ -90,7 +131,7 @@ class NotifierTest < ActiveSupport::TestCase
 
   test "notifications older than 90 days are removed, each on its own" do
     comment!(members(:viewer), @page, "<p>#{mention(members(:owner))}</p>")
-    old = comment!(members(:viewer), @page, "<p>#{mention(members(:owner))}</p>")
+    old = comment!(members(:viewer), pages(:projects), "<p>#{mention(members(:owner))}</p>")
     Notification.where(comment: old).update_all(created_at: 91.days.ago)
     RemoveOldNotificationsJob.perform_now
     assert_equal 1, Notification.where(member: members(:owner)).count
