@@ -590,6 +590,11 @@ Rules that hold the design together:
   transaction read uncached, like `Fields::Shape`. Everyone shares a view's
   settings; a viewer changes none. Each change sends `{ event: "view", view }`
   on the table's stream so other open grids of that view reload it.
+  `View#apply` takes only what changed and merges it with the view as it is:
+  `field_widths` merges (null removes a width), and `hide`, `show` and
+  `move_field: { field, before }` change one field each; the other settings
+  replace what was there. The grid sends nothing else, so one member hiding
+  a field never undoes another's resize.
 - **Checked when saved, never built here.** `Rows::Query#problems` answers
   the sentences a view's filters, sorts and grouping would be refused with,
   without reading a row, so a view holds only what the query can answer. The
@@ -622,10 +627,42 @@ Rules that hold the design together:
   (`update(..., partial: true)`, `create_partial`): a value its field refuses
   is reported as `{ row, field, message }` and the row's other values still
   save. The answer has the rows as written, the rows added, `refused` and
-  `saved` (values accepted). Clearing a selection uses it too.
+  `saved` (values accepted). Existing rows are updated one transaction per
+  row; new rows are added by `Rows::Write#create_rows` (below).
+- **Many rows at once, still one write path.** `Rows::Write#create_rows`
+  adds rows 200 to a transaction (`CHUNK`): Access, the fields and the
+  positions once per chunk, the rows in one `INSERT` (`Rows::Write::Insert`)
+  and their changes in another, one signal naming them all. `create` is a
+  list of one. Measured: 2,000 rows one at a time took 7.4 s here (17.4 s
+  with development's debug logging, which is most of the 21 s reported):
+  about 3.7 ms each, of which 1.8 ms was SQL (12 statements) and the rest
+  Active Record building the page, re-reading the table and fields, and
+  inserting the change log row by row. `create_rows` adds the same 2,000 in
+  1.3 s. `Rows::Write#clear` blanks fields in many rows the same way (one
+  `json_remove` per chunk, every old value logged), for clearing a selection.
+- **A page, a table, a row: one way each.** `Page.add` adds plain pages
+  only; a table comes from `Page.add_table` (with its primary field and its
+  first view) and a row from `Rows::Write`. Creating a table or a row with
+  Active Record any other way is refused by a validation.
+- **Clearing a selection** is `POST /pages/:table/clear` (`view`, `ranges`
+  of `[first, last]` places in the view's order, `fields`): `Rows::Clear`
+  finds the rows through `Rows::Query#ids` (the view's filters, sorts and
+  grouping) and clears them through `Rows::Write#clear`, so the selection
+  counts, not what the browser has loaded. Up to 500 rows at once; more in
+  `ClearCellsJob`, answering 202 and the job's token, its progress
+  (`{ event: "clearing", job, done, total }`) and end (`cleared`, `count`)
+  on the table's stream. The grid asks first above 1,000 cells.
+- **Choices** are added one at a time: `POST
+  /pages/:table/fields/:field/choices` (`Fields::Shape#add_choice`) appends
+  inside the transaction, or answers the choice already there, so two
+  members adding at once both keep theirs; the grid never sends a list of
+  choices. The field form's choice list names the choices it showed
+  (`choices_shown`), and only those it showed and left out are removed.
 - **The grid** is `grid_controller.js` and the modules in
-  `app/javascript/grid` (pinned under `grid/`): `grid.js` draws and moves,
-  and mixes in `editing`, `clipboard`, `header`, `row_actions` and `changes`;
+  `app/javascript/grid` (pinned under `grid/`): `grid.js` wires it (page
+  structure, row source, columns, saving the view) and mixes in one module
+  per job: `render`, `selection`, `keys`, `groups`, `footer`, `editing`,
+  `clipboard`, `header`, `row_actions` and `changes`;
   `rows.js` caches blocks of 200; `columns.js` lays fields out; `toolbar.js`,
   `menu.js`, `live.js`. Lines are 32px; 8 lines either side of the screen
   are drawn; with more than 40 fields only the fields on screen (and two
@@ -646,7 +683,15 @@ Rules that hold the design together:
   offers "Keep mine". The cell shows the new value at once and goes back,
   with the server's sentence beside it, when refused. A value heard for a
   cell being edited is held, never drawn under the cursor, and shown when
-  the edit is cancelled.
+  the edit is cancelled. An open editor owns the row's id, the field and the
+  value it began from, so it saves even when the row cache is dropped or
+  read again under it (a new sort, a refresh); a row trashed meanwhile is
+  said so, with the member's text to copy. Afterwards the active cell follows
+  the row it edited, and Enter moves down only while the next line is still
+  the row that was below it. A typed key is checked before any editor
+  opens, so it is typed once: into the editor as its first character, or,
+  for the date input (which takes no text from a script), by the browser
+  once the input has focus.
 - **Live.** A changed value updates the cached row and the cell on screen,
   highlighted when someone else made it; one that matches what the grid
   already shows (its own edit coming back) changes nothing. Rows added,
@@ -660,8 +705,17 @@ Rules that hold the design together:
 - **Copying** gives text that pastes back as the same value: numbers as plain
   digits (currency without its symbol, so a spreadsheet reads a number),
   dates as `2026-11-29` or `2026-11-29 14:02:05`, choices and people by
-  name. Only rows already loaded copy; otherwise the grid asks to copy again.
-  Pasting more than 20 new rows asks first.
+  name. A selection reaching rows not loaded loads them first (up to 10,000
+  rows, said when it stops there) and copies through the Clipboard API; a
+  browser without it (plain HTTP) is asked to copy again. Pasting one value,
+  or a block that fits the selection a whole number of times, fills the
+  selection; any other block goes once, from its top left, and the pasted
+  area is then selected from its top. Pasting more than 20 new rows asks
+  first. A checkbox groups as "Ticked" and "Not ticked".
+- **Reading rows that fail.** A block that does not load stays as
+  placeholders and is asked for again after 1 s, then 2, 4 and on to 30 s,
+  with "Could not load these rows. Trying again…" and a Try now button until
+  it loads.
 - **Opening a row** shows the row page in a Turbo Frame (`row_panel`) beside
   the grid; its form saves inside the panel and its links leave for the whole
   page. The table page lost M4's paged list of rows; its field list stays,

@@ -142,6 +142,31 @@ class FieldsShapeTest < ActiveSupport::TestCase
     assert_equal %w[Name Price Status], @jobs.table.fields.reload.map(&:name)
   end
 
+  test "adding a choice touches no other choice, so two members adding at once both keep theirs" do
+    stale_one = Field.find(@jobs.status.id)
+    stale_two = Field.find(@jobs.status.id)
+    Rows::Write.new(members(:owner)).update(@jobs.roof, { @jobs.status.key => "Done" })
+
+    first = Fields::Shape.new(members(:owner), @jobs.table).add_choice(stale_one, "Waiting")
+    second = Fields::Shape.new(members(:editor), @jobs.table).add_choice(stale_two, "Ordered")
+    assert_equal [ "Waiting", "Ordered" ], [ first.choice["name"], second.choice["name"] ]
+    assert_equal %w[Open Done Waiting Ordered], @jobs.status.reload.value_type.choices.map { it["name"] }
+    assert_equal @jobs.done, @jobs.roof.reload.value(@jobs.status)
+
+    again = Fields::Shape.new(members(:owner), @jobs.table).add_choice(stale_one, " waiting ")
+    assert_equal first.choice, again.choice
+    assert_equal 4, @jobs.status.reload.value_type.choices.size
+  end
+
+  test "a choices form left open keeps a choice someone added since; only what it showed and left out is removed" do
+    open, done = @jobs.status.value_type.choices.map { it["id"] }
+    Fields::Shape.new(members(:editor), @jobs.table).add_choice(@jobs.status, "Waiting")
+    result = @shape.update_choices(@jobs.status, [ { "id" => open, "name" => "To do" } ], shown: [ open, done ])
+    assert result.ok?
+    assert_equal [ "To do", "Waiting" ], @jobs.status.reload.value_type.choices.map { it["name"] }
+    assert_nil @jobs.fence.reload.value(@jobs.status), "the choice the form removed is taken out of its rows"
+  end
+
   test "a viewer may not change a table's shape" do
     shape = Fields::Shape.new(members(:viewer), @jobs.table)
     assert_raises(Access::Denied) { shape.add(name: "Notes", type: "text") }

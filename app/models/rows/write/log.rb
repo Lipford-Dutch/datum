@@ -15,6 +15,24 @@ class Rows::Write::Log
       .rows.to_h { |id, key| [ key, id ] }
   end
 
+  # New rows: each value they were added with. Returns { row id => { key =>
+  # change id } }.
+  def created(rows)
+    now = Time.current
+    entries = rows.flat_map { |row| row.values.map { |key, value| entry(row.id, key, nil, value, now) } }
+    return {} if entries.empty?
+
+    Change.insert_all(entries, returning: %w[id page_id field_key]).rows
+      .each_with_object(Hash.new { |hash, key| hash[key] = {} }) { |(id, page_id, key), ids| ids[page_id][key] = id }
+  end
+
+  # Values blanked in many rows: { row id => { key => old value } }.
+  def cleared(olds)
+    now = Time.current
+    entries = olds.flat_map { |id, values| values.map { |key, old| entry(id, key, old, nil, now) } }
+    Change.insert_all(entries) if entries.any?
+  end
+
   # One field's new value in many rows: { row id => new }, old: { row id => old }.
   def field_values(key, changes, old:)
     now = Time.current

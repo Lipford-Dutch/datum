@@ -1,6 +1,7 @@
-# Many cells at once, as a paste or a cleared selection sends them: values
-# for existing rows, and new rows to add after the last. Each row goes
-# through Rows::Write on its own (one transaction per row), partially: a
+# Many cells at once, as a paste sends them: values for existing rows, and
+# new rows to add after the last. Each existing row goes through
+# Rows::Write#update on its own (one transaction per row) and the new rows
+# through Rows::Write#create_rows (one transaction per chunk), partially: a
 # value its field refuses is reported, and the row's other values still save.
 #
 #   rows: [{ "id" => row id, "values" => { key => text } }]
@@ -49,13 +50,8 @@ class Rows::Batch
       refused << { row: row.id, field: nil, message: "This row is no longer in the table." }
       nil
     end
-    added = add.filter_map do |given|
-      result = @write.create_partial(@table, given["values"])
-      unless result.ok?
-        refused << { row: nil, field: nil, message: result.problems.to_sentence }
-        next
-      end
-
+    results = @write.create_rows(@table, add.map { it["values"] }, partial: true)
+    added = add.zip(results).filter_map do |given, result|
       saved += note(result, given["values"], refused, result.row.id)
       result.row
     end

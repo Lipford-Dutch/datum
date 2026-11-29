@@ -40,6 +40,33 @@ class RowsBatchTest < ActiveSupport::TestCase
     assert_equal "Roof", other.roof.reload.title
   end
 
+  test "adding many rows takes a few statements per chunk, not a dozen per row" do
+    number = add_field(@jobs.table, "Number", "autonumber")
+    statements = 0
+    counter = ->(*, payload) { statements += 1 unless payload[:name] == "SCHEMA" }
+    results = ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+      Rows::Write.new(members(:editor)).create_rows(@jobs.table, 450.times.map { { @jobs.name.key => "Row #{it}", @jobs.price.key => it.to_s } } + [ { @jobs.price.key => "lots" } ])
+    end
+
+    assert_operator statements, :<, 60, "450 rows in 3 chunks"
+    assert_equal [ true ] * 450 + [ false ], results.map(&:ok?)
+    assert_equal [ "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50." ], results.last.problems
+    rows = @jobs.table.live_rows.ordered.to_a.last(450)
+    assert_equal [ "Row 0", 0, 4 ], [ rows.first.title, rows.first.values[@jobs.price.key], rows.first.value(number) ]
+    assert_equal [ "Row 449", 449, 453 ], [ rows.last.title, rows.last.values[@jobs.price.key], rows.last.value(number) ]
+    assert_equal 450 * 3, Change.where(page_id: rows.map(&:id)).count
+  end
+
+  test "clearing many rows blanks only those values, through the write path, logged" do
+    write = Rows::Write.new(members(:editor))
+    count = write.clear(@jobs.table, [ @jobs.roof.id, @jobs.fence.id, @gate.id ], [ @jobs.price.key, @jobs.name.key, "f999" ])
+    assert_equal 5, count, "two prices and three names"
+    assert_equal [ {}, "" ], [ @jobs.roof.reload.values.slice(@jobs.price.key, @jobs.name.key), @jobs.roof.title ]
+    assert_equal @jobs.open, @jobs.roof.value(@jobs.status)
+    assert_equal [ 1200, nil ], Change.where(page: @jobs.roof, field_key: @jobs.price.key).order(:id).last.then { [ it.old_value, it.new_value ] }
+    assert_raises(Access::Denied) { Rows::Write.new(members(:viewer)).clear(@jobs.table, [ @gate.id ], [ @jobs.price.key ]) }
+  end
+
   test "a batch of the wrong shape or size is refused whole" do
     batch = Rows::Batch.new(members(:editor), @jobs.table)
     assert_equal [ "Rows must be a list of objects, each with an id and values." ], batch.call(rows: [ "x" ]).problems

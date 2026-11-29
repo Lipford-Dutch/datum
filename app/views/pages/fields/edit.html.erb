@@ -35,6 +35,7 @@
         <summary>Choices of <%= field.name %></summary>
         <%= form_with model: field, url: page_field_path(field.table, field), method: :patch, class: "form" do |form| %>
           <% type.choices.each_with_index do |choice, index| %>
+            <%= hidden_field_tag "field[choices_shown][]", choice["id"], id: nil %>
             <div class="field">
               <%= hidden_field_tag "field[choices][#{index}][id]", choice["id"], id: nil %>
               <%= label_tag "#{dom_id(field, :choice)}_#{index}", "Choice #{index + 1}" %>

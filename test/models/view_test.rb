@@ -83,4 +83,19 @@ class ViewTest < ActiveSupport::TestCase
     assert_equal [], @view.reload.filters
     assert @view.valid?
   end
+
+  test "members changing different fields of one view keep both changes: widths merge, hide, show and move change one field" do
+    notes = add_field(@jobs.table, "Notes", "long_text")
+    Views::Edit.new(members(:owner), @jobs.table).update(@view, "field_widths" => { @jobs.price.key => 200 })
+    stale = View.find(@view.id)
+    Views::Edit.new(members(:editor), @jobs.table).update(stale, "field_widths" => { @jobs.status.key => 150 }, "hide" => [ notes.key ])
+    Views::Edit.new(members(:owner), @jobs.table).update(View.find(@view.id), "move_field" => { "field" => @jobs.status.key, "before" => @jobs.price.key })
+    @view.reload
+    assert_equal({ @jobs.price.key => 200, @jobs.status.key => 150 }, @view.field_widths)
+    assert_equal [ notes.key ], @view.hidden_fields
+    assert_equal [ @jobs.status.key, @jobs.price.key, notes.key ], @view.field_order
+
+    Views::Edit.new(members(:owner), @jobs.table).update(@view, "show" => [ notes.key ], "field_widths" => { @jobs.price.key => nil })
+    assert_equal [ [], { @jobs.status.key => 150 } ], [ @view.reload.hidden_fields, @view.field_widths ]
+  end
 end

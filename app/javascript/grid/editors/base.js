@@ -5,6 +5,16 @@
 // and calls onDone once: { commit: true, raw, value, move } or { commit: false }.
 // raw is what is sent to the server; value is what the cell shows until the
 // server answers. move is "down", "right", "left" or null.
+// Puts the caret after the text. Not every input type allows it (date and
+// number inputs throw), and a caret is never worth failing an edit for.
+export function caretToEnd(input) {
+  try {
+    input.setSelectionRange(input.value.length, input.value.length)
+  } catch {
+    // the input keeps the caret where the browser put it
+  }
+}
+
 export class Editor {
   constructor({ layer, box, field, value, initial, ctx, onDone }) {
     this.field = field

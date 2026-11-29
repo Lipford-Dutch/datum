@@ -37,6 +37,7 @@ Rails.application.routes.draw do
         scope module: :fields do
           resource :retype, only: %i[ edit update ]
           resource :move, only: :update
+          resources :choices, only: :create # M5: the grid adds one choice
         end
       end
       resources :rows, only: %i[ index create ]
@@ -57,6 +58,7 @@ Rails.application.routes.draw do
         end
       end
       resource :cells, only: :update
+      resource :clear, only: :create
     end
   end
 

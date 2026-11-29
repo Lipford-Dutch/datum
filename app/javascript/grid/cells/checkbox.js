@@ -12,5 +12,7 @@ export default {
     el.append(box, word)
   },
   text: value => (value ? "Yes" : ""),
+  // A checkbox has two groups, never an empty one.
+  groupName: value => (value ? "Ticked" : "Not ticked"),
   input: value => Boolean(value)
 }

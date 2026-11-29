@@ -99,6 +99,36 @@ class GridTest < ApplicationSystemTestCase
     assert_active "Roof", "Name"
   end
 
+  test "typing into a cell of every editable field type saves exactly what was typed" do
+    fields = add_every_type
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    enter_grid
+    tags = fields["Tags"].value_type.choices.to_h { [ it["name"], it["id"] ] }
+    {
+      [ "Name", "Gutter" ] => [ @jobs.name, "Gutter" ],
+      [ "Price", "99.95" ] => [ @jobs.price, 99.95 ],
+      [ "Status", "Done" ] => [ @jobs.status, @jobs.done ],
+      [ "Notes", "Two words" ] => [ fields["Notes"], "Two words" ],
+      [ "Count", "1234.5" ] => [ fields["Count"], 1234.5 ],
+      [ "Share", "12.5" ] => [ fields["Share"], 12.5 ],
+      [ "Due", "11292026" ] => [ fields["Due"], "2026-11-29" ],
+      [ "Tags", "Blue" ] => [ fields["Tags"], [ tags["Blue"] ] ],
+      [ "Lead", "Vera" ] => [ fields["Lead"], members(:viewer).id ],
+      [ "Site", "example.com" ] => [ fields["Site"], "https://example.com" ],
+      [ "Email", "sam@example.com" ] => [ fields["Email"], "sam@example.com" ],
+      [ "Phone", "4075550100" ] => [ fields["Phone"], "4075550100" ]
+    }.each do |(name, typed), (field, saved)|
+      title = Page.find(@jobs.fence.id).title
+      go_to title, name
+      send_keys(*typed.chars)
+      assert_selector ".grid-editor"
+      name == "Tags" ? send_keys(:enter, :tab) : send_keys(:enter)
+      assert_value @jobs.fence, field, saved
+      assert_no_selector ".grid-editor"
+    end
+  end
+
   test "an attachment is added and removed in its panel" do
     files = add_field(@jobs.table, "Photos", "attachment")
     sign_in_as members(:editor)

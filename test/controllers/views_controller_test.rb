@@ -4,6 +4,8 @@ require "test_helper"
 # back through a view use its filters, sorts and grouping, and only editors
 # change views.
 class ViewsControllerTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+  include ActionCable::TestHelper
   setup do
     @jobs = create_jobs_table
     @first = @jobs.table.views.sole
@@ -146,5 +148,45 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     assert_raises(Access::Denied) { Rows::Batch.new(members(:viewer), jobs.table).call(rows: []) }
     assert_raises(Access::Denied) { Views::Edit.new(members(:viewer), jobs.table).update(view, "name" => "Mine") }
     assert_equal [ "All rows", 1200 ], [ view.reload.name, jobs.roof.reload.values[jobs.price.key] ]
+  end
+
+  test "a selection is cleared by the view's order and the selected places; a large one in a job that reports progress" do
+    sign_in_as members(:editor)
+    view = @first
+    Views::Edit.new(members(:owner), @jobs.table).update(view, "sorts" => [ { "field" => @jobs.price.key, "direction" => "asc" } ])
+    post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ 0, 0 ] ], fields: [ @jobs.price.key ] }
+    assert_response :success
+    assert_equal({ "cleared" => 1, "rows" => 1 }, response.parsed_body)
+    assert_nil @jobs.fence.reload.value(@jobs.price), "the cheapest row, first in the view's order"
+    assert_equal 1200, @jobs.roof.reload.value(@jobs.price)
+
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 600.times.map { { @jobs.price.key => "5" } })
+    assert_enqueued_with(job: ClearCellsJob) do
+      post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ 0, 700 ] ], fields: [ @jobs.price.key ] }
+    end
+    assert_response :accepted
+    assert_equal 602, response.parsed_body["rows"]
+    token = response.parsed_body["job"]
+    signals = capture_broadcasts(Rows::Write.stream(@jobs.table)) { perform_enqueued_jobs }
+    progress = signals.select { it["event"] == "clearing" && it["job"] == token }
+    assert_equal [ 200, 400, 600, 602 ], progress.map { it["done"] }
+    assert_equal({ "event" => "cleared", "count" => 601, "job" => token, "by" => members(:editor).id }, signals.find { it["event"] == "cleared" })
+    assert_equal 0, @jobs.table.live_rows.where("json_extract(vals, ?) IS NOT NULL", "$.\"#{@jobs.price.key}\"").count
+
+    post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ "a", 1 ] ], fields: [ @jobs.price.key ] }
+    assert_response :unprocessable_entity
+  end
+
+  test "adding a choice is one choice through its own endpoint; a viewer is refused" do
+    sign_in_as members(:editor)
+    post page_field_choices_path(@jobs.table, @jobs.status), as: :json, params: { name: "Waiting" }
+    assert_response :created
+    assert_equal "Waiting", response.parsed_body.dig("choice", "name")
+    assert_equal %w[Open Done Waiting], response.parsed_body.dig("field", "options", "choices").map { it["name"] }
+
+    sign_in_as members(:viewer)
+    post page_field_choices_path(@jobs.table, @jobs.status), as: :json, params: { name: "Mine" }
+    assert_response :not_found
+    assert_equal 3, @jobs.status.reload.value_type.choices.size
   end
 end

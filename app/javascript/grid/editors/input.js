@@ -1,15 +1,19 @@
-import { Editor } from "grid/editors/base"
+import { Editor, caretToEnd } from "grid/editors/base"
 import { cellFor } from "grid/cells"
 
-// One line of text, a web address, an email address, a phone number.
+// One line of text, a web address, an email address, a phone number. The
+// input is always type="text" (email and URL inputs refuse to place the
+// caret, and the server checks the value anyway); inputmode still gives a
+// phone the right keyboard.
 export class TextEditor extends Editor {
-  get inputType() {
+  get inputMode() {
     return { url: "url", email: "email", phone: "tel" }[this.field.type] || "text"
   }
 
   build() {
     this.input = document.createElement("input")
-    this.input.type = this.inputType
+    this.input.type = "text"
+    this.input.inputMode = this.inputMode
     this.input.className = "grid-editor__input"
     this.input.autocomplete = "off"
     this.input.setAttribute("aria-label", this.field.name)
@@ -21,7 +25,7 @@ export class TextEditor extends Editor {
   focus() {
     this.input.focus()
     if (this.initial === undefined) this.input.select()
-    else this.input.setSelectionRange(this.input.value.length, this.input.value.length)
+    else caretToEnd(this.input)
   }
 
   read() {

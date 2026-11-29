@@ -43,6 +43,23 @@ class View < ApplicationRecord
       hidden_fields: hidden_fields, field_order: field_order, field_widths: field_widths, frozen_fields: frozen_fields }
   end
 
+  # Takes settings from a member. Most replace what was there; but widths
+  # merge (a width of null removes it), and hide, show and move_field
+  # change one field each, so two members changing different fields of one
+  # view both keep their change.
+  def apply(settings)
+    settings = settings.to_h.stringify_keys
+    widths = settings.delete("field_widths")
+    self.field_widths = field_widths.merge(widths.stringify_keys).compact if widths.is_a?(Hash)
+    hide = Array(settings.delete("hide")).map(&:to_s)
+    show = Array(settings.delete("show")).map(&:to_s)
+    self.hidden_fields = (hidden_fields - show + hide).uniq if hide.any? || show.any?
+    move = settings.delete("move_field")
+    move_field(move["field"].to_s, before: move["before"].presence&.to_s) if move.is_a?(Hash)
+    assign_attributes(settings.slice(*SETTINGS))
+    self
+  end
+
   # The settings to copy into a new view.
   def settings = as_json.slice(*SETTINGS.map(&:to_sym)).except(:name).stringify_keys
 
@@ -57,6 +74,17 @@ class View < ApplicationRecord
   end
 
   private
+    # field_order with key just before before (nil: last). The order covers
+    # every field but the primary one, which always comes first.
+    def move_field(key, before:)
+      keys = table.fields.reject(&:primary?).map(&:key)
+      return unless keys.include?(key)
+
+      order = ((field_order & keys) + (keys - field_order)) - [ key ]
+      order.insert(order.index(before) || order.size, key)
+      self.field_order = order
+    end
+
     def fits?(**query)
       Rows::Query.new(table, member: nil, **query).problems.empty?
     rescue StandardError

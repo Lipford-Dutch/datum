@@ -13,12 +13,21 @@ class PageTableTest < ActiveSupport::TestCase
       -> { Page.add(parent: @jobs.table, created_by: @owner) },
       -> { Page.add_table(parent: @jobs.table, created_by: @owner) },
       -> { Page.add(parent: @jobs.roof, created_by: @owner) },
-      -> { Page.add_table(parent: @jobs.roof, created_by: @owner) },
-      -> { Page.add(parent: pages(:handbook), created_by: @owner, kind: "row") },
-      -> { Page.add(created_by: @owner, kind: "row") }
+      -> { Page.add_table(parent: @jobs.roof, created_by: @owner) }
     ].each { assert_raises(Page::Tree::InvalidMove, &it) }
+  end
 
-    assert_raises(ActiveRecord::RecordInvalid) { Page.create!(parent: pages(:handbook), created_by: @owner, kind: "row") }
+  test "a table comes only from add_table and a row only from the write path" do
+    assert_raises(ArgumentError) { Page.add(parent: pages(:handbook), created_by: @owner, kind: "row") }
+    assert_raises(ArgumentError) { Page.add(created_by: @owner, kind: "table") }
+    assert_raises(NoMethodError) { Page.place("table", created_by: @owner, parent: nil, title: "") }
+    error = assert_raises(ActiveRecord::RecordInvalid) { Page.create!(parent: @jobs.table, created_by: @owner, kind: "row") }
+    assert_equal "A row is added through Rows::Write", error.record.errors.full_messages.sole
+    error = assert_raises(ActiveRecord::RecordInvalid) { Page.create!(created_by: @owner, kind: "table") }
+    assert_equal "A table is added with Page.add_table", error.record.errors.full_messages.sole
+
+    table = Page.add_table(created_by: @owner, title: "Crews")
+    assert_equal [ [ "Name" ], [ "All rows" ] ], [ table.fields.map(&:name), table.views.map(&:name) ]
   end
 
   test "pages and tables move between pages, never into a table or a row; a row never moves out of its table" do

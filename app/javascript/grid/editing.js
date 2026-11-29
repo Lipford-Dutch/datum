@@ -9,6 +9,11 @@ import { ROW_HEIGHT } from "grid/constants"
 // when it is refused. While a cell is being edited, a change to it from
 // someone else is held, not drawn under the cursor; it is offered when the
 // member finishes.
+//
+// An open editor owns what it needs to save (the row's id, the field, the
+// value it started from): the row cache may be dropped or read again under
+// it (a new sort, a row trashed, a refresh) and the edit still goes to the
+// server. Afterwards the active cell follows the row it edited.
 
 // A grid value as stored: blank, false and an empty list are all "nothing".
 export function stored(value) {
@@ -25,6 +30,20 @@ export default {
   isToggle() {
     const field = this.activeField()
     return Boolean(field && this.active.r >= 0 && cellFor(field).editor === "toggle")
+  },
+
+  // How a typed character starts editing the active cell: "initial" (the
+  // editor opens holding it), "native" (the editor opens and the browser
+  // types the key into it: the date input, which takes no text from us), or
+  // null (it cannot be edited by typing).
+  typing() {
+    if (!this.editable || this.active.r < 0) return null
+    const row = this.rowAt(this.active.r)
+    const field = this.activeField()
+    if (!row || !field || field.system) return null
+    const editor = cellFor(field).editor
+    if (!editor || editor === "toggle") return null
+    return editor === "date" ? "native" : "initial"
   },
 
   // Opens the active cell's editor (initial: the key that was typed). False
@@ -48,25 +67,37 @@ export default {
     const column = this.columns.list[this.active.c]
     const Editor = editorFor(type.editor)
     const left = this.active.c < this.columns.frozen ? this.viewport.scrollLeft + column.left : column.left
-    this.editing = { rowId: row.id, key: field.key, start: row.values[field.key], line: this.active.r, c: this.active.c }
-    this.editor = new Editor({
-      layer: this.layer,
-      box: { top: this.active.r * ROW_HEIGHT, left, width: column.width, height: ROW_HEIGHT },
-      field, value: row.values[field.key], initial, ctx: this.ctx,
-      onDone: result => this.finishEdit(result)
-    })
-    cell?.classList.add("grid-cell--editing")
-    this.editor.focus()
+    const line = this.active.r
+    this.editing = {
+      rowId: row.id, key: field.key, field, start: row.values[field.key], row, line, c: this.active.c,
+      below: this.rowAt(line + 1)?.id ?? null
+    }
+    try {
+      this.editor = new Editor({
+        layer: this.layer,
+        box: { top: line * ROW_HEIGHT, left, width: column.width, height: ROW_HEIGHT },
+        field, value: row.values[field.key], initial, ctx: this.ctx,
+        onDone: result => this.finishEdit(result)
+      })
+      cell?.classList.add("grid-cell--editing")
+      this.editor.focus()
+    } catch (error) {
+      // An editor that cannot open must not leave a half-open state behind.
+      this.editor?.destroy()
+      this.editor = null
+      this.editing = null
+      this.say(`${field.name} could not be edited here. Open the row to change it.`)
+      console.error(error)
+    }
     return true
   },
 
   finishEdit(result) {
-    const { rowId, key, start, held, line, c } = this.editing
+    const editing = this.editing
+    const { rowId, key, start, held } = editing
     this.editor.destroy()
     this.editor = null
     this.editing = null
-    this.active = { r: line, c }
-    this.anchor = { ...this.active }
     if (result.commit && JSON.stringify(stored(result.value)) !== JSON.stringify(stored(start))) {
       this.saveCell(rowId, key, result.raw, { start, shown: result.value, held })
     } else if (held !== undefined) {
@@ -74,19 +105,28 @@ export default {
     } else {
       this.redrawRow(rowId)
     }
-    const moves = { down: [ 1, 0 ], right: [ 0, 1 ], left: [ 0, -1 ] }
-    const [ dr, dc ] = moves[result.move] || [ 0, 0 ]
-    this.moveTo(line + dr, c + dc)
+    this.followEdit(editing, result.move)
   },
 
-  // Writes one cell. start: the value the member began from (sent as
-  // expected, so a change someone else made first answers 409); shown: what
-  // the cell shows until the server answers.
+  // The active cell after an edit: the row it edited, wherever that row is
+  // now. Enter moves down only while the next line is still the row that
+  // was below it; when the row cannot be found, the active cell stays put.
+  followEdit({ rowId, line: startLine, c, below }, move) {
+    const found = this.lineOfRow(rowId)
+    let line = found ?? startLine
+    let col = c
+    if (move === "down" && found !== null && below !== null && this.rowAt(found + 1)?.id === below) line = found + 1
+    if (move === "right") col = c + 1
+    if (move === "left") col = c - 1
+    this.moveTo(line, col)
+  },
+
+  // Writes one cell, whether or not its row is still in the cache. start:
+  // the value the member began from (sent as expected, so a change someone
+  // else made first answers 409); shown: what the cell shows until the
+  // server answers.
   async saveCell(rowId, key, raw, { start, shown, held, expected = true }) {
-    const row = this.source.find(rowId)
-    const field = this.fields.find(f => f.key === key)
-    if (!row || !field) return
-    const before = row.values[key]
+    const before = this.source.find(rowId)?.values[key] ?? start
     this.refused.delete(`${rowId}:${key}`)
     this.applyValue(rowId, key, shown)
     const body = { values: { [key]: raw } }
@@ -98,11 +138,22 @@ export default {
     }
 
     this.applyValue(rowId, key, held ? held.value : before)
+    if (answer.status === 404) return this.lostEdit(raw)
     const keepMine = answer.status === 409
       ? { label: "Keep mine", action: () => this.saveCell(rowId, key, raw, { start, shown, expected: false }) }
       : null
     this.showProblem(rowId, key, answer.errors.join(" "), keepMine)
     if (answer.status === 409) this.refreshVisible()
+  },
+
+  // The row went to the trash (or out of reach) while it was being edited:
+  // say so, and give the member their text back.
+  lostEdit(raw) {
+    const text = Array.isArray(raw) ? raw.join(", ") : String(raw ?? "")
+    const copy = navigator.clipboard && text
+      ? { label: "Copy your text", action: () => navigator.clipboard.writeText(text).then(() => this.say("Your text is copied.")) }
+      : null
+    this.say(`Not saved: this row was moved to the trash, or you can no longer change it.${text ? ` Your text: “${text}”` : ""}`, copy)
   },
 
   // Flips a checkbox (the active cell's).
@@ -185,11 +236,11 @@ export default {
     return true
   },
 
-  // Adding a choice from the select editor: the field's choices with this
-  // name added, through the field endpoint. Answers the new choice or null.
+  // Adding a choice from the select editor: one choice, added on the
+  // server to the field as it is there (never a list from here). Answers
+  // the choice, new or already there, or null.
   async addChoice(field, name) {
-    const choices = [ ...(field.options.choices || []), name ]
-    const answer = await send("PATCH", `/pages/${this.tableId}/fields/${field.id}`, { field: { choices } })
+    const answer = await send("POST", `/pages/${this.tableId}/fields/${field.id}/choices`, { name })
     if (!answer.ok) {
       this.say(answer.errors.join(" "))
       return null
@@ -198,7 +249,7 @@ export default {
     this.fields = this.fields.map(f => (f.key === updated.key ? updated : f))
     field.options = updated.options
     this.columns = { ...this.columns, list: this.columns.list.map(column => (column.field.key === updated.key ? { ...column, field: updated } : column)) }
-    return updated.options.choices.find(choice => choice.name.toLowerCase() === name.toLowerCase()) || null
+    return answer.data.choice
   },
 
   // The attachment panel: keep these files, add those. Answers { ok, value, error }.
@@ -214,21 +265,5 @@ export default {
     if (!answer.ok) return { ok: false, error: answer.errors.join(" ") }
     this.applyRow(answer.data.row)
     return { ok: true, value: answer.data.row.values[field.key] }
-  },
-
-  // Delete: every editable cell in the selection made blank, in one request.
-  async clearSelection() {
-    if (!this.editable) return
-    const range = this.range()
-    const columns = this.columns.list.slice(range.left, range.right + 1).filter(column => !column.field.system && cellFor(column.field).editor)
-    if (columns.length === 0) return
-    const rows = []
-    for (let line = Math.max(0, range.top); line <= range.bottom; line++) {
-      const row = this.rowAt(line)
-      if (row) rows.push({ id: row.id, values: Object.fromEntries(columns.map(column => [ column.field.key, null ])) })
-    }
-    if (rows.length === 0) return
-    rows.forEach(({ id, values }) => Object.keys(values).forEach(key => this.applyValue(id, key, null)))
-    await this.sendCells({ rows }, "Cleared")
   }
 }

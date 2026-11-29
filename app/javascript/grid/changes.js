@@ -9,7 +9,9 @@
 export default {
   heard(signal) {
     switch (signal.event) {
-      case "changed": return this.heardChange(signal)
+      case "changed": return signal.rows ? this.heardChanges(signal) : this.heardChange(signal)
+      case "clearing": return this.heardClearing(signal)
+      case "cleared": return this.heardCleared(signal)
       case "created": case "trashed": case "restored": case "moved": return this.soon(() => this.refreshVisible())
       case "fields": return this.soon(() => this.reloadShape())
       case "view": if (signal.view === this.view.id && signal.by !== this.memberId) this.soon(() => this.reloadShape())
@@ -66,6 +68,30 @@ export default {
       if (redraw) this.redrawRow(id, flash)
     }
     if (keys.some(key => this.queryKeys().has(key))) this.hint(true)
+  },
+
+  // A change to many rows at once (a large clear): the same values in each.
+  heardChanges({ rows, changed, by }) {
+    rows.forEach(row => this.heardChange({ row, changed, by }))
+  },
+
+  // A clear running in the background: its progress, for the member who
+  // started it; at the end everyone reads the rows on screen again.
+  heardClearing({ job, done, total }) {
+    if (job === this.clearing?.job) this.say(`Clearing… ${done.toLocaleString()} of ${total.toLocaleString()} rows done.`)
+  },
+
+  // A job can finish before its own request has answered; it is kept until
+  // that answer names it.
+  heardCleared(signal) {
+    if (signal.job === this.clearing?.job) this.clearDone(signal)
+    else if (signal.by === this.memberId) (this.clearedJobs ||= new Map()).set(signal.job, signal)
+    this.soon(() => this.refreshVisible())
+  },
+
+  clearDone({ count, error }) {
+    this.clearing = null
+    this.say(error || `Cleared ${count === 1 ? "1 value" : `${count.toLocaleString()} values`}.`)
   },
 
   // The fields the view's filters, sorts and grouping read.

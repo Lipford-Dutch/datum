@@ -14,6 +14,8 @@ module Page::Table
 
     scope :rows, -> { where(kind: "row") }
     scope :not_rows, -> { where.not(kind: "row") }
+
+    validate :made_the_one_way, on: :create
   end
 
   class_methods do
@@ -21,7 +23,7 @@ module Page::Table
     # Access whether the member may add a page under parent.
     def add_table(created_by:, parent: nil, title: "")
       transaction do
-        table = add(created_by: created_by, parent: parent, title: title, kind: "table")
+        table = place("table", created_by:, parent:, title:) { it.instance_variable_set(:@adding_table, true) }
         table.fields.create!(name: PRIMARY_FIELD_NAME, type: "text", primary: true, position: 0)
         table.views.create!(name: View::DEFAULT_NAME)
         table
@@ -59,6 +61,14 @@ module Page::Table
   def live_rows = Page.rows.untrashed.where(parent_id: id)
 
   private
+    # A table is made only by Page.add_table, so it always has its primary
+    # field and a view; a row only by Rows::Write, which inserts it with its
+    # values and change log (never through Active Record).
+    def made_the_one_way
+      errors.add(:base, "A row is added through Rows::Write") if row?
+      errors.add(:base, "A table is added with Page.add_table") if table? && !@adding_table
+    end
+
     # A row sits in a table; a page or table sits at the top level or in a page.
     def parent_fits_kind
       return unless new_record? || will_save_change_to_parent_id?

@@ -112,27 +112,26 @@ export default {
     const up = () => {
       document.removeEventListener("pointermove", move)
       document.removeEventListener("pointerup", up)
-      if (width !== column.width) this.saveView({ field_widths: this.view.field_widths })
+      if (width !== column.width) this.saveView({ field_widths: { [column.field.key]: width } })
     }
     document.addEventListener("pointermove", move)
     document.addEventListener("pointerup", up)
   },
 
-  // The view's field order with the field at c moved to just before target.
+  // Moves the field at c to just before the field at target (past the
+  // last: to the end), saved as that one move.
   moveField(c, target) {
-    const keys = this.columns.list.map(column => column.field.key)
-    const hidden = this.fields.filter(field => !keys.includes(field.key)).map(field => field.key)
-    const [ key ] = keys.splice(c, 1)
-    keys.splice(target > c ? target - 1 : target, 0, key)
-    if (keys.join() === this.columns.list.map(column => column.field.key).join()) return
-    this.saveView({ field_order: [ ...keys.filter(k => k !== keys[0]), ...hidden ] })
-    this.active = { r: -1, c: keys.indexOf(key) }
+    if (c === 0 || target === c || target === c + 1) return
+    const key = this.columns.list[c].field.key
+    const before = this.columns.list[target]?.field.key ?? null
+    this.saveView({ move_field: { field: key, before } })
+    this.active = { r: -1, c: this.columns.list.findIndex(column => column.field.key === key) }
   },
 
   resizeBy(c, step) {
     const column = this.columns.list[c]
     const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, column.width + step))
-    this.saveView({ field_widths: { ...this.view.field_widths, [column.field.key]: width } })
+    this.saveView({ field_widths: { [column.field.key]: width } })
   },
 
   headerMenu(c, point) {
@@ -145,7 +144,7 @@ export default {
     const items = [
       { label: "Rename…", action: () => this.renamePanel(field, anchor) },
       !field.primary && { label: "Change type…", action: () => this.retypePanel(field, anchor) },
-      !field.primary && { label: "Hide", action: () => this.saveView({ hidden_fields: [ ...this.view.hidden_fields, field.key ] }) },
+      !field.primary && { label: "Hide", action: () => this.saveView({ hide: [ field.key ] }) },
       "-",
       field.sortable && { label: "Sort ascending", action: () => sortBy("asc") },
       field.sortable && { label: "Sort descending", action: () => sortBy("desc") },

@@ -8,7 +8,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     tables pages/fields pages/fields/retypes pages/fields/moves pages/rows pages/values
     pages/sharings pages/shares pages/public_links pages/shared_with_you
     pages/comments pages/activities pages/mentions
-    pages/views pages/views/duplicates pages/views/moves pages/cells ].freeze
+    pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears ].freeze
   # Signed out, through a public link's token; never a member's controls.
   PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
@@ -16,7 +16,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     notifications notifications/bells notifications/readings ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
   TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows
-    pages/views pages/views/duplicates pages/views/moves pages/cells ].freeze
+    pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears ].freeze
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.

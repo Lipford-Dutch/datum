@@ -19,7 +19,8 @@ class Views::Edit
     @table = table
   end
 
-  # settings: any of View::SETTINGS; a name is made up when none is given.
+  # settings: any of View::SETTINGS, merged as View#apply says; a name is
+  # made up when none is given.
   def create(settings = {})
     in_transaction do
       next refused(nil, [ "A table can have at most #{MAXIMUM} views." ]) if table.views.count >= MAXIMUM
@@ -81,9 +82,8 @@ class Views::Edit
     end
 
     def save(view, settings)
-      settings = settings.to_h.stringify_keys.slice(*View::SETTINGS)
-      view.assign_attributes(settings)
       view.table = table
+      view.apply(settings)
       return refused(view, view.errors.full_messages.map { it.end_with?(".") ? it : "#{it}." }) unless view.save
 
       done(view)

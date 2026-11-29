@@ -75,8 +75,7 @@ export class Toolbar {
         const box = element("input", { type: "checkbox", id: `grid-show-${field.key}` })
         box.checked = !this.view.hidden_fields.includes(field.key)
         box.addEventListener("change", () => {
-          const hidden = this.view.hidden_fields.filter(key => key !== field.key)
-          this.save({ hidden_fields: box.checked ? hidden : [ ...hidden, field.key ] }, status)
+          this.save(box.checked ? { show: [ field.key ] } : { hide: [ field.key ] }, status)
         })
         list.append(element("li", { className: "field--check" }, box, element("label", { for: box.id, text: field.name })))
       })

@@ -13,9 +13,10 @@ import attachment from "grid/cells/attachment"
 // here, and the grid's core does not change.
 //
 // A cell type is { draw(el, value, field, ctx, row), text(value, field, ctx),
-// editor, align, numeric }: draw fills an empty element, text is what copying
-// gives (and what pasting it back casts from), editor names the editor in
-// grid/editors (null: not editable; "toggle": no editor, Space flips it).
+// editor, align, numeric, groupName? }: draw fills an empty element, text is
+// what copying gives (and what pasting it back casts from), editor names the
+// editor in grid/editors (null: not editable; "toggle": no editor, Space
+// flips it), and groupName, when a type has it, names a group heading.
 const cells = {
   text, long_text: longText, url: text, email: text, phone: text,
   number, currency, percent, autonumber,

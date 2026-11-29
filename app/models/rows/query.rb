@@ -57,23 +57,49 @@ class Rows::Query
   # Raises Access::Denied for a member who may not view the table and
   # Invalid for a request it cannot answer.
   def result
-    raise ArgumentError, "not a table" unless @table&.table?
-    raise Access::Denied, "#{@member&.name || "Nobody"} may not see #{@table.name}" unless @access.allow?(:view, @table)
-
-    fields = @table.fields.to_a
-    paging_problems = []
-    offset, limit = paging(paging_problems)
-    (filters, order, group), problems = compile(fields)
-    problems = paging_problems + problems
-    raise Invalid, problems if problems.any?
-
-    rows = filters.reduce(@table.live_rows) { |scope, condition| scope.where(*condition) }
-    order = ((group ? grouped_order(*group) : []) + order.flatten + [ "pages.position ASC", "pages.id ASC" ]).join(", ")
+    fields, rows, order, group, offset, limit = prepare(paged: true)
     Result.new(rows: rows.reorder(Arel.sql(order)).offset(offset).limit(limit).to_a, total: rows.count, fields: fields,
       groups: (groups(rows, *group) if group))
   end
 
+  # The ids of the rows at places in this order: ranges are [first, last]
+  # places, counted from 0, as the grid's selection names them. At most
+  # MAXIMUM_IDS ids. Raises like #result.
+  MAXIMUM_IDS = 100_000
+
+  def ids(ranges)
+    _, rows, order, = prepare(paged: false)
+    ordered = rows.reorder(Arel.sql(order))
+    found = Array(ranges).first(1_000).flat_map do |first, last|
+      first, last = Integer(first.to_s, 10), Integer(last.to_s, 10)
+      next [] if first.negative? || last < first
+
+      ordered.offset(first).limit([ last - first + 1, MAXIMUM_IDS ].min).pluck(:id)
+    rescue ArgumentError, TypeError
+      raise Invalid, [ "Each range is a first and a last place, as whole numbers." ]
+    end
+    found.uniq.first(MAXIMUM_IDS)
+  end
+
   private
+    # [fields, the filtered rows, the ORDER BY, the grouping, offset, limit],
+    # once Access says yes and every part of the request is understood.
+    def prepare(paged:)
+      raise ArgumentError, "not a table" unless @table&.table?
+      raise Access::Denied, "#{@member&.name || "Nobody"} may not see #{@table.name}" unless @access.allow?(:view, @table)
+
+      fields = @table.fields.to_a
+      problems = []
+      offset, limit = paging(problems) if paged
+      (filters, order, group), query_problems = compile(fields)
+      problems += query_problems
+      raise Invalid, problems if problems.any?
+
+      rows = filters.reduce(@table.live_rows) { |scope, condition| scope.where(*condition) }
+      order = ((group ? grouped_order(*group) : []) + order.flatten + [ "pages.position ASC", "pages.id ASC" ]).join(", ")
+      [ fields, rows, order, group, offset, limit ]
+    end
+
     # [[filter conditions, sort fragments, [group field, direction] or nil], problems]
     def compile(fields)
       by_key = fields.index_by(&:key)

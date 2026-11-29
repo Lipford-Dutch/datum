@@ -1,4 +1,4 @@
-import { Editor } from "grid/editors/base"
+import { Editor, caretToEnd } from "grid/editors/base"
 
 // Text over several lines: the box grows with it. Shift+Enter starts a new
 // line; Enter saves.
@@ -22,7 +22,7 @@ export class LongTextEditor extends Editor {
 
   focus() {
     this.input.focus()
-    this.input.setSelectionRange(this.input.value.length, this.input.value.length)
+    caretToEnd(this.input)
     this.grow()
   }
 
