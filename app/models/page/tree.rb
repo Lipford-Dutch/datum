@@ -1,0 +1,141 @@
+# Where a page sits in the tree: its ancestors, its descendants, and moving
+# it. Siblings are ordered by position, then id, so equal positions (two pages
+# added at once) still give one stable order; a move renumbers the siblings
+# it lands among. Every check that guards a write reads uncached inside the
+# write's transaction, which SQLite begins IMMEDIATE, so two moves at once are
+# checked one after the other.
+module Page::Tree
+  extend ActiveSupport::Concern
+
+  # Raised for a move under the page itself, one of its descendants, into the
+  # trash, or deeper than MAX_DEPTH. The message is a sentence for the member.
+  class InvalidMove < StandardError; end
+
+  # How deep pages may nest: a top-level page is at depth 1.
+  MAX_DEPTH = 30
+
+  # Guards the walks below against a loop in the data; well above MAX_DEPTH,
+  # so a walk never stops short on a tree that was built through this module.
+  WALK_LIMIT = 100
+
+  SELF_AND_ANCESTORS = <<~SQL.squish
+    WITH RECURSIVE up(id, parent_id, depth) AS (
+      SELECT id, parent_id, 0 FROM pages WHERE id = :id
+      UNION ALL
+      SELECT pages.id, pages.parent_id, up.depth + 1 FROM pages JOIN up ON pages.id = up.parent_id
+      WHERE up.depth < #{WALK_LIMIT}
+    )
+    SELECT pages.* FROM pages JOIN up ON pages.id = up.id ORDER BY up.depth
+  SQL
+
+  # Pages in the trash: each trashed page and everything under it. Walked down
+  # from the trashed pages along (parent_id, position), so it costs what is in
+  # the trash, not what is in the workspace. UNION stops at a page seen before.
+  IN_TRASH_IDS = <<~SQL.squish
+    WITH RECURSIVE gone(id) AS (
+      SELECT id FROM pages WHERE trashed_at IS NOT NULL
+      UNION
+      SELECT pages.id FROM pages JOIN gone ON pages.parent_id = gone.id
+    )
+    SELECT id FROM gone
+  SQL
+
+  # How many levels a page and its descendants span (1 for a page with none),
+  # trashed descendants included, since a restore brings them back.
+  SUBTREE_HEIGHT = <<~SQL.squish
+    WITH RECURSIVE down(id, depth) AS (
+      SELECT :id, 1
+      UNION ALL
+      SELECT pages.id, down.depth + 1 FROM pages JOIN down ON pages.parent_id = down.id
+      WHERE down.depth < #{WALK_LIMIT}
+    )
+    SELECT MAX(depth) FROM down
+  SQL
+
+  included do
+    after_save { @path = nil }
+    # Pages outside the trash.
+    scope :live, -> { where("pages.id NOT IN (#{IN_TRASH_IDS})") }
+  end
+
+  class_methods do
+    # Adds a page at the end of its siblings (parent nil: the top level).
+    # The caller has already asked Access whether the member may.
+    def add(created_by:, parent: nil, title: "", kind: "page")
+      transaction do
+        if parent
+          path = uncached { parent.self_and_ancestors }
+          raise InvalidMove, "Pages cannot be added inside a page in the trash" if path.any?(&:trashed?)
+          raise InvalidMove, too_deep_message if path.size + 1 > MAX_DEPTH
+        end
+
+        create!(parent:, created_by:, title:, kind:, position: next_position(parent&.id))
+      end
+    end
+
+    def too_deep_message = "Pages can be nested at most #{MAX_DEPTH} levels deep"
+
+    def next_position(parent_id)
+      uncached { where(parent_id: parent_id).maximum(:position) || -1 } + 1
+    end
+  end
+
+  # [self, parent, grandparent, ...], fresh from the database.
+  def self_and_ancestors
+    self.class.find_by_sql([ SELF_AND_ANCESTORS, { id: id } ])
+  end
+
+  # The same, read once per instance: what Access and the breadcrumb use.
+  def path
+    @path ||= self_and_ancestors
+  end
+
+  # Ancestors from the top level down, for a breadcrumb.
+  def ancestors = path.drop(1).reverse
+
+  def reload(*)
+    @path = nil
+    super
+  end
+
+  # Moves the page to parent (nil: the top level), just before the sibling
+  # before, or last when before is nil or no longer a child of parent.
+  # Raises InvalidMove for a parent that is the page itself, one of its
+  # descendants, or in the trash, or one that would put the page or anything
+  # under it deeper than MAX_DEPTH.
+  def move_to(parent:, before: nil)
+    transaction do
+      self.class.uncached do
+        check_move_into(parent)
+        siblings = self.class.where(parent_id: parent&.id).where.not(id: id).ordered.to_a
+        index = siblings.index { it.id == before&.id } || siblings.size
+        siblings.insert(index, self)
+
+        siblings.each_with_index do |sibling, position|
+          sibling.update_column(:position, position) if sibling != self && sibling.position != position
+        end
+        self.parent = parent
+        self.position = index
+        self.tree_moved = true
+        self.updated_at = Time.current # a move is an edit, even one that changes no column
+        save!
+      end
+    end
+  end
+
+  private
+    attr_accessor :tree_moved
+
+    def check_move_into(parent)
+      return if parent.nil?
+
+      path = parent.self_and_ancestors
+      raise InvalidMove, "A page cannot move inside itself" if path.any? { it.id == id }
+      raise InvalidMove, "A page cannot move into the trash" if path.any?(&:trashed?)
+      raise InvalidMove, self.class.too_deep_message if path.size + subtree_height > MAX_DEPTH
+    end
+
+    def subtree_height
+      self.class.connection.select_value(self.class.sanitize_sql([ SUBTREE_HEIGHT, { id: id } ])).to_i
+    end
+end

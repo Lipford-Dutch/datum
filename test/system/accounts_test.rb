@@ -2,7 +2,7 @@ require "application_system_test_case"
 
 class AccountsTest < ApplicationSystemTestCase
   test "first run at 360px: set up the owner, sign out, sign in again" do
-    Member.delete_all
+    [ Page, Member ].each(&:delete_all)
     page.current_window.resize_to(360, 740)
 
     visit root_path

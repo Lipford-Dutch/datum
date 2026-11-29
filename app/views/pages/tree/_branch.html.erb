@@ -1,0 +1,16 @@
+<%# One batch of parent's live children (nil: the top level) for one member's sidebar. %>
+<% pages = access.children_of(parent).offset((batch - 1) * Page::BRANCH_SIZE).limit(Page::BRANCH_SIZE + 1).to_a %>
+<% more = pages.size > Page::BRANCH_SIZE %>
+<% editable = access.allow?(:edit, parent) %>
+<% if pages.any? %>
+  <%= render partial: "pages/tree/item", collection: pages.first(Page::BRANCH_SIZE), as: :page, locals: { editable: editable } %>
+<% elsif batch == 1 %>
+  <p class="tree__empty"><%= parent ? "No pages inside" : "No pages yet." %></p>
+<% end %>
+<% if more %>
+  <% next_frame = branch_frame_id(parent, batch + 1) %>
+  <turbo-frame id="<%= next_frame %>" role="none" target="_top">
+    <%= link_to "Show more pages", branch_path(parent, batch + 1), class: "tree__more", role: "treeitem", tabindex: -1,
+          data: { turbo_frame: next_frame, tree_target: "item" } %>
+  </turbo-frame>
+<% end %>

@@ -22,6 +22,23 @@ Rails.application.routes.draw do
     resource :password, only: :update, module: :accounts
   end
 
+  # Pages. Every controller here asks Access and answers 404 when it says no.
+  get "tree" => "pages/trees#show", as: :page_tree
+  get "tree/children" => "pages/children#index", as: :root_page_children
+  resources :pages, only: %i[ show create update destroy ] do
+    scope module: :pages do
+      resources :children, only: :index
+      resource :body, only: :update
+      resource :move, only: %i[ edit update ]
+    end
+  end
+  resource :trash, only: %i[ show destroy ]
+  namespace :trash do
+    resources :pages, only: :destroy do
+      resource :restoration, only: :create
+    end
+  end
+
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "rails/health#show", as: :rails_health_check

@@ -1,4 +1,23 @@
 <% content_for :title, "datum" %>
 
-<h1 class="page-title">Welcome to datum</h1>
-<p class="muted">Your pages and tables will appear here.</p>
+<% if @pages.any? %>
+  <h1 class="page-title">Recently edited</h1>
+  <ul class="list section">
+    <% @pages.each do |page| %>
+      <li class="list__item">
+        <div class="list__main">
+          <%= link_to page_path(page) do %><span data-page-name="<%= page.id %>"><%= page.name %></span><% end %>
+          <span class="muted label">Edited <%= page.updated_at.strftime("%Y-%m-%d %H:%M") %></span>
+        </div>
+      </li>
+    <% end %>
+  </ul>
+<% else %>
+  <h1 class="page-title">Welcome to datum</h1>
+  <% if @can_add %>
+    <p class="muted">This workspace has no pages yet. Start with one: a project, a team handbook, or notes.</p>
+    <%= button_to "Add the first page", pages_path, class: "button button--primary" %>
+  <% else %>
+    <p class="muted">This workspace has no pages yet. An editor or owner can add the first one.</p>
+  <% end %>
+<% end %>

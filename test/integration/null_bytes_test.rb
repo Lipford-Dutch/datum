@@ -12,7 +12,7 @@ class NullBytesTest < ActionDispatch::IntegrationTest
   end
 
   test "setup" do
-    Member.delete_all
+    [ Page, Member ].each(&:delete_all)
     post setup_path, params: { member: { name: "Ann", email: "ann\0@example.com", password: PASSWORD, password_confirmation: PASSWORD } }
     assert_response :bad_request
     assert_equal 0, Member.count

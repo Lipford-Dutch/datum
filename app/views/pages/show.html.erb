@@ -1,0 +1,65 @@
+<% content_for :title, "#{@page.name} · datum" %>
+
+<div class="page-head">
+  <% if @page.ancestors.any? %>
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <ol class="breadcrumb__list">
+        <% @page.ancestors.each do |ancestor| %>
+          <li><%= link_to page_path(ancestor), class: "breadcrumb__link" do %><span data-page-name="<%= ancestor.id %>"><%= ancestor.name %></span><% end %></li>
+        <% end %>
+      </ol>
+    </nav>
+  <% end %>
+
+  <% if @editable %>
+    <div class="page-actions">
+      <%= button_to "Add a page inside", pages_path, params: { parent_id: @page.id }, class: "button" %>
+      <div data-controller="dialog">
+        <button type="button" class="button" aria-haspopup="dialog" data-action="dialog#open">Move to…</button>
+        <dialog class="dialog" aria-labelledby="move-title" data-dialog-target="dialog">
+          <h2 id="move-title" class="dialog__title">Move <span data-page-name="<%= @page.id %>"><%= @page.name %></span></h2>
+          <turbo-frame id="page_move" src="<%= edit_page_move_path(@page) %>" loading="lazy" target="_top">
+            <p class="muted">Loading…</p>
+          </turbo-frame>
+          <button type="button" class="button button--quiet dialog__close" data-action="dialog#close">Cancel</button>
+        </dialog>
+      </div>
+      <%= button_to "Move to trash", page_path(@page), method: :delete, class: "button button--danger" %>
+    </div>
+  <% end %>
+</div>
+
+<% if @editable %>
+  <%# Title and body save on their own, each sending only itself. %>
+  <%= form_with model: @page, class: "page-form",
+        data: { controller: "autosave", autosave_status_value: "save-status",
+                action: "submit->autosave#submit input->autosave#change" } do |form| %>
+    <h1 class="page-title">
+      <%= form.text_field :title, class: "page-title__input", placeholder: "Untitled", maxlength: Page::TITLE_MAXIMUM,
+            autocomplete: "off", autofocus: @page.title.blank?, aria: { label: "Title" } %>
+    </h1>
+  <% end %>
+  <p class="save-status" id="save-status" role="status"></p>
+  <%= form_with model: @page, url: page_body_path(@page), method: :patch, class: "page-form",
+        data: { controller: "autosave", autosave_status_value: "save-status",
+                action: "submit->autosave#submit lexxy:change->autosave#change lexxy:upload-end->autosave#change" } do |form| %>
+    <%= form.hidden_field :body_version, data: { autosave_target: "version" } %>
+    <div class="conflict" role="alert" hidden data-autosave-target="conflict">
+      <p class="conflict__message">Someone else changed this page while you were writing. Your text is still here and is not saved.</p>
+      <div class="conflict__actions">
+        <button type="button" class="button" data-action="autosave#loadTheirs">Load their version</button>
+        <button type="button" class="button button--primary" data-action="autosave#keepMine">Keep mine</button>
+      </div>
+    </div>
+    <%= form.rich_text_area :body, class: "lexxy-content page-body", placeholder: "Write here…", aria: { label: "Body" } %>
+  <% end %>
+<% else %>
+  <h1 class="page-title"><span data-page-name="<%= @page.id %>"><%= @page.name %></span></h1>
+  <div class="page-body">
+    <% if @page.body.blank? %>
+      <p class="muted">This page is empty.</p>
+    <% else %>
+      <%= @page.body %>
+    <% end %>
+  </div>
+<% end %>

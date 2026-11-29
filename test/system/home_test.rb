@@ -8,7 +8,7 @@ class HomeTest < ApplicationSystemTestCase
 
     assert_link "datum", class: "wordmark"
     assert_selector "a.skip-link[href='#main']", text: "Skip to content", visible: :all
-    assert_selector "h1", text: "Welcome to datum"
+    assert_selector "h1", text: "Recently edited"
   end
 
   test "at 360px nothing scrolls sideways and the sidebar opens behind a button" do
@@ -19,7 +19,7 @@ class HomeTest < ApplicationSystemTestCase
     assert_no_sideways_scroll
 
     click_on "Show pages"
-    assert_selector "#sidebar", text: "No pages yet."
+    assert_selector "#sidebar [role=treeitem]", text: "Projects"
     assert_button "Hide pages"
   ensure
     page.current_window.resize_to(1280, 800)

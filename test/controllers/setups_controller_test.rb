@@ -5,7 +5,7 @@ class SetupsControllerTest < ActionDispatch::IntegrationTest
             password_confirmation: "correct horse battery" }.freeze
 
   test "with no members, every page sends the visitor to /setup" do
-    Member.delete_all
+    [ Page, Member ].each(&:delete_all)
 
     [ root_path, new_session_path, members_path, account_path, "/join?token=anything", "/reset?token=anything" ].each do |path|
       get path
@@ -21,7 +21,7 @@ class SetupsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "setup creates the owner, signs them in, and then answers 404" do
-    Member.delete_all
+    [ Page, Member ].each(&:delete_all)
 
     post setup_path, params: { member: OWNER.merge(role: "viewer") }
     assert_redirected_to root_path
@@ -39,7 +39,7 @@ class SetupsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "setup refuses a password shorter than 12 characters" do
-    Member.delete_all
+    [ Page, Member ].each(&:delete_all)
 
     post setup_path, params: { member: OWNER.merge(password: "short", password_confirmation: "short") }
     assert_response :unprocessable_entity

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_165337) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_185018) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -76,6 +76,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_165337) do
     t.index ["email"], name: "index_members_on_email", unique: true
   end
 
+  create_table "pages", force: :cascade do |t|
+    t.integer "parent_id"
+    t.string "kind", default: "page", null: false
+    t.string "title", default: "", null: false
+    t.integer "position", default: 0, null: false
+    t.text "vals"
+    t.integer "created_by_id", null: false
+    t.datetime "trashed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.integer "body_version", default: 0, null: false
+    t.index ["created_by_id"], name: "index_pages_on_created_by_id"
+    t.index ["parent_id", "position"], name: "index_pages_on_parent_id_and_position"
+    t.index ["trashed_at"], name: "index_pages_on_trashed_at"
+    t.index ["updated_at"], name: "index_pages_on_updated_at"
+  end
+
   create_table "password_resets", force: :cascade do |t|
     t.string "token_digest", null: false
     t.integer "member_id", null: false
@@ -104,6 +121,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_165337) do
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "invites", "members"
   add_foreign_key "invites", "members", column: "created_by_id"
+  add_foreign_key "pages", "members", column: "created_by_id"
+  add_foreign_key "pages", "pages", column: "parent_id"
   add_foreign_key "password_resets", "members"
   add_foreign_key "password_resets", "members", column: "created_by_id"
   add_foreign_key "sessions", "members"

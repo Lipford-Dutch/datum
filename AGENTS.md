@@ -9,7 +9,9 @@ For small teams who would otherwise pay per seat for a hosted tool.
 ## Status
 M0 done (2026-11-29): the Rails 8.1 app, CI, the design tokens, fonts and
 icons are in place and `scripts/accept.sh` passes. M1 done (2026-11-29):
-members, first-run setup, sign-in, invite and reset links, roles. M3 done
+members, first-run setup, sign-in, invite and reset links, roles. M2 done
+(2026-11-29): pages, the sidebar tree, the Lexxy body, the trash and the one
+access check (`Access`). M3 done
 (2026-11-29): the formula engine in `lib/formula`, its reference in
 `docs/FORMULAS.md`. The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are

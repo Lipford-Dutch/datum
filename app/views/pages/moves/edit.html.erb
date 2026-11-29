@@ -1,0 +1,46 @@
+<turbo-frame id="page_move" target="_top">
+  <div class="dialog__row">
+    <%= button_to "Move up", page_move_path(@page), method: :patch, class: "button",
+          params: { parent_id: @page.parent_id, before_id: @previous&.id }, disabled: @previous.nil? %>
+    <%= button_to "Move down", page_move_path(@page), method: :patch, class: "button",
+          params: { parent_id: @page.parent_id, before_id: @later.second&.id }, disabled: @later.empty? %>
+  </div>
+
+  <h3 class="dialog__subtitle">Move into another page</h3>
+  <nav class="breadcrumb" aria-label="Where to move">
+    <ol class="breadcrumb__list">
+      <li><%= link_to "Top level", edit_page_move_path(@page, within: ""), class: "breadcrumb__link", data: { turbo_frame: "page_move" } %></li>
+      <% (@within&.path || []).reverse_each do |place| %>
+        <li><%= link_to place.name, edit_page_move_path(@page, within: place.id), class: "breadcrumb__link", data: { turbo_frame: "page_move" } %></li>
+      <% end %>
+    </ol>
+  </nav>
+
+  <% if @can_move_here %>
+    <% here = @within ? "into #{@within.name}" : "to the top level" %>
+    <div class="dialog__row">
+      <%= button_to "Move here, last", page_move_path(@page), method: :patch, class: "button button--primary",
+            params: { parent_id: @within&.id, before_id: "" }, aria: { label: "Move #{here}, last" } %>
+      <%= button_to "Move here, first", page_move_path(@page), method: :patch, class: "button",
+            params: { parent_id: @within&.id, before_id: "first" }, aria: { label: "Move #{here}, first" } %>
+    </div>
+  <% end %>
+
+  <% if @pages.any? %>
+    <ul class="dialog__list" aria-label="Pages <%= @within ? "inside #{@within.name}" : "at the top level" %>">
+      <% @pages.first(Page::BRANCH_SIZE).each do |place| %>
+        <li>
+          <%= link_to edit_page_move_path(@page, within: place.id), class: "dialog__place", data: { turbo_frame: "page_move" } do %>
+            <span><%= place.name %></span> <span aria-hidden="true">›</span><span class="visually-hidden">, open to move inside it</span>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+    <% if @pages.size > Page::BRANCH_SIZE %>
+      <%= link_to "Show more pages", edit_page_move_path(@page, within: @within&.id.to_s, batch: @batch + 1),
+            data: { turbo_frame: "page_move" } %>
+    <% end %>
+  <% else %>
+    <p class="muted">No other pages here.</p>
+  <% end %>
+</turbo-frame>

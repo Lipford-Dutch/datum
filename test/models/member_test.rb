@@ -49,7 +49,7 @@ class MemberTest < ActiveSupport::TestCase
   test "set_up_owner creates the first owner and refuses once any member exists" do
     assert_raises(Member::AlreadySetUp) { Member.set_up_owner(name: "Ann", email: "ann@example.com", password: PASSWORD) }
 
-    Member.delete_all
+    [ Page, Member ].each(&:delete_all)
     owner = Member.set_up_owner(name: "Ann", email: "ann@example.com", password: PASSWORD, role: "viewer")
     assert owner.persisted?
     assert owner.owner?, "set_up_owner always makes an owner"
@@ -113,4 +113,16 @@ class MemberTest < ActiveSupport::TestCase
 
   private
     def predicates(member) = [ member.owner?, member.editor?, member.viewer? ]
+
+  test "deactivating a member closes their open live update connections" do
+    member = members(:editor)
+    channel = "action_cable/#{member.to_gid_param}"
+    server = ActionCable.server
+    server.pubsub.clear_messages(channel) if server.pubsub.respond_to?(:clear_messages)
+
+    member.deactivate
+
+    messages = server.pubsub.broadcasts(channel).map { JSON.parse(it) }
+    assert_equal [ { "type" => "disconnect", "reconnect" => false } ], messages
+  end
 end

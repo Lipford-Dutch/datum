@@ -21,7 +21,14 @@ Capybara::Selenium::Driver::ChromeDriver.prepend(ClearStorageForTestServer)
 # Icon buttons are named by aria-label; let click_on and assert_button find them.
 Capybara.enable_aria_label = true
 
+# Saves, uploads and live updates wait on the server; a busy machine (several
+# worktrees testing at once) can take longer than Capybara's 2 seconds.
+Capybara.default_max_wait_time = 10
+
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
+  # The sign-in rate limits count in the cache; start every test from zero.
+  setup { Rails.cache.clear }
+
   # Headless Chrome. CHROME_BIN and CHROMEDRIVER_PATH (set by scripts/accept.sh
   # when a system Chromium exists) stop Selenium from downloading a driver.
   if ENV["CHROMEDRIVER_PATH"].present?
@@ -47,7 +54,8 @@ module SystemSignIn
     fill_in "Email", with: member.email
     fill_in "Password", with: password
     click_on "Sign in"
-    assert_link "Account"
+    # The first request of a run also warms the server up (assets, the editor), so allow it longer.
+    assert_link "Account", wait: 30
   end
 
   def assert_no_sideways_scroll
