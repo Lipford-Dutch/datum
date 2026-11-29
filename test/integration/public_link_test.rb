@@ -127,7 +127,7 @@ class PublicLinkTest < ActionDispatch::IntegrationTest
     get public_page_path(@jobs.roof, token: @token)
     get public_file_path(@photo.signed_id, token: @token)
 
-    log = File.binread(@log, nil, @log_start)
+    log = log_since_setup
     assert_includes log, "/public?token=[FILTERED]", "the log was read"
     assert_not_includes log, @token
     connection = ActiveRecord::Base.connection
@@ -157,4 +157,12 @@ class PublicLinkTest < ActionDispatch::IntegrationTest
     get @url
     assert_response :success, "the link the editor made still works"
   end
+
+  private
+    # What the log gained during the test. The log rotates at 100 MB (Rails'
+    # default); when it did meanwhile, the new file holds all of it.
+    def log_since_setup
+      start = File.size(@log) < @log_start ? 0 : @log_start
+      File.binread(@log, nil, start)
+    end
 end

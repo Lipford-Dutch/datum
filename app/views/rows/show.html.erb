@@ -1,6 +1,11 @@
 <% content_for :title, "#{@page.name} · datum" %>
 <% fields = @page.table.fields.to_a %>
 <% primary = fields.find(&:primary?) %>
+<%# The grid opens a row in its side panel, a frame of this page: there the
+    form saves inside the panel, and every link leaves for the whole page. %>
+<% in_panel = turbo_frame_request_id == "row_panel" %>
+<turbo-frame id="row_panel" target="_top">
+<% if in_panel && flash[:notice] %><p class="flash" role="status"><%= flash[:notice] %></p><% end %>
 
 <div class="page-head">
   <%= render "pages/breadcrumb", page: @page %>
@@ -9,7 +14,8 @@
 
 <% if @editable %>
   <%# The form names the values it showed, so only what the member changes is written. %>
-  <%= form_with url: page_values_path(@page), method: :patch, multipart: true, class: "row-form", id: "row_values" do |form| %>
+  <%= form_with url: page_values_path(@page), method: :patch, multipart: true, class: "row-form", id: "row_values",
+        data: { turbo_frame: ("row_panel" if in_panel) } do |form| %>
     <% if @problems.present? %>
       <div class="flash flash--alert" role="alert">
         <ul class="errors"><% @problems.each do |problem| %><li><%= problem %></li><% end %></ul>
@@ -44,3 +50,4 @@
 <h2 class="section__title section">Notes</h2>
 <%= render "pages/body", page: @page, editable: @editable, empty: "This row has no notes.", own_status: true %>
 <%= render "activity/panel", page: @page %>
+</turbo-frame>

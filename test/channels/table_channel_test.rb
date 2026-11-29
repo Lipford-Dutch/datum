@@ -54,7 +54,8 @@ class TableChannelSharingTest < ActionCable::Channel::TestCase
     relay_broadcasts(subscription, @stream) { @sharing.remove(members(:viewer)) }
     assert_empty subscription.streams
     relay_broadcasts(subscription, @stream) { Rows::Write.new(members(:owner)).update(@jobs.roof, { @jobs.price.key => "2" }) }
-    assert_equal [ "changed" ], events_sent(subscription), "nothing after the share was removed, and no recheck passed on"
+    assert_equal [ "changed", "closed" ], events_sent(subscription),
+      "one closed signal for the grid, then nothing after the share was removed, and no recheck passed on"
   end
 
   test "a member who still may see the table keeps hearing it after a recheck" do

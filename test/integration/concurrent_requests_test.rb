@@ -11,13 +11,13 @@ class ConcurrentRequestsTest < ActionDispatch::IntegrationTest
   teardown do
     ActionText::RichText.delete_all
     Page.update_all(parent_id: nil)
-    [ Session, Invite, PasswordReset, Change, Field, Page, Member ].each(&:delete_all)
+    [ Session, Invite, PasswordReset, Change, Field, View, Page, Member ].each(&:delete_all)
     ActiveRecord::FixtureSet.reset_cache
     ActiveRecord::FixtureSet.create_fixtures(self.class.fixture_paths.first, %w[members pages])
   end
 
   test "four setups at once on a fresh install create one owner" do
-    [ Session, Invite, PasswordReset, Page, Member ].each(&:delete_all)
+    [ Session, Invite, PasswordReset, View, Page, Member ].each(&:delete_all)
 
     statuses = at_once(4) do |i|
       browser = open_session

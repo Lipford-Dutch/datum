@@ -31,7 +31,7 @@ class LinkTokensTest < ActionDispatch::IntegrationTest
     patch password_reset_path, params: { token: reset_token, member: NEW_PASSWORD }
     assert_redirected_to root_path
 
-    log = File.binread(@log, nil, @log_start)
+    log = log_since_setup
     assert_includes log, "/join?token=[FILTERED]", "the log was read"
     [ invite_token, reset_token ].each do |token|
       assert_not_includes log, token
@@ -40,6 +40,13 @@ class LinkTokensTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # What the log gained during the test. The log rotates at 100 MB (Rails'
+    # default); when it did meanwhile, the new file holds all of it.
+    def log_since_setup
+      start = File.size(@log) < @log_start ? 0 : @log_start
+      File.binread(@log, nil, start)
+    end
+
     def token_from(link)
       Rack::Utils.parse_query(URI(link).query).fetch("token")
     end

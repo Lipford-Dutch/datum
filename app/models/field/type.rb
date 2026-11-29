@@ -9,6 +9,7 @@
 #   text(value)       plain text, what a retype converts from
 #   option_specs      the options it has (for the field form)
 #   operators         the filter operators it supports; sortable? for sorts
+#   cell              the grid's cell type that draws and edits it (its name)
 #
 # Filters and sorts compile to SQL here, from the field's own key and these
 # fixed fragments; nothing from a request reaches the SQL but bound values.
@@ -30,6 +31,9 @@ class Field::Type
     # Values set by datum, refused when submitted.
     def system? = false
 
+    # The grid's cell type for this field type (app/javascript/grid/cells).
+    def cell = name.demodulize.underscore
+
     # [{ name:, label:, kind: :integer | :text | :boolean | :choices, default: }]
     def option_specs = []
   end
@@ -37,7 +41,7 @@ class Field::Type
   attr_reader :field
 
   delegate :key, :options, to: :field
-  delegate :label, :operators, :sortable?, :system?, :option_specs, to: :class
+  delegate :label, :operators, :sortable?, :system?, :option_specs, :cell, to: :class
 
   def initialize(field)
     @field = field

@@ -1,7 +1,8 @@
 # Tables and rows are kinds of page. A table's children are its rows and
 # nothing else; a row's parent is always a table and a row holds no pages
 # (its body is where its notes go). A table has fields; the first is its
-# primary field, whose value is each row's title.
+# primary field, whose value is each row's title. A table always has at least
+# one view; a new one starts with a grid called "All rows".
 module Page::Table
   extend ActiveSupport::Concern
 
@@ -9,9 +10,13 @@ module Page::Table
 
   included do
     has_many :fields, -> { ordered }, foreign_key: :table_id, inverse_of: :table, dependent: :delete_all
+    has_many :views, -> { ordered }, foreign_key: :table_id, inverse_of: :table, dependent: :delete_all
+    has_many :bulk_tasks, foreign_key: :table_id, inverse_of: :table, dependent: :delete_all
 
     scope :rows, -> { where(kind: "row") }
     scope :not_rows, -> { where.not(kind: "row") }
+
+    validate :made_the_one_way, on: :create
   end
 
   class_methods do
@@ -19,8 +24,9 @@ module Page::Table
     # Access whether the member may add a page under parent.
     def add_table(created_by:, parent: nil, title: "")
       transaction do
-        table = add(created_by: created_by, parent: parent, title: title, kind: "table")
+        table = place("table", created_by:, parent:, title:) { it.instance_variable_set(:@adding_table, true) }
         table.fields.create!(name: PRIMARY_FIELD_NAME, type: "text", primary: true, position: 0)
+        table.views.create!(name: View::DEFAULT_NAME)
         table
       end
     end
@@ -35,11 +41,35 @@ module Page::Table
 
   def primary_field = fields.find(&:primary?)
 
+  # The view a table opens with: its first. A table from before views
+  # existed gets its "All rows" here.
+  def default_view
+    views.first || views.create!(name: View::DEFAULT_NAME)
+  end
+
+  # After a field is deleted or retyped, or a choice removed: every view
+  # drops what no longer fits (View#fit_to_fields!).
+  def fit_views!
+    fields.reload
+    views.reload.each do |view|
+      view.table = self
+      view.fit_to_fields!
+    end
+  end
+
   # The table's rows outside the trash, by parent_id alone: the caller has
   # decided access once, for the table.
   def live_rows = Page.rows.untrashed.where(parent_id: id)
 
   private
+    # A table is made only by Page.add_table, so it always has its primary
+    # field and a view; a row only by Rows::Write, which inserts it with its
+    # values and change log (never through Active Record).
+    def made_the_one_way
+      errors.add(:base, "A row is added through Rows::Write") if row?
+      errors.add(:base, "A table is added with Page.add_table") if table? && !@adding_table
+    end
+
     # A row sits in a table; a page or table sits at the top level or in a page.
     def parent_fits_kind
       return unless new_record? || will_save_change_to_parent_id?

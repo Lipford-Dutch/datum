@@ -1,0 +1,28 @@
+<%# The table's views as tabs, each its own URL; editors add, rename, duplicate, reorder and delete them. %>
+<nav class="view-tabs" aria-label="Views of <%= table.name %>">
+  <ul class="view-tabs__list">
+    <% views.each do |view| %>
+      <li><%= link_to view.name, page_view_path(table, view), class: "view-tabs__tab", aria: { current: ("page" if view == current) } %></li>
+    <% end %>
+  </ul>
+  <% if editable %>
+    <%= button_to "Add a view", page_views_path(table), class: "button button--quiet", form_class: "view-tabs__form" %>
+    <details class="view-tabs__options">
+      <summary class="button button--quiet">View options</summary>
+      <div class="view-tabs__panel">
+        <%= form_with model: current, url: page_view_path(table, current), method: :patch, class: "inline-form" do |form| %>
+          <%= form.label :name, "Name of this view", class: "visually-hidden", for: "view_name" %>
+          <%= form.text_field :name, id: "view_name", class: "input input--short", maxlength: View::NAME_MAXIMUM, autocomplete: "off" %>
+          <%= form.submit "Rename", class: "button", aria: { label: "Rename this view" } %>
+        <% end %>
+        <div class="inline-form">
+          <%= button_to "Duplicate", page_view_duplicate_path(table, current), class: "button", aria: { label: "Duplicate this view" } %>
+          <%= button_to "Move left", page_view_move_path(table, current), method: :patch, params: { direction: "left" }, class: "button", disabled: views.first == current, aria: { label: "Move this view left" } %>
+          <%= button_to "Move right", page_view_move_path(table, current), method: :patch, params: { direction: "right" }, class: "button", disabled: views.last == current, aria: { label: "Move this view right" } %>
+          <%= button_to "Delete", page_view_path(table, current), method: :delete, class: "button button--danger", disabled: views.size == 1,
+                aria: { label: "Delete this view" }, form: { data: { turbo_confirm: "Delete the view #{current.name}? Rows are not deleted." } } %>
+        </div>
+      </div>
+    </details>
+  <% end %>
+</nav>

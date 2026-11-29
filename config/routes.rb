@@ -37,6 +37,7 @@ Rails.application.routes.draw do
         scope module: :fields do
           resource :retype, only: %i[ edit update ]
           resource :move, only: :update
+          resources :choices, only: :create # M5: the grid adds one choice
         end
       end
       resources :rows, only: %i[ index create ]
@@ -49,6 +50,18 @@ Rails.application.routes.draw do
       resources :comments, only: %i[ create edit update destroy ]
       resource :activity, only: :show
       resources :mentions, only: :index
+      # M5: a table's views (each with its own URL) and the grid's batch of cells.
+      resources :views, only: %i[ show create update destroy ] do
+        scope module: :views do
+          resource :duplicate, only: :create
+          resource :move, only: :update
+        end
+      end
+      resource :cells, only: :update
+      resource :clear, only: :create
+      resources :tasks, only: :show do
+        resource :resumption, only: :create, module: :tasks
+      end
     end
   end
 

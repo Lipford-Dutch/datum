@@ -57,8 +57,12 @@ class Field < ApplicationRecord
     { "name" => name, "type" => type, "options" => options }
   end
 
+  # cell names how the grid draws and edits the value (its cell registry);
+  # operators and sortable say what a view may filter and sort it by.
   def as_json(*)
-    { key: key, name: name, type: type, position: position, primary: primary?, options: value_type.public_options }
+    type = value_type
+    { id: id, key: key, name: name, type: self.type, position: position, primary: primary?, options: type.public_options,
+      cell: type.cell, system: type.system?, operators: type.operators, sortable: type.sortable? }
   end
 
   private

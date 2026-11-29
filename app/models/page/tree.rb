@@ -63,18 +63,11 @@ module Page::Tree
 
   class_methods do
     # Adds a page at the end of its siblings (parent nil: the top level).
-    # The caller has already asked Access whether the member may.
-    def add(created_by:, parent: nil, title: "", kind: "page")
-      transaction do
-        check_kind_fits(kind, parent)
-        if parent
-          path = uncached { parent.self_and_ancestors }
-          raise InvalidMove, "Pages cannot be added inside a page in the trash" if path.any?(&:trashed?)
-          raise InvalidMove, too_deep_message if path.size + levels_for(kind) > MAX_DEPTH
-        end
-
-        create!(parent:, created_by:, title:, kind:, position: next_position(parent&.id))
-      end
+    # The caller has already asked Access whether the member may. Only plain
+    # pages: a table comes from Page.add_table (with its primary field and
+    # first view) and a row from Rows::Write, and no other way.
+    def add(created_by:, parent: nil, title: "")
+      place("page", created_by:, parent:, title:)
     end
 
     def too_deep_message = "Pages can be nested at most #{MAX_DEPTH} levels deep"
@@ -96,6 +89,22 @@ module Page::Tree
     def next_position(parent_id)
       uncached { where(parent_id: parent_id).maximum(:position) || -1 } + 1
     end
+
+    private
+      # A page of kind at the end of parent's children, once the tree's
+      # rules allow it; the block sees the page before it is saved.
+      def place(kind, created_by:, parent:, title:, &)
+        transaction do
+          check_kind_fits(kind, parent)
+          if parent
+            path = uncached { parent.self_and_ancestors }
+            raise InvalidMove, "Pages cannot be added inside a page in the trash" if path.any?(&:trashed?)
+            raise InvalidMove, too_deep_message if path.size + levels_for(kind) > MAX_DEPTH
+          end
+
+          create!(parent:, created_by:, title:, kind:, position: next_position(parent&.id), &)
+        end
+      end
   end
 
   # [self, parent, grandparent, ...], fresh from the database.

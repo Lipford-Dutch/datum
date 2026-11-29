@@ -3,9 +3,11 @@
 # all of it; each change asks Access whether the member may edit the table
 # (a viewer may not), runs in one transaction, and is logged on the table
 # page with the field's definition before and after. Values in rows change
-# only through Rows::Write.
+# only through Rows::Write. Deleting or retyping a field, or removing a
+# choice, leaves every view of the table valid (Page::Table#fit_views!).
 class Fields::Shape
-  Result = Data.define(:field, :problems) do
+  # choice: the choice add_choice added or found.
+  Result = Data.define(:field, :problems, :choice) do
     def ok? = problems.empty?
   end
 
@@ -53,20 +55,56 @@ class Fields::Shape
 
   # A select field's choices: names, or { id, name } to keep or rename one.
   # Renaming touches no row; a removed choice is taken out of every row.
-  def update_choices(field, choices)
+  # shown: the choice ids the member's form listed. A choice it did not
+  # list (added by someone else since) is kept, after the others, and only
+  # a listed one left out counts as removed. Without shown, choices is the
+  # whole list.
+  def update_choices(field, choices, shown: nil)
     allow!
     raise ArgumentError, "not a select field" unless field.type.in?(SELECTS)
 
     in_transaction do
+      field.reload
       before = field.definition
+      if shown
+        given = Array(choices).filter_map { it.is_a?(Hash) ? it.stringify_keys["id"].presence : nil }
+        choices = Array(choices) + field.value_type.choices.reject { it["id"].in?(Array(shown)) || it["id"].in?(given) }
+      end
       field.options = field.value_type.clean_options({ "choices" => choices }, current: field.options)
       field.save!
       kept = field.value_type.choices.map { it["id"] }
       old = values_of(field, Page.rows.where(parent_id: table.id))
       new = old.transform_values { |value| Array(value).select { kept.include?(it) }.then { field.type == "single_select" ? it.first : it.presence } }
       writer.replace_field(table, field, new, old: old)
+      table.fit_views!
       log(field, before, field.definition) unless before == field.definition
       done(field)
+    rescue Field::Type::Invalid => invalid
+      refused(field.reload, [ invalid.message ])
+    end
+  end
+
+  # Adds one choice, by name, after the others; when the field already has
+  # a choice of that name (ignoring capitals) nothing changes. No other
+  # choice is touched, so two members adding at once both keep theirs.
+  # The result's choice is the one with that name.
+  def add_choice(field, name)
+    allow!
+    raise ArgumentError, "not a select field" unless field.type.in?(SELECTS)
+
+    return refused(field, [ "A choice needs a name." ]) unless name.is_a?(String) && name.squish.present?
+
+    in_transaction do
+      field.reload
+      name = name.squish
+      existing = field.value_type.choices.find { it["name"].casecmp?(name) }
+      next done(field, choice: existing) if existing
+
+      before = field.definition
+      field.options = field.value_type.clean_options({ "choices" => field.value_type.choices + [ name ] }, current: field.options)
+      field.save!
+      log(field, before, field.definition)
+      done(field, choice: field.value_type.choices.last)
     rescue Field::Type::Invalid => invalid
       refused(field.reload, [ invalid.message ])
     end
@@ -98,6 +136,7 @@ class Fields::Shape
       writer.remove_field(table, field)
       log(field, field.definition, nil)
       field.destroy!
+      table.fit_views!
       done(field)
     end
   end
@@ -129,6 +168,7 @@ class Fields::Shape
       new = autonumbers_for(field, old.keys) if field.type == "autonumber"
       new = old.transform_values { nil } if target.system? && field.type != "autonumber"
       writer.replace_field(table, field, new, old: old, files: source.is_a?(Field::Types::Attachment))
+      table.fit_views!
       log(field, before, field.definition)
       done(field)
     rescue Field::Type::Invalid => invalid
@@ -157,12 +197,12 @@ class Fields::Shape
       end
     end
 
-    def done(field)
+    def done(field, choice: nil)
       ActiveRecord.after_all_transactions_commit { ActionCable.server.broadcast(Rows::Write.stream(table), { event: :fields, row: nil, changed: {}, by: member.id }) }
-      Result.new(field: field, problems: [])
+      Result.new(field: field, problems: [], choice: choice)
     end
 
-    def refused(field, problems) = Result.new(field: field, problems: problems)
+    def refused(field, problems) = Result.new(field: field, problems: problems, choice: nil)
 
     def next_position = (Field.where(table_id: table.id).maximum(:position) || -1) + 1
 

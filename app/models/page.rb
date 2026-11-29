@@ -18,6 +18,9 @@ class Page < ApplicationRecord
   has_many :change_log, class_name: "Change", dependent: :delete_all
   has_many :shares, dependent: :delete_all
 
+  # A page is a page, a table or a row for good: what it holds depends on it.
+  attr_readonly :kind
+
   normalizes :title, with: -> { it.strip }
 
   validates :kind, inclusion: { in: KINDS }

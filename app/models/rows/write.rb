@@ -16,10 +16,15 @@
 #     updated_at) and attaches or purges files (Files);
 #   - runs after_write, the one hook for what depends on a write.
 # After commit it sends a small JSON signal on the table's stream (Signal).
+# A paste writes partially (create_partial, update(..., partial: true)): a
+# value its field refuses is left out and reported, and the rest are written.
+# Many rows are added (create_rows) or cleared (clear) a chunk at a time, in
+# one transaction and a few statements per chunk.
 class Rows::Write
   # A write that changed nothing still succeeds. problems are sentences; a
   # conflict means a value changed since the member read it (expected:).
-  Result = Data.define(:row, :changed, :problems, :conflict) do
+  # refused: { key => sentence } for the values a partial write left out.
+  Result = Data.define(:row, :changed, :problems, :conflict, :refused) do
     def ok? = problems.empty?
   end
 
@@ -33,23 +38,52 @@ class Rows::Write
   # The Action Cable stream a table's changes go out on (TableChannel).
   def self.stream(table) = "table:#{table.id}"
 
+  # Rows a create_rows or clear writes in one transaction.
+  CHUNK = 200
+
   # Adds a row to table with values ({ field key => submitted value }).
-  def create(table, values = {})
+  def create(table, values = {}) = create_rows(table, [ values ]).first
+
+  # The same, pasting: writes the values that cast, and reports the others
+  # in the result's refused rather than refusing the whole row.
+  def create_partial(table, values) = create_rows(table, [ values ], partial: true).first
+
+  # Adds rows to the end of table, in the order given, and answers a Result
+  # for each. A row with a refused value is refused on its own (partial:
+  # true writes it without that value) and the others are added. One
+  # transaction per CHUNK rows: Access is asked, the fields read and the
+  # positions counted once, the rows inserted in one statement and their
+  # changes in another, and one signal goes out, so a paste or an import is
+  # not a transaction and a dozen queries per row.
+  def create_rows(table, list, partial: false)
     raise ArgumentError, "not a table" unless table&.table?
 
-    in_transaction(:edit, table) do
-      fields = table.fields.reload.to_a
-      cast, problems = Cast.new(fields, row: nil).call(values)
-      next refused(nil, problems) if problems.any?
+    list.each_slice(CHUNK).flat_map { add_rows(table, it, partial: partial) }
+  end
 
-      row = Page.add(parent: table, kind: "row", created_by: member, title: "")
-      changed = cast.compact.merge(autonumbers(fields))
-      write_values(row, fields, changed)
-      logged(row, fields, changed.to_h { |key, value| [ key, [ nil, value ] ] })
-      after_write(:created, row, changed)
-      done(row, fields, changed, :created)
-    rescue Page::Tree::InvalidMove => error
-      refused(nil, [ "#{error.message}." ])
+  # Blanks the fields named by keys in the rows named by ids (rows of table
+  # outside the trash; others are skipped), CHUNK rows per transaction, each
+  # value logged. Answers how many values it blanked; yields the rows done
+  # so far after each chunk. System fields are not cleared.
+  def clear(table, ids, keys)
+    raise ArgumentError, "not a table" unless table&.table?
+
+    done_rows = 0
+    ids.each_slice(CHUNK).sum do |chunk|
+      count = in_transaction(:edit, table) do
+        fields = table.fields.reload.to_a
+        clearable = fields.reject { it.value_type.system? }.map(&:key) & keys
+        rows, cleared = Bulk.new(table, log: log).clear(chunk, clearable, fields)
+        rows.each do |row|
+          after_write(:changed, row, cleared.fetch(row.id))
+          Activity::Signal.new(row).send_after_commit
+        end
+        @signal = Signal.new(table, :changed, rows: rows, fields: fields, changed: clearable.to_h { [ it, nil ] }, by: member) if rows.any?
+        cleared.values.sum(&:size)
+      end
+      done_rows += chunk.size
+      yield done_rows if block_given?
+      count
     end
   end
 
@@ -57,13 +91,13 @@ class Rows::Write
   # member saw, as a form was rendered with them), a field they did not
   # change is left alone, and one they changed that someone else changed
   # first is a conflict.
-  def update(row, values, expected: nil)
+  def update(row, values, expected: nil, partial: false)
     table = table_of(row)
     in_transaction(:edit, row) do
       fields = table.fields.reload.to_a
       current = current_values(row)
-      cast, problems = Cast.new(fields, row: row).call(values, expected: expected)
-      next refused(row, problems) if problems.any?
+      cast, problems, @refused = Cast.new(fields, row: row).call(values, expected: expected, partial: partial)
+      next refused(row, problems) if problems.any? && !partial
 
       if expected
         cast = cast.reject { |key, value| same?(expected[key], value) }
@@ -140,10 +174,34 @@ class Rows::Write
     Bulk.new(table, log: log).replace(field, new_values.reject { |id, value| same?(old[id], value) }, old: old, files: files)
   end
 
+
   private
     attr_reader :access
 
+    # One chunk of create_rows, in one transaction.
+    def add_rows(table, list, partial:)
+      in_transaction(:edit, table) do
+        fields = table.fields.reload.to_a
+        casts = list.map { Cast.new(fields, row: nil).call(it, partial: partial) }
+        taken = casts.each_index.select { |i| partial || casts[i][1].empty? }
+        numbers = autonumbers(fields, taken.size)
+        rows = Insert.new(table, fields, member).call(taken.each_with_index.map { |i, k| casts[i][0].compact.merge(numbers[k]) })
+        change_ids = log.created(rows)
+        rows.each do |row|
+          notifier.people_set(row, fields, row.values.transform_values { [ nil, it ] }, change_ids[row.id])
+          after_write(:created, row, row.values)
+        end
+        @signal = Signal.new(table, :created, rows: rows, fields: fields, by: member) if rows.any?
+        results = taken.zip(rows).to_h do |i, row|
+          [ i, Result.new(row: row, changed: row.values, problems: [], conflict: false, refused: casts[i][2]) ]
+        end
+        casts.each_index.map { |i| results[i] || refused(nil, casts[i][1]) }
+      end
+    end
+
     def log = @log ||= Log.new(member)
+
+    def notifier = @notifier ||= Notifier.new(member)
 
     def allow!(level, page, trashed: false)
       raise Access::Denied, "#{member&.name || "Nobody"} may not change #{page.name}" unless access.allow?(level, page, trashed: trashed)
@@ -161,6 +219,7 @@ class Rows::Write
     # the outer transaction does when there is one.
     def in_transaction(level, page, trashed: false)
       @signal = nil
+      @refused = {}
       result = Page.transaction do
         Page.uncached do
           page.reload
@@ -168,18 +227,18 @@ class Rows::Write
           yield
         end
       end
-      @signal&.send_after_commit if result.ok?
+      @signal&.send_after_commit
       result
     end
 
     def done(row, fields, changed, event)
       @signal = event && Signal.new(row.parent, event, row: row, fields: fields, changed: changed, by: member)
-      Result.new(row: row, changed: changed, problems: [], conflict: false)
+      Result.new(row: row, changed: changed, problems: [], conflict: false, refused: @refused || {})
     end
 
     # Refusals come before anything is written, so there is nothing to undo.
     def refused(row, problems)
-      Result.new(row: row, changed: {}, problems: problems, conflict: false)
+      Result.new(row: row, changed: {}, problems: problems, conflict: false, refused: {})
     end
 
     def conflicted(row, fields, keys)
@@ -199,7 +258,7 @@ class Rows::Write
     # members a person field was set to, and signals the row's activity panel.
     def logged(row, fields, changes)
       ids = log.values(row, changes)
-      Notifier.new(member).people_set(row, fields, changes, ids)
+      notifier.people_set(row, fields, changes, ids)
       Activity::Signal.new(row).send_after_commit
     end
 
@@ -224,13 +283,15 @@ class Rows::Write
       Files.sync(Page.where(id: row.id), fields) if fields.any? { it.type == "attachment" && changed.key?(it.key) }
     end
 
-    # Each new row's next number in every autonumber field; the last number
-    # given is kept in the field, so a number is never given twice.
-    def autonumbers(fields)
-      fields.select { it.type == "autonumber" }.to_h do |field|
-        number = field.options.fetch("last", 0).to_i + 1
-        field.update!(options: field.options.merge("last" => number))
-        [ field.key, number ]
+    # For each of count new rows, its next number in every autonumber field;
+    # the last number given is kept in the field, so a number is never given
+    # twice.
+    def autonumbers(fields, count)
+      lists = fields.select { it.type == "autonumber" }.to_h do |field|
+        last = field.options.fetch("last", 0).to_i
+        field.update!(options: field.options.merge("last" => last + count)) if count.positive?
+        [ field.key, (last + 1..last + count).to_a ]
       end
+      Array.new(count) { |k| lists.transform_values { it[k] } }
     end
 end

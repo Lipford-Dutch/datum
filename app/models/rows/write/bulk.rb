@@ -1,6 +1,6 @@
-# Part of Rows::Write: the changes to one field in every row of a table at
-# once, for Fields::Shape. In SQL, a statement per 500 rows, never a hash read
-# earlier and written back.
+# Part of Rows::Write: changes to many rows at once. For Fields::Shape, one
+# field in every row of a table; for clearing a selection, some fields in
+# some rows. In SQL, never a hash read earlier and written back.
 class Rows::Write::Bulk
   def initialize(table, log:)
     @table = table
@@ -30,6 +30,28 @@ class Rows::Write::Bulk
       @log.field_values(field.key, slice, old: old)
     end
     Rows::Write::Files.sync(Page.where(id: changed.keys), @table.fields.reload.to_a) if files
+  end
+
+  # Removes keys from the rows of the table named by ids (outside the
+  # trash), in one statement, logging each value removed. Answers the rows
+  # that changed, read back, and { row id => { key => nil } } for each.
+  def clear(ids, keys, fields)
+    return [ [], {} ] if keys.empty?
+
+    olds = Page.rows.untrashed.where(parent_id: @table.id, id: ids).pluck(:id, :vals).filter_map do |id, vals|
+      values = vals.present? ? JSON.parse(vals).slice(*keys) : {}
+      [ id, values ] if values.any?
+    end.to_h
+    return [ [], {} ] if olds.empty?
+
+    changed = Page.where(id: olds.keys)
+    keys.each { |key| changed.update_all([ "vals = json_remove(vals, ?)", "$.\"#{key}\"" ]) }
+    blank_title = keys.include?(fields.find(&:primary?).key) ? { title: "" } : {}
+    changed.update_all(updated_at: Time.current, **blank_title)
+    @log.cleared(olds)
+    rows = Page.where(id: olds.keys).to_a
+    Rows::Write::Files.sync(rows, fields) if fields.any? { it.type == "attachment" && keys.include?(it.key) }
+    [ rows, olds.transform_values { |values| values.transform_values { nil } } ]
   end
 
   private

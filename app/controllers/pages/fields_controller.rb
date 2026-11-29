@@ -22,8 +22,8 @@ class Pages::FieldsController < ApplicationController
   def update
     attributes = field_attributes or return
     result = shape.rename(@field, attributes[:name]) if attributes.key?(:name)
-    result = shape.update_choices(@field, choices_from(attributes)) if (result.nil? || result.ok?) && choices_given?(attributes)
-    respond result || Fields::Shape::Result.new(field: @field, problems: []), :ok
+    result = shape.update_choices(@field, choices_from(attributes), shown: shown_from(attributes)) if (result.nil? || result.ok?) && choices_given?(attributes)
+    respond result || Fields::Shape::Result.new(field: @field, problems: [], choice: nil), :ok
   end
 
   def destroy
@@ -51,7 +51,7 @@ class Pages::FieldsController < ApplicationController
       attributes = plain(params[:field]) || {}
       return attributes if attributes.is_a?(Hash)
 
-      respond Fields::Shape::Result.new(field: @field, problems: [ SHAPE ]), :ok
+      respond Fields::Shape::Result.new(field: @field, problems: [ SHAPE ], choice: nil), :ok
       nil
     end
 
@@ -94,6 +94,13 @@ class Pages::FieldsController < ApplicationController
       given = given.values if given.is_a?(Hash)
       kept = Array(given).reject { it.is_a?(Hash) && it["name"].to_s.strip.empty? }
       kept + lines(attributes[:choices_text])
+    end
+
+    # The choice ids the form listed, so a choice added since is kept (the
+    # form sends them; JSON that sends none replaces the whole list).
+    def shown_from(attributes)
+      shown = plain(attributes[:choices_shown])
+      Array(shown).map(&:to_s) if shown
     end
 
     def lines(text) = text.to_s.lines.map(&:strip).reject(&:empty?)

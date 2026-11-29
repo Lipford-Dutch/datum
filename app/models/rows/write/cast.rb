@@ -6,39 +6,43 @@
 # submitted value is what the form showed (the type's input of the expected
 # value) is dropped before it is cast: the member did not change it, so it
 # is never written, even when it would not read back exactly.
+#
+# partial: true (pasting) casts every value on its own: the refused ones are
+# reported by key and the rest still go. Pasted text never holds a new file.
 class Rows::Write::Cast
   def initialize(fields, row:)
     @by_key = fields.index_by(&:key)
     @row = row
   end
 
-  # [{ key => stored value }, problems]
-  def call(values, expected: nil)
+  # [{ key => stored value }, problems, { key => problem }]
+  def call(values, expected: nil, partial: false)
     values = {} if values.nil?
-    return [ {}, [ "Values must be an object of field keys and values." ] ] unless values.is_a?(Hash)
-    return [ {}, [ "Expected values must be an object of field keys and values." ] ] unless expected.nil? || expected.is_a?(Hash)
+    return [ {}, [ "Values must be an object of field keys and values." ], {} ] unless values.is_a?(Hash)
+    return [ {}, [ "Expected values must be an object of field keys and values." ], {} ] unless expected.nil? || expected.is_a?(Hash)
 
     values = values.transform_keys(&:to_s)
     values = values.reject { |key, raw| @by_key[key] && shown?(@by_key[key], raw, expected[key]) } if expected
-    cast(values)
+    cast(values, partial: partial)
   end
 
   private
-    def cast(values)
-      problems = []
+    def cast(values, partial:)
+      refused = {}
       cast = {}
       files, others = values.partition { |key, _| @by_key[key]&.type == "attachment" }
       (others + files).each do |key, raw|
         field = @by_key[key]
-        next if problems.any? && field&.type == "attachment"
-        next problems << "There is no field #{key.truncate(40)} in this table." unless field
-        next problems << "#{field.name} is set by datum and cannot be changed." if field.value_type.system?
+        next if refused.any? && field&.type == "attachment" && !partial
+        next refused[key] = "There is no field #{key.truncate(40)} in this table." unless field
+        next refused[key] = "#{field.name} is set by datum and cannot be changed." if field.value_type.system?
+        next refused[key] = "#{field.name} takes files, which cannot be pasted." if partial && field.type == "attachment" && !Array(raw).all? { it.is_a?(String) }
 
         cast[key] = field.value_type.cast(raw, row: @row)
       rescue Field::Type::Invalid => invalid
-        problems << invalid.message
+        refused[key] = invalid.message
       end
-      [ cast, problems ]
+      [ cast, refused.values, refused ]
     end
 
     def shown?(field, raw, stored)

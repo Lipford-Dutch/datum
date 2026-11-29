@@ -27,7 +27,7 @@ class AccessRecheckTest < ActionDispatch::IntegrationTest
     assert_empty subscription.streams
 
     relay_broadcasts(subscription, *streams) { Rows::Write.new(members(:owner)).update(@jobs.roof, { @jobs.price.key => "2" }) }
-    assert_equal [ "changed" ], events_sent(subscription), "nothing after the role change"
+    assert_equal [ "changed", "closed" ], events_sent(subscription), "one closed signal for the grid, then nothing after the role change"
 
     sign_out
     sign_in_as @second

@@ -15,7 +15,7 @@ class Pages::ValuesController < ApplicationController
         if result.ok?
           fields = @page.table.fields.to_a
           by_key = fields.index_by(&:key)
-          render json: { row: Rows::Json.row(result.row, fields), changed: result.changed.to_h { |key, value| [ key, by_key[key].value_type.json(value) ] } }
+          render json: { row: Rows::Json.rows([ result.row ], fields).first, changed: result.changed.to_h { |key, value| [ key, by_key[key].value_type.json(value) ] } }
         else
           render json: { errors: result.problems }, status: result.conflict ? :conflict : :unprocessable_entity
         end

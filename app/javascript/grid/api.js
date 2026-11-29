@@ -1,0 +1,34 @@
+// JSON requests from the grid: the session cookie and the page's CSRF
+// token. Every answer comes back as { ok, status, data, errors }, errors
+// being sentences to show (the server's, or one of ours when it sent none).
+const token = () => document.querySelector('meta[name="csrf-token"]')?.content
+
+export async function send(method, url, body) {
+  const options = { method, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": token() } }
+  if (body instanceof FormData) {
+    options.body = body
+  } else if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json"
+    options.body = JSON.stringify(body)
+  }
+
+  let response
+  try {
+    response = await fetch(url, options)
+  } catch {
+    return { ok: false, status: 0, data: {}, errors: [ "Not saved. Check the connection and try again." ] }
+  }
+  if (response.redirected) return { ok: false, status: 401, data: {}, errors: [ messageFor(401) ] }
+
+  const data = response.status === 204 ? {} : await response.json().catch(() => ({}))
+  const errors = response.ok ? [] : (data.errors?.length ? data.errors : [ messageFor(response.status) ])
+  return { ok: response.ok, status: response.status, data, errors }
+}
+
+export const get = url => send("GET", url)
+
+function messageFor(status) {
+  if (status === 401) return "You are signed out. Sign in again in another tab, then try again."
+  if (status === 404) return "This was deleted, or you can no longer change it."
+  return "Something went wrong. Try again."
+}

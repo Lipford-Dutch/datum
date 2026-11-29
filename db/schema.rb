@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_221329) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_225654) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -47,6 +47,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_221329) do
     t.bigint "blob_id", null: false
     t.string "variation_digest", null: false
     t.index ["blob_id", "variation_digest"], name: "index_active_storage_variant_records_uniqueness", unique: true
+  end
+
+  create_table "bulk_tasks", force: :cascade do |t|
+    t.integer "table_id", null: false
+    t.integer "member_id", null: false
+    t.string "kind", null: false
+    t.string "state", default: "queued", null: false
+    t.text "items", default: "[]", null: false
+    t.text "options", default: "{}", null: false
+    t.integer "total", default: 0, null: false
+    t.integer "done", default: 0, null: false
+    t.integer "count", default: 0, null: false
+    t.string "message"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["member_id"], name: "index_bulk_tasks_on_member_id"
+    t.index ["table_id"], name: "index_bulk_tasks_on_table_id"
   end
 
   create_table "changes", force: :cascade do |t|
@@ -191,8 +208,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_221329) do
     t.index ["token_digest"], name: "index_shares_on_token_digest", unique: true
   end
 
+  create_table "views", force: :cascade do |t|
+    t.integer "table_id", null: false
+    t.string "name", null: false
+    t.string "layout", default: "grid", null: false
+    t.integer "position", default: 0, null: false
+    t.text "filters", default: "[]", null: false
+    t.text "sorts", default: "[]", null: false
+    t.text "group_by"
+    t.text "hidden_fields", default: "[]", null: false
+    t.text "field_order", default: "[]", null: false
+    t.text "field_widths", default: "{}", null: false
+    t.integer "frozen_fields", default: 1, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["table_id", "position"], name: "index_views_on_table_id_and_position"
+  end
+
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "bulk_tasks", "members"
+  add_foreign_key "bulk_tasks", "pages", column: "table_id"
   add_foreign_key "changes", "members"
   add_foreign_key "changes", "pages"
   add_foreign_key "comments", "members"
@@ -213,4 +249,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_221329) do
   add_foreign_key "shares", "members"
   add_foreign_key "shares", "members", column: "created_by_id"
   add_foreign_key "shares", "pages"
+  add_foreign_key "views", "pages", column: "table_id"
 end

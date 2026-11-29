@@ -15,7 +15,10 @@ access check (`Access`). M3 done
 (2026-11-29): the formula engine in `lib/formula`, its reference in
 `docs/FORMULAS.md`. M4 done (2026-11-29): tables, fields and rows, the one
 write path (`Rows::Write`), table shape changes (`Fields::Shape`), reading
-rows (`Rows::Query`), the change log and the JSON the grid will use. M9 done
+rows (`Rows::Query`), the change log and the JSON the grid will use. M5 done
+(2026-11-29): saved views (`View`, `Views::Edit`) and the grid
+(`grid_controller.js`, `app/javascript/grid`), pasting through
+`Rows::Batch`. M9 done
 (2026-11-29): restricted pages, member shares and public links, all decided by
 `Access`, changed through `Sharing`. M10 done (2026-11-29): comments with mentions
 (`Comments::Write`, `Mentions`), the change log shown in an activity panel on
