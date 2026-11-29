@@ -19,6 +19,9 @@ class Field::Types::Attachment < Field::Type
 
   def json(value) = value || []
 
+  # The row form sends the signed ids of the files it keeps.
+  def input(value) = Array(value)
+
   def convert(_value, from:) = nil
 
   # The files of a value, in its order; ids that no longer resolve are skipped.

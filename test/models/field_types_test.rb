@@ -16,16 +16,23 @@ class FieldTypesTest < ActiveSupport::TestCase
     [ "number", {}, "1,234.5", 1234.5, "1,234.5" ],
     [ "number", { decimals: 0 }, "2.5", 3, "3" ],
     [ "number", {}, 0.1, 0.1, "0.1" ],
+    [ "number", {}, 0.30000000000000004, 0.3, "0.3" ],
+    [ "number", {}, "1,234,567.89", 1234567.89, "1,234,567.89" ],
+    [ "number", {}, "5.", 5, "5" ],
     [ "number", {}, "-12", -12, "-12" ],
     [ "currency", {}, "$1,200", 1200, "$1,200.00" ],
     [ "currency", { symbol: "€", decimals: 0 }, "€99.4", 99, "€99" ],
     [ "currency", {}, "-5.255", -5.26, "-$5.26" ],
+    [ "currency", {}, "- $5", -5, "-$5.00" ],
+    [ "currency", { symbol: "kr" }, "12.50 kr", 12.5, "kr12.50" ],
     [ "percent", {}, "12.5%", 12.5, "12.5%" ],
     [ "checkbox", {}, "yes", true, "Yes" ],
     [ "checkbox", {}, true, true, "Yes" ],
     [ "date", {}, "2026-11-29", "2026-11-29", "2026-11-29" ],
+    [ "date", {}, "2026-11-29T23:30:00-05:00", "2026-11-29", "2026-11-29" ],
     [ "date", { include_time: true }, "2026-11-29T14:02", "2026-11-29T14:02:00Z", "2026-11-29 14:02" ],
     [ "date", { include_time: true }, "2026-11-29T10:02:00-04:00", "2026-11-29T14:02:00Z", "2026-11-29 14:02" ],
+    [ "date", { include_time: true }, "2026-11-29T14:02:37", "2026-11-29T14:02:37Z", "2026-11-29 14:02:37" ],
     [ "url", {}, "example.com/jobs", "https://example.com/jobs", "https://example.com/jobs" ],
     [ "url", {}, "http://example.com", "http://example.com", "http://example.com" ],
     [ "email", {}, "sam@example.com", "sam@example.com", "sam@example.com" ],
@@ -36,18 +43,28 @@ class FieldTypesTest < ActiveSupport::TestCase
   BAD = [
     [ "text", {}, "x" * 10_001, "Thing is longer than 10000 characters." ],
     [ "text", {}, { "nested" => 1 }, "Thing must be text." ],
-    [ "number", {}, "twelve", "Thing is not a number." ],
-    [ "number", {}, "1.2.3", "Thing is not a number." ],
-    [ "number", {}, "Infinity", "Thing is not a number." ],
+    [ "number", {}, "twelve", "Thing is not a number: write it like 1234.5 or 1,234.5." ],
+    [ "number", {}, "1.2.3", "Thing is not a number: write it like 1234.5 or 1,234.5." ],
+    [ "number", {}, "1,5", "Thing is not a number: write it like 1234.5 or 1,234.5." ],
+    [ "number", {}, "12,34", "Thing is not a number: write it like 1234.5 or 1,234.5." ],
+    [ "number", {}, "1 000 000", "Thing is not a number: write it like 1234.5 or 1,234.5." ],
+    [ "number", {}, "1e-400", "Thing is too small to store." ],
+    [ "number", {}, "Infinity", "Thing is not a number: write it like 1234.5 or 1,234.5." ],
     [ "number", {}, "1234567890123456", "Thing is too large." ],
     [ "number", {}, "0.1234567890123456", "Thing has more than 15 digits." ],
-    [ "number", {}, true, "Thing is not a number." ],
-    [ "currency", {}, "£5", "Thing is not a number." ],
-    [ "percent", {}, "half", "Thing is not a number." ],
+    [ "number", {}, true, "Thing is not a number: write it like 1234.5 or 1,234.5." ],
+    [ "currency", {}, "£5", "Thing is not a number: write it like 1234.50, 1,234.50 or $1,234.50." ],
+    [ "currency", {}, "$$5", "Thing is not a number: write it like 1234.50, 1,234.50 or $1,234.50." ],
+    [ "percent", {}, "half", "Thing is not a number: write it like 12.5 or 12.5%." ],
     [ "checkbox", {}, "maybe", "Thing must be ticked or not (true or false)." ],
     [ "date", {}, "29/11/2026", "Thing must be a date, like 2026-11-29." ],
     [ "date", {}, "2026-02-30", "Thing must be a date, like 2026-11-29." ],
+    [ "date", {}, "0000-12-31", "Thing must be a date, like 2026-11-29." ],
     [ "date", { include_time: true }, "noon", "Thing must be a date and time, like 2026-11-29 14:02." ],
+    [ "date", { include_time: true }, "2026-02-30T10:00", "Thing must be a date and time, like 2026-11-29 14:02." ],
+    [ "date", { include_time: true }, "2026-11-29T24:00", "Thing must be a date and time, like 2026-11-29 14:02." ],
+    [ "date", { include_time: true }, "2026-11-29T23:60", "Thing must be a date and time, like 2026-11-29 14:02." ],
+    [ "date", { include_time: true }, "0001-01-01T00:00+14:00", "Thing must be a date and time, like 2026-11-29 14:02." ],
     [ "url", {}, "javascript:alert(1)", "Thing must be a web address, like https://example.com." ],
     [ "url", {}, "ftp://example.com", "Thing must be a web address, like https://example.com." ],
     [ "email", {}, "sam at example", "Thing must be an email address, like sam@example.com." ],
@@ -99,6 +116,17 @@ class FieldTypesTest < ActiveSupport::TestCase
     assert_equal [ "Status takes one choice." ], @write.create(@table, single.key => [ open, done ]).problems
   end
 
+  test "a choice id cannot be mistaken for a name, nor a name for an id" do
+    single = add_field(@table, "Code", "single_select", { choices: %w[c2 c1 c3] })
+    named_c1 = single.value_type.choices.find { it["name"] == "c1" }["id"]
+    assert single.value_type.choices.all? { it["id"].match?(Field::Types::Choices::ID_FORMAT) }
+
+    assert_equal named_c1, @write.create(@table, single.key => "c1").row.values[single.key], "a plain write of c1 stores the choice named c1"
+    assert_equal named_c1, @write.create(@table, single.key => named_c1).row.values[single.key], "and an id names its own choice"
+    result = Fields::Shape.new(@owner, @table).add(name: "Odd", type: "single_select", options: { choices: [ "opt_abcdefghij" ] })
+    assert_equal [ "A choice cannot be named like a choice id (opt_abcdefghij)." ], result.problems
+  end
+
   test "a person is a member id, named by id, email or name" do
     person = add_field(@table, "Lead", "person")
     editor = members(:editor)
@@ -107,6 +135,20 @@ class FieldTypesTest < ActiveSupport::TestCase
     assert_equal editor.id, @write.create(@table, person.key => "EDDIE@example.com").row.values[person.key]
     row = @write.create(@table, person.key => "eddie editor").row
     assert_equal "Eddie Editor", person.value_type.format(person.value_type.read(row))
+  end
+
+  test "a new person value must be an active member; one stored before a deactivation stays, marked" do
+    person = add_field(@table, "Lead", "person")
+    member = members(:editor)
+    row = @write.create(@table, person.key => member.id).row
+    member.update_columns(deactivated_at: Time.current)
+    person = Field.find(person.id)
+
+    assert_equal [ "Lead must be an active member: Eddie Editor is deactivated." ], @write.create(@table, person.key => member.id).problems
+    assert_equal [ "Lead must be an active member: Fran Former is deactivated." ], @write.create(@table, person.key => "fran@example.com").problems
+    assert @write.update(row, { person.key => member.id }).ok?, "the value it already has stays"
+    assert_equal member.id, Page.find(row.id).values[person.key]
+    assert_equal "Eddie Editor (deactivated)", person.value_type.format(member.id)
   end
 
   test "an attachment holds files on the row, and refuses a file that belongs to something else" do
@@ -146,6 +188,8 @@ class FieldTypesTest < ActiveSupport::TestCase
     assert_equal [ "Decimal places must be a whole number from 0 to 10." ], result.problems
     result = Fields::Shape.new(@owner, @table).add(name: "Status", type: "single_select", options: { choices: %w[Open open] })
     assert_equal [ "There are two choices called Open." ], result.problems
+    result = Fields::Shape.new(@owner, @table).add(name: "Cost", type: "currency", options: { symbol: "." })
+    assert_equal [ "A currency symbol cannot hold digits, a point, a comma, +, - or e." ], result.problems
     result = Fields::Shape.new(@owner, @table).add(name: "Odd", type: "spreadsheet")
     assert_equal [ "Type is not a field type." ], result.problems
   end

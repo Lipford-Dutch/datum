@@ -3,5 +3,7 @@ class Field::Types::Percent < Field::Types::Number
   def format(value) = value.nil? ? "" : "#{super}%"
 
   private
-    def strip(text) = super(text.delete_suffix("%"))
+    def example = "12.5 or 12.5%"
+
+    def unwrap(text) = text.delete_suffix("%").rstrip
 end

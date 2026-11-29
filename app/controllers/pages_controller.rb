@@ -61,7 +61,7 @@ class PagesController < ApplicationController
 
     def update_row_title
       key = @page.table.primary_field.key
-      result = Rows::Write.new(Current.member).update(@page, { key => params.dig(:page, :title) })
+      result = Rows::Write.new(Current.member).update(@page, { key => params.expect(page: [ :title ])[:title] })
       respond_to do |format|
         format.html { redirect_to @page, (result.ok? ? :notice : :alert) => result.problems.to_sentence.presence }
         format.json { result.ok? ? head(:no_content) : render(json: { error: result.problems.to_sentence }, status: :unprocessable_entity) }

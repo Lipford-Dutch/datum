@@ -13,7 +13,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.
-  EDIT_SCREENS = %w[ pages/moves#edit pages/fields/retypes#edit ].freeze
+  EDIT_SCREENS = %w[ pages/moves#edit pages/fields#edit pages/fields/retypes#edit ].freeze
   # For a browser, the rows' JSON endpoint sends it to the table page.
   REDIRECTS = %w[ pages/rows#index ].freeze
 

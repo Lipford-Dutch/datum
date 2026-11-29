@@ -59,7 +59,7 @@ class RowsJsonTest < ActionDispatch::IntegrationTest
     sign_in_as members(:editor)
     patch page_values_path(@jobs.roof), params: { values: { @jobs.price.key => "a lot" } }, as: :json
     assert_response :unprocessable_entity
-    assert_equal [ "Price is not a number." ], response.parsed_body["errors"]
+    assert_equal [ "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50." ], response.parsed_body["errors"]
 
     post page_rows_path(@jobs.table), params: { values: { @jobs.status.key => "Maybe" } }, as: :json
     assert_response :unprocessable_entity
@@ -104,6 +104,30 @@ class RowsJsonTest < ActionDispatch::IntegrationTest
 
     get page_rows_path(pages(:handbook), format: :json)
     assert_response :not_found
+  end
+
+  test "a body of the wrong shape is 422 with a sentence, never an error" do
+    sign_in_as members(:editor)
+    field = page_field_path(@jobs.table, @jobs.status)
+    [
+      [ :patch, page_values_path(@jobs.roof), { values: "f2" }, "Values must be an object of field keys and values." ],
+      [ :patch, page_values_path(@jobs.roof), { values: [ 1 ] }, "Values must be an object of field keys and values." ],
+      [ :patch, page_values_path(@jobs.roof), { values: {}, expected: [ 1 ] }, "Expected values must be an object of field keys and values." ],
+      [ :patch, page_values_path(@jobs.roof), { values: {}, expected: "{not json" }, "Expected values must be an object of field keys and values." ],
+      [ :post, page_rows_path(@jobs.table), { values: "f2" }, "Values must be an object of field keys and values." ],
+      [ :post, page_fields_path(@jobs.table), { field: "x" }, "A field is an object with a name, a type and options." ],
+      [ :post, page_fields_path(@jobs.table), { field: { name: "Qty", type: "number", options: [ 1 ] } }, "The options of Qty must be an object of names and values." ],
+      [ :patch, field, { field: { choices: [ 1 ] } }, "Each choice is a name, or an id and a name." ],
+      [ :patch, page_field_retype_path(@jobs.table, @jobs.price), { type: "number", options: [ 1 ] }, "The options of Price must be an object of names and values." ]
+    ].each do |verb, path, body, sentence|
+      send(verb, path, params: body, as: :json)
+      assert_response :unprocessable_entity, "#{verb} #{path} #{body.inspect}"
+      assert_equal [ sentence ], response.parsed_body["errors"], body.inspect
+    end
+
+    get page_rows_path(@jobs.table, format: :json), params: { offset: "99999999999999999999" }
+    assert_response :unprocessable_entity
+    assert_equal [ "The offset must be a whole number from 0 to #{Rows::Query::MAXIMUM_OFFSET}." ], response.parsed_body["errors"]
   end
 
   test "signed out, JSON gets 401" do

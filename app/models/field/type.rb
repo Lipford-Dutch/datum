@@ -47,7 +47,7 @@ class Field::Type
   # keeping only those it describes; one left empty keeps its current value or
   # the type's default. Raises Invalid with a sentence.
   def clean_options(raw, current: {})
-    raw = (raw.respond_to?(:to_unsafe_h) ? raw.to_unsafe_h : raw.to_h).stringify_keys
+    raw = options_hash(raw)
     option_specs.to_h do |spec|
       name = spec[:name]
       given = raw[name].to_s.strip.empty? ? current.fetch(name, spec[:default]) : raw[name]
@@ -106,6 +106,15 @@ class Field::Type
   end
 
   private
+    # Options as a plain hash with string keys; anything else is refused.
+    def options_hash(raw)
+      raw = raw.to_unsafe_h if raw.respond_to?(:to_unsafe_h)
+      return {} if raw.nil?
+      raise Invalid, "The options of #{field.name.presence || "a field"} must be an object of names and values." unless raw.is_a?(Hash)
+
+      raw.stringify_keys
+    end
+
     def invalid(phrase)
       raise Invalid, "#{field.name} #{phrase}."
     end

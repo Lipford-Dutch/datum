@@ -43,7 +43,7 @@ class RowsWriteTest < ActiveSupport::TestCase
     before = Page.find(@jobs.roof.id).values
     result = @write.update(@jobs.roof, { @jobs.price.key => "lots", @jobs.status.key => "Maybe", @jobs.name.key => "New" })
 
-    assert_equal [ "Price is not a number.", "Status has no choice called Maybe." ], result.problems
+    assert_equal [ "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50.", "Status has no choice called Maybe." ], result.problems
     assert_empty result.changed
     assert_equal before, Page.find(@jobs.roof.id).values
   end
@@ -84,6 +84,31 @@ class RowsWriteTest < ActiveSupport::TestCase
     assert_equal [ "Someone else changed Price while you were editing. Reload to see their change." ], result.problems
     assert_equal 5, Page.find(@jobs.roof.id).values[@jobs.price.key]
     assert @write.update(@jobs.roof, { @jobs.price.key => "5" }, expected: seen).ok?, "the same change as theirs is no conflict"
+  end
+
+  test "with what the member saw, a field they left as shown is not written, even when it would not read back the same" do
+    @jobs.price.update!(options: @jobs.price.options.merge("decimals" => 3))
+    @write.update(@jobs.roof, { @jobs.price.key => "1.234" })
+    @jobs.price.update!(options: @jobs.price.options.merge("decimals" => 2))
+    due = add_field(@jobs.table, "Due", "date", { include_time: true })
+    @write.update(@jobs.roof, { due.key => "2026-11-29T14:02:37Z" })
+    seen = Page.find(@jobs.roof.id).values
+    fields = @jobs.table.fields.reload
+    shown = fields.to_h { [ it.key, it.value_type.input(seen[it.key]) ] }
+    assert_equal "1.23", shown[@jobs.price.key], "the form shows the price at today's two places"
+
+    assert_no_difference -> { Change.count } do
+      result = @write.update(@jobs.roof, shown, expected: seen)
+      assert result.ok?, result.problems.to_sentence
+      assert_empty result.changed
+    end
+    assert_equal [ 1.234, "2026-11-29T14:02:37Z" ], Page.find(@jobs.roof.id).values.values_at(@jobs.price.key, due.key)
+  end
+
+  test "values and expected values of the wrong shape are refused with a sentence" do
+    assert_equal [ "Values must be an object of field keys and values." ], @write.update(@jobs.roof, "f2").problems
+    assert_equal [ "Values must be an object of field keys and values." ], @write.create(@jobs.table, [ 1 ]).problems
+    assert_equal [ "Expected values must be an object of field keys and values." ], @write.update(@jobs.roof, {}, expected: [ 1 ]).problems
   end
 
   test "a viewer, a former member and nobody may not write" do

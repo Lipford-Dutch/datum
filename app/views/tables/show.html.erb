@@ -11,9 +11,7 @@
 <section id="fields" class="section" aria-labelledby="fields-title">
   <h2 id="fields-title" class="section__title">Fields</h2>
   <ul class="list">
-    <% @fields.each_with_index do |field, index| %>
-      <%= render "tables/field", field: field, first: index <= 1, last: index == @fields.size - 1, editable: @editable %>
-    <% end %>
+    <%= render partial: "tables/field", collection: @fields, as: :field, locals: { editable: @editable } %>
   </ul>
   <%= render "tables/new_field", table: @page if @editable %>
 </section>

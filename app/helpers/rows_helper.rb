@@ -11,6 +11,6 @@ module RowsHelper
   def person_choices(field, row)
     type = field.value_type
     current = type.read(row)
-    type.members.values.select { it.deactivated_at.nil? || it.id == current }.map { [ it.name, it.id ] }
+    type.members.values.select { it.active? || it.id == current }.map { [ type.format(it.id), it.id ] }
   end
 end

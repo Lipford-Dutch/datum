@@ -37,7 +37,7 @@
 
 <%= form_with url: page_field_retype_path(@table, @field), method: :patch, class: "form section" do |form| %>
   <%= hidden_field_tag :type, @type, id: nil %>
-  <% target.field.options.except("next_choice", "last").each do |name, value| %>
+  <% target.field.options.except("last").each do |name, value| %>
     <% if name == "choices" %>
       <%= hidden_field_tag :choices_text, Array(value).map { it["name"] }.join("\n"), id: nil %>
     <% else %>

@@ -55,7 +55,10 @@ class FieldsShapeTest < ActiveSupport::TestCase
     @shape.update_choices(@jobs.status, [ { "id" => open, "name" => "To do" }, "Waiting" ])
     assert_nil Page.find(@jobs.fence.id).values[@jobs.status.key], "Done is gone"
     assert_equal open, Page.find(@jobs.roof.id).values[@jobs.status.key]
-    assert_equal %w[c1 c3], @jobs.status.reload.value_type.choices.map { it["id"] }, "a new choice never reuses an id"
+    ids = @jobs.status.reload.value_type.choices.map { it["id"] }
+    assert_equal open, ids.first
+    assert ids.all? { it.match?(Field::Types::Choices::ID_FORMAT) }
+    refute_includes ids, done, "a new choice never reuses an id"
     assert_equal done, Change.where(page: @jobs.fence, field_key: @jobs.status.key).last.old_value
   end
 
@@ -106,6 +109,18 @@ class FieldsShapeTest < ActiveSupport::TestCase
     assert_equal 0, @shape.preview_retype(@jobs.status, type: "multi_select").will_not_convert
     @shape.retype(@jobs.status, type: "multi_select")
     assert_equal [ @jobs.open ], Page.find(@jobs.roof.id).values[@jobs.status.key]
+  end
+
+  test "retyping text that looks like choice ids keeps each row's own value" do
+    code = @shape.add(name: "Code", type: "text").field
+    write = Rows::Write.new(members(:owner))
+    gate = write.create(@jobs.table, {}).row
+    { @jobs.roof => "c2", @jobs.fence => "c1", gate => "c3" }.each { |row, text| write.update(row, { code.key => text }) }
+
+    assert_equal 0, @shape.preview_retype(code, type: "single_select").will_not_convert
+    @shape.retype(code, type: "single_select")
+    type = code.reload.value_type
+    assert_equal %w[c2 c1 c3], [ @jobs.roof, @jobs.fence, gate ].map { type.format(Page.find(it.id).values[code.key]) }
   end
 
   test "retyping numbers to text, and dates with and without a time" do

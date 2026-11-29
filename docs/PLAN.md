@@ -277,17 +277,35 @@ Rules that hold the design together:
   from its own key. A new type (link, lookup, rollup, formula in M6) is a new
   class and a new name in the list.
 - **Stored values.** Blank is no key at all: a blank value removes its key,
-  and an empty checkbox, multi select or attachment stores nothing. Numbers
-  are read through `BigDecimal`, rounded half up to the field's decimal places
-  when it has them (currency: 2 unless set; number and percent: as entered),
-  limited to 15 significant digits and below 10^15, and stored as a JSON
-  integer or float, which reads back exactly at that size. Percent stores the
-  number shown (50 means 50%). A date is `YYYY-MM-DD`; with "include a time"
-  it is ISO 8601 in UTC, and a time with no offset is read as UTC (members
-  have no time zone yet). Select choices live in the options as
-  `{ id: "c1", name }` with a counter, so ids are never reused and rows store
-  ids; a value names a choice by id or by name ignoring capitals. A person is
-  a member id. An attachment is a list of signed blob ids for files attached
+  and an empty checkbox, multi select or attachment stores nothing.
+- **Numbers** are read through `BigDecimal`, rounded half up to the field's
+  decimal places when it has them (currency: 2 unless set; number and
+  percent: as entered), limited to 15 significant digits and below 10^15, and
+  stored as a JSON integer or float, which reads back exactly at that size.
+  Text is digits with an optional sign, decimal point and exponent; a comma
+  only as a thousands separator in its place (`1,234,567.89`). Anything else
+  (`1,5`, `1 000 000`, `12,34`) is refused with a sentence that says how to
+  write it, never guessed at, and so is an exponent that would overflow or
+  underflow. A currency symbol may be written once, at the start (after any
+  sign) or the end, and may not hold a digit, `.`, `,`, `+`, `-` or `e`. A
+  percent sign may end a percent. A float from JSON is rounded to 15
+  significant digits rather than refused (`0.30000000000000004` stores 0.3).
+  Percent stores the number shown (50 means 50%).
+- **Dates** are `YYYY-MM-DD`; with "include a time", ISO 8601 in UTC to the
+  second, and a time with no offset is read as UTC (members have no time zone
+  yet). Parsing is strict: the date must exist and the time be 00:00 to
+  23:59:59 before anything is built, so nothing rolls forward (`2026-02-30`
+  and `24:00` are refused), and the stored UTC year must be 1 to 9999. A
+  date-only field takes the date as written and ignores any time and offset.
+- **Select choices** live in the options as `{ id, name }`. An id is opaque,
+  `opt_` and 10 random characters, never reused, and no choice may be named
+  in that shape. A submitted value is an id only when it has that shape and
+  the field has it; otherwise it is a name, ignoring capitals. Retyping (and
+  later import and paste) resolves names only, never ids.
+- **People.** A person is a member id. A new value must be an active member;
+  a value stored before its member was deactivated stays, and shows as their
+  name marked "(deactivated)".
+- **Other types.** An attachment is a list of signed blob ids for files attached
   to the row (`Page#files`); a value may name a file just uploaded or already
   on that row, never one that belongs to something else. Autonumber keeps its
   last number in its options; created time and updated time are the row's own
@@ -297,7 +315,9 @@ Rules that hold the design together:
   scheme but http and https is refused.
 - **The one write path** is `Rows::Write` (`app/models/rows/write.rb`):
   `create`, `update`, `trash`, `restore`, `move`, and for `Fields::Shape` the
-  bulk `remove_field` and `replace_field`. Each runs in one IMMEDIATE
+  bulk `remove_field` and `replace_field`. Its parts, called only from it,
+  are in `app/models/rows/write/`: `Cast` (values through their types),
+  `Bulk` (one field in every row), `Files`, `Log` and `Signal`. Each runs in one IMMEDIATE
   transaction, reads uncached, asks Access about the page as it is inside the
   transaction, merges only the changed keys with `json_patch` in SQL, logs one
   change per changed field, and calls `after_write`, the one hook where M6
@@ -308,7 +328,10 @@ Rules that hold the design together:
   `test/integration/one_write_path_test.rb` fails if any other file assigns
   it. A row's title and trash go through it from the page screens too.
 - **Stale forms.** A write may name the values the member saw (`expected`).
-  Then a field they did not change is left alone, so a row form left open
+  Then a field whose submitted value is what the form showed (the type's
+  input of the expected value) is dropped before it is cast, so a value that
+  would not read back exactly (a price shown at fewer places, say) is never
+  written as the member's change. A field they did not change is left alone, so a row form left open
   never undoes someone else's change to another field, and a field they
   changed that someone else changed first answers 409 and says so. The grid
   sends only the cells it changes.
@@ -341,11 +364,16 @@ Rules that hold the design together:
   `sorts` as JSON text), `POST /pages/:table/rows`,
   `PATCH /pages/:row/values` (one or several cells), `DELETE /pages/:row`,
   `PATCH /pages/:row/move` (`before_id`), and the fields under
-  `/pages/:table/fields`. A row is `{ id, title, position, values: { key:
+  `/pages/:table/fields`. A body of the wrong shape (values or options that
+  are not an object, a choice that is neither a name nor an id and a name) is
+  422 with a sentence, and the offset is at most 10,000,000. A row's title
+  saves only when `page[title]` is sent. A row is `{ id, title, position, values: { key:
   value }, created_at, updated_at }`.
 - **Screens** are plain HTML until the grid: "Add a table" in the sidebar and
-  "Add a table inside" on a page; the table page lists its fields (rename,
-  change type with the preview, move up and down, delete, edit choices) and
+  "Add a table inside" on a page; the table page lists its fields, one line
+  each, whose controls (rename, change type with the preview, move up and
+  down, delete, edit choices) load when the line is opened, so a table of
+  500 fields stays a small page; and
   its rows 50 at a time with an "Add row" form; the row page has an input per
   type and the body below. Field type icons wait for the grid.
 

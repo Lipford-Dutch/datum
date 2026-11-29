@@ -42,9 +42,12 @@ class Pages::Fields::RetypesController < ApplicationController
 
     def shape = Fields::Shape.new(Current.member, @table)
 
+    # Options as sent (Fields::Shape refuses any that are not an object); a
+    # form's choices arrive as text, one per line.
     def target_options
-      options = plain(params[:options]).to_h
-      options = options.merge("choices" => params[:choices_text].to_s.lines.map(&:strip).reject(&:empty?)) if params[:choices_text].present?
-      options
+      options = plain(params[:options])
+      return options unless params[:choices_text].present? && (options.nil? || options.is_a?(Hash))
+
+      (options || {}).merge("choices" => params[:choices_text].to_s.lines.map(&:strip).reject(&:empty?))
     end
 end

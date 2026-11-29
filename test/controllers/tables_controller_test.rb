@@ -45,8 +45,13 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal %w[Name Price Status], css_select("#fields .field-item__name").map(&:text)
-    assert_select "#fields [data-field-key='#{@jobs.price.key}'] button", text: "Delete"
-    assert_select "#fields [data-field-key='#{@jobs.name.key}'] button", text: "Delete", count: 0
+    assert_select "#fields [data-field-key='#{@jobs.price.key}'] turbo-frame[src='#{edit_page_field_path(@jobs.table, @jobs.price)}']"
+    get edit_page_field_path(@jobs.table, @jobs.price)
+    assert_select "turbo-frame button", text: "Delete"
+    get edit_page_field_path(@jobs.table, @jobs.name)
+    assert_select "turbo-frame button", text: "Delete", count: 0
+    assert_select "turbo-frame input[name='field[name]'][value=Name]"
+    get page_path(@jobs.table)
     assert_select "#rows tbody tr", 2
     assert_select "#rows tbody th a[href='#{page_path(@jobs.roof)}']", "Roof"
     assert_select "#rows td", text: "$1,200.00"
@@ -92,7 +97,8 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
     post page_fields_path(@jobs.table), params: { field: { name: "crew", type: "text" } }
     assert_equal "This table already has a field called crew.", flash[:alert]
 
-    patch page_field_path(@jobs.table, crew), params: { field: { name: "Team", choices: { "0" => { id: "c1", name: "Northside" }, "1" => { id: "c2", name: "" } }, choices_text: "East" } }
+    north, south = crew.value_type.choices.map { it["id"] }
+    patch page_field_path(@jobs.table, crew), params: { field: { name: "Team", choices: { "0" => { id: north, name: "Northside" }, "1" => { id: south, name: "" } }, choices_text: "East" } }
     assert_equal [ "Team", %w[Northside East] ], [ crew.reload.name, crew.value_type.choices.map { it["name"] } ]
 
     patch page_field_move_path(@jobs.table, crew), params: { direction: "up" }
@@ -155,7 +161,7 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
 
     patch page_values_path(@jobs.roof), params: { expected: expected, values: { @jobs.name.key => "Roof", @jobs.price.key => "lots", @jobs.status.key => @jobs.open } }
     assert_response :unprocessable_entity
-    assert_select ".flash--alert li", "Price is not a number."
+    assert_select ".flash--alert li", "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50."
     assert_select "input[name='values[#{@jobs.price.key}]'][value=lots]"
 
     patch page_values_path(@jobs.roof), params: { expected: expected, values: { @jobs.name.key => "New roof", @jobs.price.key => "1300", @jobs.status.key => @jobs.open } }
@@ -177,6 +183,52 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
     patch page_values_path(@jobs.roof), params: { expected: expected, values: { @jobs.price.key => "7" } }
     assert_response :conflict
     assert_select ".flash--alert li", /Someone else changed Price/
+  end
+
+  test "saving the row form as it was shown records nothing, even for values that would not read back the same" do
+    due = add_field(@jobs.table, "Due", "date", { include_time: true })
+    done = add_field(@jobs.table, "Paid", "checkbox")
+    @jobs.price.update!(options: @jobs.price.options.merge("decimals" => 1))
+    Rows::Write.new(members(:owner)).update(@jobs.roof, { due.key => "2026-11-29T14:02:37Z", @jobs.price.key => "1200.5" })
+    @jobs.price.update!(options: @jobs.price.options.merge("decimals" => 0)) # now shown as 1201, which would save as 1201
+    sign_in_as members(:editor)
+    get page_path(@jobs.roof)
+
+    form = css_select("form#row_values").sole
+    assert_select "input[type=datetime-local][value='2026-11-29T14:02:37']"
+    values = form.css("input[name^='values['], select[name^='values['], textarea[name^='values[']").each_with_object({}) do |input, sent|
+      next if input["type"] == "checkbox" && !input["checked"]
+
+      sent[input["name"][/\Avalues\[(\w+)\]/, 1]] = input.name == "select" ? input.at_css("option[selected]")&.[]("value").to_s : input["value"].to_s
+    end
+    assert_equal "1201", values[@jobs.price.key]
+    assert_equal "false", values[done.key]
+
+    assert_no_difference -> { Change.count } do
+      patch page_values_path(@jobs.roof), params: { expected: form.at_css("input[name=expected]")["value"], values: values }
+    end
+    assert_redirected_to page_path(@jobs.roof)
+    assert_equal [ "2026-11-29T14:02:37Z", 1200.5 ], Page.find(@jobs.roof.id).values.values_at(due.key, @jobs.price.key)
+  end
+
+  test "a row's title saves only when it is sent" do
+    sign_in_as members(:editor)
+    patch page_path(@jobs.roof), params: { other: "x" }, as: :json
+    assert_response :bad_request
+    patch page_path(@jobs.roof), params: { page: { body: "x" } }, as: :json
+    assert_response :bad_request
+    assert_equal [ "Roof", "Roof" ], [ @jobs.roof.reload.title, @jobs.roof.values[@jobs.name.key] ]
+  end
+
+  test "a table of 500 fields shows each on one line, its controls loaded when opened" do
+    Field.insert_all(497.times.map { { table_id: @jobs.table.id, key: "f#{900_000 + it}", name: "Field #{it}", type: "text", position: it + 3, options: "{}", created_at: Time.current, updated_at: Time.current } })
+    assert_equal 500, @jobs.table.fields.count
+    sign_in_as members(:editor)
+
+    get page_path(@jobs.table)
+    assert_select "#fields .field-item", 500
+    assert_select "#fields .field-item form", 0
+    assert_operator response.body.bytesize, :<, 400.kilobytes
   end
 
   test "a row's title saves through the write path, and the row goes to the trash and back" do

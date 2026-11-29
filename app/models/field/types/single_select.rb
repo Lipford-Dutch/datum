@@ -11,6 +11,10 @@ class Field::Types::SingleSelect < Field::Type
     choice_id(raw)
   end
 
+  def convert(value, from:)
+    value.nil? ? nil : ids_named(from.text(value), split: false).first
+  end
+
   # Ids come from the field's own options and match ID_FORMAT; quoted all the same.
   def sort_sql
     ids = choices.map { it["id"] }.grep(ID_FORMAT)

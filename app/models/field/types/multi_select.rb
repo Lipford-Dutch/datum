@@ -19,6 +19,13 @@ class Field::Types::MultiSelect < Field::Type
 
   def json(value) = value || []
 
+  def convert(value, from:)
+    return nil if value.nil?
+
+    order = choices.map { it["id"] }
+    ids_named(from.text(value), split: true).uniq.sort_by { order.index(it) }.presence
+  end
+
   def filter_sql(op, raw)
     each = "SELECT 1 FROM json_each(pages.vals, '$.\"#{key}\"') AS chosen WHERE chosen.value IN (?)"
     case op

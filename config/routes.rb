@@ -32,7 +32,7 @@ Rails.application.routes.draw do
       resource :body, only: :update
       resource :move, only: %i[ edit update ]
       # A table's fields and rows, and a row's values. The grid's JSON is here too.
-      resources :fields, only: %i[ create update destroy ] do
+      resources :fields, only: %i[ edit create update destroy ] do
         scope module: :fields do
           resource :retype, only: %i[ edit update ]
           resource :move, only: :update

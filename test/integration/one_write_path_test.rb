@@ -1,9 +1,9 @@
 require "test_helper"
 
-# Rows::Write is the one write path for rows: no other file assigns vals,
-# in Ruby or in SQL. Reading vals anywhere is fine.
+# Rows::Write (with its parts in rows/write/) is the one write path for rows:
+# no other file assigns vals, in Ruby or in SQL. Reading vals anywhere is fine.
 class OneWritePathTest < ActiveSupport::TestCase
-  WRITE_PATH = %w[ app/models/rows/write.rb ].freeze
+  WRITE_PATH = [ "app/models/rows/write.rb", *Dir.glob("app/models/rows/write/*.rb") ].freeze
   SEARCHED = %w[ app lib config db/seeds.rb bin ].freeze
 
   # Ways of writing vals: an assignment, a hash or keyword key, a column

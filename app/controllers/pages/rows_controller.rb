@@ -20,7 +20,7 @@ class Pages::RowsController < ApplicationController
   end
 
   def create
-    result = Rows::Write.new(Current.member).create(@table, plain(params[:values]).to_h)
+    result = Rows::Write.new(Current.member).create(@table, plain(params[:values]))
     respond_to do |format|
       format.html do
         if result.ok?

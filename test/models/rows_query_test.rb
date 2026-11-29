@@ -96,7 +96,7 @@ class RowsQueryTest < ActiveSupport::TestCase
       query(filters: [ { field: @jobs.price.key, op: ">", value: "lots" }, { field: @jobs.status.key, op: "is", value: "Maybe" },
                        { field: @due.key, op: "<", value: "soon" } ])
     end
-    assert_equal [ "Price is not a number.", "Status has no choice called Maybe.", "Due must be a date, like 2026-11-29." ], error.problems
+    assert_equal [ "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50.", "Status has no choice called Maybe.", "Due must be a date, like 2026-11-29." ], error.problems
   end
 
   test "offset and limit are bounded" do

@@ -19,6 +19,7 @@ class Rows::Query
   end
 
   MAXIMUM_LIMIT = 500
+  MAXIMUM_OFFSET = 10_000_000
   MAXIMUM_FILTERS = 20
   MAXIMUM_SORTS = 5
 
@@ -58,7 +59,7 @@ class Rows::Query
     def paging(problems)
       offset = whole(@offset)
       limit = whole(@limit)
-      problems << "The offset must be a whole number, 0 or more." unless offset && offset >= 0
+      problems << "The offset must be a whole number from 0 to #{MAXIMUM_OFFSET}." unless offset&.between?(0, MAXIMUM_OFFSET)
       problems << "The limit must be a whole number from 1 to #{MAXIMUM_LIMIT}." unless limit&.between?(1, MAXIMUM_LIMIT)
       [ offset, limit ]
     end

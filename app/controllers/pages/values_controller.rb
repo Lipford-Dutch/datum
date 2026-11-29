@@ -8,7 +8,7 @@ class Pages::ValuesController < ApplicationController
 
   def update
     @page = find_row(:edit, params[:page_id])
-    result = Rows::Write.new(Current.member).update(@page, plain(params[:values]).to_h, expected: expected)
+    result = Rows::Write.new(Current.member).update(@page, plain(params[:values]), expected: expected)
     respond_to do |format|
       format.html { result.ok? ? redirect_to(@page, notice: "Saved.") : show_again(result) }
       format.json do
@@ -24,20 +24,22 @@ class Pages::ValuesController < ApplicationController
   end
 
   private
+    # The form sends it as JSON text, the grid as an object. Anything that is
+    # not an object reaches Rows::Write as it is, and is refused there.
     def expected
-      given = params[:expected]
+      given = plain(params[:expected])
       return nil if given.blank?
 
-      given.is_a?(String) ? JSON.parse(given) : plain(given).to_h
+      given.is_a?(String) ? JSON.parse(given) : given
     rescue JSON::ParserError
-      nil
+      given
     end
 
     # The row page again, with the member's text kept and the problems said.
     def show_again(result)
       @editable = true
       @problems = result.problems
-      @submitted = plain(params[:values]).to_h
+      @submitted = plain(params[:values]).then { it.is_a?(Hash) ? it : {} }
       render "rows/show", status: result.conflict ? :conflict : :unprocessable_entity
     end
 end

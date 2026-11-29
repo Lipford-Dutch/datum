@@ -23,6 +23,10 @@
 
 /* Fields of a table */
 .field-item { align-items: flex-start; }
+.field-item__edit summary { list-style: none; }
+.field-item__edit summary::-webkit-details-marker { display: none; }
+.field-item__edit[open] { flex-basis: 100%; }
+.field-item__edit[open] summary { margin-bottom: var(--space-2); }
 .field-item__name { font-weight: 600; }
 .field-item__controls {
   display: grid;

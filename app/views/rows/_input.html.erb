@@ -38,7 +38,7 @@
 <% when "checkbox" %>
   <div class="field field--check row-value">
     <%= hidden_field_tag name, "false", id: nil %>
-    <%= check_box_tag name, "true", value == true || value.to_s.in?(%w[true Yes]), id: id %>
+    <%= check_box_tag name, "true", value.to_s == "true", id: id %>
     <%= label_tag id, field.name %>
   </div>
 <% else %>
@@ -51,7 +51,7 @@
       <%= text_field_tag name, value, id: id, inputmode: "decimal", autocomplete: "off", class: "input input--short input--number" %>
     <% when "date" %>
       <% if type.options["include_time"] %>
-        <%= datetime_local_field_tag name, value, id: id, class: "input input--short" %>
+        <%= datetime_local_field_tag name, value, id: id, step: 1, class: "input input--short" %>
         <p class="hint">In UTC.</p>
       <% else %>
         <%= date_field_tag name, value, id: id, class: "input input--short" %>

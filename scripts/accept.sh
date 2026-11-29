@@ -219,7 +219,7 @@ expect "$(rows --data-urlencode "filters=[{\"field\":\"$status\",\"op\":\"is\",\
 expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"95.5\"}}")" "200 " "the owner changes one cell"
 expect "$(json_value row values "$price")" "95.5" "the changed cell reads back"
 expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"lots\"}}")" "422 " "a bad value is refused"
-expect "$(json_value errors 0)" "Price is not a number." "the refusal is a sentence naming the field"
+expect "$(json_value errors 0)" "Price is not a number: write it like 1234.5 or 1,234.5." "the refusal is a sentence naming the field"
 expect "$(request GET "/pages/$table_id/rows.json" -G --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"; DROP TABLE pages\"}]")" \
   "422 " "a filter with an operator Price does not have is refused"
 

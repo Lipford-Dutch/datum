@@ -27,6 +27,9 @@ class Field::Types::Checkbox < Field::Type
 
   def json(value) = value == true
 
+  # What the row form's box sends.
+  def input(value) = value ? "true" : "false"
+
   def filter_sql(op, raw)
     raise ArgumentError, "#{op} is not an operator of #{label}" unless op == "is"
 
