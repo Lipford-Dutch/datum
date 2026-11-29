@@ -20,6 +20,7 @@ bash scripts/accept.sh   # the acceptance; passes once M0 lands (needs the gener
 
 ## Pointers
 - `CONTEXT.md` — the glossary. Use its words (table, row, field, view, rule) in code, UI and docs.
+- `docs/SPEC.md` — what v1 must do: user stories and how each kind of behaviour is tested.
 - `docs/PLAN.md` — goal, decisions, feature matrix, architecture, data model, API contract, milestones.
 - `docs/RESEARCH.md` — the editor, grid and storage findings with measurements, and what was not checked.
 - `docs/DESIGN.md` — colors, type, spacing and wording rules. A starter until `tokens.css` exists.

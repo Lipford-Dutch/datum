@@ -130,14 +130,41 @@ Rules that hold the design together:
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
 - Operators: `+ - * /`, `&` to join text, `= != < <= > >=`, brackets.
 - Functions: `IF`, `AND`, `OR`, `NOT`, `SWITCH`, `IFERROR`, `ISBLANK`, `SUM`,
-  `AVERAGE`, `MIN`, `MAX`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`, `CONCAT`,
-  `LEN`, `LOWER`, `UPPER`, `TRIM`, `LEFT`, `RIGHT`, `MID`, `TODAY`, `NOW`,
-  `DATEADD`, `DATEDIF`, `YEAR`, `MONTH`, `DAY`, `WEEKDAY`.
-- No silent type changes: adding text to a number is an error, not a guess.
-- An error is a value. The cell shows "Error"; the row page and a tooltip say
-  what is wrong in a sentence ("Price is empty in this row", "Cannot divide by
-  zero"). A formula that fails to parse, names a missing field or would loop
-  is refused when saved, with the position of the problem.
+  `AVERAGE`, `MIN`, `MAX`, `COUNT`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`,
+  `CONCAT`, `LEN`, `LOWER`, `UPPER`, `TRIM`, `LEFT`, `RIGHT`, `MID`, `TODAY`,
+  `NOW`, `DATEADD`, `DATEDIF`, `YEAR`, `MONTH`, `DAY`, `WEEKDAY`.
+- Value types: text, number (exact decimal, never binary floating point),
+  true or false, date, date and time, blank, and a list of any of those (what
+  a lookup or a multi select gives).
+- **Blank gives blank.** Arithmetic or a comparison with a blank input gives
+  blank, so a new row shows nothing, not an error. `&` and `CONCAT` treat
+  blank as empty text. `IF` treats a blank condition as false. `SUM`,
+  `AVERAGE`, `MIN`, `MAX` and `COUNT` skip blanks.
+- **Lists.** The aggregate functions and `CONCAT` take lists. A list of one
+  value stands for that value anywhere; a longer list where one value is
+  needed is an error that names the functions to use.
+- **No silent type changes.** Adding text to a number, or comparing a date to
+  a number, is an error, not a guess.
+- **An error is a value.** The cell shows "Error"; the row page and a tooltip
+  say what is wrong in a sentence ("Cannot divide by zero", "Price is text,
+  not a number"). `IFERROR` catches it.
+- **Refused when saved,** with the position of the problem: text that does not
+  parse, a field or function that does not exist, the wrong number of
+  arguments, and a formula that would loop (naming the fields in the loop).
+- **Stored by field id.** A saved formula keeps field ids, and is shown with
+  current field names, so renaming a field never breaks a formula.
+
+The engine's interface, in `lib/formula` (settled in M3):
+
+```ruby
+compiled = Formula.compile("{Qty} * {Price}", fields: fields)  # raises Formula::SyntaxError
+compiled.dependencies      # ids of the fields it reads
+compiled.result_type       # :number, :text, :boolean, :date, :datetime, :list or :any
+compiled.canonical         # the text with field ids, for storing
+compiled.evaluate(values, now: Time.now)   # a value, nil for blank, or a Formula::Error
+Formula.display(canonical, fields: fields) # the text with current field names
+Formula::Graph.new(formulas)               # order to recalculate in; what depends on what; loops
+```
 
 ### Dependencies and why
 
