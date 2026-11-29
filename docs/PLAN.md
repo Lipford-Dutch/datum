@@ -164,7 +164,39 @@ compiled.canonical         # the text with field ids, for storing
 compiled.evaluate(values, now: Time.now)   # a value, nil for blank, or a Formula::Error
 Formula.display(canonical, fields: fields) # the text with current field names
 Formula::Graph.new(formulas)               # order to recalculate in; what depends on what; loops
+graph.order                                # formula field ids, each after the formulas it reads
+graph.affected_by(changed_ids)             # the formula fields to recalculate, in order
+Formula.evaluate_row(values, formulas, changed: nil, now: Time.now)  # { formula id => value }
 ```
+
+Settled in M3, where the list above left it open (the member-facing
+reference is `docs/FORMULAS.md`):
+
+- Every refusal when saved is a `Formula::SyntaxError` with a `kind`
+  (`:syntax`, `:unknown_field`, `:ambiguous_field`, `:deleted_field`,
+  `:unknown_function`, `:arguments`, `:too_long`, `:too_deep`) and a
+  `position`. A loop is a `Formula::LoopError` from `Graph`, with the field
+  ids in loop order.
+- A brace in a field name is written `\{` or `\}`, a backslash `\\`; in text,
+  `\"` and `\\`. Any other backslash is kept as written.
+- Empty text is blank. An empty list is blank, and blanks inside a list do
+  not count towards "one value".
+- Text comparisons ignore capitals. TRUE and FALSE compare with `=` and `!=`
+  only. A date and a date and time are different kinds and do not mix.
+- `+ - * /` take numbers only; dates move with `DATEADD` and `DATEDIF`.
+- `&` and `CONCAT` turn numbers, dates and TRUE or FALSE into text
+  (`2026-11-29`, `2026-11-29 14:02`). `CONCAT` joins a list's values with ", ".
+- `SUM` of nothing is 0; `AVERAGE`, `MIN` and `MAX` of nothing are blank.
+  `COUNT` counts values that are not blank, of any kind. `MIN` and `MAX` also
+  take dates. `LEN` of a blank is 0. `AND`, `OR`, `NOT` treat blank as FALSE.
+  `LEFT` and `RIGHT` take one character when the count is left out.
+  `DATEADD` and `DATEDIF` also accept "day", "week"... and any capitals.
+- A formula that reads a formula with an error gets an error of the same kind
+  that names the field: "Margin has an error: Cannot divide by zero."
+- Limits: 10,000 characters, 100 levels of brackets, functions and minus
+  signs, rounding to at most 100 places, dates in the years 1 to 9999.
+  Division keeps 20 significant digits (`Formula::DIVISION_DIGITS`).
+- `<>` and `==` are refused with a pointer to `!=` and `=`.
 
 ### Dependencies and why
 
