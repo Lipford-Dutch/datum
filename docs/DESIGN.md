@@ -155,4 +155,4 @@ generated, then treat that file as the source of truth.
 - Success and warning colors. Success must not be confused with `brand`,
   which is already green.
 - Components: grid cell, board card, select chip, button, input, page tree
-  item. Depends on the editor library and grid choice (`PLAN.md` §5).
+  item. Built on Lexxy and the hand-written grid (`PLAN.md` §2).
