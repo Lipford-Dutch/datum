@@ -44,11 +44,21 @@ class View < ApplicationRecord
   end
 
   # Takes settings from a member. Most replace what was there; but widths
-  # merge (a width of null removes it), and hide, show and move_field
-  # change one field each, so two members changing different fields of one
-  # view both keep their change.
+  # merge (a width of null removes it), hide, show and move_field change one
+  # field each, and remove_sorts, add_sorts, remove_filters and add_filters
+  # change one sort or filter each (removals first), so two members changing
+  # different parts of one view both keep their change.
+  #
+  #   add_sorts:      [{ field, direction, before, first }] (before: the field
+  #                   whose sort it goes ahead of; first: true puts it first;
+  #                   neither: last). A field sorts once.
+  #   remove_sorts:   [field keys]
+  #   add_filters:    [{ field, op, value }] (one already there is not doubled)
+  #   remove_filters: [{ field, op, value }] (each removes one that is the same)
   def apply(settings)
     settings = settings.to_h.stringify_keys
+    apply_sorts(settings.delete("remove_sorts"), settings.delete("add_sorts"))
+    apply_filters(settings.delete("remove_filters"), settings.delete("add_filters"))
     widths = settings.delete("field_widths")
     self.field_widths = field_widths.merge(widths.stringify_keys).compact if widths.is_a?(Hash)
     hide = Array(settings.delete("hide")).map(&:to_s)
@@ -74,6 +84,32 @@ class View < ApplicationRecord
   end
 
   private
+    def apply_sorts(removed, added)
+      return if removed.nil? && added.nil?
+
+      list = Array(sorts).map { it.to_h.stringify_keys }
+      gone = Array(removed).map(&:to_s) + Array(added).filter_map { it.is_a?(Hash) ? it.stringify_keys["field"].to_s : nil }
+      list.reject! { it["field"].to_s.in?(gone) }
+      Array(added).each do |sort|
+        next list << sort unless sort.is_a?(Hash) # refused by the query check, with a sentence
+
+        sort = sort.stringify_keys
+        at = ActiveModel::Type::Boolean.new.cast(sort["first"]) ? 0 : list.index { it["field"].to_s == sort["before"].to_s } || list.size
+        list.insert(at, sort.slice("field", "direction"))
+      end
+      self.sorts = list
+    end
+
+    def apply_filters(removed, added)
+      return if removed.nil? && added.nil?
+
+      same = ->(a, b) { a.is_a?(Hash) && b.is_a?(Hash) && JSON.generate(a.stringify_keys.slice("field", "op", "value")) == JSON.generate(b.stringify_keys.slice("field", "op", "value")) }
+      list = Array(filters).dup
+      Array(removed).each { |filter| (at = list.index { same.(it, filter) }) && list.delete_at(at) }
+      Array(added).each { |filter| list << filter unless list.any? { same.(it, filter) } }
+      self.filters = list
+    end
+
     # field_order with key just before before (nil: last). The order covers
     # every field but the primary one, which always comes first.
     def move_field(key, before:)

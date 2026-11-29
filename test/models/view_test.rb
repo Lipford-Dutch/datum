@@ -98,4 +98,33 @@ class ViewTest < ActiveSupport::TestCase
     Views::Edit.new(members(:owner), @jobs.table).update(@view, "show" => [ notes.key ], "field_widths" => { @jobs.price.key => nil })
     assert_equal [ [], { @jobs.status.key => 150 } ], [ @view.reload.hidden_fields, @view.field_widths ]
   end
+
+  test "two members adding a sort or a filter at once both keep theirs; each removes only its own" do
+    stale = View.find(@view.id)
+    edit = ->(member, view, settings) { assert Views::Edit.new(member, @jobs.table).update(view, settings).ok? }
+    edit.(members(:owner), @view, "add_sorts" => [ { "field" => @jobs.price.key, "direction" => "desc" } ],
+      "add_filters" => [ { "field" => @jobs.price.key, "op" => ">", "value" => "100" } ])
+    edit.(members(:editor), stale, "add_sorts" => [ { "field" => @jobs.name.key, "direction" => "asc" } ],
+      "add_filters" => [ { "field" => @jobs.status.key, "op" => "is", "value" => @jobs.open } ])
+    @view.reload
+    assert_equal [ @jobs.price.key, @jobs.name.key ], @view.sorts.map { it["field"] }
+    assert_equal [ @jobs.price.key, @jobs.status.key ], @view.filters.map { it["field"] }
+
+    # A sort goes ahead of the one it names, and a field sorts once.
+    edit.(members(:owner), View.find(@view.id), "add_sorts" => [ { "field" => @jobs.name.key, "direction" => "desc", "before" => @jobs.price.key } ])
+    assert_equal [ [ @jobs.name.key, "desc" ], [ @jobs.price.key, "desc" ] ], @view.reload.sorts.map { it.values_at("field", "direction") }
+    edit.(members(:owner), View.find(@view.id), "add_sorts" => [ { "field" => @jobs.price.key, "direction" => "asc", "first" => true } ])
+    assert_equal [ [ @jobs.price.key, "asc" ], [ @jobs.name.key, "desc" ] ], @view.reload.sorts.map { it.values_at("field", "direction") }
+    edit.(members(:owner), View.find(@view.id), "add_sorts" => [ { "field" => @jobs.name.key, "direction" => "desc", "first" => true } ])
+
+    edit.(members(:editor), stale, "remove_sorts" => [ @jobs.price.key ],
+      "remove_filters" => [ { "field" => @jobs.status.key, "op" => "is", "value" => @jobs.open } ])
+    @view.reload
+    assert_equal [ @jobs.name.key ], @view.sorts.map { it["field"] }
+    assert_equal [ { "field" => @jobs.price.key, "op" => ">", "value" => "100" } ], @view.filters
+
+    result = Views::Edit.new(members(:owner), @jobs.table).update(@view, "add_filters" => [ { "field" => @jobs.price.key, "op" => "contains", "value" => "1" } ])
+    refute result.ok?
+    assert_equal 1, @view.reload.filters.size
+  end
 end

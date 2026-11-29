@@ -46,6 +46,40 @@ export default {
     return editor === "date" ? "native" : "initial"
   },
 
+  // Whether the cell at line and c opens a text-taking editor when text
+  // arrives in it.
+  typeableAt(line, c) {
+    if (!this.editable || line < 0) return false
+    const row = this.rowAt(line)
+    const field = this.columns.list[c]?.field
+    if (!row || !field || field.system) return false
+    return [ "text", "number", "long_text", "choice", "choices", "person" ].includes(cellFor(field).editor)
+  },
+
+  // Text that arrives in the active cell without a key that opened an editor:
+  // an input method's composed text, or text inserted by the browser or an
+  // assistive tool. It opens the editor holding that text; nothing else may
+  // change the cell (it is editable only so that text can arrive).
+  textIn(event) {
+    if (this.editor || !event.target.closest?.(".grid-body [data-c]")) return
+    // Text that reached the cell anyway (an input method's composition, or
+    // an insertion that sent no beforeinput) is taken out of it again and
+    // handed to the editor.
+    if (event.type === "compositionend" || (event.type === "input" && !event.isComposing)) {
+      const row = this.rowAt(this.active.r)
+      if (row) this.redrawRow(row.id)
+      if (event.data) this.startEdit(event.data)
+      return
+    }
+    if (event.type === "beforeinput") {
+      if (event.isComposing || event.inputType.startsWith("insertComposition")) return
+      event.preventDefault()
+      if ((event.inputType === "insertText" || event.inputType === "insertReplacementText") && event.data) this.startEdit(event.data)
+      return
+    }
+    event.preventDefault() // cut, drop
+  },
+
   // Opens the active cell's editor (initial: the key that was typed). False
   // when the cell cannot be edited.
   startEdit(initial) {
@@ -66,7 +100,7 @@ export default {
     const cell = this.activeCell()
     const column = this.columns.list[this.active.c]
     const Editor = editorFor(type.editor)
-    const left = this.active.c < this.columns.frozen ? this.viewport.scrollLeft + column.left : column.left
+    const left = this.editorLeft(this.active.c)
     const line = this.active.r
     this.editing = {
       rowId: row.id, key: field.key, field, start: row.values[field.key], row, line, c: this.active.c,
@@ -138,7 +172,13 @@ export default {
     }
 
     this.applyValue(rowId, key, held ? held.value : before)
-    if (answer.status === 404) return this.lostEdit(raw)
+    if (answer.status === 404) {
+      // What was typed; a choice or a person by name, not by id.
+      const field = this.fields.find(f => f.key === key)
+      const listed = field && [ "choice", "choices", "person" ].includes(cellFor(field).editor)
+      const text = listed ? cellFor(field).text(shown, field, this.ctx, null) : String(raw ?? "")
+      return this.giveBack("Not saved: this row was moved to the trash, or you can no longer change it.", text)
+    }
     const keepMine = answer.status === 409
       ? { label: "Keep mine", action: () => this.saveCell(rowId, key, raw, { start, shown, expected: false }) }
       : null
@@ -146,14 +186,44 @@ export default {
     if (answer.status === 409) this.refreshVisible()
   },
 
-  // The row went to the trash (or out of reach) while it was being edited:
-  // say so, and give the member their text back.
-  lostEdit(raw) {
-    const text = Array.isArray(raw) ? raw.join(", ") : String(raw ?? "")
+  // An edit that cannot be saved (its row trashed, its field deleted, the
+  // table out of reach) says why and gives the member their text back.
+  // sentence: why, as a whole sentence.
+  giveBack(sentence, text) {
     const copy = navigator.clipboard && text
       ? { label: "Copy your text", action: () => navigator.clipboard.writeText(text).then(() => this.say("Your text is copied.")) }
       : null
-    this.say(`Not saved: this row was moved to the trash, or you can no longer change it.${text ? ` Your text: “${text}”` : ""}`, copy)
+    this.say(`${sentence}${text ? ` Your text: “${text}”` : ""}`, copy)
+  },
+
+  // Closes the open editor without saving, giving its text back.
+  dropEditor(reason) {
+    if (!this.editor) return
+    const text = this.editor.typed()
+    this.editor.destroy()
+    this.editor = null
+    this.editing = null
+    this.giveBack(`Not saved: ${reason}.`, text)
+  },
+
+  // Where an editor box starts over column c (a frozen column stays put).
+  editorLeft(c) {
+    const column = this.columns.list[c]
+    return c < this.columns.frozen ? this.viewport.scrollLeft + column.left : column.left
+  },
+
+  // After the columns change: the open editor moves with its field, or,
+  // when its field is gone from the view, closes and gives its text back.
+  keepEditorOnItsField() {
+    if (!this.editor) return
+    const { key, field } = this.editing
+    const c = this.columns.list.findIndex(column => column.field.key === key)
+    if (c < 0) {
+      const still = this.fields.some(other => other.key === key)
+      return this.dropEditor(still ? `the field ${field.name} is no longer shown in this view` : `the field ${field.name} was deleted`)
+    }
+    this.editing.c = c
+    this.editor.place(this.editorLeft(c), this.columns.list[c].width)
   },
 
   // Flips a checkbox (the active cell's).

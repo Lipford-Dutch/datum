@@ -16,6 +16,7 @@ import selection from "grid/selection"
 import keys from "grid/keys"
 import groups from "grid/groups"
 import footer from "grid/footer"
+import tasks from "grid/tasks"
 
 import { ROW_HEIGHT, BUFFER } from "grid/constants"
 
@@ -104,6 +105,7 @@ export class Grid {
     vp.addEventListener("copy", event => this.copy(event))
     vp.addEventListener("paste", event => this.paste(event))
     vp.addEventListener("focusin", event => this.focusIn(event))
+    ;[ "beforeinput", "input", "compositionend", "cut", "drop" ].forEach(type => vp.addEventListener(type, event => this.textIn(event)))
     new ResizeObserver(() => this.render()).observe(vp)
   }
 
@@ -112,6 +114,7 @@ export class Grid {
     this.columns = columnsFor(this.fields, this.view)
     this.window = columnWindow(this.columns, this.viewport.scrollLeft, this.viewport.clientWidth)
     this.sortable = this.editable && this.view.sorts.length === 0 && !this.view.group_by
+    this.keepEditorOnItsField()
     this.clampActive()
     this.toolbar.render()
     this.renderHead()
@@ -230,4 +233,4 @@ export class Grid {
 
 }
 
-Object.assign(Grid.prototype, render, selection, keys, groups, footer, editing, clipboard, header, rowActions, changes)
+Object.assign(Grid.prototype, render, selection, keys, groups, footer, tasks, editing, clipboard, header, rowActions, changes)

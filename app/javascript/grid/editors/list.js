@@ -122,6 +122,12 @@ export class ListEditor extends Editor {
     }
   }
 
+  typed() {
+    if (this.multiple) return this.options().filter(option => this.chosen.has(option.id)).map(option => option.name).join(", ")
+    const picked = this.options().find(option => option.id === (this.picked ?? [].concat(this.value ?? [])[0]))
+    return this.input.value || picked?.name || ""
+  }
+
   // Clicking away from a single choice keeps what was there.
   leave() {
     this.multiple ? this.commit(null) : this.cancel()

@@ -87,6 +87,17 @@ export class Editor {
     }
   }
 
+  // What the member has typed or chosen so far, as text, to give back when
+  // the edit cannot be saved.
+  typed() {
+    return this.input?.value ?? ""
+  }
+
+  // Moves the box to a column's new place.
+  place(left, width) {
+    Object.assign(this.element.style, { left: `${left}px`, minWidth: `${width}px` })
+  }
+
   destroy() {
     this.done = true
     this.element.remove()

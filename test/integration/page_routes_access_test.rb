@@ -8,7 +8,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     tables pages/fields pages/fields/retypes pages/fields/moves pages/rows pages/values
     pages/sharings pages/shares pages/public_links pages/shared_with_you
     pages/comments pages/activities pages/mentions
-    pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears ].freeze
+    pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions ].freeze
   # Signed out, through a public link's token; never a member's controls.
   PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
@@ -16,7 +16,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     notifications notifications/bells notifications/readings ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
   TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows
-    pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears ].freeze
+    pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions ].freeze
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.
@@ -33,6 +33,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
 
   setup do
     @jobs = create_jobs_table
+    @task = BulkTask.create!(kind: "clear", table: @jobs.table, member: members(:owner), items: [], options: { "keys" => [] }, state: "done")
     @route_list = Rails.application.routes.routes.filter_map do |route|
       controller = route.defaults[:controller]
       next if controller.nil? || controller.start_with?("active_storage/", "action_mailbox/", "rails/conductor", "turbo/")
@@ -151,12 +152,14 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
       end
     end
 
-    # A field or view route names a field or view of the table; any other id is the page's.
+    # A field, view or task route names one of the table's; any other id is the page's.
     def request_route(verb, path, page, params: {})
       field = @jobs.price.id.to_s
       view = @jobs.table.default_view.id.to_s
-      path = path.sub(":page_id", page.id.to_s).sub(":field_id", field).sub(":view_id", view)
-      path = path.sub(":id", path.include?("/fields/") ? field : (path.include?("/views/") ? view : page.id.to_s))
+      task = @task.id.to_s
+      path = path.sub(":page_id", page.id.to_s).sub(":field_id", field).sub(":view_id", view).sub(":task_id", task)
+      id = { "/fields/" => field, "/views/" => view, "/tasks/" => task }.find { |part, _| path.include?(part) }&.last
+      path = path.sub(":id", id || page.id.to_s)
       send(verb.downcase, path, params: params)
     end
 end

@@ -592,9 +592,13 @@ Rules that hold the design together:
   on the table's stream so other open grids of that view reload it.
   `View#apply` takes only what changed and merges it with the view as it is:
   `field_widths` merges (null removes a width), and `hide`, `show` and
-  `move_field: { field, before }` change one field each; the other settings
-  replace what was there. The grid sends nothing else, so one member hiding
-  a field never undoes another's resize.
+  `move_field: { field, before }` change one field each; `add_sorts`
+  (`{ field, direction, before | first }`), `remove_sorts` (field keys),
+  `add_filters` and `remove_filters` (whole filters, matched by field,
+  operator and value) change one sort or filter each, removals first; the
+  other settings replace what was there. The grid sends nothing else, so one
+  member hiding a field never undoes another's resize, and two members
+  adding a sort at once both keep theirs.
 - **Checked when saved, never built here.** `Rows::Query#problems` answers
   the sentences a view's filters, sorts and grouping would be refused with,
   without reading a row, so a view holds only what the query can answer. The
@@ -643,20 +647,40 @@ Rules that hold the design together:
 - **A page, a table, a row: one way each.** `Page.add` adds plain pages
   only; a table comes from `Page.add_table` (with its primary field and its
   first view) and a row from `Rows::Write`. Creating a table or a row with
-  Active Record any other way is refused by a validation.
+  Active Record any other way is refused by a validation, and a page's kind
+  never changes once it exists (`attr_readonly`: assigning it raises).
 - **Clearing a selection** is `POST /pages/:table/clear` (`view`, `ranges`
   of `[first, last]` places in the view's order, `fields`): `Rows::Clear`
   finds the rows through `Rows::Query#ids` (the view's filters, sorts and
-  grouping) and clears them through `Rows::Write#clear`, so the selection
-  counts, not what the browser has loaded. Up to 500 rows at once; more in
-  `ClearCellsJob`, answering 202 and the job's token, its progress
-  (`{ event: "clearing", job, done, total }`) and end (`cleared`, `count`)
-  on the table's stream. The grid asks first above 1,000 cells.
+  grouping) when the member confirms, so the selection counts, not what the
+  browser has loaded, and those ids are the rows cleared even if the view
+  changes later. Up to 500 rows are cleared in the request; more in a
+  `BulkTask`. The grid asks first above 1,000 cells.
+- **Background tasks** (`BulkTask`, `bulk_tasks`, run by `BulkTaskJob`) are
+  the shape for any work too big for a request; M13's import is meant to be
+  the next kind. A task keeps what it was asked to do, captured at the start
+  (`items` in order, `options`), how far it got (`done` of `total`) and what
+  came of it (`count`, a `message`). It works a chunk of 200 at a time
+  through its kind's class (`KINDS`; `Rows::Clear` for "clear") and saves
+  its progress after each, so a retry, a restart or a member asking carries
+  on from there; a kind's chunk must be safe to do twice. A failure is
+  retried (5 attempts, waiting longer each time); after that, or at once
+  when its member may no longer change the table, it stops with a sentence
+  in its kind's words ("Clearing stopped after 3,200 of 10,003 rows. The rest
+  were not changed."). Every change goes out as `{ event: "task", task }` on
+  the table's stream. `GET /pages/:table/tasks/:id` answers where it is and
+  starts again a task left queued or running for a minute with no progress
+  (its process ended); `POST …/tasks/:id/resumption` lets an editor do the
+  rest of a stopped one. The grid shows the progress, asks for the task
+  after 10 quiet seconds and on reconnecting, and offers "Clear the rest"
+  when it stopped. Solid Queue runs the job in production (it needs its
+  worker, M15); development uses Rails' in-process queue.
 - **Choices** are added one at a time: `POST
   /pages/:table/fields/:field/choices` (`Fields::Shape#add_choice`) appends
   inside the transaction, or answers the choice already there, so two
   members adding at once both keep theirs; the grid never sends a list of
-  choices. The field form's choice list names the choices it showed
+  choices. A blank, missing or non-text name is refused with a sentence.
+  The field form's choice list names the choices it showed
   (`choices_shown`), and only those it showed and left out are removed.
 - **The grid** is `grid_controller.js` and the modules in
   `app/javascript/grid` (pinned under `grid/`): `grid.js` wires it (page
@@ -688,10 +712,17 @@ Rules that hold the design together:
   read again under it (a new sort, a refresh); a row trashed meanwhile is
   said so, with the member's text to copy. Afterwards the active cell follows
   the row it edited, and Enter moves down only while the next line is still
-  the row that was below it. A typed key is checked before any editor
-  opens, so it is typed once: into the editor as its first character, or,
-  for the date input (which takes no text from a script), by the browser
-  once the input has focus.
+  the row that was below it. An edit that cannot be saved (its row trashed,
+  its field deleted or hidden, the table out of reach) says why, naming the
+  field, and gives the typed text back with a Copy button; when the columns
+  move, the open editor moves with its field. A typed key is checked before
+  any editor opens, so it is typed once: into the editor as its first
+  character, or, for the date input (which takes no text from a script), by
+  the browser once the input has focus. Text that comes with no usable key
+  (an input method's composition, text inserted by the browser or an
+  assistive tool) reaches the active cell, which is `contenteditable` (with
+  no caret) while it can take text, and opens the editor holding it; focus
+  stays on the cell, as the grid pattern wants.
 - **Live.** A changed value updates the cached row and the cell on screen,
   highlighted when someone else made it; one that matches what the grid
   already shows (its own edit coming back) changes nothing. Rows added,
@@ -712,10 +743,15 @@ Rules that hold the design together:
   selection; any other block goes once, from its top left, and the pasted
   area is then selected from its top. Pasting more than 20 new rows asks
   first. A checkbox groups as "Ticked" and "Not ticked".
-- **Reading rows that fail.** A block that does not load stays as
-  placeholders and is asked for again after 1 s, then 2, 4 and on to 30 s,
-  with "Could not load these rows. Trying again…" and a Try now button until
-  it loads.
+- **Reading rows that fail.** Each block's state is kept in one place
+  (`RowSource#blocks`: absent, loading with its request, loaded, or failed
+  with its retry), and an answer fills a block only while its own request
+  still owns it; a reset or a refresh drops what it makes stale, retries
+  included. So no block is ever left loading with nothing on its way. A
+  block that does not load, whether on scrolling, a live signal's refresh or
+  a reconnection, keeps what it showed (or placeholders) and is asked for
+  again after 1 s, then 2, 4 and on to 30 s, with "Could not load these
+  rows. Trying again…" and a Try now button until it loads.
 - **Opening a row** shows the row page in a Turbo Frame (`row_panel`) beside
   the grid; its form saves inside the panel and its links leave for the whole
   page. The table page lost M4's paged list of rows; its field list stays,

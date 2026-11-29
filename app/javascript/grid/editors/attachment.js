@@ -91,6 +91,10 @@ export class AttachmentEditor extends Editor {
     this.problem(text)
   }
 
+  typed() {
+    return ""
+  }
+
   // Changes were saved as they were made; leaving only closes the panel.
   leave() {
     this.cancel()

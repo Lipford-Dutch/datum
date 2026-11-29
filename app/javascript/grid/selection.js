@@ -64,6 +64,14 @@ export default {
       cell.classList.toggle("grid-cell--selected", chosen)
       cell.setAttribute("aria-selected", String(active || chosen))
       cell.tabIndex = active ? 0 : -1
+      // The active cell takes typed text itself (an input method, text
+      // inserted without a key), which opens its editor: see textIn.
+      if (active && this.typeableAt(line, c)) {
+        cell.contentEditable = "true"
+        cell.spellcheck = false
+      } else if (cell.hasAttribute("contenteditable")) {
+        cell.removeAttribute("contenteditable")
+      }
       if (active) target = cell
     }
     return target

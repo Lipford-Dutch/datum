@@ -4,6 +4,7 @@
 export default {
   key(event) {
     if (!this.display || this.editor || event.defaultPrevented) return
+    if (event.isComposing || event.keyCode === 229) return // an input method has the keys (see textIn)
     const { r, c } = this.active
     const lastLine = this.display.count - 1
     const lastCol = this.columns.list.length - 1

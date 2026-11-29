@@ -150,7 +150,7 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "All rows", 1200 ], [ view.reload.name, jobs.roof.reload.values[jobs.price.key] ]
   end
 
-  test "a selection is cleared by the view's order and the selected places; a large one in a job that reports progress" do
+  test "a selection is cleared by the view's order and the selected places; a large one in a task that reports progress" do
     sign_in_as members(:editor)
     view = @first
     Views::Edit.new(members(:owner), @jobs.table).update(view, "sorts" => [ { "field" => @jobs.price.key, "direction" => "asc" } ])
@@ -161,20 +161,75 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1200, @jobs.roof.reload.value(@jobs.price)
 
     Rows::Write.new(members(:owner)).create_rows(@jobs.table, 600.times.map { { @jobs.price.key => "5" } })
-    assert_enqueued_with(job: ClearCellsJob) do
+    assert_enqueued_with(job: BulkTaskJob) do
       post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ 0, 700 ] ], fields: [ @jobs.price.key ] }
     end
     assert_response :accepted
-    assert_equal 602, response.parsed_body["rows"]
-    token = response.parsed_body["job"]
+    task = BulkTask.find(response.parsed_body.dig("task", "id"))
+    assert_equal [ "queued", 602, 0 ], [ task.state, task.total, task.done ]
+
+    # Rows added to the view after the member confirmed are not cleared.
+    late = Rows::Write.new(members(:owner)).create(@jobs.table, { @jobs.price.key => "1" }).row
     signals = capture_broadcasts(Rows::Write.stream(@jobs.table)) { perform_enqueued_jobs }
-    progress = signals.select { it["event"] == "clearing" && it["job"] == token }
-    assert_equal [ 200, 400, 600, 602 ], progress.map { it["done"] }
-    assert_equal({ "event" => "cleared", "count" => 601, "job" => token, "by" => members(:editor).id }, signals.find { it["event"] == "cleared" })
-    assert_equal 0, @jobs.table.live_rows.where("json_extract(vals, ?) IS NOT NULL", "$.\"#{@jobs.price.key}\"").count
+    progress = signals.select { it["event"] == "task" }.map { it["task"].values_at("state", "done") }
+    assert_equal [ [ "running", 0 ], [ "running", 200 ], [ "running", 400 ], [ "running", 600 ], [ "running", 602 ], [ "done", 602 ] ], progress
+    assert_equal [ "done", 601 ], task.reload.then { [ it.state, it.count ] }
+    assert_equal 0, @jobs.table.live_rows.where.not(id: late.id).where("json_extract(vals, ?) IS NOT NULL", "$.\"#{@jobs.price.key}\"").count
+    assert_equal 1, late.reload.value(@jobs.price)
+
+    get page_task_path(@jobs.table, task, format: :json)
+    assert_equal [ "done", 602, 601 ], response.parsed_body["task"].values_at("state", "done", "count")
 
     post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ "a", 1 ] ], fields: [ @jobs.price.key ] }
     assert_response :unprocessable_entity
+  end
+
+  test "a task that keeps failing stops and says how far it got; asked to, it does the rest of the same rows" do
+    ids = Rows::Write.new(members(:owner)).create_rows(@jobs.table, 450.times.map { { @jobs.price.key => "5" } }).map { it.row.id }
+    task = BulkTask.start(kind: "clear", table: @jobs.table, member: members(:editor), items: ids, options: { "keys" => [ @jobs.price.key ] })
+    calls = 0
+    failing = Module.new do
+      define_method(:call) { |chunk| (calls += 1) > 1 ? raise("disk full") : super(chunk) }
+    end
+    Rows::Clear.prepend(failing)
+    work_off_jobs
+
+    task.reload
+    assert_equal [ "stopped", 200, 200 ], [ task.state, task.done, task.count ]
+    assert_equal "Clearing stopped after 200 of 450 rows. The rest were not changed.", task.message
+    assert_equal 250, Page.where(id: ids).where("json_extract(vals, ?) IS NOT NULL", "$.\"#{@jobs.price.key}\"").count
+
+    failing.send(:remove_method, :call)
+    sign_in_as members(:editor)
+    post page_task_resumption_path(@jobs.table, task), as: :json
+    assert_response :accepted
+    perform_enqueued_jobs
+    assert_equal [ "done", 450, 450 ], task.reload.then { [ it.state, it.done, it.count ] }
+    assert_equal 0, Page.where(id: ids).where("json_extract(vals, ?) IS NOT NULL", "$.\"#{@jobs.price.key}\"").count
+  ensure
+    failing.send(:remove_method, :call) if failing&.method_defined?(:call)
+  end
+
+  test "a task lost with its process is started again from where it was when it is asked for; a viewer cannot make it go on" do
+    ids = Rows::Write.new(members(:owner)).create_rows(@jobs.table, 300.times.map { { @jobs.price.key => "5" } }).map { it.row.id }
+    task = BulkTask.create!(kind: "clear", table: @jobs.table, member: members(:editor), items: ids, options: { "keys" => [ @jobs.price.key ] },
+      total: 300, done: 200, state: "running", updated_at: 2.minutes.ago)
+
+    sign_in_as members(:viewer)
+    post page_task_resumption_path(@jobs.table, task), as: :json
+    assert_response :not_found
+    assert_enqueued_with(job: BulkTaskJob) { get page_task_path(@jobs.table, task, format: :json) }
+    assert_equal "queued", response.parsed_body.dig("task", "state")
+    perform_enqueued_jobs
+    assert_equal [ "done", 300, 100 ], task.reload.then { [ it.state, it.done, it.count ] }, "only the 100 it had not reached"
+  end
+
+  test "a task stops at once, saying why, when its member may no longer change the table" do
+    ids = Rows::Write.new(members(:owner)).create_rows(@jobs.table, 300.times.map { { @jobs.price.key => "5" } }).map { it.row.id }
+    task = BulkTask.start(kind: "clear", table: @jobs.table, member: members(:editor), items: ids, options: { "keys" => [ @jobs.price.key ] })
+    members(:editor).update!(role: "viewer")
+    perform_enqueued_jobs
+    assert_equal "Clearing stopped after 0 of 300 rows because you can no longer change this table. The rest were not changed.", task.reload.message
   end
 
   test "adding a choice is one choice through its own endpoint; a viewer is refused" do
@@ -184,9 +239,23 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Waiting", response.parsed_body.dig("choice", "name")
     assert_equal %w[Open Done Waiting], response.parsed_body.dig("field", "options", "choices").map { it["name"] }
 
+    [ "", "   ", nil, [ "Waiting" ], { name: "x" } ].each do |name|
+      post page_field_choices_path(@jobs.table, @jobs.status), as: :json, params: { name: name }.compact
+      assert_response :unprocessable_entity, name.inspect
+      assert_equal [ "A choice needs a name." ], response.parsed_body["errors"]
+    end
+    post page_field_choices_path(@jobs.table, @jobs.status), as: :json, params: {}
+    assert_response :unprocessable_entity
+
     sign_in_as members(:viewer)
     post page_field_choices_path(@jobs.table, @jobs.status), as: :json, params: { name: "Mine" }
     assert_response :not_found
     assert_equal 3, @jobs.status.reload.value_type.choices.size
   end
+
+  private
+    # Every job queued, and every retry they queue, until none is left.
+    def work_off_jobs
+      10.times { enqueued_jobs.empty? ? break : perform_enqueued_jobs }
+    end
 end

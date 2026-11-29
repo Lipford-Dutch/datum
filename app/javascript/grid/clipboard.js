@@ -157,13 +157,7 @@ export default {
       this.say(`Not cleared: ${answer.errors.join(" ")}`)
       return this.refreshVisible()
     }
-    if (answer.status === 202) {
-      this.clearing = { job: answer.data.job, rows: answer.data.rows }
-      this.say(`Clearing ${answer.data.rows.toLocaleString()} rows…`)
-      const finished = this.clearedJobs?.get(answer.data.job)
-      if (finished) this.clearDone(finished)
-      return
-    }
+    if (answer.status === 202) return this.watchTask(answer.data.task)
     this.say(`Cleared ${answer.data.cleared === 1 ? "1 value" : `${answer.data.cleared.toLocaleString()} values`}.`)
     this.refreshVisible()
   },

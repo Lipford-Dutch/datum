@@ -1,4 +1,5 @@
 import { openPanel, element, select } from "grid/menu"
+import { sortChanges, filterChanges } from "grid/view_settings"
 
 // The controls above the grid: which fields show, filters (each from its
 // field's declared operators, joined by "and"), sorts on several levels and
@@ -93,7 +94,8 @@ export class Toolbar {
       const save = () => {
         const complete = this.drafts.filter(filter => this.complete(filter))
         if (complete.length < this.drafts.length) status.textContent = "Choose a value for each filter to use it."
-        if (JSON.stringify(complete) !== JSON.stringify(this.view.filters)) this.save({ filters: complete }, status)
+        const changes = filterChanges(this.view.filters, complete)
+        if (changes.remove_filters.length || changes.add_filters.length) this.save(changes, status)
       }
       const draw = () => {
         rows.replaceChildren(...this.drafts.map((filter, index) => this.filterRow(filter, index, draw, save)))
@@ -183,7 +185,7 @@ export class Toolbar {
       let sorts = this.view.sorts.map(sort => ({ direction: "asc", ...sort }))
       const rows = element("div", { className: "popup__rows" })
       const status = this.status()
-      const save = () => this.save({ sorts }, status)
+      const save = () => this.save(sortChanges(this.view.sorts, sorts), status)
       const draw = () => {
         rows.replaceChildren(...sorts.map((sort, index) => {
           const field = select("Field", sortable.map(f => [ f.name, f.key ]), sort.field)

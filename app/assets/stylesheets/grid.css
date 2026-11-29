@@ -341,3 +341,6 @@
     height: auto;
   }
 }
+
+/* The active cell takes typed text (an input method) but shows no caret: the editor does the editing. */
+.grid-cell[contenteditable] { caret-color: transparent; }

@@ -9,7 +9,7 @@ class Pages::Fields::ChoicesController < ApplicationController
     field = table.fields.find(params[:field_id])
     return render(json: { errors: [ "#{field.name} has no choices." ] }, status: :unprocessable_entity) unless field.type.in?(Fields::Shape::SELECTS)
 
-    result = Fields::Shape.new(Current.member, table).add_choice(field, params[:name])
+    result = Fields::Shape.new(Current.member, table).add_choice(field, plain(params[:name]))
     if result.ok?
       render json: { field: result.field, choice: result.choice }, status: :created
     else

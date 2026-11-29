@@ -92,9 +92,11 @@ class Fields::Shape
     allow!
     raise ArgumentError, "not a select field" unless field.type.in?(SELECTS)
 
+    return refused(field, [ "A choice needs a name." ]) unless name.is_a?(String) && name.squish.present?
+
     in_transaction do
       field.reload
-      name = name.to_s.squish
+      name = name.squish
       existing = field.value_type.choices.find { it["name"].casecmp?(name) }
       next done(field, choice: existing) if existing
 

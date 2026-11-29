@@ -17,6 +17,13 @@ class PageTableTest < ActiveSupport::TestCase
     ].each { assert_raises(Page::Tree::InvalidMove, &it) }
   end
 
+  test "a page's kind never changes once it exists" do
+    assert_raises(ActiveRecord::ReadonlyAttributeError) { pages(:handbook).kind = "table" }
+    assert_raises(ActiveRecord::ReadonlyAttributeError) { @jobs.table.update(kind: "page") }
+    assert_raises(ActiveRecord::ActiveRecordError) { @jobs.roof.update_columns(kind: "page") }
+    assert_equal [ "page", "table", "row" ], [ pages(:handbook), @jobs.table, @jobs.roof ].map { it.reload.kind }
+  end
+
   test "a table comes only from add_table and a row only from the write path" do
     assert_raises(ArgumentError) { Page.add(parent: pages(:handbook), created_by: @owner, kind: "row") }
     assert_raises(ArgumentError) { Page.add(created_by: @owner, kind: "table") }

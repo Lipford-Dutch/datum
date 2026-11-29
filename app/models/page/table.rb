@@ -11,6 +11,7 @@ module Page::Table
   included do
     has_many :fields, -> { ordered }, foreign_key: :table_id, inverse_of: :table, dependent: :delete_all
     has_many :views, -> { ordered }, foreign_key: :table_id, inverse_of: :table, dependent: :delete_all
+    has_many :bulk_tasks, foreign_key: :table_id, inverse_of: :table, dependent: :delete_all
 
     scope :rows, -> { where(kind: "row") }
     scope :not_rows, -> { where.not(kind: "row") }

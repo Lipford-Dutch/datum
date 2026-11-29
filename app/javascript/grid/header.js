@@ -140,7 +140,8 @@ export default {
     if (!column) return
     const field = column.field
     const anchor = this.headRow.querySelector(`[data-c="${c}"]`) || this.viewport
-    const sortBy = direction => this.saveView({ sorts: [ { field: field.key, direction }, ...this.view.sorts.filter(s => s.field !== field.key) ].slice(0, 5) })
+    // Sorting from the header puts this field's sort first.
+    const sortBy = direction => this.saveView({ add_sorts: [ { field: field.key, direction, first: true } ] })
     const items = [
       { label: "Rename…", action: () => this.renamePanel(field, anchor) },
       !field.primary && { label: "Change type…", action: () => this.retypePanel(field, anchor) },

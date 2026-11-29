@@ -1,10 +1,21 @@
 import { get } from "grid/api"
 
 // The rows of one view, fetched as JSON in blocks of BLOCK and cached by
-// block. A block that is loading is null, so its rows show as placeholders.
-// Each reset starts a new generation; an answer from an older one is dropped.
-// A block that fails to load is tried again, waiting longer each time (up
-// to MAXIMUM_WAIT), until it loads or the source is reset.
+// block. Each block's state lives in one place, this.blocks (block => entry):
+//
+//   absent                       the first look at it asks for it
+//   { state: "loading", request } a request is on its way (rows: what the
+//                                block showed before, kept while it is read
+//                                again, so nothing flashes empty)
+//   { state: "loaded", rows }
+//   { state: "failed", timer }    it is asked for again after a wait that
+//                                doubles each time, up to MAXIMUM_WAIT
+//
+// An answer is taken only while its own request still owns the block. A
+// block asked for again belongs to the new request; clear() and refresh()
+// drop the blocks they make stale, with their retries. So a late answer finds
+// nothing to fill and is dropped, and no block is ever left loading with
+// nothing on its way to fill it.
 export const BLOCK = 200
 const FIRST_WAIT = 1000
 const MAXIMUM_WAIT = 30000
@@ -17,112 +28,130 @@ export class RowSource {
     this.onFailed = onFailed
     this.total = 0
     this.groups = null
-    this.gen = 0
-    this.failed = new Map() // block => { tries, timer }
-    this.clear()
+    this.requests = 0
+    this.blocks = new Map()
+    this.index = new Map() // row id => place
   }
 
+  // Every block is dropped (the view's rows changed): nothing loaded stays.
   clear() {
-    this.gen++
+    this.blocks.forEach(entry => clearTimeout(entry.timer))
     this.blocks = new Map()
     this.index = new Map()
-    this.failed.forEach(({ timer }) => clearTimeout(timer))
-    this.failed.clear()
   }
 
   blockUrl(block) {
     return `${this.url}${this.url.includes("?") ? "&" : "?"}offset=${block * BLOCK}&limit=${BLOCK}`
   }
 
-  // The row at index i in the view's order, or null while its block loads.
+  // The row at place i in the view's order, or null while its block is not
+  // here (asking for it the first time).
   row(i) {
     const block = Math.floor(i / BLOCK)
-    if (!this.blocks.has(block)) this.load(block)
-    const rows = this.blocks.get(block)
-    return rows ? rows[i - block * BLOCK] || null : null
+    const entry = this.blocks.get(block)
+    if (!entry) {
+      this.load(block)
+      return null
+    }
+    return entry.rows ? entry.rows[i - block * BLOCK] || null : null
   }
 
   loaded(i) {
-    return Boolean(this.blocks.get(Math.floor(i / BLOCK)))
+    return Boolean(this.blocks.get(Math.floor(i / BLOCK))?.rows)
   }
 
-  async load(block) {
-    this.blocks.set(block, null)
-    const gen = this.gen
-    const answer = await get(this.blockUrl(block))
-    if (gen !== this.gen) return
-    if (answer.status === 404) return this.onError(answer.errors, answer.status)
-    if (!answer.ok) return this.retryLater(block)
+  // Asks for a block (again). Answers a promise: true once this request has
+  // filled it, false when it failed or was overtaken.
+  load(block) {
+    const before = this.blocks.get(block)
+    clearTimeout(before?.timer)
+    const request = ++this.requests
+    const promise = get(this.blockUrl(block)).then(answer => this.settle(block, request, answer))
+    this.blocks.set(block, { state: "loading", request, promise, rows: before?.rows, tries: before?.tries || 0 })
+    return promise
+  }
 
-    const failed = this.failed.get(block)
-    if (failed) {
-      clearTimeout(failed.timer)
-      this.failed.delete(block)
+  settle(block, request, answer) {
+    const entry = this.blocks.get(block)
+    if (entry?.request !== request) return false
+    if (answer.status === 404) {
+      this.drop(block)
+      this.onError(answer.errors, answer.status)
+      return false
+    }
+    if (!answer.ok) {
+      this.retryLater(block, entry)
+      return false
     }
     this.store(block, answer.data)
     this.onLoad(block)
+    return true
   }
 
-  // The block stays a placeholder (so nothing asks for it in a loop) and is
-  // asked for again after a wait that doubles each time.
-  retryLater(block) {
-    const tries = (this.failed.get(block)?.tries || 0) + 1
+  retryLater(block, entry) {
+    const tries = entry.tries + 1
     const wait = Math.min(MAXIMUM_WAIT, FIRST_WAIT * 2 ** (tries - 1))
-    const gen = this.gen
     const timer = setTimeout(() => {
-      if (gen === this.gen) this.load(block)
+      if (this.blocks.get(block)?.timer === timer) this.load(block)
     }, wait)
-    this.failed.set(block, { tries, timer })
+    this.blocks.set(block, { state: "failed", timer, tries, rows: entry.rows })
     this.onFailed(block, wait)
   }
 
   // Asks for every failed block now.
   retryNow() {
-    this.failed.forEach(({ timer }, block) => {
-      clearTimeout(timer)
-      this.load(block)
-    })
+    this.blocks.forEach((entry, block) => entry.state === "failed" && this.load(block))
   }
 
   get failing() {
-    return this.failed.size > 0
+    return [ ...this.blocks.values() ].some(entry => entry.state === "failed")
   }
 
   store(block, data) {
     this.total = data.total
     this.groups = data.groups || null
     this.fields = data.fields
-    this.blocks.set(block, data.rows)
+    this.unindex(block)
+    this.blocks.set(block, { state: "loaded", rows: data.rows, tries: 0 })
     data.rows.forEach((row, k) => this.index.set(row.id, block * BLOCK + k))
   }
 
-  // Loads every block from row index first to last, and waits for them.
-  async ensure(first, last) {
-    const wanted = []
-    for (let b = Math.floor(first / BLOCK); b <= Math.floor(Math.max(first, last) / BLOCK); b++) {
-      if (!this.blocks.get(b)) wanted.push(b)
-    }
-    await Promise.all(wanted.map(b => this.load(b)))
+  drop(block) {
+    clearTimeout(this.blocks.get(block)?.timer)
+    this.unindex(block)
+    this.blocks.delete(block)
   }
 
-  // Reads the blocks again (those holding rows first to last) and swaps
-  // them in at once, so what is shown never flashes empty. False when a
-  // later reset overtook it.
-  async refresh(first, last) {
-    const gen = ++this.gen
+  unindex(block) {
+    this.blocks.get(block)?.rows?.forEach((row, k) => {
+      if (this.index.get(row.id) === block * BLOCK + k) this.index.delete(row.id)
+    })
+  }
+
+  numbers(first, last) {
     const numbers = []
     for (let b = Math.floor(first / BLOCK); b <= Math.floor(Math.max(first, last) / BLOCK); b++) numbers.push(b)
-    const answers = await Promise.all(numbers.map(b => get(this.blockUrl(b))))
-    if (gen !== this.gen) return false
-    const failed = answers.find(answer => !answer.ok)
-    if (failed) {
-      this.onError(failed.errors, failed.status)
-      return false
-    }
-    this.blocks = new Map()
-    this.index = new Map()
-    answers.forEach((answer, k) => this.store(numbers[k], answer.data))
-    return true
+    return numbers
+  }
+
+  // Loads every block from place first to last, and waits for them.
+  async ensure(first, last) {
+    await Promise.all(this.numbers(first, last).map(block => {
+      const entry = this.blocks.get(block)
+      if (entry?.state === "loaded") return true
+      return entry?.state === "loading" ? entry.promise : this.load(block)
+    }))
+  }
+
+  // Reads the blocks holding places first to last again, showing what they
+  // had until the answers come; every other block is dropped, since the
+  // rows' order may have changed. True when all of them loaded; a block
+  // that failed is tried again on its own.
+  async refresh(first, last) {
+    const keep = this.numbers(first, last)
+    ;[ ...this.blocks.keys() ].forEach(block => keep.includes(block) || this.drop(block))
+    const results = await Promise.all(keep.map(block => this.load(block)))
+    return results.every(Boolean)
   }
 
   indexOf(id) {
@@ -138,7 +167,7 @@ export class RowSource {
   replace(row) {
     const i = this.index.get(row.id)
     if (i === undefined) return
-    const rows = this.blocks.get(Math.floor(i / BLOCK))
+    const rows = this.blocks.get(Math.floor(i / BLOCK))?.rows
     if (rows) rows[i % BLOCK] = row
   }
 }
