@@ -1,6 +1,8 @@
 require "application_system_test_case"
 
 class HomeTest < ApplicationSystemTestCase
+  setup { sign_in_as members(:editor) }
+
   test "the home page shows the wordmark and a skip link" do
     visit root_path
 
@@ -14,7 +16,7 @@ class HomeTest < ApplicationSystemTestCase
     visit root_path
 
     assert_no_selector "#sidebar"
-    assert_equal 0, page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    assert_no_sideways_scroll
 
     click_on "Show pages"
     assert_selector "#sidebar", text: "No pages yet."

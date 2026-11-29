@@ -6,13 +6,79 @@ set -eu
 
 cd "$(dirname "$0")/.."
 scratch="$(mktemp -d)"
-cleanup() { rm -r "$scratch"; }
-trap cleanup EXIT
+server_pid=""
 
 fail() {
   echo "accept: FAIL: $*" >&2
   exit 1
 }
+
+# --- Live check helpers, reused by every milestone's checks. ---
+
+# Runs a command against the live app's environment and scratch data.
+live_env() { env RAILS_ENV=development DATUM_DATA="$scratch/live" "$@"; }
+
+# Boots the app (development: real CSRF, plain HTTP) on a free port with its
+# own scratch data, and waits for /up. Sets $base.
+start_server() {
+  mkdir -p "$scratch/live"
+  live_env bin/rails db:prepare >/dev/null
+  port="$(ruby -rsocket -e 'puts TCPServer.new("127.0.0.1", 0).addr[1]')"
+  base="http://127.0.0.1:$port"
+  live_env bin/rails server -b 127.0.0.1 -p "$port" -P "$scratch/server.pid" >"$scratch/server.log" 2>&1 &
+  server_pid=$!
+  tries=0
+  until curl -fs -o /dev/null "$base/up"; do
+    kill -0 "$server_pid" 2>/dev/null || { cat "$scratch/server.log" >&2; fail "the app exited while starting"; }
+    tries=$((tries + 1))
+    [ "$tries" -lt 120 ] || { cat "$scratch/server.log" >&2; fail "the app did not start on $base"; }
+    sleep 0.5
+  done
+}
+
+stop_server() {
+  [ -n "$server_pid" ] || return 0
+  kill "$server_pid" 2>/dev/null || true
+  wait "$server_pid" 2>/dev/null || true
+  server_pid=""
+}
+
+# request METHOD PATH [curl args]: prints "<status> <redirect url>", keeps
+# cookies in one jar and the body in $scratch/body.html.
+jar="$scratch/cookies.txt"
+request() {
+  method="$1" path="$2"
+  shift 2
+  curl -s -o "$scratch/body.html" -w '%{http_code} %{redirect_url}' -b "$jar" -c "$jar" -X "$method" "$@" "$base$path"
+}
+
+# The CSRF token of the last page fetched: a form's, or else the meta tag's.
+csrf_token() {
+  token="$(sed -n 's/.*name="authenticity_token" value="\([^"]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
+  [ -n "$token" ] || token="$(sed -n 's/.*name="csrf-token" content="\([^"]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
+  [ -n "$token" ] || fail "no CSRF token on the last page"
+  echo "$token"
+}
+
+# sign_in EMAIL PASSWORD: prints the response to the sign-in form.
+sign_in() {
+  request GET /session/new >/dev/null
+  token="$(csrf_token)"
+  request POST /session --data-urlencode "authenticity_token=$token" \
+    --data-urlencode "email=$1" --data-urlencode "password=$2"
+}
+
+# expect ACTUAL EXPECTED DESCRIPTION
+expect() {
+  [ "$1" = "$2" ] || fail "$3: expected \"$2\", got \"$1\""
+  echo "ok: $3"
+}
+
+cleanup() {
+  stop_server
+  rm -r "$scratch"
+}
+trap cleanup EXIT
 
 [ -x bin/rails ] || fail "no Rails app yet; M0 generates it"
 
@@ -38,6 +104,20 @@ bin/rails test:system
 bin/datum version
 
 echo "== live checks"
-# Added by milestones.
+start_server
+
+# M1: accounts.
+email="owner@example.com" password="correct horse battery"
+printf '%s\n' "$password" | live_env bin/datum member add --name Owner --email "$email" --role owner \
+  || fail "bin/datum member add did not add the owner"
+expect "$(request GET /)" "302 $base/session/new" "signed out, the home page redirects to sign-in"
+expect "$(sign_in "$email" "$password")" "302 $base/" "sign in succeeds"
+expect "$(request GET /)" "200 " "signed in, the home page answers 200"
+expect "$(request DELETE /session -H "X-CSRF-Token: $(csrf_token)")" "303 $base/session/new" "sign out"
+expect "$(request GET /)" "302 $base/session/new" "signed out, the home page redirects to sign-in again"
+expect "$(sign_in "$email" "not the password")" "302 $base/session/new" "a wrong password is refused"
+expect "$(request GET /)" "302 $base/session/new" "after the refusal, still signed out"
+
+stop_server
 
 echo "accept: PASS"

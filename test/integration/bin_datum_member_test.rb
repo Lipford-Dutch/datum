@@ -1,0 +1,67 @@
+require "test_helper"
+require "open3"
+require_relative "../../lib/datum/member_add"
+
+# `bin/datum member add`. The rules are tested in-process through
+# Datum::MemberAdd; one test runs the real command on a scratch database.
+class BinDatumMemberTest < ActiveSupport::TestCase
+  PASSWORD = "correct horse battery"
+
+  test "adds a member that can sign in and prints one line" do
+    status, out, err = member_add("#{PASSWORD}\n", "--name", "Ann Owner", "--email", "Ann@Example.com", "--role", "owner")
+
+    assert_equal 0, status, err
+    assert_equal "Added Ann Owner <ann@example.com> as owner.\n", out
+    assert Member.sign_in(email: "ann@example.com", password: PASSWORD).owner?
+  end
+
+  test "a duplicate email exits 1" do
+    status, out, err = member_add("#{PASSWORD}\n", "--name", "Eddie Again", "--email", "EDDIE@example.com", "--role", "viewer")
+
+    assert_equal 1, status
+    assert_empty out
+    assert_equal "datum: Email is already used by a member.\n", err
+  end
+
+  test "a short password and an unknown role exit 1" do
+    status, _, err = member_add("short\n", "--name", "Bo", "--email", "bo@example.com", "--role", "boss")
+
+    assert_equal 1, status
+    assert_match(/Password is too short/, err)
+    assert_match(/Role must be owner, editor or viewer/, err)
+    assert_not Member.exists?(email: "bo@example.com")
+  end
+
+  test "missing or unknown options exit 2 with the usage" do
+    [ [ "--name", "Bo" ], [ "--name", "Bo", "--email", "b@example.com", "--role", "viewer", "--admin" ] ].each do |args|
+      status, _, err = member_add("", *args)
+      assert_equal 2, status
+      assert_match(/Usage: bin\/datum member add/, err)
+    end
+  end
+
+  test "the real command works against a scratch database and refuses a duplicate" do
+    Dir.mktmpdir do |dir|
+      env = { "DATUM_DATA" => dir, "RAILS_ENV" => "test" }
+      _, err, status = Open3.capture3(env, "bin/rails", "db:schema:load", chdir: Rails.root)
+      assert status.success?, err
+
+      args = [ RbConfig.ruby, "bin/datum", "member", "add", "--name", "Ann", "--email", "ann@example.com", "--role", "owner" ]
+      out, err, status = Open3.capture3(env, *args, stdin_data: "#{PASSWORD}\n", chdir: Rails.root)
+      assert_equal 0, status.exitstatus, err
+      assert_equal "Added Ann <ann@example.com> as owner.\n", out
+
+      out, err, status = Open3.capture3(env, *args, stdin_data: "#{PASSWORD}\n", chdir: Rails.root)
+      assert_equal 1, status.exitstatus
+      assert_empty out
+      assert_match(/Email is already used by a member/, err)
+    end
+  end
+
+  private
+    def member_add(stdin, *args)
+      out, err = StringIO.new, StringIO.new
+      status = Datum::MemberAdd.new(args, stdin: StringIO.new(stdin), stdout: out, stderr: err).run
+      [ status, out.string, err.string ]
+    end
+end

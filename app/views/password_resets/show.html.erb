@@ -1,0 +1,10 @@
+<% content_for :title, "Reset password · datum" %>
+
+<h1 class="panel__title">Choose a new password</h1>
+<p class="muted">For <%= @password_reset.member.email %>. Signing in anywhere else will end.</p>
+
+<%= form_with model: @password_reset.member, url: password_reset_path(params[:token]), method: :patch, class: "form" do |form| %>
+  <%= render "shared/errors", record: form.object %>
+  <%= render "shared/new_password_fields", form: form, label: "New password" %>
+  <%= form.submit "Save password and sign in", class: "button button--primary" %>
+<% end %>

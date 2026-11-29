@@ -1,0 +1,30 @@
+<% content_for :title, "Account · datum" %>
+
+<h1 class="page-title">Your account</h1>
+<p class="muted"><%= @member.email %> · <%= @member.role %></p>
+
+<section class="section" aria-labelledby="name-heading">
+  <h2 id="name-heading" class="section__title">Name</h2>
+  <%= form_with model: @member, url: account_path, method: :patch, class: "form" do |form| %>
+    <%= render "shared/errors", record: @member if controller_name == "accounts" %>
+    <div class="field">
+      <%= form.label :name %>
+      <%= form.text_field :name, required: true, maxlength: 100, autocomplete: "name", class: "input" %>
+    </div>
+    <%= form.submit "Save name", class: "button button--primary" %>
+  <% end %>
+</section>
+
+<section class="section" aria-labelledby="password-heading">
+  <h2 id="password-heading" class="section__title">Password</h2>
+  <p class="muted">Changing it signs you out everywhere else.</p>
+  <%= form_with model: @member, url: account_password_path, method: :patch, class: "form" do |form| %>
+    <%= render "shared/errors", record: @member if controller_name == "passwords" %>
+    <div class="field">
+      <%= form.label :current_password %>
+      <%= form.password_field :current_password, required: true, autocomplete: "current-password", maxlength: 72, class: "input" %>
+    </div>
+    <%= render "shared/new_password_fields", form: form, label: "New password" %>
+    <%= form.submit "Change password", class: "button button--primary" %>
+  <% end %>
+</section>

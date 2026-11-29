@@ -143,3 +143,174 @@ a { color: var(--brand); }
   }
   .app--sidebar-open .app-sidebar { display: block; }
 }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.label { font: var(--type-label); }
+
+/* Header navigation: members, account and sign out. */
+.app-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.app-nav__link {
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-decoration: none;
+}
+.app-nav__link:hover { text-decoration: underline; }
+.app-nav__form { margin: 0; }
+.app-nav__link, .app-nav .button { white-space: nowrap; }
+
+/* Buttons and inputs. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+  color: var(--ink);
+  font: var(--type-body);
+  font-weight: 500;
+  cursor: pointer;
+}
+.button:hover { background: var(--surface-200); }
+.button--primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.button--primary:hover { background: var(--brand); text-decoration: underline; }
+.button--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.button--quiet { border-color: transparent; background: none; }
+
+.input {
+  width: 100%;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+  color: var(--ink);
+  font: var(--type-body);
+}
+select.input { width: auto; }
+
+/* Forms: one field per line. */
+.form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 400px;
+}
+.form .button { justify-self: start; }
+.field { display: grid; gap: var(--space-1); }
+.field label { font: var(--type-label); }
+.hint {
+  margin: 0;
+  color: var(--ink-muted);
+  font: var(--type-label);
+}
+.errors { margin: 0; padding-left: var(--space-4); }
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* Signed-out screens: one centred panel, no sidebar. */
+.signed-out {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--space-4);
+  min-height: 100vh;
+  padding: var(--space-6) var(--space-4);
+}
+.signed-out:focus { outline: none; }
+.signed-out__wordmark { margin: var(--space-6) 0 0; }
+.panel {
+  width: 100%;
+  max-width: 440px;
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-100);
+}
+.panel__title {
+  margin: 0 0 var(--space-2);
+  font: var(--type-title);
+}
+
+/* Sections and lists on the members and account pages. */
+.section { margin-top: var(--space-6); }
+.section__title {
+  margin: 0 0 var(--space-2);
+  font: var(--type-heading);
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.list__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+.list__main {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.list__actions form { margin: 0; }
+
+/* A newly made invite or reset link, shown once to copy. */
+.link-box {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-md);
+  background: var(--selection);
+}
+.link-box__label { margin: 0 0 var(--space-2); }
+.link-box__row { display: flex; gap: var(--space-2); }
+.link-box__row .input { flex: 1; min-width: 0; font: var(--type-formula); }
+
+/* Phone: 16px inputs (iOS zooms on smaller) and 44px tap targets. */
+@media (max-width: 720px) {
+  .input, .button { min-height: 44px; font-size: 16px; }
+  .app-nav { gap: 0; }
+  .app-nav__link { padding: var(--space-2) var(--space-1); }
+  .app-nav .button--quiet { padding: var(--space-1); font: var(--type-body); }
+  .panel { padding: var(--space-4); }
+  .link-box__row { flex-wrap: wrap; }
+}

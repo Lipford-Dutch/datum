@@ -1,0 +1,42 @@
+<% content_for :title, "Members · datum" %>
+
+<h1 class="page-title">Members</h1>
+
+<%= render "shared/copy_link" %>
+
+<section class="section" aria-labelledby="invite-heading">
+  <h2 id="invite-heading" class="section__title">Invite someone</h2>
+  <%= form_with model: Invite.new(role: "editor"), url: members_invites_path, class: "inline-form" do |form| %>
+    <%= form.label :role, "Role" %>
+    <%= form.select :role, Member::ROLES.map { [ it.capitalize, it ] }, {}, class: "input" %>
+    <%= form.submit "Create invite link", class: "button button--primary" %>
+  <% end %>
+</section>
+
+<section class="section" aria-labelledby="members-heading">
+  <h2 id="members-heading" class="section__title"><%= pluralize(@members.size, "member") %></h2>
+  <ul class="list">
+    <% @members.each do |member| %>
+      <%= render "members/member", member: member %>
+    <% end %>
+  </ul>
+</section>
+
+<section class="section" aria-labelledby="invites-heading">
+  <h2 id="invites-heading" class="section__title">Pending invites</h2>
+  <% if @invites.any? %>
+    <ul class="list">
+      <% @invites.each do |invite| %>
+        <li class="list__item">
+          <div class="list__main">
+            <span>Invite as <%= invite.role %></span>
+            <span class="muted label">Made by <%= invite.created_by.name %>, expires <%= invite.expires_at.strftime("%Y-%m-%d %H:%M") %></span>
+          </div>
+          <%= button_to "Revoke", members_invite_path(invite), method: :delete, class: "button button--danger" %>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p class="muted">No pending invites.</p>
+  <% end %>
+</section>

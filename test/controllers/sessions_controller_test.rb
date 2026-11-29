@@ -1,0 +1,102 @@
+require "test_helper"
+
+class SessionsControllerTest < ActionDispatch::IntegrationTest
+  REFUSED = "That email and password do not match an active member."
+
+  test "signed out, the home page sends you to sign in, and back after" do
+    get root_path
+    assert_redirected_to new_session_path
+
+    get new_session_path
+    assert_response :success
+    assert_select "#sidebar", false, "signed-out screens show no sidebar"
+
+    post session_path, params: { email: "Eddie@Example.com", password: PASSWORD }
+    assert_redirected_to root_url
+    follow_redirect!
+    assert_response :success
+  end
+
+  test "a wrong email and a wrong password get the same message" do
+    messages = [
+      { email: "nobody@example.com", password: PASSWORD },
+      { email: "eddie@example.com", password: "not the password" }
+    ].map do |details|
+      post session_path, params: details
+      assert_redirected_to new_session_path
+      flash[:alert]
+    end
+
+    assert_equal [ REFUSED, REFUSED ], messages
+    get root_path
+    assert_redirected_to new_session_path
+  end
+
+  test "a deactivated member cannot sign in" do
+    post session_path, params: { email: "fran@example.com", password: PASSWORD }
+    assert_equal REFUSED, flash[:alert]
+    get root_path
+    assert_redirected_to new_session_path
+  end
+
+  test "sign-in is rate limited" do
+    10.times { post session_path, params: { email: "eddie@example.com", password: "not the password" } }
+    post session_path, params: { email: "eddie@example.com", password: PASSWORD }
+
+    assert_redirected_to new_session_path
+    assert_match(/Too many attempts/, flash[:alert])
+    get root_path
+    assert_redirected_to new_session_path, "the right password is refused while limited"
+
+    travel 3.minutes + 1.second
+    sign_in_as members(:editor)
+  end
+
+  test "the session cookie is HttpOnly, SameSite=Lax and lasts 30 days" do
+    sign_in_as members(:editor)
+
+    cookie = response.headers["Set-Cookie"].then { Array(it).join("\n") }.lines.find { it.start_with?("session_id=") }
+    assert_match(/httponly/i, cookie)
+    assert_match(/samesite=lax/i, cookie)
+    expires = Time.httpdate(cookie[/expires=([^;]+)/i, 1])
+    assert_in_delta 30.days.from_now, expires, 1.minute
+  end
+
+  test "a session ends after 30 days without use" do
+    sign_in_as members(:editor)
+
+    travel 29.days
+    get root_path
+    assert_response :success
+
+    travel 29.days
+    get root_path
+    assert_response :success, "use keeps it going"
+
+    travel 30.days + 1.minute
+    get root_path
+    assert_redirected_to new_session_path
+  end
+
+  test "deactivating a member ends their open sessions at once" do
+    sign_in_as members(:editor)
+    members(:editor).deactivate
+
+    get root_path
+    assert_redirected_to new_session_path
+  end
+
+  test "sign out ends the session" do
+    sign_in_as members(:editor)
+    session_id = members(:editor).sessions.sole.id
+
+    delete session_path
+    assert_redirected_to new_session_path
+    assert_not Session.exists?(session_id)
+    get root_path
+    assert_redirected_to new_session_path
+  end
+
+  private
+    PASSWORD = SessionTestHelper::PASSWORD
+end

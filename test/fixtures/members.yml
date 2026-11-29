@@ -1,0 +1,26 @@
+# Every fixture member's password is "correct horse battery".
+<% digest = BCrypt::Password.create("correct horse battery", cost: BCrypt::Engine::MIN_COST) %>
+owner:
+  name: Olive Owner
+  email: olive@example.com
+  password_digest: <%= digest %>
+  role: owner
+
+editor:
+  name: Eddie Editor
+  email: eddie@example.com
+  password_digest: <%= digest %>
+  role: editor
+
+viewer:
+  name: Vera Viewer
+  email: vera@example.com
+  password_digest: <%= digest %>
+  role: viewer
+
+former:
+  name: Fran Former
+  email: fran@example.com
+  password_digest: <%= digest %>
+  role: editor
+  deactivated_at: <%= 1.week.ago.to_fs(:db) %>
