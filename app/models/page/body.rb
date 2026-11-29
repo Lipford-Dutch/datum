@@ -2,10 +2,19 @@
 # save from an older copy is refused (Stale), so two members editing one page
 # never overwrite each other without being told. A body over MAXIMUM_BYTES of
 # HTML is refused with a sentence.
+#
+# A body may refer only to files the saving member may use: ones uploaded in
+# their own session, or ones already held by a page they may view. Saving a
+# file into a body makes this page hold it, and so shows it to whoever may
+# view this page; a reference to a file from a page they cannot see is
+# refused with a sentence.
 module Page::Body
   extend ActiveSupport::Concern
 
   MAXIMUM_BYTES = 2.megabytes
+
+  # The blob metadata key naming the session a file was uploaded in (FileAccess::Uploads).
+  UPLOADED_IN = "uploaded_in_session".freeze
 
   # Raised when the body changed since the version the save started from.
   class Stale < StandardError
@@ -22,13 +31,18 @@ module Page::Body
   end
 
   # Saves html as the body if the stored body is still at version. Returns
-  # true, or false with errors (too large); raises Stale. The check reads
-  # uncached inside the IMMEDIATE transaction, so of two saves from the same
-  # version only the first gets through.
-  def update_body(html, version:)
+  # true, or false with errors (too large, or a file the member may not
+  # use); raises Stale. The check reads uncached inside the IMMEDIATE
+  # transaction, so of two saves from the same version only the first gets
+  # through. session: where the save comes from, for the files it may use.
+  def update_body(html, version:, session: Current.session)
     # Refuse an oversized body before parsing it; the validation covers other writers.
     if html.to_s.bytesize > MAXIMUM_BYTES
       errors.add(:base, too_long_message)
+      return false
+    end
+    unless files_usable?(html, session)
+      errors.add(:base, "This page refers to a file you cannot use here. Remove it, or upload the file again, and save.")
       return false
     end
 
@@ -43,6 +57,15 @@ module Page::Body
   end
 
   private
+    def files_usable?(html, session)
+      access = Access.new(session&.member)
+      blobs = ActionText::Content.new(html.to_s).attachables.grep(ActiveStorage::Blob)
+      blobs.all? do |blob|
+        uploaded_here = session && blob.metadata[UPLOADED_IN] == session.id
+        uploaded_here || access.allow_file?(blob, held_only: true)
+      end
+    end
+
     def body_within_limit
       return unless rich_text_body&.changed?
       return unless rich_text_body.body.to_html.bytesize > MAXIMUM_BYTES

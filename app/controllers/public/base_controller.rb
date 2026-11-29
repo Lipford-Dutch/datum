@@ -1,0 +1,34 @@
+# What a public link shows, to anyone holding it, signed out: read only, no
+# sidebar, no member names, no editing controls. The token is ?token=; a
+# switched-off or unknown link answers 404, as does anything the link does
+# not reach. Every request is rate limited per address and, separately, per
+# link, so rotating X-Forwarded-For does not get round it. Access is asked
+# as the link (Access.new(nil, link:)), even when a member is signed in.
+class Public::BaseController < ApplicationController
+  include PageAccess
+
+  BY_ADDRESS = 300 # requests a minute from one address
+  BY_LINK = 600    # requests a minute through one link
+
+  allow_unauthenticated_access
+  rate_limit to: BY_ADDRESS, within: 1.minute, name: "address", with: -> { refuse_too_many }
+  rate_limit to: BY_LINK, within: 1.minute, name: "link", by: -> { Share.digest(params[:token]) }, with: -> { refuse_too_many }
+  before_action :private_headers
+
+  private
+    def access
+      @access ||= Access.new(nil, link: Share.find_link(params[:token]))
+    end
+
+    def link = access.link
+
+    # Never indexed, and the token never leaves in a Referer header.
+    def private_headers
+      response.headers["X-Robots-Tag"] = "noindex, nofollow"
+      response.headers["Referrer-Policy"] = "no-referrer"
+    end
+
+    def refuse_too_many
+      render plain: "Too many requests through this link. Try again in a minute.", status: :too_many_requests
+    end
+end

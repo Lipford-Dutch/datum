@@ -1,0 +1,42 @@
+<% content_for :title, "#{@page.name} · datum" %>
+
+<%= render "public/pages/breadcrumb", page: @page %>
+<h1 class="page-title"><%= @page.name %></h1>
+<%= render "public/pages/body", page: @page, empty: "This table has no notes." %>
+
+<section class="section" aria-labelledby="rows-title">
+  <h2 id="rows-title" class="section__title">Rows</h2>
+  <% first = (@batch - 1) * Public::PagesController::ROWS_PER_PAGE %>
+  <% if @rows.total.zero? %>
+    <p class="muted">This table has no rows yet.</p>
+  <% else %>
+    <p class="muted label">Rows <%= first + 1 %> to <%= first + @rows.rows.size %> of <%= pluralize(@rows.total, "row") %></p>
+    <div class="rows-scroll" tabindex="0" role="region" aria-label="Rows of <%= @page.name %>">
+      <table class="rows-table">
+        <thead>
+          <tr><% @fields.each do |field| %><th scope="col"><%= field.name %></th><% end %></tr>
+        </thead>
+        <tbody>
+          <% @rows.rows.each do |row| %>
+            <tr>
+              <% @fields.each do |field| %>
+                <% type = field.value_type %>
+                <% if field.primary? %>
+                  <th scope="row"><%= link_to row.name, public_path_for(row) %></th>
+                <% elsif field.type == "attachment" %>
+                  <td><%= pluralize(Array(type.read(row)).size, "file") if type.read(row).present? %></td>
+                <% else %>
+                  <td class="<%= "rows-table__number" if type.is_a?(Field::Types::Number) || type.is_a?(Field::Types::Autonumber) %>"><%= type.format(type.read(row)) %></td>
+                <% end %>
+              <% end %>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    <nav class="pager" aria-label="Pages of rows">
+      <%= link_to "Previous rows", public_path_for(@page, batch: @batch - 1), class: "button" if @batch > 1 %>
+      <%= link_to "Next rows", public_path_for(@page, batch: @batch + 1), class: "button" if first + @rows.rows.size < @rows.total %>
+    </nav>
+  <% end %>
+</section>

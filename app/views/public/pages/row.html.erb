@@ -1,0 +1,31 @@
+<% content_for :title, "#{@page.name} · datum" %>
+
+<%= render "public/pages/breadcrumb", page: @page %>
+<h1 class="page-title"><%= @page.name %></h1>
+<dl class="row-values">
+  <% @fields.reject(&:primary?).each do |field| %>
+    <% type = field.value_type %>
+    <% value = type.read(@page) %>
+    <div class="row-value">
+      <dt class="label muted"><%= field.name %></dt>
+      <dd>
+        <% if value.nil? || value == [] %>
+          <span class="muted">Empty</span>
+        <% elsif field.type == "attachment" %>
+          <% type.blobs(value).each do |blob| %>
+            <%= link_to blob.filename.to_s, public_file_path(blob.signed_id, token: params[:token], disposition: "attachment"), class: "file-link" %>
+          <% end %>
+        <% elsif field.type == "url" %>
+          <%= link_to value, value, rel: "noopener noreferrer", target: "_blank" %>
+        <% elsif field.type == "email" %>
+          <%= mail_to value %>
+        <% else %>
+          <span class="<%= "row-value__number" if type.is_a?(Field::Types::Number) %>"><%= type.format(value) %></span>
+        <% end %>
+      </dd>
+    </div>
+  <% end %>
+</dl>
+
+<h2 class="section__title section">Notes</h2>
+<%= render "public/pages/body", page: @page, empty: "This row has no notes." %>

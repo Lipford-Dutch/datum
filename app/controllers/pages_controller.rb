@@ -49,6 +49,11 @@ class PagesController < ApplicationController
       format.html { redirect_to back_to, notice: "#{page.name} is in the trash." }
       format.json { head :no_content }
     end
+  rescue Page::Trash::Locked => locked
+    respond_to do |format|
+      format.html { redirect_to page, alert: locked.message }
+      format.json { render json: { error: locked.message }, status: :unprocessable_entity }
+    end
   end
 
   private

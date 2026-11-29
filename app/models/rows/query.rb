@@ -25,9 +25,11 @@ class Rows::Query
 
   Result = Data.define(:rows, :total, :fields)
 
-  def initialize(table, member:, filters: [], sorts: [], offset: 0, limit: 100)
+  # access: who is asking, when it is not a member (a public link).
+  def initialize(table, member:, access: Access.new(member), filters: [], sorts: [], offset: 0, limit: 100)
     @table = table
     @member = member
+    @access = access
     @filters = filters
     @sorts = sorts
     @offset = offset
@@ -38,7 +40,7 @@ class Rows::Query
   # Invalid for a request it cannot answer.
   def result
     raise ArgumentError, "not a table" unless @table&.table?
-    raise Access::Denied, "#{@member&.name || "Nobody"} may not see #{@table.name}" unless Access.new(@member).allow?(:view, @table)
+    raise Access::Denied, "#{@member&.name || "Nobody"} may not see #{@table.name}" unless @access.allow?(:view, @table)
 
     rows = @table.live_rows
 

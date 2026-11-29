@@ -229,7 +229,8 @@ Rules that hold the design together:
   branch, no content) on a stream every signed-in member hears. A sidebar
   with that branch open reloads it through the normal endpoint, which asks
   Access for that member, so nothing is rendered per member in the request
-  that made the change, and shares (M9) need nothing here. A rename goes
+  that made the change (from M9 a branch under a restricted page goes only
+  to the members who may view it; see Sharing below). A rename goes
   per member, only to members who may view the page, and updates every
   element marked `data-page-name` with its id. Deactivating a member closes
   their open cable connections. Development keeps the async cable adapter
@@ -377,6 +378,116 @@ Rules that hold the design together:
   its rows 50 at a time with an "Add row" form; the row page has an input per
   type and the body below. Field type icons wait for the grid.
 
+### Sharing (settled in M9)
+
+- **Restricted pages.** A page is open (the default: every member by role)
+  or restricted (`pages.restricted`). The nearest restricted page on the way
+  up from a page, the page itself included, decides who gets in: members
+  with a share on it (`shares`: page, member, `view` or `edit`, one per
+  member per page), at the share's level capped by their role, so a viewer
+  given `edit` still only views. Owners always get in. A child restricted
+  with its own list replaces its parent's list below it: someone on the
+  child's list but not the parent's gets into the child only. Rows cannot be
+  restricted or linked (permissions on rows are Later); a table's rows,
+  fields and views follow the table.
+- **The access check** stays `Access` and its callers are unchanged. `allow?`
+  reads the nearest restricted page from `Page#path`, the walk it already
+  made, and asks for one share: one query more, only on a restricted path.
+  The lists (`visible` for home, `children_of` for the sidebar and the move
+  dialog, `trashed`, `rows_of`) take what the member cannot see out in SQL.
+  `children_of` only checks each child's own flag against the member's
+  shares, since the parent is already allowed. `visible` and `trashed` use
+  `Access::HIDDEN_IDS`, one recursive query that starts from the restricted
+  pages the member has no share on (the partial index `index_pages_restricted`)
+  and walks down through open pages by `(parent_id, position)`. It never
+  steps into a table's rows and goes at most as deep as pages nest
+  (`MAX_DEPTH`; `WALK_LIMIT` only guards bad data), so it costs what the
+  hidden pages hold, not the workspace. `EXPLAIN QUERY PLAN` at 5,100 pages
+  shows only the partial index and the parent index. With 5,100 pages 29
+  levels deep, home answers in about 6 ms and a branch 14 levels down in
+  about 11 ms, each list in one query (`test/integration/sharing_scale_test.rb`).
+  - *Why a recursive query and not a stored "access root" per page:* nothing
+    has to be kept current. A stored root would have to change on every add,
+    move, restore, restriction and delete for good, for every page and row
+    beneath, and one missed path would show a private page. The query is
+    already as cheap as the trash walk M2 settled on.
+- **Live updates.** A branch open to every member is still signalled on the
+  shared tree stream; a branch under a restricted page goes to each member
+  who may view it, on their own stream (`Access.members_who_may_view`, one
+  query), and so do renames. A change of sharing reloads the page's branch.
+  When who may see a table can change (its sharing, a move, the trash), its
+  table stream gets `{ event: "access" }`: each subscription asks Access
+  again and stops streaming if the answer is no, and the message is not
+  passed on to the grid. A change to a member's role or activation sends the
+  same on that member's own stream (`Member#access_stream`), which every one
+  of their table subscriptions also hears, so a demoted owner stops hearing
+  a table restricted away from them. The member's next request is a 404.
+- **Changing sharing** goes through `Sharing` (`app/models/sharing.rb`),
+  for members who may edit the page, in an IMMEDIATE transaction that reads
+  uncached. Restricting adds the member who restricts with `edit` (an owner
+  needs no share), and a child's own list starts as a copy of the list it
+  inherited. Members are added only to a page's own list; a page that
+  follows another says so and links to it. No one but an owner can change
+  their own share. Opening a page removes its list. A deactivated member's
+  share is listed, marked, and removable: it lets nobody in, but would again
+  on reactivation, and a child's own list copies it like any other.
+- **"Shared with you."** A member on a page's list but not on its parent's
+  cannot reach it through the tree. The sidebar lists such pages under
+  "Shared with you" (`Access#outside_tree`: restricted pages with a share
+  for them whose parent is in the hidden set; one query, 200 at most), and
+  the "Move to…" dialog starts from the nearest page above it they may see,
+  or the top level. Breadcrumbs, the move dialog and the trash name only
+  ancestors the member may see (`Access#visible_ancestors`).
+- **Removing a page.** A member may move a page to the trash, or delete it
+  for good, only if they may edit every page under it (rows follow their
+  table and are not checked one by one): `Access#allow_below?`, one query
+  walked down from the page, read inside the transaction that removes it.
+  Otherwise: "This page holds pages you cannot change. Ask an owner to
+  delete it." The trade: that sentence admits that some page the member
+  cannot see exists under a page they edit, and nothing more (not its name,
+  how many, or where); without it, an editor could take a page away from
+  the members it was restricted to without ever seeing it. Owners are never
+  refused, and neither is the 30-day purge.
+- **Moves.** A move that changes who can see a page (it starts or stops
+  following a restricted page, or comes under a public link) is said in the
+  "Move to…" dialog before the member confirms; a drag in the sidebar is
+  refused with that sentence, pointing to the dialog. The model refuses it
+  without `sharing_confirmed`, the one change to a page controller
+  (`Pages::MovesController` passes it). Moving needs edit on the page and
+  on the destination, as in M2. A page that reaches the top level by itself
+  (restored after its parent went, or left when its parent is deleted for
+  good) becomes restricted with the list it followed, so it never opens up
+  on its own.
+- **Public links.** One switched-on link per page (`shares` with
+  `token_digest`, `revoked_at`); making a new one switches the old one off.
+  A link is an explicit grant on its own page, like a member share below a
+  restricted parent: restricting its page, or moving it (or a page above
+  it) under a restricted page, leaves it on until someone switches it off.
+  So every notice says so: restricting a page, or a move under a restricted
+  page, with links at or under it names the linked pages the member may see,
+  counts the rest, and offers to switch them off in the same step (those on
+  pages the member may edit; the others stay on). The share page of a
+  restricted page with a live link says so at the top.
+  The token is `?token=` (masked in the log), shown once with "Copy link",
+  and only its SHA-256 digest is kept. `Access.new(nil, link:)` views the
+  linked page and everything under it up to the first restricted page below
+  it, never edits, and nothing in the trash. `/public?token=` is the linked
+  page, `/public/pages/:id?token=` a page, table or row under it, and
+  `/public/files/:signed_id?token=` a file held by a page the link reaches,
+  streamed through the app. Public pages answer HTML only; any other format
+  is 404. They show no sidebar, no member names (person
+  fields are left out), no forms and no scripts; they send
+  `X-Robots-Tag: noindex, nofollow`, a robots meta tag and
+  `Referrer-Policy: no-referrer`. Requests are limited to 300 a minute per
+  address and 600 a minute per link, and answer 429 past that. A
+  switched-off or unknown link answers 404.
+- **Files in a body.** A file is viewable by whoever may view a page that
+  holds it. A body save may refer only to files uploaded in the member's own
+  session (each direct upload is marked with its session, whatever the
+  browser sent) or held by a page they may view; otherwise it is refused
+  with a sentence, so a copied reference cannot move a file from a page a
+  member cannot see into one everyone can.
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -500,7 +611,7 @@ A sketch; each milestone settles its own tables.
 | `views` | A table's views: name, layout, filters, sorts, grouping, visible fields, layout options |
 | `changes` | The change log: page, field key, old value, new value (JSON), member, time. On a table, field definitions |
 | `comments` | Comments on a page, with mentions |
-| `shares` | A page shared with a member at a level, or a public link token |
+| `shares` | A page shared with a member at a level, or a public link (token digest, `revoked_at`); `pages.restricted` says which pages the member shares decide |
 | `rules` | A table's rules: trigger, action, their settings, last run |
 | `webhooks`, `deliveries` | Where to send events, and each attempt |
 

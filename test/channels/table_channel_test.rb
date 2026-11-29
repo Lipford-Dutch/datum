@@ -27,3 +27,47 @@ class TableChannelTest < ActionCable::Channel::TestCase
     assert subscription.rejected?
   end
 end
+
+# When who may see a table changes, each open subscription asks Access again:
+# a member whose share was removed hears nothing more from it.
+class TableChannelSharingTest < ActionCable::Channel::TestCase
+  include CableTestHelper
+
+  tests TableChannel
+
+  setup do
+    @projects = pages(:projects)
+    @jobs = create_jobs_table(parent: @projects)
+    @sharing = Sharing.new(members(:owner), @projects)
+    @sharing.restrict
+    @sharing.add(members(:viewer), "view")
+    @stream = Rows::Write.stream(@jobs.table)
+  end
+
+  test "a member whose share is removed while subscribed receives no further events for the table" do
+    subscription = subscribe_delivering(TableChannel, members(:viewer), table_id: @jobs.table.id)
+    assert subscription.confirmed?
+
+    relay_broadcasts(subscription, @stream) { Rows::Write.new(members(:owner)).update(@jobs.roof, { @jobs.price.key => "1" }) }
+    assert_equal [ "changed" ], events_sent(subscription)
+
+    relay_broadcasts(subscription, @stream) { @sharing.remove(members(:viewer)) }
+    assert_empty subscription.streams
+    relay_broadcasts(subscription, @stream) { Rows::Write.new(members(:owner)).update(@jobs.roof, { @jobs.price.key => "2" }) }
+    assert_equal [ "changed" ], events_sent(subscription), "nothing after the share was removed, and no recheck passed on"
+  end
+
+  test "a member who still may see the table keeps hearing it after a recheck" do
+    subscription = subscribe_delivering(TableChannel, members(:owner), table_id: @jobs.table.id)
+
+    relay_broadcasts(subscription, @stream) { @sharing.remove(members(:viewer)) }
+    relay_broadcasts(subscription, @stream) { Rows::Write.new(members(:owner)).update(@jobs.roof, { @jobs.price.key => "3" }) }
+    assert_equal [ "changed" ], events_sent(subscription)
+  end
+
+  test "a member without a share cannot subscribe" do
+    stub_connection current_member: members(:editor)
+    subscribe table_id: @jobs.table.id
+    assert subscription.rejected?
+  end
+end

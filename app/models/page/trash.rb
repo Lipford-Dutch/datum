@@ -9,6 +9,13 @@ module Page::Trash
 
   KEEP_FOR = 30.days
 
+  # Raised when a member would move to the trash, or delete for good, a page
+  # holding pages they may not edit (restricted away from them). The sentence
+  # admits that such a page exists under one they edit, and nothing more.
+  class Locked < StandardError
+    def initialize(message = "This page holds pages you cannot change. Ask an owner to delete it.") = super
+  end
+
   # Pages under :id that go with it: those not trashed on their own, and every
   # row of a table that goes (a row cannot outlive its table).
   SUBTREE_IDS = <<~SQL.squish
@@ -53,8 +60,12 @@ module Page::Trash
   # True when this page or one of its ancestors is trashed.
   def in_trash? = path.any?(&:trashed?)
 
-  def trash
-    update!(trashed_at: Time.current) unless trashed?
+  # by: the member doing it (nil: datum itself); see check_removable!.
+  def trash(by: Current.member)
+    transaction do
+      self.class.uncached { check_removable!(by) }
+      update!(trashed_at: Time.current) unless trashed?
+    end
   end
 
   def restore
@@ -63,6 +74,7 @@ module Page::Trash
         if row? && parent_gone?
           raise Page::Tree::InvalidMove, "Restore the table #{parent&.name} first: this row belongs to it"
         elsif parent_id && parent_gone?
+          Sharing.keep_restriction(self)
           self.parent = nil
           self.position = self.class.next_position(nil)
         end
@@ -72,14 +84,17 @@ module Page::Trash
   end
 
   # In a savepoint of its own, so a failure leaves nothing half deleted even
-  # when called inside a larger transaction.
-  def destroy_for_good
+  # when called inside a larger transaction. by: as for trash.
+  def destroy_for_good(by: Current.member)
     transaction(requires_new: true) do
       self.class.uncached do
+        check_removable!(by)
         found = self.class.connection.select_rows(self.class.sanitize_sql([ SUBTREE_IDS, { id: id } ]))
         rows, pages = found.partition { it.last == "row" }
         ids = pages.sort_by { -it.second }.map(&:first)
-        self.class.trashed.not_rows.where(parent_id: ids).where.not(id: ids).update_all(parent_id: nil)
+        orphans = self.class.trashed.not_rows.where(parent_id: ids).where.not(id: ids)
+        orphans.each { Sharing.keep_restriction(it) }
+        orphans.update_all(parent_id: nil)
         destroy_rows_for_good(rows.map(&:first))
         self.class.where(id: ids).in_order_of(:id, ids).each do |page|
           page.rich_text_body&.embeds&.each(&:purge)
@@ -90,6 +105,15 @@ module Page::Trash
   end
 
   private
+    # A member may remove a page only if they may edit every page under it,
+    # read inside the transaction that removes it. Owners always may, and so
+    # does datum itself (the 30-day purge). A row holds no pages.
+    def check_removable!(by)
+      return if by.nil? || row?
+
+      raise Locked unless Access.new(by).allow_below?(self)
+    end
+
     # A table's rows go in a few statements, not one destroy each, so a table
     # of 10,000 rows is deleted for good in one request. Their files (field
     # attachments and body embeds) are purged with them.

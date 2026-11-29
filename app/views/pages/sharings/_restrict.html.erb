@@ -1,0 +1,12 @@
+<%# Restricting a page leaves its public links on; when it has any, say so and offer to switch them off in the same step. %>
+<% if links.any? %>
+  <p id="restrict-links-note"><%= Sharing.links_sentence(Current.member, links, tense: :will_stay) %></p>
+  <div class="inline-form">
+    <%= button_to "#{label}, keep the links on", page_sharing_path(page), method: :patch, params: { restricted: "1" },
+          class: "button", aria: { describedby: "restrict-links-note" } %>
+    <%= button_to "#{label} and switch the links off", page_sharing_path(page), method: :patch,
+          params: { restricted: "1", switch_off_links: "1" }, class: "button button--primary", aria: { describedby: "restrict-links-note" } %>
+  </div>
+<% else %>
+  <%= button_to label, page_sharing_path(page), method: :patch, params: { restricted: "1" }, class: "button button--primary" %>
+<% end %>

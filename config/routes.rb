@@ -25,6 +25,7 @@ Rails.application.routes.draw do
   # Pages. Every controller here asks Access and answers 404 when it says no.
   get "tree" => "pages/trees#show", as: :page_tree
   get "tree/children" => "pages/children#index", as: :root_page_children
+  get "tree/shared" => "pages/shared_with_you#index", as: :shared_with_you # M9: pages the tree cannot reach
   resources :tables, only: :create
   resources :pages, only: %i[ show create update destroy ] do
     scope module: :pages do
@@ -40,6 +41,10 @@ Rails.application.routes.draw do
       end
       resources :rows, only: %i[ index create ]
       resource :values, only: :update
+      # Sharing (M9): its own list or not, the members on it, its public link.
+      resource :sharing, only: %i[ show update ]
+      resources :shares, only: %i[ create update destroy ]
+      resource :public_link, only: %i[ create destroy ]
     end
   end
   resource :trash, only: %i[ show destroy ]
@@ -47,6 +52,14 @@ Rails.application.routes.draw do
     resources :pages, only: :destroy do
       resource :restoration, only: :create
     end
+  end
+
+  # Public links (M9): read only and signed out. The token is ?token=, never
+  # in the path, so the log masks it; every request through one is rate limited.
+  get "public" => "public/pages#show", as: :public_link_page
+  namespace :public do
+    resources :pages, only: :show
+    resources :files, only: :show
   end
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.

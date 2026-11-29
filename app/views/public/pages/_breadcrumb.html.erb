@@ -1,0 +1,11 @@
+<%# The way down from the linked page to this one; nothing above the link is shown. %>
+<% steps = page.ancestors.drop_while { it.id != link.page_id } %>
+<% if steps.any? %>
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <ol class="breadcrumb__list">
+      <% steps.each do |step| %>
+        <li><%= link_to step.name, public_path_for(step), class: "breadcrumb__link" %></li>
+      <% end %>
+    </ol>
+  </nav>
+<% end %>

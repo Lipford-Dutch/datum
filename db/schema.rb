@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_192001) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_201721) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -112,7 +112,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_192001) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "body_version", default: 0, null: false
+    t.boolean "restricted", default: false, null: false
     t.index ["created_by_id"], name: "index_pages_on_created_by_id"
+    t.index ["id"], name: "index_pages_restricted", where: "restricted"
     t.index ["parent_id", "position"], name: "index_pages_on_parent_id_and_position"
     t.index ["trashed_at"], name: "index_pages_on_trashed_at"
     t.index ["updated_at"], name: "index_pages_on_updated_at"
@@ -142,6 +144,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_192001) do
     t.index ["member_id"], name: "index_sessions_on_member_id"
   end
 
+  create_table "shares", force: :cascade do |t|
+    t.integer "page_id", null: false
+    t.integer "member_id"
+    t.string "level"
+    t.string "token_digest"
+    t.datetime "revoked_at"
+    t.integer "created_by_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_shares_on_created_by_id"
+    t.index ["member_id", "page_id"], name: "index_shares_on_member_id_and_page_id"
+    t.index ["page_id", "member_id"], name: "index_shares_on_page_id_and_member_id", unique: true
+    t.index ["page_id"], name: "index_shares_one_public_link", unique: true, where: "member_id IS NULL AND revoked_at IS NULL"
+    t.index ["token_digest"], name: "index_shares_on_token_digest", unique: true
+  end
+
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "changes", "members"
@@ -154,4 +172,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_192001) do
   add_foreign_key "password_resets", "members"
   add_foreign_key "password_resets", "members", column: "created_by_id"
   add_foreign_key "sessions", "members"
+  add_foreign_key "shares", "members"
+  add_foreign_key "shares", "members", column: "created_by_id"
+  add_foreign_key "shares", "pages"
 end

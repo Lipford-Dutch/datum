@@ -232,6 +232,66 @@ expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"1\"}}")
 expect "$(rows --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"=\",\"value\":95.5}]")" "Gate 1" \
   "the viewer's write changed nothing"
 
+# M9: sharing. The owner restricts a page to themselves; an editor gets 404
+# on it and its child and does not see it in the tree, until it is shared
+# with them. A public link opens it signed out until it is switched off.
+# Each person keeps their own cookie jar.
+owner_jar="$scratch/owner.txt" editor_jar="$scratch/editor.txt" visitor_jar="$scratch/visitor.txt"
+editor_email="editor@example.com"
+printf '%s\n' "$password" | live_env bin/datum member add --name Editor --email "$editor_email" --role editor >/dev/null \
+  || fail "bin/datum member add did not add the editor"
+jar="$owner_jar"
+expect "$(sign_in "$email" "$password")" "302 $base/" "the owner signs in to share"
+request GET / >/dev/null
+owner_csrf="$(meta_token)"
+created="$(request POST /pages -H "X-CSRF-Token: $owner_csrf")"
+private_id="${created##*/}"
+expect "$(request PATCH "/pages/$private_id" -H "X-CSRF-Token: $owner_csrf" -H "Accept: application/json" \
+  --data-urlencode "page[title]=Private plans")" "204 " "the owner adds a page, Private plans"
+created="$(request POST /pages -H "X-CSRF-Token: $owner_csrf" --data-urlencode "parent_id=$private_id")"
+inner_id="${created##*/}"
+expect "$(request PATCH "/pages/$private_id/sharing" -H "X-CSRF-Token: $owner_csrf" --data-urlencode "restricted=1")" \
+  "302 $base/pages/$private_id/sharing" "the owner restricts it to themselves"
+
+jar="$editor_jar"
+expect "$(sign_in "$editor_email" "$password")" "302 $base/" "the editor signs in"
+expect "$(request GET "/pages/$private_id")" "404 " "the editor gets 404 on the restricted page"
+expect "$(request GET "/pages/$inner_id")" "404 " "the editor gets 404 on its child"
+expect "$(request GET /tree/children)" "200 " "the editor's tree loads"
+! grep -q "href=\"/pages/$private_id\"" "$scratch/body.html" || fail "the restricted page is in the editor's tree"
+echo "ok: the restricted page is not in the editor's tree"
+
+jar="$owner_jar"
+request GET "/pages/$private_id/sharing" >/dev/null
+editor_id="$(sed -n 's/.*<option value="\([0-9]*\)">Editor<\/option>.*/\1/p' "$scratch/body.html" | head -n 1)"
+[ -n "$editor_id" ] || fail "the share page does not offer the editor"
+expect "$(request POST "/pages/$private_id/shares" -H "X-CSRF-Token: $owner_csrf" \
+  --data-urlencode "member_id=$editor_id" --data-urlencode "level=view")" \
+  "302 $base/pages/$private_id/sharing" "the owner shares it with the editor"
+jar="$editor_jar"
+expect "$(request GET "/pages/$private_id")" "200 " "the editor now gets 200 on it"
+expect "$(request GET "/pages/$inner_id")" "200 " "and on its child"
+
+jar="$owner_jar"
+expect "$(request POST "/pages/$private_id/public_link" -H "X-CSRF-Token: $owner_csrf")" \
+  "302 $base/pages/$private_id/sharing" "the owner creates a public link"
+request GET "/pages/$private_id/sharing" >/dev/null
+link="$(sed -n 's/.*readonly value="\([^"]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
+case "$link" in "$base/public?token="*) echo "ok: the link is shown once, to copy" ;; *) fail "no public link shown: got \"$link\"" ;; esac
+link_path="${link#"$base"}"
+jar="$visitor_jar"
+expect "$(request GET "$link_path")" "200 " "signed out, the public link opens the page"
+grep -q "Private plans" "$scratch/body.html" || fail "the public page does not show its title"
+grep -q 'name="robots" content="noindex' "$scratch/body.html" || fail "the public page is not marked noindex"
+! grep -q "${link_path#/public?token=}" "$scratch/server.log" || fail "the raw token is in the server log"
+echo "ok: the raw token is not in the server log"
+jar="$owner_jar"
+expect "$(request DELETE "/pages/$private_id/public_link" -H "X-CSRF-Token: $owner_csrf")" \
+  "302 $base/pages/$private_id/sharing" "the owner switches the link off"
+jar="$visitor_jar"
+expect "$(request GET "$link_path")" "404 " "the switched-off link answers 404"
+jar="$scratch/cookies.txt"
+
 stop_server
 
 echo "accept: PASS"

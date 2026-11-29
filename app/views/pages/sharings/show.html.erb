@@ -1,0 +1,104 @@
+<% content_for :title, "Share #{@page.name} · datum" %>
+<% decider = @sharing.decider %>
+
+<div class="page-head">
+  <%= render "pages/breadcrumb", page: @page %>
+</div>
+<h1 class="page-title">Share <span data-page-name="<%= @page.id %>"><%= @page.name %></span></h1>
+<p><%= link_to "Back to #{@page.name}", page_path(@page) %></p>
+
+<%= render "shared/copy_link" %>
+
+<%# A public link is a grant of its own: on a restricted page, say so first. %>
+<% links = @page.row? ? [] : Sharing.links_below(@page).to_a %>
+<% links_on = Sharing.links_sentence(Current.member, links, tense: :now) %>
+<% if decider && links_on %>
+  <div class="notice" role="note"><p><%= links_on %></p></div>
+<% end %>
+
+<% if @page.row? %>
+  <p>A row follows the sharing of its table.
+    <%= link_to "Share #{@page.table.name}", page_sharing_path(@page.table) %></p>
+<% else %>
+  <section class="section" aria-labelledby="access-heading">
+    <h2 id="access-heading" class="section__title">Who can see it</h2>
+    <% if decider.nil? %>
+      <p>Open: every member sees this page and what is under it, as their role allows.</p>
+      <%= render "pages/sharings/restrict", page: @page, label: "Restrict to named members", links: links %>
+    <% elsif @sharing.inherited? %>
+      <p>Restricted by <%= link_to decider.name, page_sharing_path(decider) %>: only the members on its list, and owners, see this page.</p>
+      <%= render "pages/sharings/restrict", page: @page, label: "Give this page its own list", links: links %>
+      <p class="hint">Its own list starts as a copy of that one; then you can take members off or add others.</p>
+    <% else %>
+      <p>Restricted: only the members below, and owners, see this page and what is under it.</p>
+      <%= button_to "Remove its own list", page_sharing_path(@page), method: :patch, params: { restricted: "0" }, class: "button",
+            form: { data: { turbo_confirm: "#{@page.name} will be open to every member, or follow the page above it. Go ahead?" } } %>
+    <% end %>
+    <p class="hint">Owners always have access. A level never goes past a member's role: a viewer given edit can still only view.</p>
+  </section>
+
+  <% if decider %>
+    <section class="section" aria-labelledby="members-heading">
+      <% shares = @sharing.member_shares.to_a %>
+      <h2 id="members-heading" class="section__title"><%= pluralize(shares.size, "member") %> on the list</h2>
+      <% if shares.any? %>
+        <ul class="list">
+          <% shares.each do |share| %>
+            <li class="list__item" id="<%= dom_id(share) %>">
+              <div class="list__main">
+                <span><%= share.member.name %><%= " (you)" if share.member == Current.member %><%= " (deactivated)" unless share.member.active? %></span>
+                <span class="muted label">
+                  <% if share.member.active? %>Can <%= share.level %> · role <%= share.member.role %><% else %>Deactivated: no access now, <%= share.level %> again if reactivated<% end %>
+                </span>
+              </div>
+              <% unless @sharing.inherited? %>
+                <div class="list__actions">
+                  <% if share.member.active? %>
+                  <%= form_with url: page_share_path(@page, share), method: :patch, class: "inline-form" do |form| %>
+                    <%= form.label :level, "Level for #{share.member.name}", class: "visually-hidden", for: "level_#{share.id}" %>
+                    <%= form.select :level, Share::LEVELS.map { [ it.capitalize, it ] }, { selected: share.level }, class: "input", id: "level_#{share.id}" %>
+                    <%= form.submit "Change level", class: "button" %>
+                  <% end %>
+                  <% end %>
+                  <%= button_to "Remove", page_share_path(@page, share), method: :delete, class: "button button--danger",
+                        aria: { label: "Remove #{share.member.name}" } %>
+                </div>
+              <% end %>
+            </li>
+          <% end %>
+        </ul>
+      <% else %>
+        <p class="muted">No members yet: only owners see it.</p>
+      <% end %>
+
+      <% unless @sharing.inherited? %>
+        <% others = @members.reject { |member| shares.any? { it.member_id == member.id } } %>
+        <% if others.any? %>
+          <%= form_with url: page_shares_path(@page), class: "inline-form section" do |form| %>
+            <%= form.label :member_id, "Add a member" %>
+            <%= form.select :member_id, others.map { [ it.name, it.id ] }, {}, class: "input" %>
+            <%= form.label :level, "Level", class: "visually-hidden" %>
+            <%= form.select :level, Share::LEVELS.map { [ it.capitalize, it ] }, {}, class: "input" %>
+            <%= form.submit "Add", class: "button button--primary" %>
+          <% end %>
+        <% end %>
+      <% end %>
+    </section>
+  <% end %>
+
+  <section class="section" aria-labelledby="link-heading">
+    <h2 id="link-heading" class="section__title">Public link</h2>
+    <% if @sharing.link %>
+      <p>A public link is on: anyone holding it can read this page and the pages under it, signed out. It shows no member names and cannot change anything.</p>
+      <div class="inline-form">
+        <%= button_to "Switch it off", page_public_link_path(@page), method: :delete, class: "button button--danger" %>
+        <%= button_to "Make a new link", page_public_link_path(@page), class: "button",
+              form: { data: { turbo_confirm: "The link in use now will stop working. Make a new one?" } } %>
+      </div>
+      <p class="hint">The link is shown once, when it is made. To get it again, make a new one.</p>
+    <% else %>
+      <p>No public link. With one, anyone holding it can read this page and the pages under it, signed out.</p>
+      <%= button_to "Create a public link", page_public_link_path(@page), class: "button" %>
+    <% end %>
+  </section>
+<% end %>

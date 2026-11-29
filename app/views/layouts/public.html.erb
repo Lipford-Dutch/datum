@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <%# A page through a public link: never indexed, no scripts, no member's controls. %>
+    <title><%= content_for(:title) || "datum" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <%= stylesheet_link_tag "tokens", "fonts", "application", "lexxy", "pages", "tables", "sharing" %>
+  </head>
+
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="app-header">
+      <p class="wordmark">datum</p>
+      <p class="muted label public-note">Shared by public link · read only</p>
+    </header>
+    <main id="main" class="public-main" tabindex="-1">
+      <%= yield %>
+    </main>
+  </body>
+</html>

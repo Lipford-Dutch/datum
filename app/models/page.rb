@@ -13,6 +13,7 @@ class Page < ApplicationRecord
   has_many :children, -> { ordered }, class_name: "Page", foreign_key: :parent_id, inverse_of: :parent
   has_rich_text :body
   has_many :change_log, class_name: "Change", dependent: :delete_all
+  has_many :shares, dependent: :delete_all
 
   normalizes :title, with: -> { it.strip }
 
