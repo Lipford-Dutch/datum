@@ -1,0 +1,25 @@
+<% content_for :title, "#{@page.name} · datum" %>
+
+<div class="page-head">
+  <%= render "pages/breadcrumb", page: @page %>
+  <%= render "pages/actions", page: @page if @editable %>
+</div>
+
+<%= render "pages/title", page: @page, editable: @editable %>
+<%= render "pages/body", page: @page, editable: @editable, empty: "This table has no notes." %>
+
+<section id="fields" class="section" aria-labelledby="fields-title">
+  <h2 id="fields-title" class="section__title">Fields</h2>
+  <ul class="list">
+    <% @fields.each_with_index do |field, index| %>
+      <%= render "tables/field", field: field, first: index <= 1, last: index == @fields.size - 1, editable: @editable %>
+    <% end %>
+  </ul>
+  <%= render "tables/new_field", table: @page if @editable %>
+</section>
+
+<section id="rows" class="section" aria-labelledby="rows-title">
+  <h2 id="rows-title" class="section__title">Rows</h2>
+  <%= render "tables/new_row", table: @page, primary: @fields.first if @editable %>
+  <%= render "tables/rows", table: @page, fields: @fields, rows: @rows, batch: @batch %>
+</section>

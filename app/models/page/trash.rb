@@ -9,15 +9,16 @@ module Page::Trash
 
   KEEP_FOR = 30.days
 
-  # Pages under :id that go with it: those not trashed on their own.
+  # Pages under :id that go with it: those not trashed on their own, and every
+  # row of a table that goes (a row cannot outlive its table).
   SUBTREE_IDS = <<~SQL.squish
-    WITH RECURSIVE down(id, depth) AS (
-      SELECT :id, 0
+    WITH RECURSIVE down(id, depth, kind) AS (
+      SELECT id, 0, kind FROM pages WHERE id = :id
       UNION ALL
-      SELECT pages.id, down.depth + 1 FROM pages JOIN down ON pages.parent_id = down.id
-      WHERE pages.trashed_at IS NULL AND down.depth < #{Page::Tree::WALK_LIMIT}
+      SELECT pages.id, down.depth + 1, pages.kind FROM pages JOIN down ON pages.parent_id = down.id
+      WHERE (pages.trashed_at IS NULL OR pages.kind = 'row') AND down.depth < #{Page::Tree::WALK_LIMIT}
     )
-    SELECT id, depth FROM down
+    SELECT id, depth, kind FROM down
   SQL
 
   included do
@@ -59,7 +60,9 @@ module Page::Trash
   def restore
     transaction do
       self.class.uncached do
-        if parent_id && parent_gone?
+        if row? && parent_gone?
+          raise Page::Tree::InvalidMove, "Restore the table #{parent&.name} first: this row belongs to it"
+        elsif parent_id && parent_gone?
           self.parent = nil
           self.position = self.class.next_position(nil)
         end
@@ -73,9 +76,11 @@ module Page::Trash
   def destroy_for_good
     transaction(requires_new: true) do
       self.class.uncached do
-        rows = self.class.connection.select_rows(self.class.sanitize_sql([ SUBTREE_IDS, { id: id } ]))
-        ids = rows.sort_by { -it.last }.map(&:first)
-        self.class.trashed.where(parent_id: ids).where.not(id: ids).update_all(parent_id: nil)
+        found = self.class.connection.select_rows(self.class.sanitize_sql([ SUBTREE_IDS, { id: id } ]))
+        rows, pages = found.partition { it.last == "row" }
+        ids = pages.sort_by { -it.second }.map(&:first)
+        self.class.trashed.not_rows.where(parent_id: ids).where.not(id: ids).update_all(parent_id: nil)
+        destroy_rows_for_good(rows.map(&:first))
         self.class.where(id: ids).in_order_of(:id, ids).each do |page|
           page.rich_text_body&.embeds&.each(&:purge)
           page.destroy!
@@ -85,6 +90,25 @@ module Page::Trash
   end
 
   private
+    # A table's rows go in a few statements, not one destroy each, so a table
+    # of 10,000 rows is deleted for good in one request. Their files (field
+    # attachments and body embeds) are purged with them.
+    def destroy_rows_for_good(ids)
+      return if ids.empty?
+
+      ids.each_slice(500) do |slice|
+        texts = ActionText::RichText.where(record_type: "Page", record_id: slice)
+        attachments = ActiveStorage::Attachment.where(record_type: "Page", record_id: slice)
+          .or(ActiveStorage::Attachment.where(record_type: "ActionText::RichText", record_id: texts.select(:id)))
+        blob_ids = attachments.pluck(:blob_id)
+        attachments.delete_all
+        texts.delete_all
+        Change.where(page_id: slice).delete_all
+        self.class.where(id: slice).delete_all
+        ActiveStorage::Blob.where(id: blob_ids).find_each(&:purge)
+      end
+    end
+
     def parent_gone?
       found = self.class.find_by(id: parent_id)
       found.nil? || found.self_and_ancestors.any?(&:trashed?)

@@ -1,0 +1,73 @@
+<%# An input that suits the field's type. Values set by datum are shown, not edited. %>
+<% type = field.value_type %>
+<% id = "value_#{field.key}" %>
+<% name = "values[#{field.key}]" %>
+<% case field.type %>
+<% when "autonumber", "created_time", "updated_time" %>
+  <div class="field row-value">
+    <span class="label"><%= field.name %></span>
+    <span><%= type.format(type.read(row)).presence || "Empty" %></span>
+  </div>
+<% when "multi_select" %>
+  <fieldset class="field row-value">
+    <legend class="label"><%= field.name %></legend>
+    <%= hidden_field_tag "#{name}[]", "", id: nil %>
+    <% chosen = Array(value) %>
+    <% type.choices.each do |choice| %>
+      <div class="field--check">
+        <%= check_box_tag "#{name}[]", choice["id"], chosen.include?(choice["id"]) || chosen.include?(choice["name"]), id: "#{id}_#{choice["id"]}" %>
+        <%= label_tag "#{id}_#{choice["id"]}", choice["name"] %>
+      </div>
+    <% end %>
+    <% if type.choices.empty? %><p class="hint">This field has no choices yet.</p><% end %>
+  </fieldset>
+<% when "attachment" %>
+  <fieldset class="field row-value">
+    <legend class="label"><%= field.name %></legend>
+    <%= hidden_field_tag "#{name}[]", "", id: nil %>
+    <% type.blobs(type.read(row)).each_with_index do |blob, index| %>
+      <div class="field--check">
+        <%= check_box_tag "#{name}[]", blob.signed_id, true, id: "#{id}_#{index}" %>
+        <%= label_tag "#{id}_#{index}", "Keep #{blob.filename}" %>
+        <%= link_to "Download", rails_blob_path(blob, disposition: "attachment"), aria: { label: "Download #{blob.filename}" } %>
+      </div>
+    <% end %>
+    <%= label_tag "#{id}_new", "Add files", class: "label" %>
+    <%= file_field_tag "#{name}[]", multiple: true, id: "#{id}_new", class: "input" %>
+  </fieldset>
+<% when "checkbox" %>
+  <div class="field field--check row-value">
+    <%= hidden_field_tag name, "false", id: nil %>
+    <%= check_box_tag name, "true", value == true || value.to_s.in?(%w[true Yes]), id: id %>
+    <%= label_tag id, field.name %>
+  </div>
+<% else %>
+  <div class="field row-value">
+    <%= label_tag id, field.name %>
+    <% case field.type %>
+    <% when "long_text" %>
+      <%= text_area_tag name, value, id: id, rows: 4, class: "input" %>
+    <% when "number", "currency", "percent" %>
+      <%= text_field_tag name, value, id: id, inputmode: "decimal", autocomplete: "off", class: "input input--short input--number" %>
+    <% when "date" %>
+      <% if type.options["include_time"] %>
+        <%= datetime_local_field_tag name, value, id: id, class: "input input--short" %>
+        <p class="hint">In UTC.</p>
+      <% else %>
+        <%= date_field_tag name, value, id: id, class: "input input--short" %>
+      <% end %>
+    <% when "single_select" %>
+      <%= select_tag name, options_for_select(type.choices.map { [ it["name"], it["id"] ] }, value), include_blank: "Empty", id: id, class: "input" %>
+    <% when "person" %>
+      <%= select_tag name, options_for_select(person_choices(field, row), value.to_s.presence&.to_i), include_blank: "Nobody", id: id, class: "input" %>
+    <% when "url" %>
+      <%= url_field_tag name, value, id: id, class: "input" %>
+    <% when "email" %>
+      <%= email_field_tag name, value, id: id, class: "input" %>
+    <% when "phone" %>
+      <%= telephone_field_tag name, value, id: id, class: "input input--short" %>
+    <% else %>
+      <%= text_field_tag name, value, id: id, class: "input", autocomplete: "off" %>
+    <% end %>
+  </div>
+<% end %>

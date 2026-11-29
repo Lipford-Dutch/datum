@@ -11,7 +11,7 @@ module PageAccess
   included do
     helper_method :access
     after_action :verify_access_checked
-    rescue_from ActiveRecord::RecordNotFound, with: :render_not_found
+    rescue_from ActiveRecord::RecordNotFound, Access::Denied, with: :render_not_found
   end
 
   private
@@ -26,6 +26,15 @@ module PageAccess
       raise ActiveRecord::RecordNotFound unless page && access.allow?(level, page, trashed: trashed)
 
       page
+    end
+
+    # A table, or a row, the member may use at this level; otherwise 404.
+    def find_table(level, id)
+      find_page(level, id).tap { raise ActiveRecord::RecordNotFound unless it.table? }
+    end
+
+    def find_row(level, id, trashed: false)
+      find_page(level, id, trashed: trashed).tap { raise ActiveRecord::RecordNotFound unless it.row? }
     end
 
     # A parent id from a form: blank means the top level (nil).

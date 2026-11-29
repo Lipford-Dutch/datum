@@ -8,6 +8,9 @@
 #
 # A rename is sent per member, only to members who may view the page, and
 # updates every element marked data-page-name with the page's id.
+#
+# Rows are not in the sidebar, so they send no branch signals; their values
+# go out on their table's stream (Rows::Write).
 module Page::Broadcasts
   extend ActiveSupport::Concern
 
@@ -15,7 +18,7 @@ module Page::Broadcasts
   TREE_STREAM = :page_tree
 
   included do
-    after_create_commit { signal_branches(parent_id) }
+    after_create_commit { signal_branches(parent_id) unless row? }
     after_update_commit :broadcast_tree_changes
   end
 
@@ -27,13 +30,17 @@ module Page::Broadcasts
 
   private
     def broadcast_tree_changes
+      signal_moves unless row?
+      self.tree_moved = false
+      broadcast_name if saved_change_to_title?
+    end
+
+    def signal_moves
       if saved_change_to_parent_id?
         signal_branches(*saved_change_to_parent_id)
       elsif tree_moved || saved_change_to_position? || saved_change_to_trashed_at?
         signal_branches(parent_id)
       end
-      self.tree_moved = false
-      broadcast_name if saved_change_to_title?
     end
 
     # Branches under a page in the trash are open in no sidebar; they get no signal.

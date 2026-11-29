@@ -1,0 +1,56 @@
+<%# One field of a table, with its controls for a member who may edit the table. %>
+<% type = field.value_type %>
+<li class="list__item field-item" id="<%= dom_id(field) %>" data-field-key="<%= field.key %>">
+  <div class="list__main">
+    <span class="field-item__name"><%= field.name %></span>
+    <span class="muted label"><%= type.label %><%= " · primary field, the row's title" if field.primary? %><%= field_options_summary(field) %></span>
+  </div>
+  <% if editable %>
+    <div class="field-item__controls">
+      <%= form_with model: field, url: page_field_path(field.table, field), method: :patch, class: "inline-form" do |form| %>
+        <%= form.label :name, "Name of #{field.name}", class: "visually-hidden", for: dom_id(field, :name) %>
+        <%= form.text_field :name, id: dom_id(field, :name), class: "input input--short", maxlength: Field::NAME_MAXIMUM, autocomplete: "off" %>
+        <%= form.submit "Rename", class: "button", aria: { label: "Rename #{field.name}" } %>
+      <% end %>
+
+      <% unless field.primary? %>
+        <%= form_with url: edit_page_field_retype_path(field.table, field), method: :get, class: "inline-form" do |form| %>
+          <%= form.label :type, "New type for #{field.name}", class: "visually-hidden", for: dom_id(field, :type) %>
+          <%= form.select :type, field_type_options, { selected: field.type }, id: dom_id(field, :type), class: "input" %>
+          <%= form.submit "Change type…", class: "button", name: nil, aria: { label: "Change the type of #{field.name}" } %>
+        <% end %>
+
+        <div class="inline-form">
+          <%= button_to "Move up", page_field_move_path(field.table, field), method: :patch, params: { direction: "up" },
+                class: "button", disabled: first, aria: { label: "Move #{field.name} up" } %>
+          <%= button_to "Move down", page_field_move_path(field.table, field), method: :patch, params: { direction: "down" },
+                class: "button", disabled: last, aria: { label: "Move #{field.name} down" } %>
+          <%= button_to "Delete", page_field_path(field.table, field), method: :delete, class: "button button--danger",
+                aria: { label: "Delete #{field.name}" },
+                form: { data: { turbo_confirm: "Delete #{field.name} and its value in every row? The change log keeps the old values." } } %>
+        </div>
+      <% end %>
+
+      <% if field.type.in?(%w[single_select multi_select]) %>
+        <details class="choices">
+          <summary>Choices of <%= field.name %></summary>
+          <%= form_with model: field, url: page_field_path(field.table, field), method: :patch, class: "form" do |form| %>
+            <% type.choices.each_with_index do |choice, index| %>
+              <div class="field">
+                <%= hidden_field_tag "field[choices][#{index}][id]", choice["id"], id: nil %>
+                <%= label_tag "#{dom_id(field, :choice)}_#{index}", "Choice #{index + 1}" %>
+                <%= text_field_tag "field[choices][#{index}][name]", choice["name"], id: "#{dom_id(field, :choice)}_#{index}", class: "input", maxlength: Field::Types::Choices::NAME_MAXIMUM %>
+              </div>
+            <% end %>
+            <p class="hint">Renaming a choice keeps it in every row. Clearing a name removes the choice from every row.</p>
+            <div class="field">
+              <%= label_tag dom_id(field, :new_choices), "Add choices, one per line" %>
+              <%= text_area_tag "field[choices_text]", "", id: dom_id(field, :new_choices), class: "input", rows: 3 %>
+            </div>
+            <%= form.submit "Save choices", class: "button" %>
+          <% end %>
+        </details>
+      <% end %>
+    </div>
+  <% end %>
+</li>

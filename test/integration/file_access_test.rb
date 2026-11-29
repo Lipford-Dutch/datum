@@ -35,6 +35,23 @@ class FileAccessTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a file in a row's attachment field is served to members who may view the row" do
+    jobs = create_jobs_table
+    photos = add_field(jobs.table, "Photos", "attachment")
+    upload = Rack::Test::UploadedFile.new(StringIO.new("site photo"), "text/plain", original_filename: "site.txt")
+    Rows::Write.new(members(:owner)).update(jobs.roof, { photos.key => [ upload ] })
+    blob = jobs.roof.reload.files.sole.blob
+
+    sign_in_as members(:viewer)
+    get rails_blob_path(blob, disposition: "attachment")
+    follow_redirect! while response.redirect?
+    assert_equal "site photo", response.body
+
+    jobs.table.trash
+    get rails_blob_path(blob, disposition: "attachment")
+    assert_response :not_found
+  end
+
   test "the page shows its image through the app" do
     sign_in_as members(:viewer)
     get page_path(pages(:plans))

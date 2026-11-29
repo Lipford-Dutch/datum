@@ -28,14 +28,16 @@ module Page::Tree
     SELECT pages.* FROM pages JOIN up ON pages.id = up.id ORDER BY up.depth
   SQL
 
-  # Pages in the trash: each trashed page and everything under it. Walked down
-  # from the trashed pages along (parent_id, position), so it costs what is in
-  # the trash, not what is in the workspace. UNION stops at a page seen before.
+  # Pages in the trash, rows aside: each trashed page and everything under it.
+  # Walked down from the trashed pages along (parent_id, position), so it costs
+  # what is in the trash, not what is in the workspace; it never steps into a
+  # table's rows (rows are leaves, and never in the list it serves).
+  # UNION stops at a page seen before.
   IN_TRASH_IDS = <<~SQL.squish
     WITH RECURSIVE gone(id) AS (
-      SELECT id FROM pages WHERE trashed_at IS NOT NULL
+      SELECT id FROM pages WHERE trashed_at IS NOT NULL AND kind != 'row'
       UNION
-      SELECT pages.id FROM pages JOIN gone ON pages.parent_id = gone.id
+      SELECT pages.id FROM pages JOIN gone ON pages.parent_id = gone.id WHERE pages.kind != 'row'
     )
     SELECT id FROM gone
   SQL
@@ -54,8 +56,9 @@ module Page::Tree
 
   included do
     after_save { @path = nil }
-    # Pages outside the trash.
-    scope :live, -> { where("pages.id NOT IN (#{IN_TRASH_IDS})") }
+    # Pages and tables outside the trash; never rows, which are read through
+    # their table (Access#rows_of).
+    scope :live, -> { not_rows.where("pages.id NOT IN (#{IN_TRASH_IDS})") }
   end
 
   class_methods do
@@ -63,10 +66,11 @@ module Page::Tree
     # The caller has already asked Access whether the member may.
     def add(created_by:, parent: nil, title: "", kind: "page")
       transaction do
+        check_kind_fits(kind, parent)
         if parent
           path = uncached { parent.self_and_ancestors }
           raise InvalidMove, "Pages cannot be added inside a page in the trash" if path.any?(&:trashed?)
-          raise InvalidMove, too_deep_message if path.size + 1 > MAX_DEPTH
+          raise InvalidMove, too_deep_message if path.size + levels_for(kind) > MAX_DEPTH
         end
 
         create!(parent:, created_by:, title:, kind:, position: next_position(parent&.id))
@@ -74,6 +78,20 @@ module Page::Tree
     end
 
     def too_deep_message = "Pages can be nested at most #{MAX_DEPTH} levels deep"
+
+    # A row goes in a table, and nothing else does; nothing goes in a row.
+    def check_kind_fits(kind, parent)
+      if kind == "row"
+        raise InvalidMove, "A row belongs to a table" unless parent&.table?
+      elsif parent&.table?
+        raise InvalidMove, "Pages cannot be added inside a table: add a row instead"
+      elsif parent&.row?
+        raise InvalidMove, "Pages cannot be added inside a row"
+      end
+    end
+
+    # The levels a new page takes: a table keeps one free for its rows.
+    def levels_for(kind) = kind == "table" ? 2 : 1
 
     def next_position(parent_id)
       uncached { where(parent_id: parent_id).maximum(:position) || -1 } + 1
@@ -127,15 +145,19 @@ module Page::Tree
     attr_accessor :tree_moved
 
     def check_move_into(parent)
+      raise InvalidMove, "A row moves only within its table" if row?
       return if parent.nil?
 
+      self.class.check_kind_fits(kind, parent)
       path = parent.self_and_ancestors
       raise InvalidMove, "A page cannot move inside itself" if path.any? { it.id == id }
       raise InvalidMove, "A page cannot move into the trash" if path.any?(&:trashed?)
       raise InvalidMove, self.class.too_deep_message if path.size + subtree_height > MAX_DEPTH
     end
 
+    # A table counts its rows' level even while it has none.
     def subtree_height
-      self.class.connection.select_value(self.class.sanitize_sql([ SUBTREE_HEIGHT, { id: id } ])).to_i
+      height = self.class.connection.select_value(self.class.sanitize_sql([ SUBTREE_HEIGHT, { id: id } ])).to_i
+      table? ? [ height, 2 ].max : height
     end
 end

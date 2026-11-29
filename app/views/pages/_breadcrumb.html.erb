@@ -1,0 +1,9 @@
+<% if page.ancestors.any? %>
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <ol class="breadcrumb__list">
+      <% page.ancestors.each do |ancestor| %>
+        <li><%= link_to page_path(ancestor), class: "breadcrumb__link" do %><span data-page-name="<%= ancestor.id %>"><%= ancestor.name %></span><% end %></li>
+      <% end %>
+    </ol>
+  </nav>
+<% end %>

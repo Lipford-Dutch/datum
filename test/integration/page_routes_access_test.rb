@@ -4,13 +4,24 @@ require "test_helper"
 # read from the app, so a new route or controller is covered (or fails here)
 # without editing this test.
 class PageRoutesAccessTest < ActionDispatch::IntegrationTest
-  PAGE_CONTROLLERS = %w[ home pages pages/trees pages/children pages/bodies pages/moves trashes trash/pages trash/restorations ].freeze
+  PAGE_CONTROLLERS = %w[ home pages pages/trees pages/children pages/bodies pages/moves trashes trash/pages trash/restorations
+    tables pages/fields pages/fields/retypes pages/fields/moves pages/rows pages/values ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
     members/reset_links accounts accounts/passwords rails/health ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
+  TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows ].freeze
+  ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show ].freeze
+  # Screens only an editor opens; a viewer gets 404 on them as on a write.
+  EDIT_SCREENS = %w[ pages/moves#edit pages/fields/retypes#edit ].freeze
+  # For a browser, the rows' JSON endpoint sends it to the table page.
+  REDIRECTS = %w[ pages/rows#index ].freeze
+
+  PARAMS = { page: { title: "Renamed", body: "<p>Mine</p>", body_version: 0 }, parent_id: "",
+             field: { name: "Renamed" }, values: { "f0" => "x" }, type: "text" }.freeze
 
   setup do
+    @jobs = create_jobs_table
     @route_list = Rails.application.routes.routes.filter_map do |route|
       controller = route.defaults[:controller]
       next if controller.nil? || controller.start_with?("active_storage/", "action_mailbox/", "rails/conductor", "turbo/")
@@ -23,18 +34,17 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   test "every route belongs to a page controller or to a known other one" do
     unknown = @route_list.map { it[2] }.uniq - PAGE_CONTROLLERS - OTHER_CONTROLLERS
     assert_empty unknown, "classify these controllers in this test"
-    assert_operator page_routes.size, :>=, 17
+    assert_operator page_routes.size, :>=, 27
   end
 
   test "every page route asks Access" do
     sign_in_as members(:owner)
     page_routes.each do |verb, path, controller, action|
-      target = TRASH_CONTROLLERS.include?(controller) ? pages(:old_notes) : pages(:handbook)
       checks = 0
       counter = ->(*) { checks += 1 }
       Page.transaction(requires_new: true) do
         ActiveSupport::Notifications.subscribed(counter, "check.access") do
-          request_route(verb, path, target, params: { page: { title: "Renamed", body: "<p>Mine</p>", body_version: 0 }, parent_id: "" })
+          request_route(verb, path, target_for(controller), params: PARAMS)
         end
         raise ActiveRecord::Rollback
       end
@@ -45,34 +55,40 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   end
 
   test "a page the member may not see answers 404 on every route, and nothing answers 403" do
+    @jobs.table.trash
     sign_in_as members(:editor)
     page_routes.each do |verb, path, controller, action|
       # Outside the trash, a trashed page is hidden; in the trash, a live one is.
-      hidden = TRASH_CONTROLLERS.include?(controller) ? pages(:handbook) : pages(:old_notes)
-      request_route(verb, path, hidden, params: { page: { title: "Renamed", body: "<p>Mine</p>", body_version: 0 }, parent_id: hidden.id })
+      hidden =
+        if TRASH_CONTROLLERS.include?(controller) then pages(:handbook)
+        elsif TABLE_CONTROLLERS.include?(controller) then @jobs.table
+        elsif ROW_CONTROLLERS.include?(controller) then @jobs.roof
+        else pages(:old_notes)
+        end
+      request_route(verb, path, hidden, params: PARAMS.merge(parent_id: hidden.id))
 
       if LISTINGS.include?(action) && !path.include?(":page_id")
         assert_response :success, "#{verb} #{path}"
         assert_no_match "Old notes", response.body.sub(/<title>.*<\/title>/, "") unless controller == "trashes"
       elsif action == "trashes#destroy"
         assert_response :not_found, "owners only"
-      elsif action == "pages#create"
-        assert_response :not_found, "#{verb} #{path} into a trashed parent"
       else
         assert_response :not_found, "#{verb} #{path}"
       end
     end
     assert_equal "Handbook", pages(:handbook).reload.title
     assert_equal "Old notes", pages(:old_notes).reload.title
+    assert_equal "Price", @jobs.price.reload.name
   end
 
   test "a viewer can read every page route and gets 404 on every write" do
     sign_in_as members(:viewer)
     page_routes.each do |verb, path, controller, action|
-      target = TRASH_CONTROLLERS.include?(controller) ? pages(:old_notes) : pages(:handbook)
-      request_route(verb, path, target, params: { page: { title: "Renamed", body: "<p>Mine</p>", body_version: 0 }, parent_id: "" })
+      request_route(verb, path, target_for(controller), params: PARAMS)
 
-      if verb == "GET" && action != "pages/moves#edit"
+      if verb == "GET" && REDIRECTS.include?(action)
+        assert_response :redirect, "#{verb} #{path}"
+      elsif verb == "GET" && !EDIT_SCREENS.include?(action)
         assert_response :success, "#{verb} #{path}"
       else
         assert_response :not_found, "#{verb} #{path}"
@@ -80,11 +96,14 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     end
     assert_equal "Handbook", pages(:handbook).reload.title
     assert Page.exists?(pages(:old_notes).id)
+    assert_equal "Price", @jobs.price.reload.name
+    assert_equal 3, @jobs.table.fields.count
+    assert_equal 2, @jobs.table.live_rows.count
   end
 
   test "signed out, every page route sends the visitor to sign in" do
-    page_routes.each do |verb, path, _controller, _action|
-      request_route(verb, path, pages(:handbook))
+    page_routes.each do |verb, path, controller, _action|
+      request_route(verb, path, target_for(controller))
       assert_redirected_to new_session_url, "#{verb} #{path}"
     end
   end
@@ -94,7 +113,19 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
       @route_list.select { PAGE_CONTROLLERS.include?(it[2]) }
     end
 
+    def target_for(controller)
+      if TRASH_CONTROLLERS.include?(controller) then pages(:old_notes)
+      elsif TABLE_CONTROLLERS.include?(controller) then @jobs.table
+      elsif ROW_CONTROLLERS.include?(controller) then @jobs.roof
+      else pages(:handbook)
+      end
+    end
+
+    # A field route names a field of the table; any other id is the page's.
     def request_route(verb, path, page, params: {})
-      send(verb.downcase, path.sub(":page_id", page.id.to_s).sub(":id", page.id.to_s), params: params)
+      field = @jobs.price.id.to_s
+      path = path.sub(":page_id", page.id.to_s).sub(":field_id", field)
+      path = path.sub(":id", path.include?("/fields/") ? field : page.id.to_s)
+      send(verb.downcase, path, params: params)
     end
 end

@@ -1,0 +1,19 @@
+<%# The options a field type can take; each type keeps the ones it has and ignores the rest. %>
+<div class="field">
+  <%= label_tag "#{scope}[decimals]", "Decimal places (number, currency, percent)" %>
+  <%= number_field_tag "#{scope}[decimals]", options["decimals"], in: 0..10, class: "input input--short" %>
+  <p class="hint">Values are rounded to these places when saved. Empty: kept as entered.</p>
+</div>
+<div class="field">
+  <%= label_tag "#{scope}[symbol]", "Currency symbol" %>
+  <%= text_field_tag "#{scope}[symbol]", options["symbol"], maxlength: 5, placeholder: "$", class: "input input--short" %>
+</div>
+<div class="field field--check">
+  <%= hidden_field_tag "#{scope}[include_time]", "0", id: nil %>
+  <%= check_box_tag "#{scope}[include_time]", "1", options["include_time"] == true %>
+  <%= label_tag "#{scope}[include_time]", "Include a time, in UTC (date)" %>
+</div>
+<div class="field">
+  <%= label_tag choices_name, "Choices, one per line (single and multi select)" %>
+  <%= text_area_tag choices_name, Array(options["choices"]).map { it["name"] }.join("\n"), rows: 4, class: "input" %>
+</div>

@@ -8,11 +8,13 @@ class Pages::MovesController < ApplicationController
   # The dialog browses one branch at a time (BRANCH_SIZE pages per batch),
   # starting from the page's own parent, so it never loads the whole workspace.
   def edit
+    raise ActiveRecord::RecordNotFound if @page.row? # a row moves within its table, by position
+
     @within = find_parent(:view, params.key?(:within) ? params[:within] : @page.parent_id)
     @batch = [ params[:batch].to_i, 1 ].max
     @pages = access.children_of(@within).where.not(id: @page.id)
       .offset((@batch - 1) * Page::BRANCH_SIZE).limit(Page::BRANCH_SIZE + 1).to_a
-    @can_move_here = @within != @page && access.allow?(:edit, @within)
+    @can_move_here = @within != @page && (@within.nil? || @within.page?) && access.allow?(:edit, @within)
     siblings = access.children_of(@page.parent)
     @previous = siblings.where("(position, id) < (?, ?)", @page.position, @page.id).reorder(position: :desc, id: :desc).first
     @later = siblings.where("(position, id) > (?, ?)", @page.position, @page.id).limit(2).to_a
@@ -20,6 +22,8 @@ class Pages::MovesController < ApplicationController
   end
 
   def update
+    return move_row if @page.row?
+
     parent = find_parent(:edit, params[:parent_id])
     @page.move_to(parent: parent, before: before_in(parent))
     respond_to do |format|
@@ -34,6 +38,16 @@ class Pages::MovesController < ApplicationController
   end
 
   private
+    # A row moves just before another row of its table (before_id; none means last).
+    def move_row
+      before = Page.rows.find_by(id: params[:before_id], parent_id: @page.parent_id) if params[:before_id].present?
+      Rows::Write.new(Current.member).move(@page, before: before)
+      respond_to do |format|
+        format.html { redirect_to @page, notice: "#{@page.name} is moved." }
+        format.json { head :no_content }
+      end
+    end
+
     def set_page
       @page = find_page(:edit, params[:page_id])
     end

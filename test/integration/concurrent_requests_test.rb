@@ -11,7 +11,7 @@ class ConcurrentRequestsTest < ActionDispatch::IntegrationTest
   teardown do
     ActionText::RichText.delete_all
     Page.update_all(parent_id: nil)
-    [ Session, Invite, PasswordReset, Page, Member ].each(&:delete_all)
+    [ Session, Invite, PasswordReset, Change, Field, Page, Member ].each(&:delete_all)
     ActiveRecord::FixtureSet.reset_cache
     ActiveRecord::FixtureSet.create_fixtures(self.class.fixture_paths.first, %w[members pages])
   end
@@ -65,6 +65,30 @@ class ConcurrentRequestsTest < ActionDispatch::IntegrationTest
     assert_equal positions.uniq, positions, "no two siblings share a position"
     assert_equal 7, positions.size
     assert_equal positions.sort, positions
+  end
+
+  test "members saving different fields of one row at once, from the same page load, both keep their change" do
+    jobs = create_jobs_table
+    notes = add_field(jobs.table, "Notes", "text")
+    edits = [ [ :owner, { jobs.price.key => "1500" } ], [ :editor, { jobs.status.key => jobs.done } ],
+              [ :owner, { notes.key => "Check the gutters" } ] ]
+    browsers = edits.map do |member, _|
+      open_session.tap { it.post session_path, params: { email: members(member).email, password: SessionTestHelper::PASSWORD } }
+    end
+    expected = jobs.roof.values.to_json
+    # Each form sends every field as the member saw it, with their one change.
+    forms = edits.map { |_, change| jobs.roof.values.merge(change) }
+
+    statuses = at_once(3) do |i|
+      browsers[i].patch page_values_path(jobs.roof), params: { values: forms[i], expected: expected }
+      browsers[i].response.status
+    end
+
+    assert_equal [ 302 ], statuses.uniq
+    values = Page.find(jobs.roof.id).values
+    assert_equal [ 1500, jobs.done, "Check the gutters" ], values.values_at(jobs.price.key, jobs.status.key, notes.key)
+    assert_equal 1, Change.where(page: jobs.roof, field_key: notes.key).count
+    assert_equal 2, Change.where(page: jobs.roof, field_key: jobs.price.key).count, "added, then changed once"
   end
 
   private

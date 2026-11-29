@@ -33,8 +33,9 @@ module FileAccess
       end
     end
 
-    # A file in a page body may be seen by whoever may view that page. One
-    # not yet saved in any body (just uploaded) only by a member who can upload.
+    # A file in a page body, or in a row's attachment field, may be seen by
+    # whoever may view that page. One not yet saved anywhere (just uploaded)
+    # only by a member who can upload.
     # A resized image is a blob of its own, held by a variant record of the original.
     def viewable?(access, blob)
       return false unless blob
@@ -43,7 +44,10 @@ module FileAccess
       records = records.flat_map { it.is_a?(ActiveStorage::VariantRecord) ? it.blob.attachments.map(&:record) : it }
       return access.allow?(:edit, nil) if records.empty?
 
-      records.any? { it.is_a?(ActionText::RichText) && it.record.is_a?(Page) && access.allow?(:view, it.record) }
+      records.any? do |record|
+        page = record.is_a?(ActionText::RichText) ? record.record : record
+        page.is_a?(Page) && access.allow?(:view, page)
+      end
     end
 
     # The blob behind a disk URL; a variant's key starts "variants/<blob key>/".

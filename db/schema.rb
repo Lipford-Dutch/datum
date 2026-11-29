@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_185018) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_192001) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -47,6 +47,31 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_185018) do
     t.bigint "blob_id", null: false
     t.string "variation_digest", null: false
     t.index ["blob_id", "variation_digest"], name: "index_active_storage_variant_records_uniqueness", unique: true
+  end
+
+  create_table "changes", force: :cascade do |t|
+    t.integer "page_id", null: false
+    t.string "field_key", null: false
+    t.text "old_value"
+    t.text "new_value"
+    t.integer "member_id", null: false
+    t.datetime "created_at", null: false
+    t.index ["member_id"], name: "index_changes_on_member_id"
+    t.index ["page_id", "created_at"], name: "index_changes_on_page_id_and_created_at"
+  end
+
+  create_table "fields", force: :cascade do |t|
+    t.integer "table_id", null: false
+    t.string "key"
+    t.string "name", null: false
+    t.string "type", null: false
+    t.integer "position", default: 0, null: false
+    t.boolean "primary", default: false, null: false
+    t.text "options", default: "{}", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "table_id, lower(name)", name: "index_fields_on_table_id_and_lower_name", unique: true
+    t.index ["table_id", "key"], name: "index_fields_on_table_id_and_key", unique: true
   end
 
   create_table "invites", force: :cascade do |t|
@@ -119,6 +144,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_185018) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "changes", "members"
+  add_foreign_key "changes", "pages"
+  add_foreign_key "fields", "pages", column: "table_id"
   add_foreign_key "invites", "members"
   add_foreign_key "invites", "members", column: "created_by_id"
   add_foreign_key "pages", "members", column: "created_by_id"
