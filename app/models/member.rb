@@ -27,10 +27,13 @@ class Member < ApplicationRecord
   scope :owners, -> { where(role: "owner") }
 
   # First run: creates the owner, only while the workspace has no members.
+  # Reads uncached: the request has already asked the same question, and a
+  # cached answer from before the IMMEDIATE transaction would let two
+  # setups at once both through.
   def self.set_up_owner(attributes)
     member = new(attributes.merge(role: "owner"))
     transaction do
-      raise AlreadySetUp if exists?
+      raise AlreadySetUp if uncached { exists? }
       member.save
     end
     member
@@ -53,11 +56,13 @@ class Member < ApplicationRecord
 
   def change_role(new_role) = update(role: new_role)
 
-  # Keeps the record (the change log points at it) and ends every session.
+  # Keeps the record (the change log points at it), ends every session and
+  # revokes any reset link, so none works again after reactivation.
   def deactivate
     transaction do
       update(deactivated_at: Time.current) or raise ActiveRecord::Rollback
       sessions.destroy_all
+      password_resets.usable.update_all(revoked_at: Time.current)
       true
     end || false
   end
@@ -85,11 +90,12 @@ class Member < ApplicationRecord
     # The workspace always keeps one active owner. This runs inside the save's
     # transaction, which SQLite begins IMMEDIATE, so two requests that would
     # each remove one of the last two owners are checked one after the other.
+    # Uncached, so the answer comes from inside that transaction.
     def keeps_an_active_owner
       was_active_owner = role_was == "owner" && deactivated_at_was.nil?
       return unless was_active_owner && !(role == "owner" && deactivated_at.nil?)
 
-      unless Member.active.owners.where.not(id: id).exists?
+      unless Member.uncached { Member.active.owners.where.not(id: id).exists? }
         errors.add(:base, "The workspace needs at least one active owner")
       end
     end

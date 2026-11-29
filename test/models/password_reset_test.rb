@@ -39,6 +39,13 @@ class PasswordResetTest < ActiveSupport::TestCase
     assert_raises(OneTimeLink::Unusable) { @reset.redeem(password: NEW_PASSWORD, password_confirmation: NEW_PASSWORD) }
   end
 
+  test "a link made before deactivation does not work after reactivation" do
+    @member.deactivate
+    @member.reactivate
+    assert_not @reset.reload.usable?
+    assert_raises(OneTimeLink::Unusable) { @reset.redeem(password: NEW_PASSWORD, password_confirmation: NEW_PASSWORD) }
+  end
+
   test "the database holds a digest, never the token" do
     assert_nil PasswordReset.find(@reset.id).token
     assert_not_equal @reset.token, @reset.token_digest

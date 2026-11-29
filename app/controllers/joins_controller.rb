@@ -1,6 +1,7 @@
 # Opening an invite link: the new member gives a name, email and password.
 class JoinsController < ApplicationController
   allow_unauthenticated_access
+  limit_tries only: :create, by: -> { Invite.digest(params[:token]) }, redirect: -> { new_session_path }
   before_action :set_invite
   rescue_from OneTimeLink::Unusable, with: :render_unusable
   layout "signed_out"

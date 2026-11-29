@@ -6,7 +6,7 @@ class PasswordResetsTest < ActionDispatch::IntegrationTest
 
   setup do
     @reset = members(:editor).password_resets.create!(created_by: members(:owner))
-    @link = password_reset_path(@reset.token)
+    @link = password_reset_path(token: @reset.token)
   end
 
   test "a reset link works once and ends the member's other sessions" do
@@ -16,13 +16,13 @@ class PasswordResetsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#sidebar", false
 
-    patch @link, params: { member: NEW }
+    patch password_reset_path, params: { token: @reset.token, member: NEW }
     assert_redirected_to root_path
     follow_redirect!
     assert_response :success, "signed in with the new password"
     assert_not Session.exists?(other_session.id)
 
-    patch @link, params: { member: NEW }
+    patch password_reset_path, params: { token: @reset.token, member: NEW }
     assert_response :gone
     assert_select "h1", "This reset link no longer works"
 
@@ -37,8 +37,20 @@ class PasswordResetsTest < ActionDispatch::IntegrationTest
   end
 
   test "a refused password keeps the link working" do
-    patch @link, params: { member: { password: "short", password_confirmation: "short" } }
+    patch password_reset_path, params: { token: @reset.token, member: { password: "short", password_confirmation: "short" } }
     assert_response :unprocessable_entity
+    assert @reset.reload.usable?
+  end
+
+  test "resetting is rate limited per link, whatever the client address" do
+    10.times do |i|
+      patch password_reset_path, params: { token: @reset.token, member: { password: "short", password_confirmation: "short" } },
+        headers: { "X-Forwarded-For" => "203.0.113.#{i + 1}" }
+      assert_response :unprocessable_entity
+    end
+    patch password_reset_path, params: { token: @reset.token, member: NEW }, headers: { "X-Forwarded-For" => "198.51.100.1" }
+    assert_redirected_to new_session_path
+    assert_match(/Too many attempts/, flash[:alert])
     assert @reset.reload.usable?
   end
 end

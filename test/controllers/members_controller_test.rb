@@ -76,7 +76,8 @@ class MembersControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
 
     link = css_select(".link-box input").first["value"]
-    token = link[%r{/reset/([^/?]+)\z}, 1]
+    token = Rack::Utils.parse_query(URI(link).query).fetch("token")
+    assert_equal "/reset", URI(link).path
     assert_equal members(:editor), PasswordReset.find_by_token(token).member
 
     get members_path

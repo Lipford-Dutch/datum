@@ -7,7 +7,7 @@ class SetupsControllerTest < ActionDispatch::IntegrationTest
   test "with no members, every page sends the visitor to /setup" do
     Member.delete_all
 
-    [ root_path, new_session_path, members_path, account_path, "/join/anything", "/reset/anything" ].each do |path|
+    [ root_path, new_session_path, members_path, account_path, "/join?token=anything", "/reset?token=anything" ].each do |path|
       get path
       assert_redirected_to setup_path, "#{path} should go to setup"
     end

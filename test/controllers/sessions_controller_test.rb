@@ -52,6 +52,21 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as members(:editor)
   end
 
+  test "sign-in is rate limited per email, whatever the client address" do
+    10.times do |i|
+      post session_path, params: { email: "eddie@example.com", password: "guess #{i}" },
+        headers: { "X-Forwarded-For" => "203.0.113.#{i + 1}" }
+    end
+    post session_path, params: { email: " Eddie@Example.com ", password: PASSWORD }, headers: { "X-Forwarded-For" => "198.51.100.1" }
+
+    assert_match(/Too many attempts/, flash[:alert])
+    get root_path
+    assert_redirected_to new_session_path
+
+    post session_path, params: { email: "vera@example.com", password: PASSWORD }, headers: { "X-Forwarded-For" => "198.51.100.2" }
+    assert_redirected_to root_url, "another member is not held off"
+  end
+
   test "the session cookie is HttpOnly, SameSite=Lax and lasts 30 days" do
     sign_in_as members(:editor)
 

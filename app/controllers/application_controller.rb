@@ -1,7 +1,9 @@
 class ApplicationController < ActionController::Base
+  include NullByteRefusal
   include FirstRun
   include Authentication
   include RoleRequired
+  include RateLimited
 
   # Only allow modern browsers supporting webp images, web push, badges, import maps, CSS nesting, and CSS :has.
   allow_browser versions: :modern

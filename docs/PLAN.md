@@ -76,7 +76,7 @@ Decided on 2026-11-29.
 | 25 | Export any view to CSV; export the whole workspace as files | v1 | M13 | |
 | 26 | Search over pages and rows | v1 | M13 | SQLite FTS5 |
 | 27 | Phone layout and installable web app | v1 | M14 | 16px inputs, 44px tap targets (`DESIGN.md` §6) |
-| 28 | Jobs tracker demo workspace, Docker image and compose file, backup and restore, install guide | v1 | M15 | |
+| 28 | Jobs tracker demo workspace, Docker image and compose file, backup and restore, install guide | v1 | M15 | Deployment must set trusted proxies so `request.remote_ip` is the real client address (the sign-in rate limits key on it) |
 | 29 | Checklists in a page body | Later | | Waits on Lexxy or an extension of ours |
 | 30 | A full block editor; several cursors typing in one paragraph | Later | | |
 | 31 | Many workspaces in one install | Later | | |
@@ -134,18 +134,28 @@ Rules that hold the design together:
 - `owner?`, `editor?` and `viewer?` mean "at least": an owner is also an
   editor and a viewer. All three are false for a deactivated member.
   `require_role :owner` in a controller answers 404 to anyone below it.
-- The workspace always keeps one active owner. The check runs inside the
-  save's transaction, which SQLite begins `IMMEDIATE`, so two requests at
-  once are checked one after the other.
+- The workspace always keeps one active owner, and first-run setup makes
+  only one. Both checks run inside a transaction, which SQLite begins
+  `IMMEDIATE`, and read uncached: the request's query cache could otherwise
+  answer from before the transaction, and two requests at once would both
+  pass.
 - Sessions end after 30 days without use (`last_active_at`, touched at most
   hourly) and at once when the member is deactivated. The cookie is signed,
   HttpOnly, SameSite=Lax, and Secure over HTTPS.
-- Sign-in is rate limited to 10 tries in 3 minutes from one address. A wrong
-  email, a wrong password and a deactivated member get the same message.
+- Sign-in is rate limited to 10 tries in 3 minutes from one address and,
+  separately, 10 tries in 3 minutes for one email, so a forged
+  `X-Forwarded-For` does not get round it; joining and resetting are limited
+  the same way per address and per link. The per-email limit can hold off a
+  real member for 3 minutes; that is accepted. A wrong email, a wrong
+  password and a deactivated member get the same message.
+- Invite and reset links carry their token as `?token=`, never in the path,
+  so the log's filtered path masks it.
+- A request with a null byte in any parameter gets 400 before anything else
+  runs.
 - Invite links (7 days) and password reset links (24 hours, made by an owner
   on the members page) work once. Only a SHA-256 digest of the token is
   stored, so a link is shown once, when it is made; a member's new reset link
-  revokes the earlier one. A used, expired or revoked link answers 410 with
+  revokes the earlier one, and so does deactivating the member. A used, expired or revoked link answers 410 with
   a plain page. Nothing sends email; there is no self-service reset.
 - Passwords are at least 12 characters.
 

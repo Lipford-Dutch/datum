@@ -1,6 +1,7 @@
 # Opening a password reset link an owner made: the member sets a new password.
 class PasswordResetsController < ApplicationController
   allow_unauthenticated_access
+  limit_tries only: :update, by: -> { PasswordReset.digest(params[:token]) }, redirect: -> { new_session_path }
   before_action :set_password_reset
   rescue_from OneTimeLink::Unusable, with: :render_unusable
   layout "signed_out"

@@ -65,3 +65,21 @@ class BinDatumMemberTest < ActiveSupport::TestCase
       [ status, out.string, err.string ]
     end
 end
+
+# A password set on the command line is used exactly as typed, spaces and
+# all, and the web sign-in form takes it unchanged. Neither strips it.
+class BinDatumPasswordSpacesTest < ActionDispatch::IntegrationTest
+  test "a password with surrounding spaces set by member add signs in through the form unchanged" do
+    password = "  spaced out password  "
+    out, err = StringIO.new, StringIO.new
+    status = Datum::MemberAdd.new(%w[--name Sam --email sam@example.com --role viewer],
+      stdin: StringIO.new("#{password}\n"), stdout: out, stderr: err).run
+    assert_equal 0, status, err.string
+
+    post session_path, params: { email: "sam@example.com", password: password.strip }
+    assert_redirected_to new_session_path, "the stripped password is a different password"
+
+    post session_path, params: { email: "sam@example.com", password: password }
+    assert_redirected_to root_url
+  end
+end

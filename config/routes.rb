@@ -2,10 +2,10 @@ Rails.application.routes.draw do
   resource :setup, only: %i[ show create ]
   resource :session, only: %i[ new create destroy ]
 
-  get  "join/:token", to: "joins#show", as: :join
-  post "join/:token", to: "joins#create"
-  get  "reset/:token", to: "password_resets#show", as: :password_reset
-  patch "reset/:token", to: "password_resets#update"
+  # One-time links carry their token as ?token=, never in the path, so the
+  # log's filtered path masks it ("token" is a filtered parameter).
+  resource :join, only: %i[ show create ]
+  resource :password_reset, only: %i[ show update ], path: "reset"
 
   # Owners only. Invites come first so /members/invites is not read as a member id.
   namespace :members do

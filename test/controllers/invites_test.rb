@@ -6,66 +6,85 @@ class InvitesTest < ActionDispatch::IntegrationTest
               password_confirmation: "correct horse battery" }.freeze
 
   test "an owner creates an invite link that works once" do
-    link = create_invite("viewer")
+    token = create_invite("viewer")
     sign_out
 
-    get link
+    get join_path(token: token)
     assert_response :success
     assert_select "#sidebar", false
     assert_select "p", /invited as viewer/
 
-    post link, params: { member: DETAILS }
+    post join_path, params: { token: token, member: DETAILS }
     assert_redirected_to root_path
     follow_redirect!
     assert_response :success, "the new member is signed in"
     assert Member.find_by(email: "nina@example.com").viewer?
     sign_out
 
-    get link
+    get join_path(token: token)
     assert_response :gone
     assert_select "h1", "This invite link no longer works"
-    post link, params: { member: DETAILS.merge(email: "second@example.com") }
+    post join_path, params: { token: token, member: DETAILS.merge(email: "second@example.com") }
     assert_response :gone
     assert_not Member.exists?(email: "second@example.com")
   end
 
   test "an invite link does not work after 7 days" do
-    link = create_invite("editor")
+    token = create_invite("editor")
     travel 7.days + 1.minute
 
-    get link
+    get join_path(token: token)
     assert_response :gone
     assert_select "h1", "This invite link no longer works"
   end
 
   test "a revoked invite link does not work" do
-    link = create_invite("editor")
+    token = create_invite("editor")
     delete members_invite_path(Invite.last)
     assert_redirected_to members_path
 
-    get link
+    get join_path(token: token)
     assert_response :gone
   end
 
   test "a link that never existed gets the same plain message" do
-    get join_path("made-up-token")
+    get join_path(token: "made-up-token")
+    assert_response :gone
+    get join_path
     assert_response :gone
     assert_select "h1", "This invite link no longer works"
   end
 
   test "invalid details show the form again and keep the link working" do
-    link = create_invite("editor")
+    token = create_invite("editor")
 
-    post link, params: { member: DETAILS.merge(password: "short", password_confirmation: "short") }
+    post join_path, params: { token: token, member: DETAILS.merge(password: "short", password_confirmation: "short") }
     assert_response :unprocessable_entity
     assert_select ".flash--alert", /Password is too short/
     assert Invite.last.usable?
   end
 
-  test "the stored invite holds no copy of the token" do
-    link = create_invite("editor")
-    token = link.split("/").last
-    assert_not Invite.pluck(:token_digest).include?(token)
+  test "the invite link carries its token as a query parameter" do
+    sign_in_as members(:owner)
+    post members_invites_path, params: { invite: { role: "editor" } }
+    link = URI(flash[:link])
+    assert_equal "/join", link.path
+    assert_match(/\Atoken=[\w-]{40,}\z/, link.query)
+  end
+
+  test "joining is rate limited per link, whatever the client address" do
+    token = create_invite("editor")
+    sign_out
+    bad = DETAILS.merge(password: "short", password_confirmation: "short")
+
+    10.times do |i|
+      post join_path, params: { token: token, member: bad }, headers: { "X-Forwarded-For" => "203.0.113.#{i + 1}" }
+      assert_response :unprocessable_entity
+    end
+    post join_path, params: { token: token, member: DETAILS }, headers: { "X-Forwarded-For" => "198.51.100.1" }
+    assert_redirected_to new_session_path
+    assert_match(/Too many attempts/, flash[:alert])
+    assert_not Member.exists?(email: DETAILS[:email])
   end
 
   private
@@ -73,6 +92,6 @@ class InvitesTest < ActionDispatch::IntegrationTest
       sign_in_as members(:owner)
       post members_invites_path, params: { invite: { role: role } }
       assert_redirected_to members_path
-      URI(flash[:link]).path
+      Rack::Utils.parse_query(URI(flash[:link]).query).fetch("token")
     end
 end
