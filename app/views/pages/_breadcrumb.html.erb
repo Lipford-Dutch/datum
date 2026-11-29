@@ -1,7 +1,9 @@
-<% if page.ancestors.any? %>
+<%# Only the pages above it this member may see: a restricted one is not named. %>
+<% ancestors = access.visible_ancestors(page) %>
+<% if ancestors.any? %>
   <nav class="breadcrumb" aria-label="Breadcrumb">
     <ol class="breadcrumb__list">
-      <% page.ancestors.each do |ancestor| %>
+      <% ancestors.each do |ancestor| %>
         <li><%= link_to page_path(ancestor), class: "breadcrumb__link" do %><span data-page-name="<%= ancestor.id %>"><%= ancestor.name %></span><% end %></li>
       <% end %>
     </ol>

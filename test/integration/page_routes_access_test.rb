@@ -5,7 +5,10 @@ require "test_helper"
 # without editing this test.
 class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   PAGE_CONTROLLERS = %w[ home pages pages/trees pages/children pages/bodies pages/moves trashes trash/pages trash/restorations
-    tables pages/fields pages/fields/retypes pages/fields/moves pages/rows pages/values ].freeze
+    tables pages/fields pages/fields/retypes pages/fields/moves pages/rows pages/values
+    pages/sharings pages/shares pages/public_links ].freeze
+  # Signed out, through a public link's token; never a member's controls.
+  PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
     members/reset_links accounts accounts/passwords rails/health ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
@@ -13,7 +16,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.
-  EDIT_SCREENS = %w[ pages/moves#edit pages/fields#edit pages/fields/retypes#edit ].freeze
+  EDIT_SCREENS = %w[ pages/moves#edit pages/fields#edit pages/fields/retypes#edit pages/sharings#show ].freeze
   # For a browser, the rows' JSON endpoint sends it to the table page.
   REDIRECTS = %w[ pages/rows#index ].freeze
 
@@ -32,7 +35,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   end
 
   test "every route belongs to a page controller or to a known other one" do
-    unknown = @route_list.map { it[2] }.uniq - PAGE_CONTROLLERS - OTHER_CONTROLLERS
+    unknown = @route_list.map { it[2] }.uniq - PAGE_CONTROLLERS - PUBLIC_CONTROLLERS - OTHER_CONTROLLERS
     assert_empty unknown, "classify these controllers in this test"
     assert_operator page_routes.size, :>=, 27
   end
@@ -105,6 +108,25 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     page_routes.each do |verb, path, controller, _action|
       request_route(verb, path, target_for(controller))
       assert_redirected_to new_session_url, "#{verb} #{path}"
+    end
+  end
+
+  test "every public route asks Access and answers 404 without a link that reaches the page" do
+    other = Sharing.new(members(:owner), pages(:projects)).create_link
+    public_routes = @route_list.select { PUBLIC_CONTROLLERS.include?(it[2]) }
+    assert_operator public_routes.size, :>=, 3
+
+    [ nil, "not-a-token", other.token ].each do |token|
+      public_routes.each do |verb, path, _controller, action|
+        checks = 0
+        ActiveSupport::Notifications.subscribed(->(*) { checks += 1 }, "check.access") do
+          send(verb.downcase, path.sub(":id", pages(:handbook).id.to_s), params: { token: token }.compact)
+        end
+        # The link's own page opens at /public; Handbook is not under it.
+        expected = token == other.token && !path.include?(":id") ? :success : :not_found
+        assert_response expected, "#{verb} #{path} with #{token.inspect}"
+        assert_operator checks, :>, 0, "#{action} did not ask Access" if token && path.include?(":id")
+      end
     end
   end
 

@@ -1,0 +1,16 @@
+<%# A file in a body seen through a public link: served through the link, never by a bare file URL. %>
+<% url = public_file_path(blob.signed_id, token: params[:token]) %>
+<figure class="attachment attachment--<%= blob.image? ? "preview" : "file" %> attachment--<%= blob.filename.extension %>">
+  <% if blob.image? %>
+    <%= image_tag url, alt: blob.try(:caption).presence || blob.filename.to_s %>
+  <% end %>
+
+  <figcaption class="attachment__caption">
+    <% if caption = blob.try(:caption) %>
+      <%= caption %>
+    <% else %>
+      <%= link_to blob.filename.to_s, public_file_path(blob.signed_id, token: params[:token], disposition: "attachment"), class: "attachment__name" %>
+      <span class="attachment__size"><%= number_to_human_size blob.byte_size %></span>
+    <% end %>
+  </figcaption>
+</figure>

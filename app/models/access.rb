@@ -1,24 +1,69 @@
-# The one access check for pages: may this member view, or edit, this page?
-# Every controller action for pages, and later the API, MCP, forms and public
-# links, asks here and nowhere else. It walks up the tree from the page, so a
-# share on an ancestor or a public link (M9) can decide the answer without
-# any caller changing.
+# The one access check for pages: may this member, or this public link, view
+# or edit this page? Every controller action for pages, the files, the live
+# updates, and later the API, MCP and forms ask here and nowhere else.
 #
-# In M2 the answer comes from the role (a viewer may view; an editor or owner
-# may view and edit) and from the trash: a page in the trash, or under a page
-# in the trash, is visible only in the trash.
+# The role decides first: a viewer may view; an editor or owner may view and
+# edit; a deactivated member nothing. Then the nearest restricted page on the
+# way up from the page (the page itself included) decides who gets in: only
+# members with a share on it, at the share's level capped by their role.
+# Owners always get in. A page with no restricted page above it is open.
+#
+# A public link (a Share with a token) lets anyone holding it view its page
+# and everything under it, except what is restricted below the linked page.
+# It never edits.
+#
+# A page in the trash, or under one, is visible only in the trash.
 class Access
   LEVELS = %i[view edit].freeze
 
-  # Raised by the objects that change data (Rows::Write, Fields::Shape) when
-  # the member may not; controllers have already answered 404 by then.
+  # Raised by the objects that change data (Rows::Write, Fields::Shape,
+  # Sharing) when the member may not; controllers have already answered 404.
   class Denied < StandardError; end
 
-  attr_reader :member
+  # The pages a member cannot see at a level: each restricted page they have
+  # no share on (at that level), and everything under it that is not
+  # restricted itself (a restricted page below decides for its own part).
+  # Walked down from the restricted pages along parent_id, so it costs what
+  # those pages hold, not what the workspace holds, and never steps into a
+  # table's rows: a row follows its table. Pages nest at most
+  # Page::Tree::MAX_DEPTH deep, so the walk is that deep at most; WALK_LIMIT
+  # only guards against bad data.
+  HIDDEN_IDS = <<~SQL.squish
+    WITH RECURSIVE hidden(id, depth) AS (
+      SELECT pages.id, 1 FROM pages
+      WHERE pages.restricted AND pages.id NOT IN (
+        SELECT shares.page_id FROM shares WHERE shares.member_id = :member_id AND shares.level IN (:levels))
+      UNION ALL
+      SELECT pages.id, hidden.depth + 1 FROM pages JOIN hidden ON pages.parent_id = hidden.id
+      WHERE pages.kind != 'row' AND NOT pages.restricted AND hidden.depth < #{Page::Tree::WALK_LIMIT}
+    )
+    SELECT id FROM hidden
+  SQL
 
-  def initialize(member)
+  attr_reader :member, :link
+
+  # member: who is asking (nil: nobody signed in). link: a public link that
+  # is switched on (Share.find_link), for a visitor holding its token.
+  def initialize(member, link: nil)
     @member = member
+    @link = link
     @checked = false
+  end
+
+  # The nearest restricted page on the way up from page (itself included),
+  # whose shares decide who gets in; nil when the page is open.
+  def self.decider(page) = page&.path&.find(&:restricted?)
+
+  # The active members who may view page: who a live update about it may
+  # reach. A scope, so it costs one query whatever the number of members.
+  def self.members_who_may_view(page)
+    path = page.self_and_ancestors
+    return Member.none if path.empty? || !path.last.parent_id.nil? || path.any?(&:trashed?)
+
+    decider = path.find(&:restricted?)
+    return Member.active unless decider
+
+    Member.active.where(role: "owner").or(Member.active.where(id: Share.where(page_id: decider.id).for_members.select(:member_id)))
   end
 
   # level: :view or :edit. page: a Page, or nil for the top level of the
@@ -33,28 +78,60 @@ class Access
     return false unless whole?(path)
 
     if trashed
-      page&.trashed? && role_allows?(:edit, path)
+      page&.trashed? && grants?(:edit, path)
     else
-      path.none?(&:trashed?) && role_allows?(level, path)
+      path.none?(&:trashed?) && grants?(level, path)
     end
+  end
+
+  # The ancestors of page this member or link may view, top level first:
+  # what a breadcrumb may name. Read from the page's path, asking once per
+  # restricted page on it, not once per ancestor.
+  def visible_ancestors(page)
+    checked!
+    path = page.path
+    return [] unless whole?(path)
+
+    memo = {}
+    path.each_index.drop(1).select { |i| path.drop(i).none?(&:trashed?) && grants?(:view, path.drop(i), memo) }.map { path[it] }.reverse
+  end
+
+  # May see this stored file: it is held (in a body, or a row's attachment
+  # field) by a page this member or link may view. A file held by nothing
+  # yet (just uploaded) only by a member who may add pages, unless held_only.
+  def allow_file?(blob, held_only: false)
+    checked!
+    return false unless blob
+
+    holders = holders_of(blob)
+    return !held_only && allow?(:edit, nil) if holders.empty?
+
+    holders.any? { it.is_a?(Page) && allow?(:view, it) }
   end
 
   # The pages outside the trash this member may see.
   def visible
     checked!
-    role_allows?(:view, []) ? Page.live : Page.none
+    return Page.none unless member&.viewer?
+
+    member.owner? ? Page.live : Page.live.where("pages.id NOT IN (#{HIDDEN_IDS})", hidden_binds(:view))
   end
 
-  # The live children of parent (nil: the top level) this member may see, in
-  # order. Rows are not among them: a table lists its rows through rows_of.
+  # The live children of parent (nil: the top level) this member or link may
+  # see, in order. A restricted child is among them only for an owner or a
+  # member with a share on it. Rows are not among them: a table lists its
+  # rows through rows_of.
   def children_of(parent)
     return Page.none unless allow?(:view, parent)
 
-    Page.untrashed.not_rows.where(parent_id: parent&.id).ordered
+    children = Page.untrashed.not_rows.where(parent_id: parent&.id).ordered
+    return children if member&.owner?
+
+    children.where(restricted: false).or(children.where(id: shares(:view).select(:page_id)))
   end
 
-  # The live rows of a table this member may see. Asked once, for the table:
-  # rows follow their table, so no row is walked on its own.
+  # The live rows of a table this member or link may see. Asked once, for
+  # the table: rows follow their table, so no row is walked on its own.
   def rows_of(table)
     return Page.none unless table&.table? && allow?(:view, table)
 
@@ -62,9 +139,14 @@ class Access
   end
 
   # The trashed pages this member could edit: what the trash screen lists.
+  # A row trashed on its own follows its table.
   def trashed
     checked!
-    role_allows?(:edit, []) ? Page.trashed : Page.none
+    return Page.none unless member&.editor?
+    return Page.trashed if member.owner?
+
+    Page.trashed.where("pages.id NOT IN (#{HIDDEN_IDS})", hidden_binds(:edit))
+      .where("pages.kind != 'row' OR pages.parent_id NOT IN (#{HIDDEN_IDS})", hidden_binds(:edit))
   end
 
   # True once any question has been asked (controllers verify it).
@@ -77,12 +159,52 @@ class Access
       path.empty? || path.last.parent_id.nil?
     end
 
-    # path is the page and its ancestors, nearest first; M9 reads shares from it.
-    def role_allows?(level, _path)
+    # path is the page and its ancestors, nearest first.
+    # memo: share answers already read in this question, by page id.
+    def grants?(level, path, memo = {})
+      member_grants?(level, path, memo) || link_grants?(level, path)
+    end
+
+    def member_grants?(level, path, memo)
+      return false unless role_allows?(level)
+      return true if member.owner?
+
+      decider = path.find(&:restricted?)
+      decider.nil? || memo.fetch(decider.id) { memo[decider.id] = shares(level).exists?(page_id: decider.id) }
+    end
+
+    # A link views its own page and what is under it, up to the first
+    # restricted page below it. The link was found switched on for this request.
+    def link_grants?(level, path)
+      return false unless level == :view && link
+
+      index = path.index { it.id == link.page_id }
+      index.present? && path.first(index).none?(&:restricted?)
+    end
+
+    def role_allows?(level)
       case level
       when :view then member&.viewer? || false
       when :edit then member&.editor? || false
       end
+    end
+
+    # This member's shares that let them in at level (an edit share also lets them view).
+    def shares(level)
+      return Share.none unless member
+
+      Share.where(member_id: member.id, level: level == :edit ? %w[edit] : Share::LEVELS)
+    end
+
+    def hidden_binds(level)
+      { member_id: member.id, levels: level == :edit ? %w[edit] : Share::LEVELS }
+    end
+
+    # The records holding a blob; a resized image is held through the original.
+    def holders_of(blob)
+      records = blob.attachments.map(&:record)
+      records = records.flat_map { it.is_a?(ActiveStorage::VariantRecord) ? it.blob.attachments.map(&:record) : it }
+      records.map { it.is_a?(ActionText::RichText) ? it.record : it }
     end
 
     def checked!

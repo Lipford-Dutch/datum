@@ -10,7 +10,7 @@
   <nav class="breadcrumb" aria-label="Where to move">
     <ol class="breadcrumb__list">
       <li><%= link_to "Top level", edit_page_move_path(@page, within: ""), class: "breadcrumb__link", data: { turbo_frame: "page_move" } %></li>
-      <% (@within&.path || []).reverse_each do |place| %>
+      <% (@within ? access.visible_ancestors(@within) + [ @within ] : []).each do |place| %>
         <li><%= link_to place.name, edit_page_move_path(@page, within: place.id), class: "breadcrumb__link", data: { turbo_frame: "page_move" } %></li>
       <% end %>
     </ol>
@@ -18,11 +18,22 @@
 
   <% if @can_move_here %>
     <% here = @within ? "into #{@within.name}" : "to the top level" %>
+    <%# A move that changes who can see the page says so before the member confirms it. %>
+    <% if @sharing_notice.any? %>
+      <div class="notice" role="note" id="move-sharing-notice">
+        <p class="notice__title">Moving here changes who can see it.</p>
+        <% @sharing_notice.each do |sentence| %><p><%= sentence %></p><% end %>
+      </div>
+    <% end %>
+    <% confirmed = @sharing_notice.any? ? { sharing_confirmed: 1 } : {} %>
+    <% confirm = @sharing_notice.any? ? { data: { turbo_confirm: @sharing_notice.join(" ") } } : {} %>
     <div class="dialog__row">
       <%= button_to "Move here, last", page_move_path(@page), method: :patch, class: "button button--primary",
-            params: { parent_id: @within&.id, before_id: "" }, aria: { label: "Move #{here}, last" } %>
+            params: { parent_id: @within&.id, before_id: "", **confirmed }, form: confirm,
+            aria: { label: "Move #{here}, last", describedby: ("move-sharing-notice" if @sharing_notice.any?) } %>
       <%= button_to "Move here, first", page_move_path(@page), method: :patch, class: "button",
-            params: { parent_id: @within&.id, before_id: "first" }, aria: { label: "Move #{here}, first" } %>
+            params: { parent_id: @within&.id, before_id: "first", **confirmed }, form: confirm,
+            aria: { label: "Move #{here}, first", describedby: ("move-sharing-notice" if @sharing_notice.any?) } %>
     </div>
   <% end %>
 

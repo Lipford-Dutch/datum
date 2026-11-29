@@ -120,11 +120,13 @@ module Page::Tree
   # before, or last when before is nil or no longer a child of parent.
   # Raises InvalidMove for a parent that is the page itself, one of its
   # descendants, or in the trash, or one that would put the page or anything
-  # under it deeper than MAX_DEPTH.
-  def move_to(parent:, before: nil)
+  # under it deeper than MAX_DEPTH. A move that changes who can see the page
+  # (Sharing.move_notice) needs sharing_confirmed: the mover was told first.
+  def move_to(parent:, before: nil, sharing_confirmed: false)
     transaction do
       self.class.uncached do
         check_move_into(parent)
+        check_sharing_confirmed(parent) unless sharing_confirmed
         siblings = self.class.where(parent_id: parent&.id).where.not(id: id).ordered.to_a
         index = siblings.index { it.id == before&.id } || siblings.size
         siblings.insert(index, self)
@@ -153,6 +155,13 @@ module Page::Tree
       raise InvalidMove, "A page cannot move inside itself" if path.any? { it.id == id }
       raise InvalidMove, "A page cannot move into the trash" if path.any?(&:trashed?)
       raise InvalidMove, self.class.too_deep_message if path.size + subtree_height > MAX_DEPTH
+    end
+
+    def check_sharing_confirmed(parent)
+      notice = Sharing.move_notice(self, parent)
+      return if notice.empty?
+
+      raise InvalidMove, "Moving #{name} there changes who can see it. #{notice.join(" ")} Use Move to… to see this and confirm"
     end
 
     # A table counts its rows' level even while it has none.

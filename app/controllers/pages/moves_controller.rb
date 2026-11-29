@@ -15,6 +15,7 @@ class Pages::MovesController < ApplicationController
     @pages = access.children_of(@within).where.not(id: @page.id)
       .offset((@batch - 1) * Page::BRANCH_SIZE).limit(Page::BRANCH_SIZE + 1).to_a
     @can_move_here = @within != @page && (@within.nil? || @within.page?) && access.allow?(:edit, @within)
+    @sharing_notice = @can_move_here ? Sharing.move_notice(@page, @within) : []
     siblings = access.children_of(@page.parent)
     @previous = siblings.where("(position, id) < (?, ?)", @page.position, @page.id).reorder(position: :desc, id: :desc).first
     @later = siblings.where("(position, id) > (?, ?)", @page.position, @page.id).limit(2).to_a
@@ -25,7 +26,7 @@ class Pages::MovesController < ApplicationController
     return move_row if @page.row?
 
     parent = find_parent(:edit, params[:parent_id])
-    @page.move_to(parent: parent, before: before_in(parent))
+    @page.move_to(parent: parent, before: before_in(parent), sharing_confirmed: params[:sharing_confirmed].present?)
     respond_to do |format|
       format.html { redirect_to @page, notice: "#{@page.name} is moved." }
       format.json { head :no_content }

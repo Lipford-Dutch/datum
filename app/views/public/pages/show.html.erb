@@ -1,0 +1,20 @@
+<% content_for :title, "#{@page.name} · datum" %>
+
+<%= render "public/pages/breadcrumb", page: @page %>
+<h1 class="page-title"><%= @page.name %></h1>
+<%= render "public/pages/body", page: @page, empty: "This page is empty." %>
+
+<% if @children.any? %>
+  <section class="section" aria-labelledby="children-heading">
+    <h2 id="children-heading" class="section__title">Pages inside</h2>
+    <ul class="list">
+      <% @children.first(Page::BRANCH_SIZE).each do |child| %>
+        <li class="list__item"><%= link_to child.name, public_path_for(child) %></li>
+      <% end %>
+    </ul>
+    <nav class="pager" aria-label="More pages">
+      <%= link_to "Previous pages", public_path_for(@page, batch: @batch - 1), class: "button" if @batch > 1 %>
+      <%= link_to "More pages", public_path_for(@page, batch: @batch + 1), class: "button" if @children.size > Page::BRANCH_SIZE %>
+    </nav>
+  </section>
+<% end %>

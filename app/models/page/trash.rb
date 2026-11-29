@@ -63,6 +63,7 @@ module Page::Trash
         if row? && parent_gone?
           raise Page::Tree::InvalidMove, "Restore the table #{parent&.name} first: this row belongs to it"
         elsif parent_id && parent_gone?
+          Sharing.keep_restriction(self)
           self.parent = nil
           self.position = self.class.next_position(nil)
         end
@@ -79,7 +80,9 @@ module Page::Trash
         found = self.class.connection.select_rows(self.class.sanitize_sql([ SUBTREE_IDS, { id: id } ]))
         rows, pages = found.partition { it.last == "row" }
         ids = pages.sort_by { -it.second }.map(&:first)
-        self.class.trashed.not_rows.where(parent_id: ids).where.not(id: ids).update_all(parent_id: nil)
+        orphans = self.class.trashed.not_rows.where(parent_id: ids).where.not(id: ids)
+        orphans.each { Sharing.keep_restriction(it) }
+        orphans.update_all(parent_id: nil)
         destroy_rows_for_good(rows.map(&:first))
         self.class.where(id: ids).in_order_of(:id, ids).each do |page|
           page.rich_text_body&.embeds&.each(&:purge)
