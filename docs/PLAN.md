@@ -159,6 +159,66 @@ Rules that hold the design together:
   a plain page. Nothing sends email; there is no self-service reset.
 - Passwords are at least 12 characters.
 
+### Pages, the tree and the trash (settled in M2)
+
+- **The access check** is `Access.new(member)` (`app/models/access.rb`).
+  Its one question is `allow?(:view | :edit, page)`; `page` nil means the top
+  level (editing it means adding a page there), and `trashed: true` asks
+  about a page in the trash itself (restore, delete for good). It walks the
+  page and its ancestors (`Page#path`, one recursive query), which is where
+  M9 reads shares and public links. It also answers the lists: `visible`
+  (pages outside the trash), `children_of(parent)` (one sidebar branch) and
+  `trashed` (what the trash screen lists). In M2 the role decides: a viewer
+  may view, an editor or owner may view and edit, a deactivated member
+  nothing; a page in the trash or under one is visible only in the trash.
+- Page controllers include `PageAccess`: `find_page(level, id)` answers 404
+  when Access says no, never 403, and an action that finishes without asking
+  Access raises. `test/integration/page_routes_access_test.rb` reads the
+  route list, so a new page route is covered without editing it.
+- **Order among siblings** is `position`, then `id`, so two pages added at
+  once with the same position still sort one way. A move names the sibling
+  to land before (`before_id`; none means last; `first` means first) rather
+  than an index, and renumbers the siblings it lands among, inside an
+  IMMEDIATE transaction that reads uncached, so two moves at once apply one
+  after the other. A move under the page itself, a descendant, or a page in
+  the trash raises `Page::Tree::InvalidMove`, shown to the member as a sentence.
+- **Trash.** `trashed_at` is set on the page deleted only. A restore puts it
+  back under its parent, or last at the top level when the parent is gone or
+  in the trash. Deleting for good takes the page and everything under it
+  with their files; a descendant that was trashed on its own stays in the
+  trash at the top level until its own 30 days are up. `PurgeTrashJob` runs
+  daily at 3am (`config/recurring.yml`, production). Editors restore and
+  delete single pages for good; only owners empty the trash.
+- **Files** in a page body are streamed through the app
+  (`resolve_model_to_route = :rails_storage_proxy`), and every Active
+  Storage controller runs `FileAccess` first: signed in, and allowed to view
+  a page whose body holds the file. A file uploaded but not yet saved in a
+  body is served only to members who may add pages; only they may upload.
+- **Sidebar.** The tree loads once per visit to the app (the sidebar is
+  `data-turbo-permanent`) and each branch loads the first time it is
+  expanded, so thousands of pages cost nothing until opened. Every page can
+  expand (an empty one says so), which keeps the markup the same whether a
+  page has children or not. It follows the ARIA tree pattern with each page
+  link as a treeitem. Expanded branches are kept in `localStorage`. The
+  per-row "add a page inside" button and dragging are pointer shortcuts
+  outside the tab order; from the keyboard the same things are on the page
+  screen: "Add a page inside" and the "Move to…" dialog (inside which page,
+  first or last, move up, move down).
+- **Live updates** use one Turbo Stream per member. A page added, moved,
+  trashed or restored re-renders the branches it left and joined for every
+  active member who may see them, rendered for that member; a rename updates
+  every element marked `data-page-name` with its id. Development keeps the
+  async cable adapter (one process); production uses Solid Cable.
+- **Home** lists the ten pages the member may see that were edited most
+  recently (`updated_at`: a title, body or move counts), or a first-page
+  prompt when the workspace is empty.
+- **Lexxy** 1.0.4 runs under import maps and Propshaft with no build: pin
+  `lexxy` to the gem's `lexxy.min.js` and `@rails/activestorage` to
+  `activestorage.esm.js` (Lexxy imports it for uploads), load its stylesheet,
+  and point its `--lexxy-*` variables at the tokens (`pages.css`). Trix and
+  `@rails/actiontext` are no longer loaded. Nothing else needed a workaround;
+  checklists remain unavailable as `RESEARCH.md` §1 says.
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -276,7 +336,7 @@ A sketch; each milestone settles its own tables.
 | `sessions` | A signed-in browser: member, address, user agent, `last_active_at` |
 | `invites`, `password_resets` | One-time links: token digest, role or member, who made it, `expires_at`, `used_at`, `revoked_at` |
 | `tokens` | An agent's API tokens, stored hashed |
-| `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `trashed_at`. The body is Action Text |
+| `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id`, `trashed_at`. The body is Action Text |
 | `fields` | A table's fields: stable id used as the key in `vals`, name, type, position, options (select choices, link target, formula text, number format) |
 | `links` | One row per link: field, from row, to row |
 | `views` | A table's views: name, layout, filters, sorts, grouping, visible fields, layout options |

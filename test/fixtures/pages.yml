@@ -1,0 +1,33 @@
+# A small tree:
+#   Projects
+#     Plans
+#       Drawings
+#   Handbook
+#   Old notes (in the trash)
+projects:
+  title: Projects
+  position: 0
+  created_by: owner
+
+plans:
+  parent: projects
+  title: Plans
+  position: 0
+  created_by: owner
+
+drawings:
+  parent: plans
+  title: Drawings
+  position: 0
+  created_by: editor
+
+handbook:
+  title: Handbook
+  position: 1
+  created_by: editor
+
+old_notes:
+  title: Old notes
+  position: 2
+  created_by: editor
+  trashed_at: <%= 2.days.ago.to_fs(:db) %>

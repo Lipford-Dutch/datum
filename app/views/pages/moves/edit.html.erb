@@ -1,0 +1,25 @@
+<turbo-frame id="page_move" target="_top">
+  <% index = @siblings.index(@page.id) %>
+  <div class="dialog__row">
+    <%= button_to "Move up", page_move_path(@page), method: :patch, class: "button",
+          params: { parent_id: @page.parent_id, before_id: index&.positive? ? @siblings[index - 1] : "first" },
+          disabled: index.nil? || index.zero? %>
+    <%= button_to "Move down", page_move_path(@page), method: :patch, class: "button",
+          params: { parent_id: @page.parent_id, before_id: index && @siblings[index + 2] },
+          disabled: index.nil? || index == @siblings.size - 1 %>
+  </div>
+
+  <%= form_with url: page_move_path(@page), method: :patch, class: "form" do |form| %>
+    <div class="field">
+      <%= form.label :parent_id, "Inside" %>
+      <%= form.select :parent_id,
+            [ [ "Top level", "" ] ] + @outline.map { |page, depth| [ "#{"   " * depth}#{page.name}", page.id ] },
+            { selected: @page.parent_id }, class: "input" %>
+    </div>
+    <div class="field">
+      <%= form.label :before_id, "Where" %>
+      <%= form.select :before_id, [ [ "Last", "" ], [ "First", "first" ] ], {}, class: "input" %>
+    </div>
+    <%= form.submit "Move", class: "button button--primary" %>
+  <% end %>
+</turbo-frame>

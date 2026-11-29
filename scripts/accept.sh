@@ -68,6 +68,14 @@ sign_in() {
     --data-urlencode "email=$1" --data-urlencode "password=$2"
 }
 
+# The session's CSRF token from the last page fetched (the meta tag), for
+# writes that do not come from a form on that page.
+meta_token() {
+  token="$(sed -n 's/.*name="csrf-token" content="\([^"]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
+  [ -n "$token" ] || fail "no CSRF meta tag on the last page"
+  echo "$token"
+}
+
 # expect ACTUAL EXPECTED DESCRIPTION
 expect() {
   [ "$1" = "$2" ] || fail "$3: expected \"$2\", got \"$1\""
@@ -117,6 +125,43 @@ expect "$(request DELETE /session -H "X-CSRF-Token: $(csrf_token)")" "303 $base/
 expect "$(request GET /)" "302 $base/session/new" "signed out, the home page redirects to sign-in again"
 expect "$(sign_in "$email" "not the password")" "302 $base/session/new" "a wrong password is refused"
 expect "$(request GET /)" "302 $base/session/new" "after the refusal, still signed out"
+
+# M2: pages, as the owner, then signed out, then as a viewer.
+expect "$(sign_in "$email" "$password")" "302 $base/" "the owner signs in again"
+request GET / >/dev/null
+csrf="$(meta_token)"
+created="$(request POST /pages -H "X-CSRF-Token: $csrf")"
+case "$created" in "302 $base/pages/"*) echo "ok: the owner creates a page" ;; *) fail "creating a page: got \"$created\"" ;; esac
+parent_id="${created##*/}"
+created="$(request POST /pages -H "X-CSRF-Token: $csrf" --data-urlencode "parent_id=$parent_id")"
+case "$created" in "302 $base/pages/"*) echo "ok: the owner creates a child page" ;; *) fail "creating a child: got \"$created\"" ;; esac
+child_id="${created##*/}"
+expect "$(request GET "/pages/$child_id")" "200 " "the child page opens"
+grep -q "href=\"/pages/$parent_id\"" "$scratch/body.html" || fail "the child page has no breadcrumb to its parent"
+expect "$(request PATCH "/pages/$child_id" -H "X-CSRF-Token: $csrf" -H "Accept: application/json" \
+  --data-urlencode "page[title]=Site visits")" "204 " "the owner renames it without a reload"
+expect "$(request PATCH "/pages/$child_id/move" -H "X-CSRF-Token: $csrf" --data-urlencode "parent_id=")" \
+  "302 $base/pages/$child_id" "the owner moves it to the top level"
+request GET "/pages/$child_id" >/dev/null
+grep -q 'value="Site visits"' "$scratch/body.html" || fail "the rename did not stick"
+! grep -q 'class="breadcrumb"' "$scratch/body.html" || fail "the moved page still has a parent"
+expect "$(request DELETE "/pages/$child_id" -H "X-CSRF-Token: $csrf")" "302 $base/" "the owner moves it to the trash"
+expect "$(request GET "/pages/$child_id")" "404 " "a page in the trash answers 404"
+expect "$(request POST "/trash/pages/$child_id/restoration" -H "X-CSRF-Token: $csrf")" "302 $base/pages/$child_id" "the owner restores it"
+expect "$(request GET "/pages/$child_id")" "200 " "the restored page opens"
+expect "$(request DELETE /session -H "X-CSRF-Token: $csrf")" "303 $base/session/new" "the owner signs out"
+expect "$(request GET "/pages/$child_id")" "302 $base/session/new" "signed out, the page redirects to sign-in"
+
+viewer_email="viewer@example.com"
+printf '%s\n' "$password" | live_env bin/datum member add --name Viewer --email "$viewer_email" --role viewer >/dev/null \
+  || fail "bin/datum member add did not add the viewer"
+expect "$(sign_in "$viewer_email" "$password")" "302 $base/" "the viewer signs in"
+expect "$(request GET "/pages/$child_id")" "200 " "the viewer reads the page"
+csrf="$(meta_token)"
+expect "$(request PATCH "/pages/$child_id" -H "X-CSRF-Token: $csrf" --data-urlencode "page[title]=Mine now")" \
+  "404 " "the viewer cannot rename it"
+request GET "/pages/$child_id" >/dev/null
+grep -q "Site visits" "$scratch/body.html" || fail "the viewer's rename changed the title"
 
 stop_server
 

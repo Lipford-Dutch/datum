@@ -1,0 +1,24 @@
+<turbo-frame id="sidebar_tree" target="_top">
+  <% can_add = access.allow?(:edit, nil) %>
+  <div class="sidebar__head">
+    <h2 class="sidebar__title">Pages</h2>
+    <% if can_add %>
+      <%= button_to pages_path, class: "icon-button", form_class: "sidebar__add", aria: { label: "Add a page" }, title: "Add a page" do %>
+        <%= icon "plus" %>
+      <% end %>
+    <% end %>
+  </div>
+
+  <div role="tree" aria-label="Pages" class="tree" data-controller="tree"
+       data-action="keydown->tree#keydown dragstart->tree#dragStart dragover->tree#dragOver dragleave->tree#dragLeave drop->tree#drop dragend->tree#dragEnd">
+    <div id="<%= Page::Broadcasts.branch_id(nil) %>" class="tree__branch" role="none" data-parent-id="">
+      <%= render "pages/tree/branch", parent: nil, access: access %>
+    </div>
+  </div>
+
+  <% if can_add %>
+    <%= link_to trash_path, class: "sidebar__link" do %>
+      <%= icon "trash-2" %> Trash
+    <% end %>
+  <% end %>
+</turbo-frame>

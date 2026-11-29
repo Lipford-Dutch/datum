@@ -31,6 +31,10 @@ module Datum
     # These settings can be overridden in specific environments using the files
     # in config/environments, which are processed later.
     #
+    # Files are streamed through the app (never a redirect to a bare file URL),
+    # so FileAccess decides every request for one.
+    config.active_storage.resolve_model_to_route = :rails_storage_proxy
+
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")
   end

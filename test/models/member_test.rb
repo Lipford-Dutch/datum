@@ -49,7 +49,7 @@ class MemberTest < ActiveSupport::TestCase
   test "set_up_owner creates the first owner and refuses once any member exists" do
     assert_raises(Member::AlreadySetUp) { Member.set_up_owner(name: "Ann", email: "ann@example.com", password: PASSWORD) }
 
-    Member.delete_all
+    [ Page, Member ].each(&:delete_all)
     owner = Member.set_up_owner(name: "Ann", email: "ann@example.com", password: PASSWORD, role: "viewer")
     assert owner.persisted?
     assert owner.owner?, "set_up_owner always makes an owner"

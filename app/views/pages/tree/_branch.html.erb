@@ -1,0 +1,8 @@
+<%# The live children of parent (nil: the top level) for one member's sidebar. %>
+<% pages = access.children_of(parent).to_a %>
+<% editable = access.allow?(:edit, parent) %>
+<% if pages.any? %>
+  <%= render partial: "pages/tree/item", collection: pages, as: :page, locals: { editable: editable } %>
+<% else %>
+  <p class="tree__empty"><%= parent ? "No pages inside" : "No pages yet." %></p>
+<% end %>

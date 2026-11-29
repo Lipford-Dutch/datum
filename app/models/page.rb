@@ -1,0 +1,26 @@
+# A titled node in the workspace tree, with a rich text body and, optionally,
+# child pages. Tables and rows are kinds of page (M4), so nothing here
+# assumes the kind is "page".
+class Page < ApplicationRecord
+  KINDS = %w[page].freeze # table and row arrive in M4
+  TITLE_MAXIMUM = 255
+
+  include Tree, Trash, Broadcasts
+
+  belongs_to :parent, class_name: "Page", optional: true
+  belongs_to :created_by, class_name: "Member"
+  has_many :children, -> { ordered }, class_name: "Page", foreign_key: :parent_id, inverse_of: :parent
+  has_rich_text :body
+
+  normalizes :title, with: -> { it.strip }
+
+  validates :kind, inclusion: { in: KINDS }
+  validates :title, length: { maximum: TITLE_MAXIMUM }
+
+  scope :ordered, -> { order(:position, :id) }
+  scope :roots, -> { where(parent_id: nil) }
+  scope :recently_edited, -> { order(updated_at: :desc, id: :desc) }
+
+  # What to call a page whose title is blank.
+  def name = title.presence || "Untitled"
+end

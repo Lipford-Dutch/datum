@@ -1,0 +1,10 @@
+# Active Storage's controllers serve files to anyone holding a signed URL.
+# FileAccess makes each of them require a member who may view the page the
+# file belongs to (app/controllers/concerns/file_access.rb).
+Rails.application.config.to_prepare do
+  [
+    ActiveStorage::Blobs::RedirectController, ActiveStorage::Blobs::ProxyController,
+    ActiveStorage::Representations::RedirectController, ActiveStorage::Representations::ProxyController,
+    ActiveStorage::DiskController, ActiveStorage::DirectUploadsController
+  ].each { it.include(FileAccess) }
+end

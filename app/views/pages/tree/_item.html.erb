@@ -1,0 +1,18 @@
+<div class="tree__node" role="none" data-page-id="<%= page.id %>">
+  <div class="tree__row">
+    <span class="tree__toggle" aria-hidden="true" data-action="click->tree#toggleFromPointer"><%= icon "chevron-right" %></span>
+    <%= link_to page_path(page), id: dom_id(page, :tree_item), class: "tree__link", role: "treeitem", tabindex: -1,
+          draggable: editable.to_s, aria: { expanded: "false", owns: Page::Broadcasts.branch_id(page) },
+          data: { tree_target: "item", page_id: page.id, move_url: (page_move_path(page) if editable) } do %>
+      <span class="tree__name" data-page-name="<%= page.id %>"><%= page.name %></span>
+    <% end %>
+    <% if editable %>
+      <%= button_to pages_path, params: { parent_id: page.id }, class: "icon-button tree__add", form_class: "tree__add-form",
+            tabindex: -1, title: "Add a page inside", aria: { label: "Add a page inside #{page.name}" } do %>
+        <%= icon "plus" %>
+      <% end %>
+    <% end %>
+  </div>
+  <turbo-frame id="<%= Page::Broadcasts.branch_id(page) %>" class="tree__group" role="group" target="_top" hidden
+               data-parent-id="<%= page.id %>" data-src="<%= page_children_path(page) %>"></turbo-frame>
+</div>

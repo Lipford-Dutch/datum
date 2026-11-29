@@ -1,0 +1,33 @@
+<% content_for :title, "Trash · datum" %>
+
+<h1 class="page-title">Trash</h1>
+<p class="muted">Deleted pages stay here for 30 days with everything under them, then are deleted for good with their files.</p>
+
+<% if @pages.any? %>
+  <% if Current.member.owner? %>
+    <%= button_to "Empty the trash", trash_path, method: :delete, class: "button button--danger",
+          form: { data: { turbo_confirm: "Delete every page in the trash for good? This cannot be undone." } } %>
+  <% end %>
+
+  <ul class="list section">
+    <% @pages.each do |page| %>
+      <li class="list__item" id="<%= dom_id(page, :trashed) %>">
+        <div class="list__main">
+          <span><%= page.name %></span>
+          <span class="muted label">
+            Deleted <%= page.trashed_at.strftime("%Y-%m-%d %H:%M") %><%= " from #{page.parent.name}" if page.parent %>
+          </span>
+        </div>
+        <div class="list__actions">
+          <%= button_to "Restore", trash_page_restoration_path(page), class: "button",
+                aria: { label: "Restore #{page.name}" } %>
+          <%= button_to "Delete for good", trash_page_path(page), method: :delete, class: "button button--danger",
+                aria: { label: "Delete #{page.name} for good" },
+                form: { data: { turbo_confirm: "Delete #{page.name} and everything under it for good? This cannot be undone." } } %>
+        </div>
+      </li>
+    <% end %>
+  </ul>
+<% else %>
+  <p>The trash is empty.</p>
+<% end %>

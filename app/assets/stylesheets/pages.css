@@ -1,0 +1,207 @@
+/*
+ * Pages: the sidebar tree, the page screen, the move dialog and the editor.
+ * Tokens only (tokens.css); Lexxy's own variables are pointed at them below.
+ */
+
+/* Sidebar */
+.sidebar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+.sidebar__title {
+  margin: 0;
+  color: var(--ink-muted);
+  font: var(--type-label);
+}
+.sidebar__add { margin: 0; }
+.sidebar__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+.sidebar__link:hover { color: var(--ink); background: var(--surface-100); }
+.sidebar__link .icon { width: 16px; height: 16px; }
+
+/* The page tree */
+.tree__group { display: block; padding-left: var(--space-4); }
+.tree__group[hidden] { display: none; }
+.tree__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  border-radius: var(--radius-md);
+}
+.tree__row:hover { background: var(--surface-100); }
+.tree__toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.tree__toggle .icon { width: 16px; height: 16px; transition: rotate 0.1s; }
+.tree__row:has([aria-expanded="true"]) .tree__toggle .icon { rotate: 90deg; }
+.tree__link {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1) var(--space-1);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  text-decoration: none;
+}
+.tree__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree__link[aria-current="page"] { font-weight: 600; }
+.tree__row:has([aria-current="page"]) { background: var(--selection); }
+.tree__add-form { margin: 0; }
+.tree__add.icon-button { min-width: 28px; min-height: 28px; opacity: 0; color: var(--ink-muted); }
+.tree__add .icon { width: 16px; height: 16px; }
+.tree__row:hover .tree__add { opacity: 1; }
+.tree__empty {
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-6);
+  color: var(--ink-muted);
+  font: var(--type-label);
+}
+.tree__branch > .tree__empty { padding-left: var(--space-2); }
+
+/* Where a dragged page will land. */
+.tree__row[data-drop="inside"] { outline: 2px solid var(--brand); outline-offset: -2px; }
+.tree__row[data-drop="before"] { box-shadow: inset 0 2px 0 var(--brand); }
+.tree__row[data-drop="after"] { box-shadow: inset 0 -2px 0 var(--brand); }
+
+/* The page screen */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.breadcrumb__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--type-label);
+}
+.breadcrumb__list li:not(:last-child)::after {
+  content: "/";
+  margin-left: var(--space-1);
+  color: var(--ink-muted);
+}
+.breadcrumb__link { color: var(--ink-muted); overflow-wrap: anywhere; }
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.page-actions form { margin: 0; }
+
+.page-form { display: grid; gap: var(--space-2); }
+.page-title__input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+}
+.page-title__input::placeholder { color: var(--ink-muted); }
+.save-status {
+  min-height: 16px;
+  margin: 0;
+  color: var(--ink-muted);
+  font: var(--type-label);
+}
+.page-body { max-width: 760px; overflow-wrap: anywhere; }
+
+/* The move dialog */
+.dialog {
+  width: min(440px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-100);
+  color: var(--ink);
+}
+.dialog::backdrop { background: var(--ink); opacity: 0.3; }
+.dialog__title { margin: 0 0 var(--space-4); font: var(--type-heading); overflow-wrap: anywhere; }
+.dialog__row { display: flex; gap: var(--space-2); margin-bottom: var(--space-4); }
+.dialog__row form { margin: 0; }
+.dialog__close { margin-top: var(--space-2); }
+.dialog .input { width: 100%; }
+
+.button:disabled { cursor: default; opacity: 0.5; }
+
+/* The editor: Lexxy's variables, pointed at datum's tokens. */
+:root {
+  --lexxy-color-ink: var(--ink);
+  --lexxy-color-ink-medium: var(--ink-muted);
+  --lexxy-color-ink-light: var(--ink-muted);
+  --lexxy-color-ink-lighter: var(--line);
+  --lexxy-color-ink-lightest: var(--surface-200);
+  --lexxy-color-ink-inverted: var(--surface-100);
+  --lexxy-color-accent-dark: var(--brand);
+  --lexxy-color-accent-medium: var(--brand);
+  --lexxy-color-accent-light: var(--selection);
+  --lexxy-color-accent-lightest: var(--selection);
+  --lexxy-color-red: var(--danger);
+  --lexxy-color-green: var(--brand);
+  --lexxy-color-blue: var(--brand);
+  --lexxy-color-purple: var(--accent);
+  --lexxy-color-code-token-att: var(--danger);
+  --lexxy-color-code-token-comment: var(--ink-muted);
+  --lexxy-color-code-token-function: var(--accent);
+  --lexxy-color-code-token-operator: var(--danger);
+  --lexxy-color-code-token-property: var(--brand);
+  --lexxy-color-code-token-punctuation: var(--ink);
+  --lexxy-color-code-token-selector: var(--brand);
+  --lexxy-color-code-token-variable: var(--accent);
+  --lexxy-color-canvas: var(--surface-100);
+  --lexxy-color-text: var(--ink);
+  --lexxy-color-text-subtle: var(--ink-muted);
+  --lexxy-color-link: var(--brand);
+  --lexxy-color-selected: var(--selection);
+  --lexxy-color-selected-hover: var(--selection);
+  --lexxy-color-selected-dark: var(--brand);
+  --lexxy-color-code-bg: var(--surface-200);
+  --lexxy-color-floating-controls-separator: var(--line);
+  --lexxy-font-base: var(--font-sans);
+  --lexxy-font-mono: var(--font-mono);
+  --lexxy-focus-ring-color: var(--brand);
+  --lexxy-radius: var(--radius-md);
+  --lexxy-shadow: none;
+}
+lexxy-editor {
+  display: block;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+}
+
+@media (max-width: 720px) {
+  .page-title__input { font-size: max(16px, 1em); }
+  .tree__row { min-height: 44px; }
+  .tree__add.icon-button { min-width: 44px; min-height: 44px; opacity: 1; }
+}

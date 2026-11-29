@@ -5,5 +5,8 @@ pin "@hotwired/turbo-rails", to: "turbo.min.js"
 pin "@hotwired/stimulus", to: "stimulus.min.js"
 pin "@hotwired/stimulus-loading", to: "stimulus-loading.js"
 pin_all_from "app/javascript/controllers", under: "controllers"
-pin "trix"
-pin "@rails/actiontext", to: "actiontext.esm.js"
+
+# The page editor, served from the lexxy gem; it loads Active Storage's
+# direct upload code (from the activestorage gem) when a file is attached.
+pin "lexxy", to: "lexxy.min.js"
+pin "@rails/activestorage", to: "activestorage.esm.js"
