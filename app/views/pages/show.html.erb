@@ -30,13 +30,27 @@
 </div>
 
 <% if @editable %>
+  <%# Title and body save on their own, each sending only itself. %>
   <%= form_with model: @page, class: "page-form",
-        data: { controller: "autosave", action: "submit->autosave#submit input->autosave#change lexxy:change->autosave#change lexxy:upload-end->autosave#change" } do |form| %>
+        data: { controller: "autosave", autosave_status_value: "save-status",
+                action: "submit->autosave#submit input->autosave#change" } do |form| %>
     <h1 class="page-title">
       <%= form.text_field :title, class: "page-title__input", placeholder: "Untitled", maxlength: Page::TITLE_MAXIMUM,
             autocomplete: "off", autofocus: @page.title.blank?, aria: { label: "Title" } %>
     </h1>
-    <p class="save-status" role="status" data-autosave-target="status"></p>
+  <% end %>
+  <p class="save-status" id="save-status" role="status"></p>
+  <%= form_with model: @page, url: page_body_path(@page), method: :patch, class: "page-form",
+        data: { controller: "autosave", autosave_status_value: "save-status",
+                action: "submit->autosave#submit lexxy:change->autosave#change lexxy:upload-end->autosave#change" } do |form| %>
+    <%= form.hidden_field :body_version, data: { autosave_target: "version" } %>
+    <div class="conflict" role="alert" hidden data-autosave-target="conflict">
+      <p class="conflict__message">Someone else changed this page while you were writing. Your text is still here and is not saved.</p>
+      <div class="conflict__actions">
+        <button type="button" class="button" data-action="autosave#loadTheirs">Load their version</button>
+        <button type="button" class="button button--primary" data-action="autosave#keepMine">Keep mine</button>
+      </div>
+    </div>
     <%= form.rich_text_area :body, class: "lexxy-content page-body", placeholder: "Write here…", aria: { label: "Body" } %>
   <% end %>
 <% else %>

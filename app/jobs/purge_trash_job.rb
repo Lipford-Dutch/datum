@@ -4,6 +4,7 @@ class PurgeTrashJob < ApplicationJob
   queue_as :default
 
   def perform
-    Page.purge_expired
+    failed = Page.purge_expired
+    Rails.logger.warn("PurgeTrashJob: #{failed} trashed pages could not be deleted; see the errors above") if failed.positive?
   end
 end

@@ -74,6 +74,18 @@ class PageTrashTest < ActiveSupport::TestCase
     assert Page.exists?(pages(:handbook).id)
   end
 
+  test "one page that cannot be deleted does not stop the purge for the others" do
+    # Deeper than the walk guard, built straight in the table: deleting it fails.
+    stuck = Page.create!(created_by: members(:owner), title: "Stuck", trashed_at: 40.days.ago)
+    (Page::Tree::WALK_LIMIT + 5).times.reduce(stuck) { |parent, i| Page.create!(parent: parent, created_by: members(:owner), title: "Under #{i}") }
+    old = Page.add(created_by: members(:editor), title: "Old")
+    old.update!(trashed_at: 31.days.ago)
+
+    assert_equal 1, Page.purge_expired
+    assert Page.exists?(stuck.id), "left whole in the trash"
+    assert_not Page.exists?(old.id)
+  end
+
   private
     def upload(name)
       ActiveStorage::Blob.create_and_upload!(io: StringIO.new("contents of #{name}"), filename: name, content_type: "text/plain")

@@ -11,9 +11,10 @@
 
   <div role="tree" aria-label="Pages" class="tree" data-controller="tree"
        data-action="keydown->tree#keydown dragstart->tree#dragStart dragover->tree#dragOver dragleave->tree#dragLeave drop->tree#drop dragend->tree#dragEnd">
-    <div id="<%= Page::Broadcasts.branch_id(nil) %>" class="tree__branch" role="none" data-parent-id="">
-      <%= render "pages/tree/branch", parent: nil, access: access %>
-    </div>
+    <turbo-frame id="<%= branch_frame_id(nil, 1) %>" class="tree__branch" role="none" target="_top"
+                 data-parent-id="" src="<%= branch_path(nil) %>">
+      <p class="tree__empty">Loading pages…</p>
+    </turbo-frame>
   </div>
 
   <% if can_add %>

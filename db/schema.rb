@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_173427) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_185018) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -86,6 +86,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_173427) do
     t.datetime "trashed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "body_version", default: 0, null: false
     t.index ["created_by_id"], name: "index_pages_on_created_by_id"
     t.index ["parent_id", "position"], name: "index_pages_on_parent_id_and_position"
     t.index ["trashed_at"], name: "index_pages_on_trashed_at"

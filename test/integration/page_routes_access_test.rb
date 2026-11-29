@@ -4,11 +4,11 @@ require "test_helper"
 # read from the app, so a new route or controller is covered (or fails here)
 # without editing this test.
 class PageRoutesAccessTest < ActionDispatch::IntegrationTest
-  PAGE_CONTROLLERS = %w[ home pages pages/children pages/moves trashes trash/pages trash/restorations ].freeze
+  PAGE_CONTROLLERS = %w[ home pages pages/trees pages/children pages/bodies pages/moves trashes trash/pages trash/restorations ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
     members/reset_links accounts accounts/passwords rails/health ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
-  LISTINGS = %w[ home#show pages/children#index trashes#show ].freeze
+  LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show ].freeze
 
   setup do
     @route_list = Rails.application.routes.routes.filter_map do |route|
@@ -23,7 +23,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   test "every route belongs to a page controller or to a known other one" do
     unknown = @route_list.map { it[2] }.uniq - PAGE_CONTROLLERS - OTHER_CONTROLLERS
     assert_empty unknown, "classify these controllers in this test"
-    assert_operator page_routes.size, :>=, 14
+    assert_operator page_routes.size, :>=, 17
   end
 
   test "every page route asks Access" do
@@ -34,7 +34,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
       counter = ->(*) { checks += 1 }
       Page.transaction(requires_new: true) do
         ActiveSupport::Notifications.subscribed(counter, "check.access") do
-          request_route(verb, path, target, params: { page: { title: "Renamed" }, parent_id: "" })
+          request_route(verb, path, target, params: { page: { title: "Renamed", body: "<p>Mine</p>", body_version: 0 }, parent_id: "" })
         end
         raise ActiveRecord::Rollback
       end
@@ -49,7 +49,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     page_routes.each do |verb, path, controller, action|
       # Outside the trash, a trashed page is hidden; in the trash, a live one is.
       hidden = TRASH_CONTROLLERS.include?(controller) ? pages(:handbook) : pages(:old_notes)
-      request_route(verb, path, hidden, params: { page: { title: "Renamed" }, parent_id: hidden.id })
+      request_route(verb, path, hidden, params: { page: { title: "Renamed", body: "<p>Mine</p>", body_version: 0 }, parent_id: hidden.id })
 
       if LISTINGS.include?(action) && !path.include?(":page_id")
         assert_response :success, "#{verb} #{path}"
@@ -70,7 +70,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     sign_in_as members(:viewer)
     page_routes.each do |verb, path, controller, action|
       target = TRASH_CONTROLLERS.include?(controller) ? pages(:old_notes) : pages(:handbook)
-      request_route(verb, path, target, params: { page: { title: "Renamed" }, parent_id: "" })
+      request_route(verb, path, target, params: { page: { title: "Renamed", body: "<p>Mine</p>", body_version: 0 }, parent_id: "" })
 
       if verb == "GET" && action != "pages/moves#edit"
         assert_response :success, "#{verb} #{path}"

@@ -91,8 +91,11 @@ class PagesTest < ApplicationSystemTestCase
 
     using_session(:colleague) do
       sign_in_as members(:viewer)
-      assert_selector "turbo-cable-stream-source[connected]", visible: :all
-      within("#sidebar") { assert_selector "[role=treeitem]", text: "Handbook" }
+      assert_selector "turbo-cable-stream-source[connected]", visible: :all, count: 2
+      within("#sidebar") do
+        find("[role=treeitem]", text: "Handbook").ancestor(".tree__row").find(".tree__toggle").click
+        assert_text "No pages inside"
+      end
     end
 
     fill_in "Title", with: "Team handbook"
@@ -100,13 +103,45 @@ class PagesTest < ApplicationSystemTestCase
     click_on "Add a page inside"
     assert_field "Title", with: ""
 
+    # The open branch reloads itself on the signal; nothing is clicked.
     using_session(:colleague) do
       within("#sidebar") do
         assert_selector "[role=treeitem]", text: "Team handbook"
-        find("[role=treeitem]", text: "Team handbook").ancestor(".tree__row").find(".tree__toggle").click
         assert_selector "[role=treeitem]", text: "Untitled"
+        assert_no_text "No pages inside"
       end
       assert_no_selector "[aria-label^='Add a page']", visible: :all
+    end
+  end
+
+  test "two members writing in one page: the later save is told, and chooses whose text to keep" do
+    sign_in_as members(:editor)
+    visit page_path(pages(:handbook))
+    assert_selector "lexxy-editor [contenteditable]"
+
+    using_session(:owner) do
+      sign_in_as members(:owner)
+      visit page_path(pages(:handbook))
+      write "Owner's plan"
+      assert_selector ".save-status", text: /\ASaved\z/
+    end
+
+    write "Editor's notes"
+    assert_text "Someone else changed this page while you were writing"
+    assert_selector ".save-status", text: "Not saved: someone else changed this page."
+    assert_equal "Owner's plan", pages(:handbook).reload.body.to_plain_text
+    assert_selector "lexxy-editor", text: "Editor's notes"
+
+    click_on "Keep mine"
+    assert_selector ".save-status", text: /\ASaved\z/
+    assert_equal "Editor's notes", pages(:handbook).reload.body.to_plain_text
+
+    using_session(:owner) do
+      write " and more"
+      assert_text "Someone else changed this page while you were writing"
+      click_on "Load their version"
+      assert_selector "lexxy-editor", text: "Editor's notes"
+      assert_no_text "Someone else changed this page"
     end
   end
 
@@ -115,9 +150,11 @@ class PagesTest < ApplicationSystemTestCase
     visit page_path(pages(:handbook))
 
     click_on "Move to…"
-    select "Plans", from: "Inside"
-    select "First", from: "Where"
-    click_on "Move"
+    within("dialog") do
+      click_on "Projects"
+      click_on "Plans"
+      click_on "Move into Plans, first"
+    end
 
     assert_text "Handbook is moved."
     assert_equal pages(:plans), pages(:handbook).reload.parent
@@ -138,6 +175,12 @@ class PagesTest < ApplicationSystemTestCase
   end
 
   private
+    def write(text)
+      editor = find("lexxy-editor [contenteditable]")
+      editor.click
+      editor.send_keys(text)
+    end
+
     # Tab from the top of the page until a tree item has focus. The tree loads
     # after the page, so wait for it first.
     def tab_to_tree

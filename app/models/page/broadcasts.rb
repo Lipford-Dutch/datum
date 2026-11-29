@@ -1,44 +1,48 @@
-# Live updates for the sidebar tree. A page added, renamed, moved, trashed or
-# restored re-renders the branches it left and joined in every sidebar whose
-# member may see them, rendered for that member (a viewer gets no editing
-# controls). Turbo Streams over Action Cable, one stream per member.
+# Live updates for the sidebar tree.
+#
+# A page added, moved, trashed or restored sends one small signal naming each
+# branch it left or joined, on a stream every signed-in member's sidebar
+# hears. A sidebar with that branch open reloads it through the normal
+# endpoint, which asks Access for that member; the signal carries no content,
+# so nothing is rendered per member inside the request that made the change.
+#
+# A rename is sent per member, only to members who may view the page, and
+# updates every element marked data-page-name with the page's id.
 module Page::Broadcasts
   extend ActiveSupport::Concern
 
+  # The stream every sidebar hears branch signals on.
+  TREE_STREAM = :page_tree
+
   included do
-    after_create_commit { broadcast_branches(parent_id) }
+    after_create_commit { signal_branches(parent_id) }
     after_update_commit :broadcast_tree_changes
   end
 
   # The DOM id of the list of parent's children in the sidebar (nil: the top level).
   def self.branch_id(parent) = "page_children_#{parent&.id || "root"}"
 
-  # The stream a member's sidebar listens on.
-  def self.stream_for(member) = [ member, :page_tree ]
+  # The stream a member's renames arrive on.
+  def self.stream_for(member) = [ member, :page_names ]
 
   private
     def broadcast_tree_changes
       if saved_change_to_parent_id?
-        broadcast_branches(*saved_change_to_parent_id)
+        signal_branches(*saved_change_to_parent_id)
       elsif tree_moved || saved_change_to_position? || saved_change_to_trashed_at?
-        broadcast_branches(parent_id)
+        signal_branches(parent_id)
       end
       self.tree_moved = false
       broadcast_name if saved_change_to_title?
     end
 
-    def broadcast_branches(*parent_ids)
-      parents = parent_ids.uniq.filter_map { it.nil? ? :root : Page.find_by(id: it) }
-      Member.active.find_each do |member|
-        access = Access.new(member)
-        parents.each do |parent|
-          parent = nil if parent == :root
-          next unless access.allow?(:view, parent)
+    # Branches under a page in the trash are open in no sidebar; they get no signal.
+    def signal_branches(*parent_ids)
+      parent_ids.uniq.each do |parent_id|
+        parent = parent_id && Page.find_by(id: parent_id)
+        next if parent_id && (parent.nil? || parent.in_trash?)
 
-          Turbo::StreamsChannel.broadcast_update_to Page::Broadcasts.stream_for(member),
-            target: Page::Broadcasts.branch_id(parent),
-            partial: "pages/tree/branch", locals: { parent: parent, access: access }
-        end
+        Turbo::StreamsChannel.broadcast_action_to TREE_STREAM, action: :reload_branch, target: Page::Broadcasts.branch_id(parent)
       end
     end
 

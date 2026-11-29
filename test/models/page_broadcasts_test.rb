@@ -1,60 +1,55 @@
 require "test_helper"
 require "turbo/broadcastable/test_helper"
 
-# Tree changes reach the sidebars of the members who may see them, rendered
-# for each member.
+# Tree changes send one small signal per branch on the shared tree stream;
+# renames go per member, only to members who may see the page.
 class PageBroadcastsTest < ActiveSupport::TestCase
   include Turbo::Broadcastable::TestHelper
 
-  ACTIVE = %i[owner editor viewer].freeze
+  TREE = Page::Broadcasts::TREE_STREAM
 
-  test "a new page re-renders its branch for every active member, and not for a deactivated one" do
-    ACTIVE.each do |member|
-      assert_turbo_stream_broadcasts(stream(member), count: 1) do
-        Page.add(parent: pages(:projects), created_by: members(:owner), title: "Budget #{member}")
-      end
-    end
-    assert_no_turbo_stream_broadcasts(stream(:former)) do
+  test "a new page signals its branch, with no content and nothing rendered per member" do
+    signals = capture_turbo_stream_broadcasts(TREE) { Page.add(parent: pages(:projects), created_by: members(:owner)) }
+
+    assert_equal [ [ "reload_branch", "page_children_#{pages(:projects).id}" ] ], signals.map { [ it["action"], it["target"] ] }
+    assert_empty signals.sole.at("template").inner_html
+    assert_no_turbo_stream_broadcasts(Page::Broadcasts.stream_for(members(:viewer))) do
       Page.add(created_by: members(:owner), title: "Quiet")
     end
   end
 
-  test "the branch is rendered for the member: a viewer gets no editing controls" do
-    viewer = capture_turbo_stream_broadcasts(stream(:viewer)) { Page.add(created_by: members(:owner), title: "Budget") }
-    editor = capture_turbo_stream_broadcasts(stream(:editor)) { Page.add(created_by: members(:owner), title: "Costs") }
-
-    assert_equal "page_children_root", viewer.sole["target"]
-    assert_includes viewer.sole.to_html, "Budget"
-    assert_not_includes viewer.sole.to_html, "Add a page inside"
-    assert_includes editor.sole.to_html, "Add a page inside"
+  test "a top-level page signals the top-level branch" do
+    signals = capture_turbo_stream_broadcasts(TREE) { Page.add(created_by: members(:owner)) }
+    assert_equal "page_children_root", signals.sole["target"]
   end
 
-  test "a rename updates the name wherever it is shown" do
-    broadcasts = capture_turbo_stream_broadcasts(stream(:viewer)) { pages(:plans).update!(title: "Plans <2027>") }
+  test "a move signals the branch it left and the one it joined" do
+    signals = capture_turbo_stream_broadcasts(TREE) { pages(:drawings).move_to(parent: pages(:projects)) }
 
-    assert_equal "[data-page-name='#{pages(:plans).id}']", broadcasts.sole["targets"]
-    assert_equal "Plans &lt;2027&gt;", broadcasts.sole.at("template").inner_html
+    assert_equal %W[ page_children_#{pages(:plans).id} page_children_#{pages(:projects).id} ], signals.map { it["target"] }
   end
 
-  test "a move re-renders the branch it left and the one it joined" do
-    broadcasts = capture_turbo_stream_broadcasts(stream(:editor)) do
-      pages(:drawings).move_to(parent: pages(:projects))
-    end
-
-    assert_equal %W[ page_children_#{pages(:plans).id} page_children_#{pages(:projects).id} ], broadcasts.map { it["target"] }
+  test "trashing and restoring signal the branch" do
+    assert_turbo_stream_broadcasts(TREE, count: 1) { pages(:handbook).trash }
+    assert_turbo_stream_broadcasts(TREE, count: 1) { pages(:handbook).restore }
   end
 
-  test "trashing and restoring re-render the branch" do
-    assert_turbo_stream_broadcasts(stream(:viewer), count: 1) { pages(:handbook).trash }
-    assert_turbo_stream_broadcasts(stream(:viewer), count: 1) { pages(:handbook).restore }
-  end
-
-  test "a change inside the trash is told to nobody" do
-    assert_no_turbo_stream_broadcasts(stream(:owner)) do
+  test "a change under a page in the trash signals nothing" do
+    assert_no_turbo_stream_broadcasts(TREE) do
       Page.create!(parent: pages(:old_notes), created_by: members(:owner), title: "Hidden")
     end
   end
 
-  private
-    def stream(member) = Page::Broadcasts.stream_for(members(member))
+  test "a rename updates the name for each active member who may see it, and not a deactivated one" do
+    %i[owner editor viewer].each do |member|
+      broadcasts = capture_turbo_stream_broadcasts(Page::Broadcasts.stream_for(members(member))) do
+        pages(:plans).update!(title: "Plans <#{member}>")
+      end
+      assert_equal "[data-page-name='#{pages(:plans).id}']", broadcasts.sole["targets"]
+      assert_equal "Plans &lt;#{member}&gt;", broadcasts.sole.at("template").inner_html
+    end
+    assert_no_turbo_stream_broadcasts(Page::Broadcasts.stream_for(members(:former))) do
+      pages(:plans).update!(title: "Plans again")
+    end
+  end
 end

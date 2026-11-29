@@ -15,7 +15,7 @@ module Page::Trash
       SELECT :id, 0
       UNION ALL
       SELECT pages.id, down.depth + 1 FROM pages JOIN down ON pages.parent_id = down.id
-      WHERE pages.trashed_at IS NULL AND down.depth < #{Page::Tree::DEPTH_LIMIT}
+      WHERE pages.trashed_at IS NULL AND down.depth < #{Page::Tree::WALK_LIMIT}
     )
     SELECT id, depth FROM down
   SQL
@@ -28,8 +28,22 @@ module Page::Trash
 
   class_methods do
     # The recurring purge: every page trashed more than KEEP_FOR ago, for good.
+    # Returns how many could not be deleted.
     def purge_expired
-      expired.find_each(&:destroy_for_good)
+      destroy_each_for_good(expired.find_each)
+    end
+
+    # Deletes each page for good on its own, so one that fails does not stop
+    # the others; a failure is logged and the page stays in the trash.
+    # Returns how many failed.
+    def destroy_each_for_good(pages)
+      pages.count do |page|
+        page.destroy_for_good
+        false
+      rescue StandardError => error
+        Rails.logger.error("Could not delete page #{page.id} for good: #{error.class}: #{error.message}")
+        true
+      end
     end
   end
 
@@ -54,8 +68,10 @@ module Page::Trash
     end
   end
 
+  # In a savepoint of its own, so a failure leaves nothing half deleted even
+  # when called inside a larger transaction.
   def destroy_for_good
-    transaction do
+    transaction(requires_new: true) do
       self.class.uncached do
         rows = self.class.connection.select_rows(self.class.sanitize_sql([ SUBTREE_IDS, { id: id } ]))
         ids = rows.sort_by { -it.last }.map(&:first)

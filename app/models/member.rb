@@ -57,14 +57,17 @@ class Member < ApplicationRecord
   def change_role(new_role) = update(role: new_role)
 
   # Keeps the record (the change log points at it), ends every session and
-  # revokes any reset link, so none works again after reactivation.
+  # revokes any reset link, so none works again after reactivation. Open live
+  # update connections are closed too; they cannot reconnect without a session.
   def deactivate
-    transaction do
+    deactivated = transaction do
       update(deactivated_at: Time.current) or raise ActiveRecord::Rollback
       sessions.destroy_all
       password_resets.usable.update_all(revoked_at: Time.current)
       true
     end || false
+    ActionCable.server.remote_connections.where(current_member: self).disconnect(reconnect: false) if deactivated
+    deactivated
   end
 
   def reactivate = update(deactivated_at: nil)

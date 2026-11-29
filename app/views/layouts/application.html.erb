@@ -26,7 +26,10 @@
 
       <%# Kept across visits; the tree loads once and live updates keep it current. %>
       <nav id="sidebar" class="app-sidebar" aria-label="Pages" data-sidebar-target="panel" data-turbo-permanent>
-        <%= turbo_stream_from(*Page::Broadcasts.stream_for(Current.member)) if Current.member %>
+        <% if Current.member %>
+          <%= turbo_stream_from Page::Broadcasts::TREE_STREAM %>
+          <%= turbo_stream_from(*Page::Broadcasts.stream_for(Current.member)) %>
+        <% end %>
         <turbo-frame id="sidebar_tree" src="<%= page_tree_path %>" target="_top">
           <p class="muted">Loading pages…</p>
         </turbo-frame>

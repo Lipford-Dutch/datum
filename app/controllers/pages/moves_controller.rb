@@ -1,13 +1,21 @@
-# Moving a page: into another page or the top level, before a sibling or
-# last. Drag in the sidebar sends JSON; the "Move to" dialog posts a form.
+# Moving a page: into another page or the top level, before a sibling, first
+# or last. Drag in the sidebar sends JSON; the "Move to" dialog posts a form.
 class Pages::MovesController < ApplicationController
   include PageAccess
 
   before_action :set_page
 
+  # The dialog browses one branch at a time (BRANCH_SIZE pages per batch),
+  # starting from the page's own parent, so it never loads the whole workspace.
   def edit
-    @outline = Page::Outline.new(access.visible.select(:id, :parent_id, :title, :position)).without(@page)
-    @siblings = access.children_of(@page.parent).pluck(:id)
+    @within = find_parent(:view, params.key?(:within) ? params[:within] : @page.parent_id)
+    @batch = [ params[:batch].to_i, 1 ].max
+    @pages = access.children_of(@within).where.not(id: @page.id)
+      .offset((@batch - 1) * Page::BRANCH_SIZE).limit(Page::BRANCH_SIZE + 1).to_a
+    @can_move_here = @within != @page && access.allow?(:edit, @within)
+    siblings = access.children_of(@page.parent)
+    @previous = siblings.where("(position, id) < (?, ?)", @page.position, @page.id).reorder(position: :desc, id: :desc).first
+    @later = siblings.where("(position, id) > (?, ?)", @page.position, @page.id).limit(2).to_a
     render layout: false
   end
 

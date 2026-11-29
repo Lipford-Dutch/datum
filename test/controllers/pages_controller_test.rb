@@ -55,13 +55,14 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "the title and the body save without a reload" do
+  test "the title saves on its own and leaves the body alone" do
+    pages(:handbook).update!(body: "<p>Someone else's text</p>")
     sign_in_as members(:editor)
-    patch page_path(pages(:handbook)), params: { page: { title: "Team handbook", body: "<p>First day</p>" } }, as: :json
+    patch page_path(pages(:handbook)), params: { page: { title: "Team handbook", body: "<p>Stale</p>" } }, as: :json
 
     assert_response :no_content
     assert_equal "Team handbook", pages(:handbook).reload.title
-    assert_equal "First day", pages(:handbook).body.to_plain_text
+    assert_equal "Someone else's text", pages(:handbook).body.to_plain_text
   end
 
   test "a title that is too long is refused with a sentence" do

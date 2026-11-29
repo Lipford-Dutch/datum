@@ -113,4 +113,16 @@ class MemberTest < ActiveSupport::TestCase
 
   private
     def predicates(member) = [ member.owner?, member.editor?, member.viewer? ]
+
+  test "deactivating a member closes their open live update connections" do
+    member = members(:editor)
+    channel = "action_cable/#{member.to_gid_param}"
+    server = ActionCable.server
+    server.pubsub.clear_messages(channel) if server.pubsub.respond_to?(:clear_messages)
+
+    member.deactivate
+
+    messages = server.pubsub.broadcasts(channel).map { JSON.parse(it) }
+    assert_equal [ { "type" => "disconnect", "reconnect" => false } ], messages
+  end
 end

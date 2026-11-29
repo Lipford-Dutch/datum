@@ -166,49 +166,74 @@ Rules that hold the design together:
   level (editing it means adding a page there), and `trashed: true` asks
   about a page in the trash itself (restore, delete for good). It walks the
   page and its ancestors (`Page#path`, one recursive query), which is where
-  M9 reads shares and public links. It also answers the lists: `visible`
-  (pages outside the trash), `children_of(parent)` (one sidebar branch) and
-  `trashed` (what the trash screen lists). In M2 the role decides: a viewer
-  may view, an editor or owner may view and edit, a deactivated member
-  nothing; a page in the trash or under one is visible only in the trash.
+  M9 reads shares and public links; a walk that stops before the top level
+  is refused. It also answers the lists: `visible` (pages outside the
+  trash), `children_of(parent)` (one sidebar branch) and `trashed` (what the
+  trash screen lists). In M2 the role decides: a viewer may view, an editor
+  or owner may view and edit, a deactivated member nothing; a page in the
+  trash or under one is visible only in the trash.
 - Page controllers include `PageAccess`: `find_page(level, id)` answers 404
   when Access says no, never 403, and an action that finishes without asking
   Access raises. `test/integration/page_routes_access_test.rb` reads the
   route list, so a new page route is covered without editing it.
+- **Depth.** Pages nest at most 30 levels (`Page::Tree::MAX_DEPTH`; a
+  top-level page is level 1). Adding or moving past it is refused with a
+  sentence, and a move counts everything under the page, trashed pages
+  included. The recursive walks stop at 100 levels (`WALK_LIMIT`), well
+  above the limit, only as a guard against bad data.
 - **Order among siblings** is `position`, then `id`, so two pages added at
   once with the same position still sort one way. A move names the sibling
   to land before (`before_id`; none means last; `first` means first) rather
   than an index, and renumbers the siblings it lands among, inside an
   IMMEDIATE transaction that reads uncached, so two moves at once apply one
-  after the other. A move under the page itself, a descendant, or a page in
-  the trash raises `Page::Tree::InvalidMove`, shown to the member as a sentence.
+  after the other. A refused move raises `Page::Tree::InvalidMove`, shown to
+  the member as a sentence.
+- **Which pages are live** is found by walking down from the trashed pages
+  (`Page.live` excludes them), so it costs what is in the trash, not the
+  size of the workspace: 6,000 pages count in about a millisecond.
 - **Trash.** `trashed_at` is set on the page deleted only. A restore puts it
   back under its parent, or last at the top level when the parent is gone or
   in the trash. Deleting for good takes the page and everything under it
-  with their files; a descendant that was trashed on its own stays in the
-  trash at the top level until its own 30 days are up. `PurgeTrashJob` runs
-  daily at 3am (`config/recurring.yml`, production). Editors restore and
-  delete single pages for good; only owners empty the trash.
+  with their files, in a savepoint of its own; a descendant that was trashed
+  on its own stays in the trash at the top level until its own 30 days are
+  up. The daily `PurgeTrashJob` (3am, `config/recurring.yml`, production)
+  and "Empty the trash" delete each page on its own: one that fails is
+  logged, stays in the trash and is counted, and the rest go. Editors
+  restore and delete single pages for good; only owners empty the trash.
+- **The body** saves on its own, apart from the title, and each save names
+  the `body_version` it started from. A save from an older version gets 409:
+  the member's text stays in the editor, saving stops, and they choose
+  "Load their version" or "Keep mine" (which saves over it knowingly). A
+  save to a page that went to the trash, or a session that ended, is said
+  so and not retried. A body over 2 MB of HTML is refused with a sentence.
+  The title saves last-write-wins.
 - **Files** in a page body are streamed through the app
   (`resolve_model_to_route = :rails_storage_proxy`), and every Active
   Storage controller runs `FileAccess` first: signed in, and allowed to view
   a page whose body holds the file. A file uploaded but not yet saved in a
   body is served only to members who may add pages; only they may upload.
-- **Sidebar.** The tree loads once per visit to the app (the sidebar is
-  `data-turbo-permanent`) and each branch loads the first time it is
-  expanded, so thousands of pages cost nothing until opened. Every page can
-  expand (an empty one says so), which keeps the markup the same whether a
-  page has children or not. It follows the ARIA tree pattern with each page
-  link as a treeitem. Expanded branches are kept in `localStorage`. The
-  per-row "add a page inside" button and dragging are pointer shortcuts
+- **Sidebar.** The sidebar is `data-turbo-permanent`; each branch (the top
+  level included) is a Turbo Frame loaded the first time it is expanded,
+  200 pages at a time with "Show more pages" for the next 200. Every page
+  can expand (an empty one says so), which keeps the markup the same whether
+  a page has children or not. It follows the ARIA tree pattern with each
+  page link as a treeitem. Expanded branches are kept in `localStorage`.
+  The per-row "add a page inside" button and dragging are pointer shortcuts
   outside the tab order; from the keyboard the same things are on the page
-  screen: "Add a page inside" and the "Move to…" dialog (inside which page,
-  first or last, move up, move down).
-- **Live updates** use one Turbo Stream per member. A page added, moved,
-  trashed or restored re-renders the branches it left and joined for every
-  active member who may see them, rendered for that member; a rename updates
-  every element marked `data-page-name` with its id. Development keeps the
-  async cable adapter (one process); production uses Solid Cable.
+  screen: "Add a page inside" and the "Move to…" dialog.
+- **The "Move to…" dialog** browses one branch at a time, 200 pages per
+  batch, starting from the page's parent: open a page to go inside it, then
+  "Move here, first" or "last". It also has "Move up" and "Move down".
+- **Live updates.** A page added, moved, trashed or restored sends one
+  small signal per branch it left or joined (`reload_branch`, naming the
+  branch, no content) on a stream every signed-in member hears. A sidebar
+  with that branch open reloads it through the normal endpoint, which asks
+  Access for that member, so nothing is rendered per member in the request
+  that made the change, and shares (M9) need nothing here. A rename goes
+  per member, only to members who may view the page, and updates every
+  element marked `data-page-name` with its id. Deactivating a member closes
+  their open cable connections. Development keeps the async cable adapter
+  (one process); production uses Solid Cable.
 - **Home** lists the ten pages the member may see that were edited most
   recently (`updated_at`: a title, body or move counts), or a first-page
   prompt when the workspace is empty.
@@ -216,8 +241,9 @@ Rules that hold the design together:
   `lexxy` to the gem's `lexxy.min.js` and `@rails/activestorage` to
   `activestorage.esm.js` (Lexxy imports it for uploads), load its stylesheet,
   and point its `--lexxy-*` variables at the tokens (`pages.css`). Trix and
-  `@rails/actiontext` are no longer loaded. Nothing else needed a workaround;
-  checklists remain unavailable as `RESEARCH.md` §1 says.
+  `@rails/actiontext` are no longer loaded. Lexxy marks the editor invalid
+  while a file uploads; autosave waits for that to clear. Nothing else
+  needed a workaround; checklists remain unavailable as `RESEARCH.md` §1 says.
 
 ### Formula language (v1)
 
@@ -336,7 +362,7 @@ A sketch; each milestone settles its own tables.
 | `sessions` | A signed-in browser: member, address, user agent, `last_active_at` |
 | `invites`, `password_resets` | One-time links: token digest, role or member, who made it, `expires_at`, `used_at`, `revoked_at` |
 | `tokens` | An agent's API tokens, stored hashed |
-| `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id`, `trashed_at`. The body is Action Text |
+| `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id`, `body_version`, `trashed_at`. The body is Action Text |
 | `fields` | A table's fields: stable id used as the key in `vals`, name, type, position, options (select choices, link target, formula text, number format) |
 | `links` | One row per link: field, from row, to row |
 | `views` | A table's views: name, layout, filters, sorts, grouping, visible fields, layout options |

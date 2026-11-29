@@ -45,7 +45,7 @@ export default class extends Controller {
       case "Home": this.focus(items[0]); break
       case "End": this.focus(items[items.length - 1]); break
       case "ArrowRight":
-        if (this.isExpanded(item)) this.focus(this.groupOf(item).querySelector('[role="treeitem"]'))
+        if (this.isExpanded(item)) this.focus(this.groupOf(item)?.querySelector('[role="treeitem"]'))
         else this.setExpanded(item, true)
         break
       case "ArrowLeft":
@@ -174,10 +174,11 @@ export default class extends Controller {
     return item.getAttribute("aria-expanded") === "true"
   }
 
+  // Pages expand; the "Show more pages" item has no group and does not.
   setExpanded(item, expanded) {
-    if (!item) return
+    const group = item && this.groupOf(item)
+    if (!group) return
 
-    const group = this.groupOf(item)
     item.setAttribute("aria-expanded", expanded)
     group.hidden = !expanded
     if (expanded && !group.getAttribute("src")) group.src = group.dataset.src
@@ -188,7 +189,8 @@ export default class extends Controller {
   }
 
   groupOf(item) {
-    return document.getElementById(item.getAttribute("aria-owns"))
+    const id = item.getAttribute("aria-owns")
+    return id && document.getElementById(id)
   }
 
   parentOf(item) {

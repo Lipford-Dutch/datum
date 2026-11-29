@@ -14,11 +14,11 @@ class PagesController < ApplicationController
     redirect_to page
   end
 
-  # The title and the body save on their own, without a reload (autosave
-  # sends JSON); a plain form post gets a redirect.
+  # The title saves on its own, without a reload (autosave sends JSON); a
+  # plain form post gets a redirect. The body saves through Pages::BodiesController.
   def update
     @page = find_page(:edit, params[:id])
-    if @page.update(params.expect(page: %i[ title body ]))
+    if @page.update(params.expect(page: [ :title ]))
       respond_to do |format|
         format.html { redirect_to @page }
         format.json { head :no_content }

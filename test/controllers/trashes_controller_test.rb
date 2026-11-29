@@ -38,6 +38,19 @@ class TrashesControllerTest < ActionDispatch::IntegrationTest
     assert Page.exists?(pages(:handbook).id)
   end
 
+  test "emptying the trash goes on past a page that cannot be deleted and says so" do
+    stuck = Page.create!(created_by: members(:owner), title: "Stuck", trashed_at: 1.day.ago)
+    (Page::Tree::WALK_LIMIT + 5).times.reduce(stuck) { |parent, i| Page.create!(parent: parent, created_by: members(:owner), title: "Under #{i}") }
+
+    old_notes = pages(:old_notes).id
+    sign_in_as members(:owner)
+    delete trash_path
+
+    assert_equal "1 page could not be deleted and is still in the trash. Everything else was deleted.", flash[:alert]
+    assert Page.exists?(stuck.id)
+    assert_not Page.exists?(old_notes)
+  end
+
   test "owners empty the trash; editors get 404" do
     pages(:handbook).trash
 

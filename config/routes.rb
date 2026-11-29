@@ -23,10 +23,12 @@ Rails.application.routes.draw do
   end
 
   # Pages. Every controller here asks Access and answers 404 when it says no.
-  get "tree" => "pages/children#index", as: :page_tree
+  get "tree" => "pages/trees#show", as: :page_tree
+  get "tree/children" => "pages/children#index", as: :root_page_children
   resources :pages, only: %i[ show create update destroy ] do
     scope module: :pages do
       resources :children, only: :index
+      resource :body, only: :update
       resource :move, only: %i[ edit update ]
     end
   end

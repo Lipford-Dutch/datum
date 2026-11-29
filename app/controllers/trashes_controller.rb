@@ -10,7 +10,11 @@ class TrashesController < ApplicationController
   end
 
   def destroy
-    access.trashed.to_a.each(&:destroy_for_good)
-    redirect_to trash_path, notice: "The trash is empty."
+    failed = Page.destroy_each_for_good(access.trashed.to_a)
+    if failed.zero?
+      redirect_to trash_path, notice: "The trash is empty."
+    else
+      redirect_to trash_path, alert: "#{failed} #{"page".pluralize(failed)} could not be deleted and #{failed == 1 ? "is" : "are"} still in the trash. Everything else was deleted."
+    end
   end
 end

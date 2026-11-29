@@ -26,6 +26,8 @@ class Access
 
     checked!
     path = page ? page.path : []
+    return false unless whole?(path)
+
     if trashed
       page&.trashed? && role_allows?(:edit, path)
     else
@@ -56,6 +58,12 @@ class Access
   def checked? = @checked
 
   private
+    # A walk that stopped before the top level (a tree deeper than the walk
+    # guard, which Page::Tree::MAX_DEPTH prevents) proves nothing: refuse.
+    def whole?(path)
+      path.empty? || path.last.parent_id.nil?
+    end
+
     # path is the page and its ancestors, nearest first; M9 reads shares from it.
     def role_allows?(level, _path)
       case level

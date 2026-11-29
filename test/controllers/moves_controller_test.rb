@@ -10,12 +10,37 @@ class MovesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ pages(:handbook), pages(:plans) ], pages(:projects).children.to_a
   end
 
-  test "the move dialog lists where a page can go, without the page and what is under it" do
+  test "the move dialog browses one branch at a time, starting from the page's parent, without the page itself" do
     get edit_page_move_path(pages(:plans))
 
     assert_response :success
-    options = css_select("select[name=parent_id] option").map { it.text.strip }
-    assert_equal [ "Top level", "Projects", "Handbook" ], options
+    assert_equal [ "Top level", "Projects" ], css_select("nav.breadcrumb a").map { it.text.strip }
+    assert_select ".dialog__list", false, "Plans is the only page inside Projects"
+    assert_select "button[aria-label='Move into Projects, first']"
+
+    get edit_page_move_path(pages(:plans), within: "")
+    assert_equal [ "Projects", "Handbook" ], css_select(".dialog__place span:first-child").map(&:text)
+    assert_select "button[aria-label='Move to the top level, last']"
+  end
+
+  test "the move dialog shows a wide branch 200 pages at a time" do
+    now = Time.current
+    Page.insert_all(250.times.map { { parent_id: pages(:projects).id, title: "Job #{it}", position: it + 1, created_by_id: members(:owner).id, created_at: now, updated_at: now } })
+
+    get edit_page_move_path(pages(:handbook), within: pages(:projects).id)
+    assert_select ".dialog__place", 200
+    assert_select "a[href=?]", edit_page_move_path(pages(:handbook), within: pages(:projects).id, batch: 2), text: "Show more pages"
+
+    get edit_page_move_path(pages(:handbook), within: pages(:projects).id, batch: 2)
+    assert_select ".dialog__place", 51
+  end
+
+  test "the move dialog never lists a page the member may not see" do
+    get edit_page_move_path(pages(:handbook), within: "")
+    assert_select ".dialog__place", text: /Old notes/, count: 0
+
+    get edit_page_move_path(pages(:handbook), within: pages(:old_notes).id)
+    assert_response :not_found
   end
 
   test "the move dialog moves to the top level, first" do
@@ -31,6 +56,10 @@ class MovesControllerTest < ActionDispatch::IntegrationTest
 
     get edit_page_move_path(pages(:handbook))
     assert_select "form[action='#{page_move_path(pages(:handbook))}'] button[disabled]", "Move up"
+    assert_select "form[action='#{page_move_path(pages(:handbook))}'] input[name=before_id][value='']"
+
+    patch page_move_path(pages(:handbook)), params: { parent_id: "", before_id: "" }
+    assert_equal [ pages(:projects), pages(:handbook) ], Page.roots.untrashed.ordered.to_a
   end
 
   test "moving under itself or a descendant is refused with a sentence" do

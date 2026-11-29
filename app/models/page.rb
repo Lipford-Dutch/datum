@@ -4,8 +4,9 @@
 class Page < ApplicationRecord
   KINDS = %w[page].freeze # table and row arrive in M4
   TITLE_MAXIMUM = 255
+  BRANCH_SIZE = 200 # children shown at once in a sidebar branch or the move dialog
 
-  include Tree, Trash, Broadcasts
+  include Tree, Trash, Body, Broadcasts
 
   belongs_to :parent, class_name: "Page", optional: true
   belongs_to :created_by, class_name: "Member"
