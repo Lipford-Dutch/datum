@@ -24,6 +24,22 @@ class ScriptsPortabilityTest < ActiveSupport::TestCase
     end
   end
 
+  # A token, id or other made-up value can begin with "-" (a URL-safe token
+  # does one time in 64), and grep then reads it as options: it printed its
+  # version and the check failed (M15: the macOS run). A pattern that starts
+  # with a value comes after -e (or --).
+  test "no grep pattern that starts with a value without -e" do
+    SCRIPTS.each do |script|
+      logical_lines(script).each do |number, line|
+        next if line.lstrip.start_with?("#")
+
+        line.scan(/\bgrep((?:\s+-[A-Za-z]+)*)\s+"\$/) do |(flags)|
+          assert_includes flags.split, "-e", "#{script.basename}:#{number}: put -e before a pattern that starts with a value"
+        end
+      end
+    end
+  end
+
   # Bash 3.2 mis-parses \" inside a double-quoted command substitution used
   # as an argument ("$(json POST p "{\"a\":1,\"b\":2}")"): the JSON's braces
   # end up unquoted and brace expansion splits it into several requests. An

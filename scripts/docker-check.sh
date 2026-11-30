@@ -120,7 +120,7 @@ marker="linktoken$$marker"
 curl -s -o /dev/null "$base/public?token=$marker"
 curl -s -o /dev/null "$base/public/form?token=$marker"
 sleep 1
-! compose logs --no-color datum 2>/dev/null | grep -Eq "$token|$marker" || fail "a token is in the container's log"
+! compose logs --no-color datum 2>/dev/null | grep -Eq -e "$token|$marker" || fail "a token is in the container's log"
 echo "ok: the container logs to standard output, and neither an API token nor a link's token is in it"
 curl -s -o /dev/null -H "X-Forwarded-For: 203.0.113.66" "$base/session/new?probe=direct"
 expect "$(seen_as direct)" "$gateway" "used directly, a forged X-Forwarded-For is ignored: datum logs the address the request came from"

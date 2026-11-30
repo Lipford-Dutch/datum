@@ -319,7 +319,7 @@ jar="$visitor_jar"
 expect "$(request GET "$link_path")" "200 " "signed out, the public link opens the page"
 grep -q "Private plans" "$scratch/body.html" || fail "the public page does not show its title"
 grep -q 'name="robots" content="noindex' "$scratch/body.html" || fail "the public page is not marked noindex"
-! grep -q "${link_path#/public?token=}" "$scratch/server.log" || fail "the raw token is in the server log"
+! grep -qF -e "${link_path#/public?token=}" "$scratch/server.log" || fail "the raw token is in the server log"
 echo "ok: the raw token is not in the server log"
 jar="$owner_jar"
 expect "$(request DELETE "/pages/$private_id/public_link" -H "X-CSRF-Token: $owner_csrf")" \
@@ -437,7 +437,7 @@ expect "$(request POST "$form_path" --data-urlencode "values[$name]=Leak 2" --da
   "422 " "a bad value on the public form is refused"
 grep -q "Price is not a number: write it like 1234.5 or 1,234.5." "$scratch/body.html" || fail "the refusal is not a sentence beside the field"
 echo "ok: the refusal is a sentence beside the field"
-! grep -q "${form_path#/public/form?token=}" "$scratch/server.log" || fail "the form's raw token is in the server log"
+! grep -qF -e "${form_path#/public/form?token=}" "$scratch/server.log" || fail "the form's raw token is in the server log"
 echo "ok: the form's raw token is not in the server log"
 jar="$owner_form_jar"
 got=$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Leak\"}]")
@@ -707,7 +707,7 @@ expect "$got" \
 expect "$(json_value result structuredContent data title)" "Ann" "the tool reads the row"
 expect "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Content-Type: application/json" --data '{"jsonrpc":"2.0","id":4,"method":"tools/list"}' "$base/mcp")" \
   "401" "MCP without a token answers 401"
-! grep -q "$agent_token" "$scratch/server.log" || fail "the agent's token is in the server log"
+! grep -qF -e "$agent_token" "$scratch/server.log" || fail "the agent's token is in the server log"
 echo "ok: the agent's token is not in the server log"
 
 # M14: the installable web app, signed out (a browser fetches the manifest
