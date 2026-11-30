@@ -461,8 +461,10 @@ class GridTest < ApplicationSystemTestCase
       assert_selector "[role=grid] :focus"
     end
 
+    # find, not all(...).find: it tries again when the header is drawn anew
+    # under it (after a retype), where a list read once goes stale.
     def column_of(name)
-      all("[role=columnheader][aria-colindex]").find { it.text == name }["aria-colindex"]
+      find("[role=columnheader][aria-colindex]", exact_text: name)["aria-colindex"]
     end
 
     def cell_selector(title, field_name)

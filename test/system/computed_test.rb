@@ -76,7 +76,7 @@ class ComputedTest < ApplicationSystemTestCase
     end
 
     def column_of(name)
-      all("[role=columnheader][aria-colindex]").find { it.text == name }["aria-colindex"]
+      find("[role=columnheader][aria-colindex]", exact_text: name)["aria-colindex"] # retries if the header is drawn anew
     end
 
     def cell_selector(table, title, field_name)
