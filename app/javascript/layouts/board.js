@@ -33,7 +33,58 @@ export class Board extends LayoutHost {
     this.toolbar.render()
     this.el.columns.addEventListener("keydown", event => this.key(event))
     this.el.columns.addEventListener("pointerdown", event => this.pan(event))
+    this.buildSteps()
     this.load()
+  }
+
+  // On a phone (M14) the board shows one column at a time; these step
+  // between them, and say which one is shown. Hidden above a phone's width.
+  buildSteps() {
+    const step = (text, label, by) => element("button", { type: "button", className: "button", text, "aria-label": label, onclick: () => this.stepColumn(by) })
+    this.previousStep = step("Previous", "Previous column", -1)
+    this.nextStep = step("Next", "Next column", 1)
+    this.stepLabel = element("p", { className: "board-steps__label label", "aria-live": "polite" })
+    this.steps = element("div", { className: "board-steps", role: "group", "aria-label": "Columns" }, this.previousStep, this.stepLabel, this.nextStep)
+    this.el.columns.closest(".layout-frame").before(this.steps)
+    let queued = false
+    this.el.columns.addEventListener("scroll", () => {
+      if (queued) return
+      queued = true
+      requestAnimationFrame(() => {
+        queued = false
+        this.drawSteps()
+      })
+    })
+  }
+
+  get sectionsShown() {
+    return [ ...this.el.columns.querySelectorAll(":scope > [data-column]") ]
+  }
+
+  // The column most in view: the one whose start is nearest the scroll.
+  get columnIndex() {
+    const columns = this.el.columns, left = columns.scrollLeft
+    const starts = this.sectionsShown.map(section => section.offsetLeft - columns.offsetLeft)
+    return starts.reduce((best, start, index) => (Math.abs(start - left) < Math.abs(starts[best] - left) ? index : best), 0)
+  }
+
+  stepColumn(by) {
+    const sections = this.sectionsShown
+    const target = sections[Math.max(0, Math.min(sections.length - 1, this.columnIndex + by))]
+    if (!target) return
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    this.el.columns.scrollTo({ left: target.offsetLeft - this.el.columns.offsetLeft, behavior: smooth ? "smooth" : "auto" })
+    this.drawSteps(target)
+  }
+
+  drawSteps(target) {
+    const sections = this.sectionsShown
+    const index = target ? sections.indexOf(target) : this.columnIndex
+    const section = sections[index]
+    this.steps.hidden = sections.length < 2
+    this.previousStep.disabled = index <= 0
+    this.nextStep.disabled = index >= sections.length - 1
+    this.stepLabel.textContent = section ? `${section.dataset.name} · ${index + 1} of ${sections.length}` : ""
   }
 
   // A finger moving sideways over the board scrolls its columns (the
@@ -194,6 +245,7 @@ export class Board extends LayoutHost {
     this.cards.forEach((_, id) => kept.has(id) || this.cards.delete(id))
     if (focused && !this.el.columns.contains(document.activeElement)) this.cardElement(Number(focused))?.focus()
     this.observe()
+    this.drawSteps()
   }
 
   drawColumn() {
@@ -228,7 +280,7 @@ export class Board extends LayoutHost {
     const headingId = `board-column-${column.id}`
     const count = element("span", { className: "board-column__count label muted" })
     this.setCount(count, column.count)
-    const heading = element("h3", { className: "board-column__name", id: headingId }, element("span", { text: column.name }), count)
+    const heading = element("h2", { className: "board-column__name", id: headingId }, element("span", { text: column.name }), count)
     const now = () => this.column(column.id) // the column as it is when a control is used
     if (column.collapsed) {
       const expand = element("button", { type: "button", className: "button button--quiet", text: "Expand", "aria-label": `Expand ${column.name}`,

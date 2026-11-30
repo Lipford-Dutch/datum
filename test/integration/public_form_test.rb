@@ -31,7 +31,7 @@ class PublicFormTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
     assert_select "meta[name=robots][content='noindex, nofollow']"
-    assert_select "h2", "Job requests"
+    assert_select "h1", "Job requests" # the form is the whole page (M14: headings in order)
     assert_select "input[name='values[#{@jobs.name.key}]']"
     assert_select "select[name='values[#{@jobs.status.key}]'] option", %w[Empty Open Done].size
     assert_select "[name='values[#{@lead.key}]']", 0, "no person field: it would list the members"

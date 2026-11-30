@@ -139,6 +139,11 @@ Rails.application.routes.draw do
   end
   match "mcp" => "mcp#handle", via: %i[ get post delete ], format: false
 
+  # M14: the installable web app. Signed out and the same for everyone.
+  get "manifest.webmanifest" => "pwa#manifest", as: :pwa_manifest
+  get "service-worker.js" => "pwa#service_worker", as: :pwa_service_worker
+  get "offline" => "pwa#offline", as: :offline
+
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "rails/health#show", as: :rails_health_check

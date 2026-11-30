@@ -1,6 +1,9 @@
 require "application_system_test_case"
+require_relative "../test_helpers/phone_test_helper"
 
 class AccountsTest < ApplicationSystemTestCase
+  include PhoneTestHelper
+
   test "first run at 360px: set up the owner, sign out, sign in again" do
     [ Page, Member ].each(&:delete_all)
     page.current_window.resize_to(360, 740)
@@ -8,7 +11,8 @@ class AccountsTest < ApplicationSystemTestCase
     visit root_path
     assert_selector "h1", text: "Set up datum"
     assert_no_selector "#sidebar"
-    assert_no_sideways_scroll
+    assert_phone_ready "setup", ready: "h1" # M14: the phone rules, portrait and landscape
+    page.current_window.resize_to(360, 740)
 
     fill_in "Name", with: "Ann Owner"
     fill_in "Email", with: "ann@example.com"

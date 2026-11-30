@@ -1,5 +1,6 @@
 import { Toolbar } from "grid/toolbar"
 import { openPanel, element, select } from "grid/menu"
+import { isPhone } from "phone"
 
 // The controls above a board or a calendar: the grid's filters and sorts
 // (its Toolbar, reused), plus what these layouts keep: the fields shown on
@@ -16,6 +17,11 @@ export class LayoutToolbar extends Toolbar {
     const filters = view.filters.length
     const sorts = view.sorts.length
     const buttons = []
+    // On a phone the layout's own settings are left to a larger screen (M14).
+    if (isPhone()) {
+      this.filterButton = button(filters ? `Filter: ${filters}` : "Filter", anchor => this.openFilters(anchor), filters)
+      return this.element.replaceChildren(this.filterButton, button(sorts ? `Sort: ${sorts}` : "Sort", anchor => this.openSorts(anchor), sorts))
+    }
     if (view.layout === "board") {
       const group = view.group_by && this.field(view.group_by.field)?.name
       const hidden = view.hidden_columns.length

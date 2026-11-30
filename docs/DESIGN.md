@@ -79,6 +79,11 @@ Numbers in number, currency and percent fields use tabular figures
 - **Phone:** same tokens. Browse, edit fields, fill forms, move cards only.
   Inputs are 16px there (iOS zooms the page on anything smaller) and every
   tap target is at least 44px tall, so rows are taller than on a desktop.
+  Below 960px wide (`phone.css`): the grid is a list of row cards, a menu or
+  panel is a sheet along the bottom, the board shows one column at a time,
+  and building tables, fields and views says it needs a larger screen.
+  Nothing appears only on hover. Installed, the app keeps clear of notches
+  and the home indicator. Motion stops for `prefers-reduced-motion`.
 
 ## 7. tokens.css
 
@@ -88,7 +93,9 @@ color (a test enforces it); change a value there, not here.
 
 ## 8. Still open
 
-- Logo. Until then the wordmark is "datum", lowercase, IBM Plex Sans 600.
+- Logo. Until then the wordmark is "datum", lowercase, IBM Plex Sans 600,
+  and the app's icons are a placeholder "d" on the brand color, made by
+  `bin/icons` (M14), which says how to replace them.
 - Select option colors.
 - Success and warning colors. Success must not be confused with `brand`,
   which is already green.

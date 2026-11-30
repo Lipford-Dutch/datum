@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <%# Cached by the service worker: nothing here belongs to a member (no session, no CSRF token). %>
+    <title>Offline · datum</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <%= stylesheet_link_tag "tokens", "application" %>
+  </head>
+  <body>
+    <main id="main" class="signed-out">
+      <p class="wordmark signed-out__wordmark">datum</p>
+      <div class="panel">
+        <h1 class="panel__title">You are offline</h1>
+        <p class="muted">datum needs a connection to show your pages and tables. Check the connection, then try again.</p>
+        <a class="button button--primary" href="/">Try again</a>
+      </div>
+    </main>
+  </body>
+</html>

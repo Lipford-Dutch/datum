@@ -108,6 +108,7 @@ export default {
     const wasActive = this.active.r === line && this.active.c === c
     this.moveTo(line, c, { extend: event.shiftKey })
     if (wasActive && this.isToggle() && event.target.closest(".grid-check")) this.toggle()
+    else if (wasActive && !event.shiftKey) this.explainError() // a second tap on an error says why
 
     // Dragging over cells selects a range.
     const move = over => {

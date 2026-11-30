@@ -7,6 +7,9 @@
 <% label = local_assigns[:label] || field.name %>
 <% label = "#{label} (required)" if local_assigns[:required] %>
 <% extra = { aria: { describedby: local_assigns[:describedby], invalid: (true if local_assigns[:invalid]) }.compact } %>
+<%# The phone's keyboard follows the type (M14). A form (it has a prefix) may fill in the sender's own
+    address, phone and website; a row page is about someone else, so it never autofills them. %>
+<% filled = local_assigns[:prefix] ? { "email" => "email", "phone" => "tel", "url" => "url" }[field.type] : "off" %>
 <% case field.type %>
 <% when "autonumber", "created_time", "updated_time" %>
   <div class="field row-value">
@@ -77,11 +80,11 @@
     <% when "person" %>
       <%= select_tag name, options_for_select(person_choices(field, row), value.to_s.presence&.to_i), include_blank: "Nobody", id: id, class: "input", **extra %>
     <% when "url" %>
-      <%= url_field_tag name, value, id: id, class: "input", **extra %>
+      <%= url_field_tag name, value, id: id, class: "input", inputmode: "url", autocomplete: filled, **extra %>
     <% when "email" %>
-      <%= email_field_tag name, value, id: id, class: "input", **extra %>
+      <%= email_field_tag name, value, id: id, class: "input", inputmode: "email", autocomplete: filled, **extra %>
     <% when "phone" %>
-      <%= telephone_field_tag name, value, id: id, class: "input input--short", **extra %>
+      <%= telephone_field_tag name, value, id: id, class: "input input--short", inputmode: "tel", autocomplete: filled, **extra %>
     <% else %>
       <%= text_field_tag name, value, id: id, class: "input", autocomplete: "off", **extra %>
     <% end %>

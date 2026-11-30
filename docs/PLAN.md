@@ -1220,8 +1220,8 @@ Rules that hold the design together:
   signal (a burst makes one read), keeping each column's loaded cards; while
   the member drags, or a move is being saved, the read waits for the drop.
   The member's own change coming back is already shown and reads nothing.
-- **Phone width.** The board snaps one column at a time; below 600px the
-  calendar is a list of the days with rows. M14 polishes both.
+- **Phone width.** The board snaps one column at a time; below the phone
+  breakpoint the calendar is a list of the days with rows (M14 below).
 - **Touch.** Drag is pointer events, not HTML drag and drop. With a mouse a
   press becomes a drag after 5px of movement; with a finger, after a press
   held still for 400 ms, so a plain swipe still scrolls the column or the
@@ -1408,6 +1408,87 @@ Rules that hold the design together:
   status or error, and "Send again".
 - **Search** answers 501 from `Api::Search#call`, the one marked place M13
   fills.
+
+### The phone and the installable app (settled in M14)
+
+- **One breakpoint, by width alone: 960px.** Below it is the phone layout
+  (`PHONE` in `app/javascript/phone.js`; the stylesheets' `@media
+  (max-width: 960px)` rules, which replaced M0 to M10's 720px and M7's
+  600px). It is that wide so a large phone in landscape (896 or 932px) gets
+  the phone layout too, and a tablet in landscape (1024px and wider) gets
+  the desktop one; a tablet in portrait, or a desktop window narrower than
+  960px, gets the phone's. No user agent is read. `phone.css` holds the
+  phone rules: 16px inputs, 44px tap targets, the sheets, the safe areas and
+  reduced motion; `@media (hover: none)` shows what a pointer would reveal
+  by hovering (the grid's open control and grip, a card's menu, the tree's
+  add button).
+- **The grid on a phone is a list of rows** (`grid/list.js`, `RowList`),
+  chosen by `grid_controller.js` from the width and switched when it
+  changes (turning the phone). The same JSON (`rows.json?view=`), the same
+  `RowSource` blocks of 200 and the same live signals; only the cards on
+  screen (96px each) are in the page, so 10,000 rows scroll as the grid
+  does. A card is a link to the row's page: its title and the view's first
+  three visible fields, drawn by the grid's cell registry (so a value hidden
+  by M6's rule draws as in the grid, and no endpoint is new); an error shows
+  its sentence, since there is no tooltip. Filter, sort and group are the
+  grid's `Toolbar` (no "Fields", which is the view's layout); every menu and
+  panel opens as a sheet along the bottom on a phone (`grid/menu.js`).
+  "Add a row" adds one through the same endpoint and opens its page.
+- **A row opens full screen** on a phone, as its own page (the board's and
+  calendar's side panel too), so the back gesture comes back to the view.
+  The row page's form, its inputs and its save through `Rows::Write` are
+  M4's, unchanged; inputs say the keyboard they want (`inputmode`, `type`).
+  A form may autofill the sender's email, phone and URL (`autocomplete`);
+  a row page never does, since its values are about someone else.
+- **Building is a desktop job.** On a phone the table's field list, adding,
+  renaming and arranging views, a form's settings, and the board's and
+  calendar's layout settings are hidden (`.desktop-only`, and the layout
+  toolbar keeps only Filter and Sort), with one line saying a larger screen
+  is needed. Nothing is refused on the server: the same endpoints work
+  from a narrow desktop window.
+- **The board** shows one column at a time with Previous and Next buttons
+  and "Open · 1 of 3" between them, besides M7's swipe; a card moves by its
+  "…" menu ("Move to" each column), shown without hover. **The calendar**
+  below the breakpoint is M7's list by day, under the month as a strip:
+  each day with rows is a button that goes to it in the list.
+- **The sidebar** on a phone holds the focus while open: the header's other
+  controls and the page are `inert`, and Tab goes round the button and the
+  sidebar. It closes on Escape, the button, choosing a page and the back
+  gesture. Opening it pushes a history entry; the back gesture takes it away
+  through `history_guard.js`, imported before Turbo so its `popstate`
+  listener runs first and stops the event (Turbo 8.0 would otherwise render
+  the page again from its cache), and a page chosen replaces it
+  (`data-turbo-action="replace"`), so one step back is the page before.
+- **The page editor's toolbar.** Lexxy 1.0.4 neither wraps nor scrolls its
+  toolbar: it folds the buttons that do not fit into its own "…" menu at
+  the end. That works with a thumb, so it is kept rather than fought; its
+  buttons are 44px and the text 16px on a phone.
+- **Installable.** `PwaController` (signed out, no session) serves
+  `/manifest.webmanifest` (`application/manifest+json`), `/service-worker.js`
+  (`text/javascript`, `Cache-Control: no-cache`, scope `/`) and `/offline`.
+  The manifest's and the `theme-color` tags' colors are read from
+  `tokens.css` (`Tokens`), light and dark. The service worker caches only
+  `OFFLINE_FILES`: the offline page (no session, no CSRF token), the two
+  stylesheets it uses and the icon; it answers a page that cannot be reached
+  with the offline page and stores nothing else, so no page, row or API
+  answer is ever kept (`scripts/accept.sh` reads the list and checks it).
+  Installed, the app runs without browser chrome (`display: standalone`)
+  and keeps clear of notches and the home indicator (`viewport-fit=cover`
+  and the `safe-area-inset` padding in `phone.css`).
+- **Icons** are a placeholder until the logo is chosen (`DESIGN.md` §8): a
+  lowercase "d" drawn as a ring and a stem, on the brand color. `bin/icons`
+  writes `public/icon.svg`, `icon.png` (512), `icon-192.png`,
+  `icon-maskable.png` and `apple-touch-icon.png` from `tokens.css`; replace
+  the mark there (or those files) and run it again. It needs
+  `rsvg-convert` on the machine that runs it; the app never does.
+- **Accessibility.** Headings go in order on every main screen (a board's
+  column names and the list's group names are `h2`, under the table's
+  `h1`; a public form's title is its page's `h1`), every control has a name,
+  and `prefers-reduced-motion` turns off transitions and smooth scrolling.
+  A value worked out to an error says its sentence beside the cell on a
+  second tap or on Enter, the tooltip's equivalent without a pointer.
+  `test/system/phone_test.rb` measures all of this on every main screen at
+  360×640, 640×360, 414×896 and 896×414.
 
 ### Formula language (v1)
 

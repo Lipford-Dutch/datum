@@ -1,4 +1,5 @@
 // Configure your import map in config/importmap.rb. Read more: https://github.com/rails/importmap-rails
+import "history_guard" // first: its back-gesture listener must run before Turbo's (M14)
 import { Turbo } from "@hotwired/turbo-rails"
 import "controllers"
 
@@ -21,4 +22,10 @@ Turbo.StreamActions.reload_frame = function () {
     if (frame.getAttribute("src")) frame.reload()
     else if (frame.dataset.src) frame.src = frame.dataset.src
   })
+}
+
+// M14: the service worker that makes datum installable and shows the offline
+// page. It stores nothing of a member's (app/views/pwa/service_worker.js.erb).
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js", { scope: "/" }).catch(() => {})
 }

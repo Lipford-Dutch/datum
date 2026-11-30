@@ -89,7 +89,7 @@ export default {
     if (!row || !field) return false
     const type = cellFor(field)
     if (field.system || !type.editor) {
-      this.showProblem(row.id, field.key, `${field.name} is ${field.computed ? "worked out" : "set"} by datum and cannot be changed.`)
+      if (!this.explainError()) this.showProblem(row.id, field.key, `${field.name} is ${field.computed ? "worked out" : "set"} by datum and cannot be changed.`)
       return false
     }
     if (type.editor === "toggle") {
@@ -268,6 +268,17 @@ export default {
   },
 
   // The server's sentence beside a cell, with an action when there is one.
+  // A value worked out to an error says its sentence beside the cell: the
+  // tooltip's equivalent for a keyboard and a touch screen (M14). True when
+  // the active cell holds an error.
+  explainError() {
+    const row = this.rowAt(this.active.r), field = this.activeField()
+    const value = row && field && row.values[field.key]
+    if (!value || typeof value !== "object" || Array.isArray(value) || !("error" in value)) return false
+    this.showProblem(row.id, field.key, `${field.name}: ${value.error}`)
+    return true
+  },
+
   showProblem(rowId, key, text, action = null) {
     this.closeProblem()
     const line = this.lineOfRow(rowId)

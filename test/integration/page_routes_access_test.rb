@@ -19,7 +19,8 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
     members/reset_links accounts accounts/passwords rails/health
     notifications notifications/bells notifications/readings workspaces
-    accounts/agents accounts/agents/deactivations accounts/agents/tokens webhooks webhooks/resends ].freeze
+    accounts/agents accounts/agents/deactivations accounts/agents/tokens webhooks webhooks/resends
+    pwa ].freeze # M14: the manifest, service worker and offline page, the same for everyone (web_app_test.rb)
   # M11: signed in by an agent's token, never a session: test/integration/api_routes_access_test.rb.
   TOKEN_CONTROLLERS = %w[ api/v1/pages api/v1/tables api/v1/fields api/v1/rows api/v1/comments api/v1/searches mcp ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze

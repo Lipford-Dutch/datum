@@ -1,22 +1,19 @@
-{
-  "name": "Datum",
-  "icons": [
-    {
-      "src": "/icon.png",
-      "type": "image/png",
-      "sizes": "512x512"
-    },
-    {
-      "src": "/icon.png",
-      "type": "image/png",
-      "sizes": "512x512",
-      "purpose": "maskable"
-    }
-  ],
-  "start_url": "/",
-  "display": "standalone",
-  "scope": "/",
-  "description": "Datum.",
-  "theme_color": "red",
-  "background_color": "red"
-}
+<%# The web app manifest (M14). Colors come from tokens.css (Tokens); the icons are made by bin/icons. %>
+<%= raw JSON.pretty_generate(
+  id: "/",
+  name: "datum",
+  short_name: "datum",
+  description: "Tables and pages for your team.",
+  start_url: "/",
+  scope: "/",
+  display: "standalone",
+  orientation: "any",
+  background_color: Tokens.color("surface-100"),
+  theme_color: Tokens.color("surface-100"),
+  icons: [
+    { src: "/icon-192.png", type: "image/png", sizes: "192x192", purpose: "any" },
+    { src: "/icon.png", type: "image/png", sizes: "512x512", purpose: "any" },
+    { src: "/icon-maskable.png", type: "image/png", sizes: "512x512", purpose: "maskable" },
+    { src: "/icon.svg", type: "image/svg+xml", sizes: "any", purpose: "any" }
+  ]
+) %>

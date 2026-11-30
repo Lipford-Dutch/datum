@@ -9,7 +9,11 @@
 <%= render "tables/views", table: @page, views: @views, current: @view, editable: @editable %>
 <%= render View::Layouts.fetch(@view.layout).partial, table: @page, view: @view, members: @members, editable: @editable %>
 
-<details class="section table-fields" id="fields">
+<%# Building a table (its fields, formulas and views) is a desktop job (M14): hidden on a phone, which says so. %>
+<% if @editable %>
+  <p class="phone-only muted label phone-note">Adding and changing fields, formulas and views needs a larger screen.</p>
+<% end %>
+<details class="section table-fields desktop-only" id="fields">
   <summary class="section__title">Fields</summary>
   <ul class="list">
     <%= render partial: "tables/field", collection: @fields, as: :field, locals: { editable: @editable } %>

@@ -36,7 +36,12 @@ formula editor. M7 done (2026-11-29): board and calendar views
 M11 done (2026-11-29): agents as members with tokens
 (`Member#agent?`, `Token`), the REST API at `/api/v1` (`app/models/api`,
 `docs/API.md`), webhooks (`Webhook`, `Delivery`, `Webhooks::Queue`) and the
-MCP server at `/mcp` (`Mcp::Server`). The shape, stack, feature
+MCP server at `/mcp` (`Mcp::Server`).
+M14 done (2026-11-29): the phone layout below 960px (`phone.css`,
+`app/javascript/phone.js`), the grid as a list of rows on a phone
+(`grid/list.js`), and the installable web app (`PwaController`, the
+service worker, `bin/icons`).
+The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
 is every row marked v1 in `docs/PLAN.md` §3 passing `scripts/accept.sh` on
@@ -54,6 +59,7 @@ bash scripts/accept.sh         # the acceptance: the whole gate, ends "accept: P
 bin/datum version              # the datum command line
 bin/datum member add --name N --email E --role owner   # add a member; password on stdin
 bin/datum agent add --name N --owner E --role editor   # add an agent for a person; prints its API token
+bin/icons                      # the app's icons from tokens.css (needs rsvg-convert)
 ```
 `DATUM_DATA=<dir>` puts every SQLite database and stored file in `<dir>`;
 unset, development and test use `storage/`. `DATUM_TIME_ZONE=<zone>` (such as

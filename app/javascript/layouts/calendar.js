@@ -3,6 +3,7 @@ import { LayoutToolbar } from "layouts/toolbar"
 import { startDrag } from "layouts/drag"
 import { get } from "grid/api"
 import { openPanel, closePopup, element } from "grid/menu"
+import { phone } from "phone"
 import {
   addDays, daysBetween, dayKey, dayOf, fromKey, localISO, today, valueOn, timeOf, weekStartOf,
   dayName, shortName, monthName, weekdayName
@@ -10,7 +11,6 @@ import {
 
 const SHOWN = { month: 3, week: 12 } // entries in a day before "+3 more"
 const DAY_PAGE = 50 // rows a day's list shows at a time
-const NARROW = "(max-width: 600px)" // a phone: a list by day instead of the grid
 
 // A calendar: rows on the days of a month or a week by the view's date
 // field, spanning to its end date field when it has one. Only the rows in
@@ -30,7 +30,7 @@ export class Calendar extends LayoutHost {
     this.readRange()
     this.toolbar = new LayoutToolbar(this.el.toolbar, this)
     this.toolbar.render()
-    this.narrow = window.matchMedia(NARROW)
+    this.narrow = phone() // a phone: a list by day, under the month as a small strip
     this.narrow.addEventListener("change", () => this.draw())
     this.el.body.addEventListener("keydown", event => this.key(event))
     this.el.body.addEventListener("dblclick", event => this.doubleClick(event))
@@ -309,13 +309,15 @@ export class Calendar extends LayoutHost {
     return entry
   }
 
-  // The phone's calendar: the days with rows, each a list.
+  // The phone's calendar: the days with rows, each a list, under the month
+  // as a small strip (month mode).
   drawList() {
     const byDay = this.byDay
     const days = this.days.filter(day => byDay.get(day).length && (this.mode === "week" || day.slice(0, 7) === this.anchor.slice(0, 7)))
     const list = element("div", { className: "calendar-list" })
+    if (this.mode === "month") list.append(this.monthStrip(byDay))
     days.forEach(day => {
-      const heading = element("h3", { className: "calendar-list__day" },
+      const heading = element("h3", { className: "calendar-list__day", id: `calendar-day-${day}` },
         element("button", { type: "button", className: "button button--quiet", "data-day": day, text: dayName(day), onclick: event => this.openDay(day, event.currentTarget) }))
       const entries = element("ul", { className: "calendar-list__entries" },
         ...byDay.get(day).map(entry => element("li", {}, this.entryElement(entry, day))))
@@ -324,6 +326,32 @@ export class Calendar extends LayoutHost {
     })
     if (days.length === 0) list.append(element("p", { className: "muted", text: this.mode === "month" ? "No rows this month." : "No rows this week." }))
     this.el.body.replaceChildren(list)
+  }
+
+  // The month at a glance: each day with rows is a button that goes to its
+  // place in the list below; the others are only numbers.
+  monthStrip(byDay) {
+    const days = this.days
+    const strip = element("div", { className: "calendar-strip", role: "group", "aria-label": `Days of ${monthName(this.anchor)} with rows` })
+    strip.append(...days.slice(0, 7).map(day => element("span", { className: "calendar-strip__weekday label muted", "aria-hidden": "true", text: weekdayName(day).slice(0, 1) })))
+    days.forEach(day => {
+      const count = byDay.get(day).length
+      const outside = day.slice(0, 7) !== this.anchor.slice(0, 7)
+      const number = String(Number(day.slice(8)))
+      const isToday = day === today() ? " calendar-strip__day--today" : ""
+      if (outside || count === 0) {
+        strip.append(element("span", { className: `calendar-strip__day${isToday}`, "aria-hidden": "true", text: outside ? "" : number }))
+        return
+      }
+      strip.append(element("button", { type: "button", className: `calendar-strip__day calendar-strip__day--rows${isToday}`, text: number,
+        "aria-label": `${dayName(day)}, ${count === 1 ? "1 row" : `${count} rows`}`,
+        onclick: () => {
+          const heading = this.el.body.querySelector(`#calendar-day-${day}`)
+          heading?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+          heading?.querySelector("button")?.focus({ preventScroll: true })
+        } }))
+    })
+    return strip
   }
 
   drawUndated() {

@@ -1,0 +1,180 @@
+/*
+ * M14: the phone layout, touch, the installed app's safe areas and reduced
+ * motion. One breakpoint, by width alone: (max-width: 960px), the same as
+ * PHONE in app/javascript/phone.js and the other stylesheets' @media rules.
+ * Phone rules from docs/DESIGN.md §6: 16px inputs, 44px tap targets.
+ * Tokens only (tokens.css).
+ */
+
+.phone-only { display: none; }
+.view-tabs__build { display: contents; }
+.board-steps { display: none; }
+
+/* Installed, the app runs to the screen's edges: keep clear of notches and
+   the home indicator. */
+.app-header {
+  padding-top: max(var(--space-2), env(safe-area-inset-top));
+  padding-right: max(var(--space-6), env(safe-area-inset-right));
+  padding-left: max(var(--space-6), env(safe-area-inset-left));
+}
+.app-main, .public-main {
+  padding-right: max(var(--space-6), env(safe-area-inset-right));
+  padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
+  padding-left: max(var(--space-6), env(safe-area-inset-left));
+}
+.signed-out { padding-bottom: max(var(--space-6), env(safe-area-inset-bottom)); }
+.app { min-height: 100dvh; }
+
+/* Nothing moves for those who asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* A screen with no hover (touch): what a pointer would reveal by hovering
+   is always shown, so nothing depends on hover. */
+@media (hover: none) {
+  .grid-open, .grid-grip, .tree__add.icon-button, .card__menu { opacity: 1; }
+}
+
+/* The grid on a phone: a list of rows, each a card (grid/list.js). A card
+   and the gap below it are CARD_HEIGHT (96px) tall. */
+.row-list {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: min(70vh, 720px);
+  min-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.row-list[hidden] { display: none; }
+.row-list__body { position: relative; }
+.row-list__line { position: absolute; top: 0; right: 0; left: 0; height: 96px; padding-bottom: var(--space-2); }
+.row-list__group { display: flex; align-items: flex-end; }
+.row-list__heading { display: flex; gap: var(--space-2); align-items: baseline; margin: 0; padding: var(--space-2) 0; font: var(--type-heading); }
+.row-list__empty { margin: var(--space-4) 0; }
+.row-card {
+  display: grid;
+  align-content: start;
+  height: 100%;
+  padding: var(--space-2) var(--space-4);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+  color: var(--ink);
+  text-decoration: none;
+}
+.row-card--loading { background: var(--surface-200); }
+.row-card__title { overflow: hidden; font: var(--type-heading); text-overflow: ellipsis; white-space: nowrap; }
+.row-card__field {
+  height: 16px;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font: var(--type-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-card__value { color: var(--ink); }
+.row-card__value * { display: inline; }
+.row-card__value .chip { padding-block: 0; }
+.row-card__value .grid-thumbnail { width: 14px; height: 14px; }
+
+/* The calendar's month strip, above its list by day */
+.calendar-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1) 0; justify-items: center; }
+.calendar-strip__weekday { padding: var(--space-1) 0; }
+.calendar-strip__day {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  max-width: 100%;
+  height: 44px;
+  border-radius: var(--radius-md);
+  color: var(--ink-muted);
+  font: var(--type-label);
+}
+.calendar-strip__day--rows {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-200);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.calendar-strip__day--today { color: var(--brand); text-decoration: underline; }
+
+@media (max-width: 960px) {
+  .phone-only { display: block; }
+  .desktop-only { display: none !important; }
+  .phone-note { margin: var(--space-4) 0 0; }
+
+  /* Tap targets: at least 44px tall. */
+  .button, .icon-button, .input, summary.button { min-height: 44px; }
+  .wordmark, .app-nav__link, .sidebar__link, .view-tabs__tab, .breadcrumb__link,
+  .notification__link, .dialog__place, .popup__item, .tree__more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .popup__item, .dialog__place { display: flex; }
+  .tree__toggle { width: 44px; height: 44px; }
+  .tree__link { display: flex; align-items: center; min-height: 44px; }
+  .list__main > a, .field--check a { display: inline-flex; align-items: center; min-height: 44px; }
+  .field--check { min-height: 44px; }
+  .card__menu { min-width: 44px; min-height: 44px; }
+  .calendar-entry, .calendar-day__more { min-height: 44px; }
+  .board-column__name { font: var(--type-heading); }
+
+  /* The editor: its toolbar's buttons are tap sized (Lexxy folds what does
+     not fit into its own menu at the end of the toolbar). */
+  lexxy-editor { --lexxy-toolbar-button-size: 44px; }
+  .lexxy-editor__content { font-size: 16px; }
+  .page-title__input { min-height: 44px; }
+
+  /* Menus and panels open as a sheet along the bottom (grid/menu.js). */
+  .popup--sheet {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-width: none;
+    max-height: 80dvh;
+    overflow-y: auto;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  }
+  .popup--sheet .popup__body { justify-items: stretch; }
+  .popup--sheet .popup__row .input { flex: 1 1 140px; max-width: none; }
+  .popup--sheet .popup__row .label { flex-basis: 100%; }
+
+  /* The board: one column at a time, stepped through with buttons. */
+  .board-steps { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+  .board-steps[hidden] { display: none; }
+  .board-steps__label { grid-column: 1 / -1; order: -1; margin: 0; font: var(--type-heading); overflow-wrap: anywhere; }
+
+  /* The sidebar covers the page beside it, below the header, and scrolls. */
+  .app-sidebar {
+    align-self: start;
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
+    padding-left: max(var(--space-4), env(safe-area-inset-left));
+    border-right: 1px solid var(--line-strong);
+  }
+
+  .app-main, .public-main {
+    padding-right: max(var(--space-4), env(safe-area-inset-right));
+    padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
+    padding-left: max(var(--space-4), env(safe-area-inset-left));
+  }
+  .app-header {
+    padding-right: max(var(--space-4), env(safe-area-inset-right));
+    padding-left: max(var(--space-4), env(safe-area-inset-left));
+  }
+}
