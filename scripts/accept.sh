@@ -698,8 +698,15 @@ request GET / >/dev/null
 csrf="$(meta_token)"
 printf 'Name,Price,Note\nRoof,1200,=SUM(1+1)\nGate,lots,@all\nDeck,12.5,plain\n' >"$scratch/m13 jobs.csv"
 uploaded="$(request POST /imports -H "X-CSRF-Token: $csrf" -F "file=@$scratch/m13 jobs.csv;type=text/csv")"
-case "$uploaded" in "302 $base/imports/"*) echo "ok: the owner uploads a CSV and gets its preview" ;; *) fail "uploading the CSV: got \"$uploaded\"" ;; esac
+case "$uploaded" in "302 $base/imports/"*) echo "ok: the owner uploads a CSV" ;; *) fail "uploading the CSV: got \"$uploaded\"" ;; esac
 import_path="${uploaded#"302 $base"}"
+tries=0
+until request GET "$import_path" >/dev/null && grep -q 'name="import\[name\]"' "$scratch/body.html"; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 120 ] || fail "the file was not read: $(sed -n 's/.*role="status">\([^<]*\).*/\1/p' "$scratch/body.html")"
+  sleep 0.5
+done
+echo "ok: the file is read in the background and its preview shows"
 expect "$(request PATCH "$import_path" -H "X-CSRF-Token: $csrf" --data-urlencode "import[name]=Imported jobs" \
   --data-urlencode "import[columns][1][type]=number")" "302 $base$import_path" "the owner names the table and makes Price a number"
 expect "$(request POST "$import_path/start" -H "X-CSRF-Token: $csrf")" "302 $base$import_path" "the owner starts the import"
