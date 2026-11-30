@@ -18,3 +18,4 @@ pin_all_from "app/javascript/layouts", under: "layouts"
 # sidebar), and the back gesture taken before Turbo sees it (the sidebar).
 pin "phone"
 pin "history_guard"
+pin "carry" # a side panel's unsaved row text, carried to the row's page when the layout changes

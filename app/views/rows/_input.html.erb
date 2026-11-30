@@ -44,7 +44,9 @@
   <fieldset class="field row-value">
     <legend class="label"><%= label %></legend>
     <%= hidden_field_tag "#{name}[]", "", id: nil %>
-    <% type.blobs(type.read(row)).each_with_index do |blob, index| %>
+    <%# Shown again after a refusal (M14): the files the member sent, kept, uploaded already (direct upload). %>
+    <% kept = @submitted&.key?(field.key) ? type.blobs(Array(value).grep(String)) : type.blobs(type.read(row)) %>
+    <% kept.each_with_index do |blob, index| %>
       <div class="field--check">
         <%= check_box_tag "#{name}[]", blob.signed_id, true, id: "#{id}_#{index}" %>
         <%= label_tag "#{id}_#{index}", "Keep #{blob.filename}" %>
@@ -52,7 +54,8 @@
       </div>
     <% end %>
     <%= label_tag "#{id}_new", "Add files", class: "label" %>
-    <%= file_field_tag "#{name}[]", multiple: true, id: "#{id}_new", class: "input", **extra %>
+    <%# Uploaded first (direct upload: the form then sends the files' ids), so a value refused elsewhere never loses them. %>
+    <%= file_field_tag "#{name}[]", multiple: true, id: "#{id}_new", class: "input", direct_upload: !local_assigns[:prefix], **extra %>
   </fieldset>
 <% when "checkbox" %>
   <div class="field field--check row-value">
@@ -67,7 +70,10 @@
     <% when "long_text" %>
       <%= text_area_tag name, value, id: id, rows: 4, class: "input", **extra %>
     <% when "number", "currency", "percent" %>
-      <%= text_field_tag name, value, id: id, inputmode: "decimal", autocomplete: "off", class: "input input--short input--number", **extra %>
+      <%# M14: no decimal keypad: iOS's has no minus key, and these fields can be negative. The text keyboard's
+          numbers ("123") have the sign, the point and the comma; the server casts what is typed. %>
+      <%= text_field_tag name, value, id: id, inputmode: "text", autocomplete: "off", autocapitalize: "off", spellcheck: false,
+            class: "input input--short input--number", **extra %>
     <% when "date" %>
       <% if type.options["include_time"] %>
         <%= datetime_local_field_tag name, value, id: id, step: 1, class: "input input--short", **extra %>

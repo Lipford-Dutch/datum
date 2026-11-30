@@ -133,7 +133,9 @@ export default {
     this.editor = null
     this.editing = null
     if (result.commit && JSON.stringify(stored(result.value)) !== JSON.stringify(stored(start))) {
-      this.saveCell(rowId, key, result.raw, { start, shown: result.value, held })
+      const save = this.saveCell(rowId, key, result.raw, { start, shown: result.value, held })
+      this.pendingSave = save
+      save.then(() => { if (this.pendingSave === save) this.pendingSave = null })
     } else if (held !== undefined) {
       this.applyValue(rowId, key, held.value, { flash: true })
     } else {
@@ -168,7 +170,7 @@ export default {
     const answer = await send("PATCH", `/pages/${rowId}/values`, body)
     if (answer.ok) {
       this.applyRow(answer.data.row)
-      return
+      return true
     }
 
     this.applyValue(rowId, key, held ? held.value : before)
@@ -177,13 +179,23 @@ export default {
       const field = this.fields.find(f => f.key === key)
       const listed = field && [ "choice", "choices", "person" ].includes(cellFor(field).editor)
       const text = listed ? cellFor(field).text(shown, field, this.ctx, null) : String(raw ?? "")
-      return this.giveBack("Not saved: this row was moved to the trash, or you can no longer change it.", text)
+      this.giveBack("Not saved: this row was moved to the trash, or you can no longer change it.", text)
+      return false
     }
     const keepMine = answer.status === 409
       ? { label: "Keep mine", action: () => this.saveCell(rowId, key, raw, { start, shown, expected: false }) }
       : null
     this.showProblem(rowId, key, answer.errors.join(" "), keepMine)
     if (answer.status === 409) this.refreshVisible()
+    return false
+  },
+
+  // Before the grid gives way to the list (M14: a tablet turned): an open
+  // edit is saved, and the save waited for. False when it was not saved:
+  // the editor or the cell says why, and the grid stays.
+  async settle() {
+    if (this.editor && !this.editor.commit(null)) return false
+    return this.pendingSave ? this.pendingSave : true
   },
 
   // An edit that cannot be saved (its row trashed, its field deleted, the

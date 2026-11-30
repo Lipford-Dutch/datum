@@ -79,4 +79,17 @@ class ViewsCalendarTest < ActiveSupport::TestCase
     assert_equal [ Views::Calendar::PAGE, expected ].min, result.rows.size
     assert result.rows.all? { it.values[@due.key].start_with?("2026-02-") }
   end
+
+  test "a day's list reads a few rows at a time (M14): limit under a page, anything else a page" do
+    calendar = @edit.create("layout" => "calendar").view
+    @write.update(@jobs.roof, { @due.key => "2026-11-10" })
+    @write.update(@jobs.fence, { @due.key => "2026-11-10" })
+    reading = Views::Calendar.new(calendar, members(:editor))
+    first = reading.rows(from: "2026-11-10", to: "2026-11-11", limit: "1")
+    assert_equal [ 1, 2 ], [ first.rows.size, first.total ]
+    second = reading.rows(from: "2026-11-10", to: "2026-11-11", offset: 1, limit: "1")
+    assert_equal 1, second.rows.size
+    assert_not_equal first.rows.first.id, second.rows.first.id
+    assert_equal 2, reading.rows(from: "2026-11-10", to: "2026-11-11", limit: "9999").rows.size
+  end
 end

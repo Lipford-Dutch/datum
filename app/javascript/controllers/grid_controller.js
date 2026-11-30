@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { Grid } from "grid/grid"
 import { RowList } from "grid/list"
 import { phone } from "phone"
+import { carryRowForm } from "carry"
 
 // The grid of a table's view. The page gives it the view, the
 // members a person field can name, whether this member may edit, and the
@@ -15,8 +16,20 @@ export default class extends Controller {
 
   connect() {
     this.media = phone()
-    this.switch = () => this.start()
+    this.switch = () => this.changeLayout()
     this.media.addEventListener("change", this.switch)
+    this.start()
+  }
+
+  // The width crossed the phone's: nothing typed is lost. An open cell edit
+  // is saved first; refused, the grid stays (the cell says why). A row open
+  // beside the grid opens as its page, the list's way, with its unsaved text.
+  async changeLayout() {
+    if (this.media.matches === (this.grid instanceof RowList)) return
+    if (this.grid?.settle && !(await this.grid.settle())) return
+    if (this.media.matches === (this.grid instanceof RowList)) return
+    const panel = this.hasPanelTarget && !this.panelTarget.hidden ? carryRowForm(this.panelFrameTarget) : null
+    if (panel) return window.Turbo.visit(`/pages/${panel}`)
     this.start()
   }
 

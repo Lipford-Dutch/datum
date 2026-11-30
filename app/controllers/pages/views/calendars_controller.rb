@@ -14,7 +14,7 @@ class Pages::Views::CalendarsController < ApplicationController
 
     calendar = Views::Calendar.new(view, Current.member)
     offset = params.fetch(:offset, 0)
-    result = params[:undated].present? ? calendar.undated(offset: offset) : calendar.rows(from: params[:from], to: params[:to], offset: offset)
+    result = params[:undated].present? ? calendar.undated(offset: offset) : calendar.rows(from: params[:from], to: params[:to], offset: offset, limit: params[:limit])
     render json: { rows: Rows::Json.rows(result.rows, result.fields, access: access), total: result.total }
   rescue Rows::Query::Invalid => invalid
     render json: { errors: invalid.problems }, status: :unprocessable_entity

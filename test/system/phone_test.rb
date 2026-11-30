@@ -22,6 +22,9 @@ class PhoneTest < ApplicationSystemTestCase
   test "every main screen fits a phone: no sideways scroll, 16px inputs, 44px tap targets, named controls, headings in order" do
     due = add_field(@jobs.table, "Due", "date")
     calendar = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "calendar", "name" => "By date", "date_field" => due.key).view
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 5.times.map { { @jobs.name.key => "Visit #{it}", due.key => Date.current.to_s } })
+    Member.add_agent(owner: members(:owner), name: "Sync bot", role: "editor")
+    webhook = create_webhook("http://127.0.0.1:9/hook")
     invite = Invite.create!(role: "editor", created_by: members(:owner), expires_at: 1.day.from_now)
 
     visit new_session_path
@@ -37,11 +40,15 @@ class PhoneTest < ApplicationSystemTestCase
       "a row" => [ page_path(@jobs.roof), "#row_values" ],
       "a board" => [ page_view_path(@jobs.table, @board), ".card" ],
       "a calendar" => [ page_view_path(@jobs.table, calendar), ".calendar-strip" ],
+      "a calendar's week" => [ page_view_path(@jobs.table, calendar, week: Date.current.beginning_of_week(:sunday).to_s), ".calendar-list .calendar-entry" ],
       "a form" => [ page_view_path(@jobs.table, @form), ".form-card" ],
       "the share panel" => [ page_sharing_path(pages(:handbook)), "h1" ],
       "notifications" => [ notifications_path, "h1" ],
       "account" => [ account_path, "h1" ],
       "members" => [ members_path, "h1" ],
+      "agents" => [ account_agents_path, "h1" ],
+      "webhooks" => [ webhooks_path, "h1" ],
+      "a webhook and its deliveries" => [ webhook_path(webhook), "h1" ],
       "the trash" => [ trash_path, "h1" ]
     }.each do |name, (path, ready)|
       desktop_size
@@ -83,6 +90,12 @@ class PhoneTest < ApplicationSystemTestCase
     assert_field "Title", with: "Handbook"
 
     click_on "Show pages"
+    assert_selector "#sidebar [role=treeitem]", text: "Projects"
+    page.driver.browser.action.move_to_location(340, 400).click.perform # beside the sidebar
+    assert_no_selector "#sidebar"
+    assert_current_path page_path(pages(:handbook))
+
+    click_on "Show pages"
     within("#sidebar") { click_on "Projects" }
     assert_field "Title", with: "Projects"
     assert_no_selector "#sidebar"
@@ -112,7 +125,7 @@ class PhoneTest < ApplicationSystemTestCase
 
     find(".row-card", text: "Roof").click
     assert_current_path page_path(@jobs.roof)
-    assert_equal "decimal", find_field("Price")["inputmode"]
+    assert_equal "text", find_field("Price")["inputmode"] # a sign can be typed: iOS's decimal keypad has none
     fill_in "Price", with: "1300"
     select "Done", from: "Status"
     click_on "Save"
@@ -136,6 +149,103 @@ class PhoneTest < ApplicationSystemTestCase
     assert_current_path page_path(added)
   end
 
+  test "a link field on a row's page: search the other table and pick, in a sheet on a phone" do
+    customers = Page.add_table(created_by: members(:owner), title: "Customers")
+    title = customers.fields.reload.first
+    Rows::Write.new(members(:owner)).create_rows(customers, [ "Acme Builders", "Baker Homes", "Cole Roofing" ].map { { title.key => it } })
+    customer = add_field(@jobs.table, "Customer", "link", { "table" => customers.id, "many" => false })
+    sign_in_as members(:editor)
+    phone_size
+    visit page_path(@jobs.roof)
+    click_on "Choose rows of Customers"
+    within(".popup--sheet[role=dialog]") do
+      fill_in "Search rows of Customers by title", with: "bak"
+      assert_no_button "Acme Builders"
+      click_on "Baker Homes"
+    end
+    assert_checked_field "Baker Homes"
+    click_on "Save"
+    assert_text "Saved."
+    linked = Page.find(@jobs.roof.reload.values[customer.key].first)
+    assert_equal "Baker Homes", linked.title
+  end
+
+  test "a refused value on a row's page is said beside its field, gets the focus, and keeps every typed value and a chosen file" do
+    photos = add_field(@jobs.table, "Photos", "attachment")
+    sign_in_as members(:editor)
+    phone_size
+    visit page_path(@jobs.roof)
+    fill_in "Price", with: "lots"
+    select "Done", from: "Status"
+    attach_file "Add files", Rails.root.join("public/icon.png")
+    click_on "Save"
+
+    assert_selector ".form-card__problem", text: /Price/
+    price = find_field("Price")
+    assert_equal "true", price["aria-invalid"]
+    assert_equal price["id"], page.evaluate_script("document.activeElement.id")
+    assert_field "Price", with: "lots"
+    assert_select "Status", selected: "Done"
+    assert_checked_field "Keep icon.png"
+
+    fill_in "Price", with: "1250"
+    click_on "Save"
+    assert_text "Saved."
+    @jobs.roof.reload
+    assert_equal [ 1250, @jobs.done ], [ @jobs.roof.values[@jobs.price.key].to_d, @jobs.roof.values[@jobs.status.key] ]
+    assert_equal [ "icon.png" ], photos.value_type.blobs(@jobs.roof.values[photos.key]).map { it.filename.to_s }
+  end
+
+  test "the list of rows keeps its place: open a row far down and come back to it" do
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 600.times.map { { @jobs.name.key => format("Row %03d", it) } })
+    sign_in_as members(:editor)
+    phone_size
+    visit page_path(@jobs.table)
+    assert_selector ".row-card", text: "Roof"
+    page.execute_script("document.querySelector('.row-list').scrollTop = 502 * 96")
+    card = find(".row-card", text: "Row 500")
+    top = page.evaluate_script("document.querySelector('.row-list').scrollTop")
+    card.click
+    assert_current_path page_path(Page.rows.find_by!(parent: @jobs.table, title: "Row 500"))
+    page.go_back
+    assert_selector ".row-card", text: "Row 500"
+    assert_in_delta top, page.evaluate_script("document.querySelector('.row-list').scrollTop"), 2
+  end
+
+  test "turning a tablet into a phone's width never drops what was typed: a cell edit is saved, a refused one keeps the grid, a row open beside it carries its text" do
+    sign_in_as members(:editor)
+    page.current_window.resize_to(1180, 820)
+    visit page_path(@jobs.table)
+    price = ->(row) { find("[role=row][data-row='#{row.id}'] [aria-colindex='2']") }
+
+    price.(@jobs.roof).double_click
+    find(".grid-editor input").send_keys([ :control, "a" ], :backspace, "1500")
+    page.current_window.resize_to(820, 1180)
+    assert_selector ".row-card", text: "Roof"
+    wait_for { @jobs.roof.reload.values[@jobs.price.key].to_d == 1500 }
+
+    page.current_window.resize_to(1180, 820)
+    price.(@jobs.fence).double_click
+    find(".grid-editor input").send_keys([ :control, "a" ], :backspace, "lots")
+    page.current_window.resize_to(820, 1180)
+    assert_selector ".grid-editor__problem, .grid-problem"
+    assert_selector "[role=grid]"
+    assert_no_selector ".row-card"
+    send_keys :escape
+
+    page.current_window.resize_to(1180, 820)
+    find("[role=row][data-row='#{@jobs.fence.id}']").hover
+    click_on "Open Fence"
+    within(".row-panel") { fill_in "Price", with: "999" }
+    page.current_window.resize_to(820, 1180)
+    assert_current_path page_path(@jobs.fence)
+    assert_field "Price", with: "999"
+    assert_text "Your changes from before are here and are not saved yet."
+    click_on "Save"
+    assert_text "Saved."
+    assert_equal 999, @jobs.fence.reload.values[@jobs.price.key].to_d
+  end
+
   test "a board on a phone shows one column at a time, steps between them, and moves a card by its menu" do
     sign_in_as members(:editor)
     phone_size
@@ -156,18 +266,41 @@ class PhoneTest < ApplicationSystemTestCase
     assert_current_path page_path(@jobs.roof)
   end
 
-  test "the calendar on a phone is a list by day under the month as a strip" do
+  test "the calendar on a phone is a list by day under the month as a strip; a busy day shows a few rows, and later days load as it scrolls" do
     due = add_field(@jobs.table, "Due", "date")
-    Rows::Write.new(members(:owner)).update(@jobs.roof, { due.key => "2026-11-10" })
+    Rows::Write.new(members(:owner)).update(@jobs.roof, { due.key => "2026-11-03" })
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 520.times.map { { @jobs.name.key => "Busy #{it}", due.key => "2026-11-10" } } +
+      [ { @jobs.name.key => "Late job", due.key => "2026-11-25" } ])
     calendar = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "calendar", "name" => "By date", "date_field" => due.key).view
     sign_in_as members(:editor)
     phone_size
     visit page_view_path(@jobs.table, calendar, month: "2026-11")
-    strip_day = find(".calendar-strip button", text: /\A10\z/)
+
+    # The first 500 rows: the 3rd whole, the 10th not yet, the 25th not read.
+    assert_selector "#calendar-day-2026-11-10"
+    within(:xpath, "//h3[@id='calendar-day-2026-11-10']/following-sibling::ul[1]") do
+      assert_selector ".calendar-entry", count: 3
+      assert_button "More rows on this day"
+    end
+    assert_no_selector "#calendar-day-2026-11-25"
+    assert_operator all(".calendar-list .calendar-entry").size, :<=, 6
+
+    strip_day = find(".calendar-strip button", text: /\A3\z/)
     assert_match(/1 row\z/, strip_day["aria-label"])
     strip_day.click
-    assert_equal "calendar-day-2026-11-10", page.evaluate_script("document.activeElement.closest('h3').id")
-    assert_selector ".calendar-list .calendar-entry", text: "Roof"
+    assert_equal "calendar-day-2026-11-03", page.evaluate_script("document.activeElement.closest('h3').id")
+
+    find(".calendar-list__later").scroll_to(:center)
+    assert_selector "#calendar-day-2026-11-25"
+    within(:xpath, "//h3[@id='calendar-day-2026-11-10']/following-sibling::ul[1]") do
+      assert_selector ".calendar-entry", count: 3
+      find(".calendar-list__more", text: "+517 more").click
+    end
+    within(".popup--sheet") do
+      assert_selector ".calendar-day-list [data-row]", count: 50
+      assert_button "Show more (470)"
+    end
+    assert_empty phone_problems
   end
 
   test "a touch screen in landscape gets the grid; nothing there needs hover: the open control shows and an error says why on a second tap" do
@@ -196,7 +329,7 @@ class PhoneTest < ApplicationSystemTestCase
     visit public_form_path(token: token)
     assert_equal [ "email", "email" ], [ find_field("Email")["type"], find_field("Email")["autocomplete"] ]
     assert_equal [ "tel", "tel" ], [ find_field("Phone")["type"], find_field("Phone")["autocomplete"] ]
-    assert_equal "decimal", find_field("Price")["inputmode"]
+    assert_equal "text", find_field("Price")["inputmode"] # a sign can be typed: iOS's decimal keypad has none
     assert_empty phone_problems
 
     fill_in "Name", with: "Gutters"

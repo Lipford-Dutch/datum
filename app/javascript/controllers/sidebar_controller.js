@@ -4,8 +4,8 @@ import { takeBackGesture } from "history_guard"
 
 // On a phone the sidebar sits behind a button. Open, it holds the focus: the
 // rest of the page is inert and Tab goes round the button and the sidebar.
-// It closes on Escape, on the button, on choosing a page and on the back
-// gesture: opening it adds a history entry, which the back gesture takes
+// It closes on Escape, on the button, on a tap outside it, on choosing a
+// page and on the back gesture: opening it adds a history entry, which the back gesture takes
 // away without Turbo seeing it (history_guard.js), and a page chosen takes
 // its place. Focus goes back to the button.
 export default class extends Controller {
@@ -15,11 +15,13 @@ export default class extends Controller {
   connect() {
     this.trap = this.trap.bind(this)
     this.chose = this.chose.bind(this)
+    this.tapped = this.tapped.bind(this)
     this.resized = () => { if (!this.media.matches) this.close({ refocus: false }) }
     this.media = phone()
     this.media.addEventListener("change", this.resized)
     window.addEventListener("keydown", this.trap)
     this.element.addEventListener("click", this.chose)
+    document.addEventListener("pointerdown", this.tapped, true)
     this.release = takeBackGesture(() => this.popped())
   }
 
@@ -27,6 +29,7 @@ export default class extends Controller {
     this.media.removeEventListener("change", this.resized)
     window.removeEventListener("keydown", this.trap)
     this.element.removeEventListener("click", this.chose)
+    document.removeEventListener("pointerdown", this.tapped, true)
     this.release()
     // Leaving the page with the sidebar open: its entry stays, as a plain step back.
     this.entry = false
@@ -55,6 +58,13 @@ export default class extends Controller {
     this.show(false)
     this.leaveEntry()
     if (refocus) this.toggleTarget.focus()
+  }
+
+  // A tap on the page beside the open sidebar closes it (and does nothing else).
+  tapped(event) {
+    if (!this.isOpen || this.panelTarget.contains(event.target) || this.toggleTarget.contains(event.target)) return
+    event.preventDefault()
+    this.close()
   }
 
   // Tab and Shift+Tab go round the button and the sidebar's controls.

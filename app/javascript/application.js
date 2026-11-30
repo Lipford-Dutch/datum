@@ -4,6 +4,9 @@ import { Turbo } from "@hotwired/turbo-rails"
 import "controllers"
 
 import "lexxy"
+// M14: a row page's files upload before its form is sent (direct upload), so a refusal keeps them.
+import { start as startActiveStorage } from "@rails/activestorage"
+startActiveStorage()
 
 // A sidebar branch changed. Each open copy reloads itself from the server,
 // which decides through the access check what this member may see. A branch

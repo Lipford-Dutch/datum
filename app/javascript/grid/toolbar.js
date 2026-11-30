@@ -163,7 +163,8 @@ export class Toolbar {
     } else {
       // A formula giving a date filters like a date field (M6).
       const type = [ "date", "created_time", "updated_time" ].includes(field.type) || [ "date", "datetime" ].includes(field.options?.result_type) ? "date" : "text"
-      input = element("input", { className: "input", type, "aria-label": "Value", inputmode: field.cell === "number" || [ "number", "currency", "percent", "autonumber" ].includes(field.type) ? "decimal" : null })
+      // No decimal keypad for numbers (M14): iOS's has no minus key.
+      input = element("input", { className: "input", type, "aria-label": "Value" })
       input.value = filter.value ?? ""
       let timer
       input.addEventListener("input", () => {

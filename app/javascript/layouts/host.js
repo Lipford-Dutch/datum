@@ -4,6 +4,7 @@ import { applySettings } from "grid/view_settings"
 import { get, send } from "grid/api"
 import { closePopup, element } from "grid/menu"
 import { phone } from "phone"
+import { carryRowForm } from "carry"
 
 // The settings that add or take out one item of a list (View::LIST_CHANGES),
 // applied here as the server applies them, so the change shows at once.
@@ -139,9 +140,13 @@ export class LayoutHost {
     return null
   }
 
+  // On a phone a row opens as its page: one open beside the layout goes
+  // there, with what was typed in it and not saved (carry.js).
   phoneChanged() {
     this.toolbar.render()
-    if (this.media.matches) this.closeRow()
+    if (!this.media.matches || this.el.panel.hidden) return
+    const row = carryRowForm(this.el.panelFrame) || this.returnRow
+    window.Turbo.visit(`/pages/${row}`)
   }
 
   // --- The side panel ---

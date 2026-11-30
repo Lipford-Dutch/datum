@@ -113,20 +113,24 @@
   .desktop-only { display: none !important; }
   .phone-note { margin: var(--space-4) 0 0; }
 
-  /* Tap targets: at least 44px tall. */
-  .button, .icon-button, .input, summary.button { min-height: 44px; }
+  /* Tap targets: at least 44px wide and tall. */
+  .button, .icon-button, .input, summary.button { min-width: 44px; min-height: 44px; }
   .wordmark, .app-nav__link, .sidebar__link, .view-tabs__tab, .breadcrumb__link,
   .notification__link, .dialog__place, .popup__item, .tree__more {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    min-width: 44px;
     min-height: 44px;
   }
-  .popup__item, .dialog__place { display: flex; }
+  .popup__item, .dialog__place { display: flex; justify-content: flex-start; }
   .tree__toggle { width: 44px; height: 44px; }
   .tree__link { display: flex; align-items: center; min-height: 44px; }
-  .list__main > a, .field--check a { display: inline-flex; align-items: center; min-height: 44px; }
-  .field--check { min-height: 44px; }
+  .list__main > a, .field--check a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  .field--check, .checkbox-line { min-height: 44px; }
+  .checkbox-line { display: flex; align-items: center; gap: var(--space-2); }
   .card__menu { min-width: 44px; min-height: 44px; }
+  .card { min-height: 44px; }
   .calendar-entry, .calendar-day__more { min-height: 44px; }
   .board-column__name { font: var(--type-heading); }
 

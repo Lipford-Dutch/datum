@@ -6,7 +6,7 @@ module PhoneTestHelper
 
   # What breaks the phone rules on the screen shown: the page scrolls
   # sideways; an input under 16px (iOS zooms on it); a tap target under 44px
-  # tall (a checkbox counts with its label's line; a link inside a sentence
+  # wide or tall (a checkbox counts with its label's line; a link inside a sentence
   # is text, not a target); a control with no name; a heading that skips a
   # level. Only what is visible counts.
   PROBLEMS_JS = <<~JS.freeze
@@ -29,8 +29,8 @@ module PhoneTestHelper
         if (!shown(el) || el.matches("[contenteditable], lexxy-editor *:not(button)")) return
         if (el.matches("a") && el.closest("p, dd, .page-body, .lexxy-content, .hint, .comment__body, .notification__excerpt")) return
         const target = el.matches("input[type=checkbox], input[type=radio]") ? (el.closest(".field--check, label") || el) : el
-        const height = target.getBoundingClientRect().height
-        if (height < 43.5) problems.push(`tap target ${Math.round(height)}px tall: ${say(el)}`)
+        const { width, height } = target.getBoundingClientRect()
+        if (height < 43.5 || width < 43.5) problems.push(`tap target ${Math.round(width)}×${Math.round(height)}px: ${say(el)}`)
       })
 
       document.querySelectorAll("input:not([type=hidden]), select, textarea, button").forEach(el => {

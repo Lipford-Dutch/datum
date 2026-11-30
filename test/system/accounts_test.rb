@@ -31,6 +31,24 @@ class AccountsTest < ApplicationSystemTestCase
     page.current_window.resize_to(1280, 800)
   end
 
+  test "after signing out, going back shows the sign-in page, never a private page (M14: shared phones)" do
+    sign_in_as members(:editor)
+    visit page_path(pages(:handbook))
+    assert_field "Title", with: "Handbook"
+    visit page_path(pages(:projects))
+    assert_field "Title", with: "Projects"
+    click_on "Sign out"
+    assert_selector "h1", text: "Sign in"
+
+    page.go_back
+    assert_selector "h1", text: "Sign in"
+    assert_no_field "Title"
+    page.go_back
+    assert_selector "h1", text: "Sign in"
+    assert_no_field "Title"
+    assert_no_text "Handbook"
+  end
+
   test "an owner invites someone, who joins with the copied link" do
     sign_in_as members(:owner)
     click_on "Members"

@@ -1,4 +1,4 @@
-import { RowSource } from "grid/rows"
+import { RowSource, BLOCK } from "grid/rows"
 import { Display } from "grid/display"
 import { columnsFor } from "grid/columns"
 import { cellFor } from "grid/cells"
@@ -37,8 +37,28 @@ export class RowList {
       onError: (errors, status) => (status === 404 ? this.lost() : this.say(errors.join(" "))),
       onFailed: () => this.say("Could not load these rows. Trying again…", { label: "Try now", action: () => this.source.retryNow() })
     })
-    this.source.load(0)
+    // Back from a row's page: the list where it was (this history entry's place).
+    this.restoreTop = this.savedPlace()
+    this.source.load(Math.floor((this.restoreTop || 0) / CARD_HEIGHT / BLOCK))
     this.listening = listen(this.tableId, this)
+  }
+
+  // Where the list is scrolled, kept per history entry for this tab, so
+  // opening a row and coming back finds the same place.
+  get placeKey() {
+    const entry = history.state?.turbo?.restorationIdentifier || location.href
+    return `datum.list.${entry}.${this.tableId}.${this.view.id}`
+  }
+
+  savedPlace() {
+    try {
+      const top = Number(sessionStorage.getItem(this.placeKey))
+      return top > 0 ? top : null
+    } catch { return null }
+  }
+
+  savePlace() {
+    try { sessionStorage.setItem(this.placeKey, String(Math.round(this.list.scrollTop))) } catch {}
   }
 
   destroy() {
@@ -63,6 +83,7 @@ export class RowList {
       requestAnimationFrame(() => {
         queued = false
         this.render()
+        if (this.restoreTop === null) this.savePlace()
       })
     })
     new ResizeObserver(() => this.render()).observe(this.list)
@@ -76,6 +97,10 @@ export class RowList {
     }
     this.display = new Display(this.source.total, this.source.groups, new Set())
     this.body.style.height = `${this.display.count * CARD_HEIGHT}px`
+    if (this.restoreTop !== null) {
+      this.list.scrollTop = this.restoreTop
+      this.restoreTop = null
+    }
     const count = this.source.total
     this.el.count.textContent = count === 1 ? "1 row" : `${count.toLocaleString()} rows`
     this.repaint()
@@ -194,7 +219,9 @@ export class RowList {
     if (this.closed) return
     this.source.url = this.rowsUrl()
     this.source.clear()
+    this.restoreTop = null
     this.list.scrollTop = 0
+    this.savePlace()
     this.source.load(0)
   }
 

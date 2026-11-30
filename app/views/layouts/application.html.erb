@@ -2,6 +2,8 @@
 <html lang="en">
   <head>
     <%= render "layouts/shared/head" %>
+    <%# M14: Turbo keeps no snapshot of a member's page, so going back always asks the server (signed out: the sign-in page). %>
+    <meta name="turbo-cache-control" content="no-cache">
   </head>
 
   <body>
@@ -22,7 +24,8 @@
           <%= render "notifications/bell", count: Notifications::Inbox.new(Current.member).unread_count if Current.member %>
           <%= link_to "Members", members_path, class: "app-nav__link" if Current.member&.owner? %>
           <%= link_to "Account", account_path, class: "app-nav__link" %>
-          <%= button_to "Sign out", session_path, method: :delete, class: "button button--quiet", form_class: "app-nav__form" %>
+          <%# A whole page load: nothing of this document (Turbo's memory included) survives signing out. %>
+          <%= button_to "Sign out", session_path, method: :delete, class: "button button--quiet", form_class: "app-nav__form", form: { data: { turbo: false } } %>
         </nav>
       </header>
 

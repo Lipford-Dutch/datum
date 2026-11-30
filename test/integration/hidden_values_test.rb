@@ -47,6 +47,7 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
     HIDDEN.each { |hidden| assert_not_includes broadcasts.to_json, hidden, "a live signal sends #{hidden}" }
 
     get page_path(deck)
+    assert_select "[data-controller=link-picker]", 0, "no search of a table the member may not view (M14)"
     expected = JSON.parse(Nokogiri::HTML(response.body).at("input[name=expected]")["value"])
     assert_equal [ @shop.key("Job name"), @shop.key("Price"), @shop.key("Qty") ].sort, expected.keys.sort, "the form names only values the member may write"
     assert_equal [ @shop.acme.id ], @shop.value(deck, "Customer"), "clearing left the hidden link alone"
