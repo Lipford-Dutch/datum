@@ -16,7 +16,8 @@
 <% blank_row = Page.new(kind: "row", parent: view.table) %>
 <%= content_tag(public ? :div : :"turbo-frame", id: prefix.delete_suffix("_"), class: "form-frame") do %>
   <section class="form-card" aria-labelledby="<%= prefix %>title">
-    <h2 class="form-card__title" id="<%= prefix %>title"><%= form.title %></h2>
+    <%# By its public link the form is the whole page, so its title is the page's heading. %>
+    <%= content_tag (public && !preview ? :h1 : :h2), form.title, class: "form-card__title", id: "#{prefix}title" %>
     <% if form.intro.present? %><div class="form-card__intro"><%= simple_format(form.intro) %></div><% end %>
 
     <% if sent %>

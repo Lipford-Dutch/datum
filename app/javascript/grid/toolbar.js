@@ -47,12 +47,14 @@ export class Toolbar {
       "aria-haspopup": "dialog", text, onclick: event => open(event.currentTarget)
     })
     this.filterButton = button(filters ? `Filter: ${filters}` : "Filter", anchor => this.openFilters(anchor), filters)
-    this.element.replaceChildren(
-      button(hidden ? `Fields: ${hidden} hidden` : "Fields", anchor => this.openFields(anchor), hidden),
+    // On a phone (the list of rows, M14) which fields show is the view's
+    // layout, left to a larger screen; filters, sorts and grouping stay.
+    this.element.replaceChildren(...[
+      this.phone ? null : button(hidden ? `Fields: ${hidden} hidden` : "Fields", anchor => this.openFields(anchor), hidden),
       this.filterButton,
       button(sorts.length ? `Sort: ${sorts.length}` : "Sort", anchor => this.openSorts(anchor), sorts.length),
       button(group ? `Group: ${group}` : "Group", anchor => this.openGroup(anchor), group)
-    )
+    ].filter(Boolean))
   }
 
   async save(patch, status) {
@@ -161,7 +163,8 @@ export class Toolbar {
     } else {
       // A formula giving a date filters like a date field (M6).
       const type = [ "date", "created_time", "updated_time" ].includes(field.type) || [ "date", "datetime" ].includes(field.options?.result_type) ? "date" : "text"
-      input = element("input", { className: "input", type, "aria-label": "Value", inputmode: field.cell === "number" || [ "number", "currency", "percent", "autonumber" ].includes(field.type) ? "decimal" : null })
+      // No decimal keypad for numbers (M14): iOS's has no minus key.
+      input = element("input", { className: "input", type, "aria-label": "Value" })
       input.value = filter.value ?? ""
       let timer
       input.addEventListener("input", () => {

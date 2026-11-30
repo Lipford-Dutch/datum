@@ -24,8 +24,8 @@ class BoardCalendarParamsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "the calendar's from, to, offset and undated" do
-    good = { from: "2026-11-01", to: "2026-12-01", offset: "0" }
+  test "the calendar's from, to, offset, limit and undated" do
+    good = { from: "2026-11-01", to: "2026-12-01", offset: "0", limit: "50" }
     each_bad(good) do |params, said|
       get page_view_calendar_path(@jobs.table, @calendar, format: :json), params: params
       assert_refused said

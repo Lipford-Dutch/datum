@@ -3,5 +3,6 @@
 <div class="form-view">
   <%= render "forms/form", view: view, url: page_view_submission_path(table, view), again: page_view_path(table, view),
         public: false, fillable: editable, sent: params[:sent].present?, values: @form_values, problems: @form_problems, base: @form_base %>
-  <%= render "forms/settings", table: table, view: view if editable %>
+  <%# A form's settings are building it: left to a larger screen (M14). %>
+  <div class="desktop-only"><%= render "forms/settings", table: table, view: view if editable %></div>
 </div>

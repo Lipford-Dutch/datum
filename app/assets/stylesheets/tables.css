@@ -93,7 +93,7 @@ fieldset.row-value legend { margin-bottom: var(--space-1); padding: 0; }
 }
 .retype-preview p { margin: 0; }
 
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .input--short { max-width: none; }
   .field--check input[type="checkbox"] { width: 24px; height: 24px; }
 }

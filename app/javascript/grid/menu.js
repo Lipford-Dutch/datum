@@ -1,3 +1,5 @@
+import { isPhone } from "phone"
+
 // Menus and small panels that open from the grid: a header's or a row's
 // menu, adding a field, the filter, sort and group panels. One is open at a
 // time. A menu follows the ARIA menu pattern (arrows, Home, End, Enter,
@@ -8,8 +10,13 @@ export function closePopup() {
   open?.close()
 }
 
+// On a phone a menu or panel is a sheet along the bottom of the screen
+// (M14), within reach of a thumb; elsewhere it opens by its anchor.
 function place(element, anchor, point) {
   document.body.append(element)
+  const sheet = isPhone()
+  element.classList.toggle("popup--sheet", sheet)
+  if (sheet) return Object.assign(element.style, { left: "", top: "" })
   const rect = point ? { left: point.x, bottom: point.y, top: point.y } : anchor.getBoundingClientRect()
   const width = element.offsetWidth
   const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))

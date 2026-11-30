@@ -9,13 +9,23 @@
     <p class="muted"><%= value && value["trashed"] || (value ? reading.hidden_rows(value["hidden"]) : "Links to rows you cannot see.") %></p>
   <% else %>
     <%= hidden_field_tag "#{name}[]", "", id: nil %>
-    <% Array(value && value["rows"]).each do |linked| %>
-      <div class="field--check">
-        <%= check_box_tag "#{name}[]", linked["id"], true, id: "#{id}_#{linked["id"]}" %>
-        <%= label_tag "#{id}_#{linked["id"]}", linked["title"].presence || "Untitled" %>
-        <%= link_to "Open", page_path(linked["id"]), aria: { label: "Open #{linked["title"].presence || "Untitled"}" } %>
+    <%# M14: search and pick the other table's rows (link_picker_controller.js, the grid's link_rows endpoint). %>
+    <div data-controller="link-picker" data-link-picker-url-value="<%= page_field_link_rows_path(row.parent, field, format: :json) %>"
+         data-link-picker-name-value="<%= name %>[]" data-link-picker-many-value="<%= field.value_type.many? %>"
+         data-link-picker-table-value="<%= target&.name %>" data-link-picker-prefix-value="<%= id %>">
+      <div data-link-picker-target="chosen">
+        <% Array(value && value["rows"]).each do |linked| %>
+          <div class="field--check">
+            <%= check_box_tag "#{name}[]", linked["id"], true, id: "#{id}_#{linked["id"]}" %>
+            <%= label_tag "#{id}_#{linked["id"]}", linked["title"].presence || "Untitled" %>
+            <%= link_to "Open", page_path(linked["id"]), class: "field--check__open", aria: { label: "Open #{linked["title"].presence || "Untitled"}" } %>
+          </div>
+        <% end %>
       </div>
-    <% end %>
+      <% if target %>
+        <button type="button" class="button" aria-haspopup="dialog" data-action="link-picker#open">Choose rows of <%= target.name %></button>
+      <% end %>
+    </div>
     <% if value && value["more"].to_i.positive? %>
       <p class="hint">And <%= pluralize(value["more"], "more row") %>, kept as they are. Open the grid to change them.</p>
       <% Array(row.values[field.key]).drop(Computed::Reading::SHOWN).each do |kept| %>

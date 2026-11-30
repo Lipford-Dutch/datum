@@ -3,7 +3,7 @@
  * the comment box, mentions, the bell and the notifications list. Tokens only.
  */
 
-.activity { max-width: 720px; }
+.activity { max-width: 960px; }
 .activity__filters { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0 var(--space-2); }
 .activity__filter {
   padding: var(--space-1) var(--space-2);
@@ -75,7 +75,7 @@
 .notification__unread { color: var(--brand); }
 .notification__excerpt { font: var(--type-label); }
 
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   /* With the bell, an owner's header can be wider than a phone: let it wrap. */
   .app-header { flex-wrap: wrap; }
   .app-nav { flex-wrap: wrap; justify-content: flex-end; }

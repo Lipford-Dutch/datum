@@ -18,8 +18,13 @@ module Authentication
       resume_session
     end
 
+    # M14: what a signed-in member is sent is never kept by the browser (or a
+    # proxy), so after signing out, the back button asks again and gets the
+    # sign-in page, on a shared phone as anywhere.
     def require_authentication
-      resume_session || request_authentication
+      return request_authentication unless resume_session
+
+      no_store
     end
 
     def resume_session

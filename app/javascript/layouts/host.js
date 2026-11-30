@@ -3,6 +3,8 @@ import { cellFor } from "grid/cells"
 import { applySettings } from "grid/view_settings"
 import { get, send } from "grid/api"
 import { closePopup, element } from "grid/menu"
+import { phone } from "phone"
+import { carryRowForm } from "carry"
 
 // The settings that add or take out one item of a list (View::LIST_CHANGES),
 // applied here as the server applies them, so the change shows at once.
@@ -44,9 +46,14 @@ export class LayoutHost {
     this.ctx = { members: this.members, editable: this.editable }
     this.listening = this.listen()
     document.documentElement.classList.add("has-layout") // no back-swipe while a board or calendar is shown
+    // Turning a phone or resizing the window past the phone's width (M14).
+    this.media = phone()
+    this.resized = () => this.phoneChanged()
+    this.media.addEventListener("change", this.resized)
   }
 
   destroy() {
+    this.media.removeEventListener("change", this.resized)
     document.documentElement.classList.remove("has-layout")
     closePopup()
     clearTimeout(this.soonTimer)
@@ -133,9 +140,21 @@ export class LayoutHost {
     return null
   }
 
+  // On a phone a row opens as its page: one open beside the layout goes
+  // there, with what was typed in it and not saved (carry.js).
+  phoneChanged() {
+    this.toolbar.render()
+    if (!this.media.matches || this.el.panel.hidden) return
+    const row = carryRowForm(this.el.panelFrame) || this.returnRow
+    window.Turbo.visit(`/pages/${row}`)
+  }
+
   // --- The side panel ---
 
+  // On a phone the row's page opens full screen instead (M14), so the back
+  // gesture comes back to the layout.
   openRow(row) {
+    if (this.media.matches) return window.Turbo.visit(`/pages/${row.id}`)
     const { panel, panelFrame, panelLink, panelTitle } = this.el
     panelTitle.textContent = row.title || "Untitled"
     panelLink.href = `/pages/${row.id}`

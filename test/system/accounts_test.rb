@@ -1,6 +1,9 @@
 require "application_system_test_case"
+require_relative "../test_helpers/phone_test_helper"
 
 class AccountsTest < ApplicationSystemTestCase
+  include PhoneTestHelper
+
   test "first run at 360px: set up the owner, sign out, sign in again" do
     [ Page, Member ].each(&:delete_all)
     page.current_window.resize_to(360, 740)
@@ -8,7 +11,8 @@ class AccountsTest < ApplicationSystemTestCase
     visit root_path
     assert_selector "h1", text: "Set up datum"
     assert_no_selector "#sidebar"
-    assert_no_sideways_scroll
+    assert_phone_ready "setup", ready: "h1" # M14: the phone rules, portrait and landscape
+    page.current_window.resize_to(360, 740)
 
     fill_in "Name", with: "Ann Owner"
     fill_in "Email", with: "ann@example.com"
@@ -25,6 +29,24 @@ class AccountsTest < ApplicationSystemTestCase
     sign_in_as Member.sole
   ensure
     page.current_window.resize_to(1280, 800)
+  end
+
+  test "after signing out, going back shows the sign-in page, never a private page (M14: shared phones)" do
+    sign_in_as members(:editor)
+    visit page_path(pages(:handbook))
+    assert_field "Title", with: "Handbook"
+    visit page_path(pages(:projects))
+    assert_field "Title", with: "Projects"
+    click_on "Sign out"
+    assert_selector "h1", text: "Sign in"
+
+    page.go_back
+    assert_selector "h1", text: "Sign in"
+    assert_no_field "Title"
+    page.go_back
+    assert_selector "h1", text: "Sign in"
+    assert_no_field "Title"
+    assert_no_text "Handbook"
   end
 
   test "an owner invites someone, who joins with the copied link" do
@@ -48,18 +70,5 @@ class AccountsTest < ApplicationSystemTestCase
 
     assert_text "Welcome to datum, Nina New"
     assert_no_link "Members"
-  end
-
-  test "the members page works at 360px without sideways scroll" do
-    sign_in_as members(:owner)
-    page.current_window.resize_to(360, 740)
-    visit members_path
-
-    assert_selector "h1", text: "Members"
-    assert_no_sideways_scroll
-    visit account_path
-    assert_no_sideways_scroll
-  ensure
-    page.current_window.resize_to(1280, 800)
   end
 end

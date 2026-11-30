@@ -1,5 +1,5 @@
 <%= form_with url: page_fields_path(table), scope: :field, class: "form section", id: "new_field" do |form| %>
-  <h3 class="section__title">Add a field</h3>
+  <h2 class="section__title">Add a field</h2>
   <div class="field">
     <%= form.label :name, "Name" %>
     <%= form.text_field :name, class: "input", maxlength: Field::NAME_MAXIMUM, autocomplete: "off", required: true %>

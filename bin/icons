@@ -1,0 +1,48 @@
+#!/usr/bin/env ruby
+# Makes the app's icons (M14) from a placeholder mark: the wordmark's first
+# letter, a lowercase "d" drawn as a ring and a stem, in on-brand on the
+# brand color from tokens.css. The logo is not chosen yet (docs/DESIGN.md
+# §8); to replace it, change MARK below (or the SVGs it writes) and run
+# bin/icons again. Needs rsvg-convert (librsvg) to write the PNGs; the
+# results are committed, so the app itself never needs it.
+require_relative "../app/models/tokens"
+require "fileutils"
+require "tmpdir"
+
+PUBLIC = File.expand_path("../public", __dir__)
+BRAND = Tokens.color("brand")
+ON_BRAND = Tokens.color("on-brand")
+
+# The "d" on a 512 grid, centred.
+MARK = <<~SVG.strip
+  <g transform="translate(24 -12)" fill="none" stroke="#{ON_BRAND}" stroke-width="52">
+    <circle cx="232" cy="304" r="94"/>
+    <path d="M326 112V424" stroke-linecap="square"/>
+  </g>
+SVG
+
+def svg(background, scale)
+  inset = 256 * (1 - scale)
+  <<~SVG
+    <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+      #{background}
+      <g transform="translate(#{inset} #{inset}) scale(#{scale})">#{MARK}</g>
+    </svg>
+  SVG
+end
+
+# The icon: a rounded square. Maskable: the whole square, the mark inside the
+# middle 80% the platform may crop to. Apple's: a square, which iOS rounds.
+rounded = svg(%(<rect width="512" height="512" rx="112" fill="#{BRAND}"/>), 1)
+square = svg(%(<rect width="512" height="512" fill="#{BRAND}"/>), 0.72)
+
+File.write(File.join(PUBLIC, "icon.svg"), rounded)
+Dir.mktmpdir do |dir|
+  { "icon.png" => [ rounded, 512 ], "icon-192.png" => [ rounded, 192 ],
+    "icon-maskable.png" => [ square, 512 ], "apple-touch-icon.png" => [ square, 180 ] }.each do |name, (source, size)|
+    path = File.join(dir, "#{name}.svg")
+    File.write(path, source)
+    system("rsvg-convert", "-w", size.to_s, "-h", size.to_s, "-o", File.join(PUBLIC, name), path, exception: true)
+  end
+end
+puts "icons written to public/"

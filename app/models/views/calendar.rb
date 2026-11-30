@@ -18,12 +18,13 @@ class Views::Calendar
   end
 
   # Rows dated from from up to (not including) to, earliest first. With
-  # neither given, this month (in UTC).
-  def rows(from:, to:, offset: 0)
+  # neither given, this month (in UTC). limit: fewer than PAGE (M14: a day's
+  # list reads 50 at a time); anything else is PAGE.
+  def rows(from:, to:, offset: 0, limit: nil)
     need_field!
     from, to = Date.current.beginning_of_month.iso8601, Date.current.next_month.beginning_of_month.iso8601 if from.blank? && to.blank?
     within = { "field" => field.key, "end_field" => view.end_field&.key, "from" => from, "to" => to }
-    query(filters: view.filters, within: within, offset: offset, limit: PAGE)
+    query(filters: view.filters, within: within, offset: offset, limit: page_size(limit))
   end
 
   # Rows with no date, in the view's order.
@@ -33,6 +34,15 @@ class Views::Calendar
   end
 
   private
+    # A list or an object goes on to Rows::Query, which refuses it with a sentence.
+    def page_size(limit)
+      return PAGE if limit.nil?
+      return limit unless limit.is_a?(String) || limit.is_a?(Integer)
+
+      size = Integer(limit.to_s, exception: false)
+      size&.between?(1, PAGE) ? size : PAGE
+    end
+
     # A date field this member may use (M6's rule), or the sentence in place of rows.
     def need_field!
       raise Rows::Query::Invalid, [ "This calendar has no date field to place rows by." ] unless field

@@ -331,7 +331,7 @@
 
 .table-fields > summary { cursor: pointer; }
 
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .grid-viewport { height: 60vh; }
   .row-panel {
     position: fixed;

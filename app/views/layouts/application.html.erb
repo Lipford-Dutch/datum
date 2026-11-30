@@ -2,11 +2,14 @@
 <html lang="en">
   <head>
     <%= render "layouts/shared/head" %>
+    <%# M14: Turbo keeps no snapshot of a member's page, so going back always asks the server (signed out: the sign-in page). %>
+    <meta name="turbo-cache-control" content="no-cache">
   </head>
 
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
 
+    <%# On a phone the sidebar is behind the button and holds the focus while open (sidebar_controller.js). %>
     <div class="app" data-controller="sidebar" data-sidebar-open-class="app--sidebar-open"
          data-action="keydown.esc@window->sidebar#close">
       <header class="app-header">
@@ -15,13 +18,14 @@
                 data-sidebar-target="toggle" data-action="sidebar#toggle">
           <%= icon "menu" %>
         </button>
-        <%= link_to "datum", root_path, class: "wordmark" %>
+        <%= link_to "datum", root_path, class: "wordmark", data: { sidebar_target: "outside" } %>
 
-        <nav class="app-nav" aria-label="Account">
+        <nav class="app-nav" aria-label="Account" data-sidebar-target="outside">
           <%= render "notifications/bell", count: Notifications::Inbox.new(Current.member).unread_count if Current.member %>
           <%= link_to "Members", members_path, class: "app-nav__link" if Current.member&.owner? %>
           <%= link_to "Account", account_path, class: "app-nav__link" %>
-          <%= button_to "Sign out", session_path, method: :delete, class: "button button--quiet", form_class: "app-nav__form" %>
+          <%# A whole page load: nothing of this document (Turbo's memory included) survives signing out. %>
+          <%= button_to "Sign out", session_path, method: :delete, class: "button button--quiet", form_class: "app-nav__form", form: { data: { turbo: false } } %>
         </nav>
       </header>
 
@@ -36,7 +40,7 @@
         </turbo-frame>
       </nav>
 
-      <main id="main" class="app-main" tabindex="-1">
+      <main id="main" class="app-main" tabindex="-1" data-sidebar-target="outside">
         <%= render "layouts/shared/flash" %>
         <%= yield %>
         <%# A table's own log (M10): tables/show belongs to the grid, so its panel is placed here. %>

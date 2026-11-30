@@ -100,7 +100,7 @@ class PagesTest < ApplicationSystemTestCase
 
     fill_in "Title", with: "Team handbook"
     assert_selector ".save-status", text: "Saved"
-    click_on "Add a page inside"
+    within(".page-actions") { click_on "Add a page inside" }
     assert_field "Title", with: ""
 
     # The open branch reloads itself on the signal; nothing is clicked.

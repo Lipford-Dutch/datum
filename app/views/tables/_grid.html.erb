@@ -1,5 +1,6 @@
 <%# The grid of one view (grid_controller.js, app/javascript/grid). Rows arrive as JSON; this is its frame.
-    embedded: in a page body (M8), with no side panel: a row opens as its own page. %>
+    embedded: in a page body (M8), with no side panel: a row opens as its own page.
+    On a phone the same rows are a list of cards (M14: the list target, grid/list.js). %>
 <% embedded = local_assigns[:embedded] %>
 <%= tag.div class: class_names("grid", "grid--embedded": embedded), data: { controller: "grid", grid_table_value: table.id, grid_view_value: Computed::Shown.new(access).view(view).to_json,
       grid_members_value: members.to_json, grid_types_value: grid_types.to_json,
@@ -8,6 +9,7 @@
   <div class="grid-frame">
     <div class="grid-viewport" data-grid-target="viewport" aria-label="Rows of <%= table.name %>"
          aria-keyshortcuts="Enter F2 Shift+Enter Control+Enter Delete Space Control+C Control+V"></div>
+    <div class="row-list" data-grid-target="list" aria-label="Rows of <%= table.name %>" hidden></div>
     <% unless embedded %>
     <aside class="row-panel" data-grid-target="panel" aria-labelledby="row-panel-title" data-action="keydown->grid#panelKey" hidden>
       <div class="row-panel__head">

@@ -15,10 +15,15 @@
 <% if @editable %>
   <%# The form names the values it showed, so only what the member changes is written. %>
   <%= form_with url: page_values_path(@page), method: :patch, multipart: true, class: "row-form", id: "row_values",
-        data: { turbo_frame: ("row_panel" if in_panel) } do |form| %>
-    <% if @problems.present? %>
+        data: { turbo_frame: ("row_panel" if in_panel), controller: "row-form", row_form_row_value: @page.id } do |form| %>
+    <p class="flash" role="status" data-row-form-target="note" hidden></p>
+    <% field_problems = @field_problems || {} %>
+    <% if @problems.present? || field_problems.any? %>
       <div class="flash flash--alert" role="alert">
-        <ul class="errors"><% @problems.each do |problem| %><li><%= problem %></li><% end %></ul>
+        <% if field_problems.any? %>
+          <p>The row was not saved. <%= pluralize(field_problems.size, "field") %> need<%= "s" if field_problems.size == 1 %> a change, shown below.</p>
+        <% end %>
+        <% if @problems.present? %><ul class="errors"><% @problems.each do |problem| %><li><%= problem %></li><% end %></ul><% end %>
       </div>
     <% end %>
     <%# Only values this member may write leave the server here (Computed::Shown). %>
@@ -26,11 +31,17 @@
     <h1 class="page-title">
       <%= text_field_tag "values[#{primary.key}]", value_input(primary, @page, @submitted), id: "value_#{primary.key}",
             class: "page-title__input", placeholder: "Untitled", maxlength: Page::TITLE_MAXIMUM, autocomplete: "off",
-            aria: { label: primary.name } %>
+            aria: { label: primary.name, invalid: (true if field_problems[primary.key]), describedby: ("problem_#{primary.key}" if field_problems[primary.key]) }.compact %>
     </h1>
+    <% if field_problems[primary.key] %><p class="form-card__problem" id="problem_<%= primary.key %>"><%= field_problems[primary.key] %></p><% end %>
     <div class="row-values">
       <% fields.reject(&:primary?).each do |field| %>
-        <%= render "rows/input", field: field, row: @page, value: value_input(field, @page, @submitted) %>
+        <% problem = field_problems[field.key] %>
+        <div class="row-form__field<%= " form-card__field--refused" if problem %>">
+          <%= render "rows/input", field: field, row: @page, value: value_input(field, @page, @submitted),
+                describedby: ("problem_#{field.key}" if problem), invalid: problem.present? %>
+          <% if problem %><p class="form-card__problem" id="problem_<%= field.key %>"><%= problem %></p><% end %>
+        </div>
       <% end %>
     </div>
     <%= form.submit "Save", class: "button button--primary" %>

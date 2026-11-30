@@ -3,14 +3,15 @@ import { LayoutToolbar } from "layouts/toolbar"
 import { startDrag } from "layouts/drag"
 import { get } from "grid/api"
 import { openPanel, closePopup, element } from "grid/menu"
+import { phone } from "phone"
 import {
   addDays, daysBetween, dayKey, dayOf, fromKey, localISO, today, valueOn, timeOf, weekStartOf,
   dayName, shortName, monthName, weekdayName
 } from "layouts/dates"
 
 const SHOWN = { month: 3, week: 12 } // entries in a day before "+3 more"
-const DAY_PAGE = 50 // rows a day's list shows at a time
-const NARROW = "(max-width: 600px)" // a phone: a list by day instead of the grid
+const DAY_PAGE = 50 // rows a day's list loads and shows at a time
+const LIST_SHOWN = 3 // entries a day shows in the phone's list before "+N more"
 
 // A calendar: rows on the days of a month or a week by the view's date
 // field, spanning to its end date field when it has one. Only the rows in
@@ -30,8 +31,8 @@ export class Calendar extends LayoutHost {
     this.readRange()
     this.toolbar = new LayoutToolbar(this.el.toolbar, this)
     this.toolbar.render()
-    this.narrow = window.matchMedia(NARROW)
-    this.narrow.addEventListener("change", () => this.draw())
+    this.narrow = phone() // a phone: a list by day, under the month as a small strip
+    this.narrow.addEventListener("change", () => this.load())
     this.el.body.addEventListener("keydown", event => this.key(event))
     this.el.body.addEventListener("dblclick", event => this.doubleClick(event))
     this.load()
@@ -148,6 +149,10 @@ export class Calendar extends LayoutHost {
     const token = this.readStarted()
     const rows = []
     let total = 0
+    // A phone's list reads the first page only, and the next as it scrolls
+    // (loadLaterDays): rows come earliest first, so the days up to the last
+    // row read are whole.
+    const onePage = this.narrow.matches
     do {
       query.set("offset", rows.length)
       const answer = await get(`${this.calendarUrl}?${query}`)
@@ -164,15 +169,47 @@ export class Calendar extends LayoutHost {
       rows.push(...answer.data.rows)
       total = answer.data.total
       if (answer.data.rows.length === 0) break
-    } while (rows.length < total)
+    } while (rows.length < total && !onePage)
     const undated = this.startField ? await get(`${this.calendarUrl}?undated=1&offset=0`) : null
     if (!this.readCurrent(token)) return
     this.problem = null
     this.rows = rows
+    this.total = total
+    this.range = { from, to }
     if (undated?.ok) [ this.undated, this.undatedTotal ] = [ undated.data.rows, undated.data.total ]
     this.readDone(token)
     this.draw()
     if (focus) this.focusOn(this.focusDay)
+  }
+
+  // On a phone, rows not read yet: the next page of the range, earliest first.
+  get partial() {
+    return this.rows.length < (this.total || 0)
+  }
+
+  // The last day whose rows are all read (the day of the last row read is
+  // whole only when nothing is left).
+  get wholeThrough() {
+    if (!this.partial) return null
+    const last = this.rows[this.rows.length - 1]
+    return dayOf(last?.values[this.startField.key])
+  }
+
+  async loadLaterDays() {
+    if (!this.partial || this.loadingLater) return
+    this.loadingLater = true
+    const token = this.readStarted()
+    const query = new URLSearchParams({ ...this.range, offset: this.rows.length })
+    const answer = await get(`${this.calendarUrl}?${query}`)
+    this.loadingLater = false
+    if (!this.readCurrent(token) || !answer.ok) return
+    const known = new Set(this.rows.map(row => row.id))
+    this.rows = [ ...this.rows, ...answer.data.rows.filter(row => !known.has(row.id)) ]
+    this.total = answer.data.rows.length ? answer.data.total : this.rows.length
+    this.readDone(token)
+    const top = window.scrollY
+    this.draw()
+    window.scrollTo(0, top)
   }
 
   async readFields() {
@@ -309,21 +346,69 @@ export class Calendar extends LayoutHost {
     return entry
   }
 
-  // The phone's calendar: the days with rows, each a list.
+  // The phone's calendar: the days with rows, each a list, under the month
+  // as a small strip (month mode).
+  // Each day shows LIST_SHOWN entries, then "+N more", which opens the day
+  // (read from the server DAY_PAGE at a time). Only the rows read so far
+  // are drawn; the next page comes as the list's end is reached.
   drawList() {
     const byDay = this.byDay
-    const days = this.days.filter(day => byDay.get(day).length && (this.mode === "week" || day.slice(0, 7) === this.anchor.slice(0, 7)))
+    const through = this.wholeThrough
+    const days = this.days.filter(day => byDay.get(day).length && (this.mode === "week" || day.slice(0, 7) === this.anchor.slice(0, 7)) &&
+      (!through || day <= through))
     const list = element("div", { className: "calendar-list" })
+    if (this.mode === "month") list.append(this.monthStrip(byDay, through))
     days.forEach(day => {
-      const heading = element("h3", { className: "calendar-list__day" },
+      const all = byDay.get(day)
+      const whole = day !== through
+      const heading = element("h3", { className: "calendar-list__day", id: `calendar-day-${day}` },
         element("button", { type: "button", className: "button button--quiet", "data-day": day, text: dayName(day), onclick: event => this.openDay(day, event.currentTarget) }))
       const entries = element("ul", { className: "calendar-list__entries" },
-        ...byDay.get(day).map(entry => element("li", {}, this.entryElement(entry, day))))
+        ...all.slice(0, LIST_SHOWN).map(entry => element("li", {}, this.entryElement(entry, day))))
       entries.querySelectorAll("button").forEach(button => button.removeAttribute("tabindex"))
+      if (all.length > LIST_SHOWN || !whole) {
+        const left = all.length - LIST_SHOWN
+        entries.append(element("li", {}, element("button", { type: "button", className: "button button--quiet calendar-list__more",
+          text: whole ? `+${left} more` : "More rows on this day", "aria-label": `${whole ? `${left} more rows` : "More rows"} on ${dayName(day)}`,
+          onclick: event => this.openDay(day, event.currentTarget) })))
+      }
       list.append(heading, entries)
     })
-    if (days.length === 0) list.append(element("p", { className: "muted", text: this.mode === "month" ? "No rows this month." : "No rows this week." }))
+    if (days.length === 0 && !this.partial) list.append(element("p", { className: "muted", text: this.mode === "month" ? "No rows this month." : "No rows this week." }))
+    if (this.partial) {
+      const later = element("button", { type: "button", className: "button calendar-list__later", text: "Show later days", onclick: () => this.loadLaterDays() })
+      list.append(later)
+      this.laterObserver?.disconnect()
+      this.laterObserver = new IntersectionObserver(seen => seen.some(entry => entry.isIntersecting) && this.loadLaterDays())
+      this.laterObserver.observe(later)
+    }
     this.el.body.replaceChildren(list)
+  }
+
+  // The month at a glance: each day with rows is a button that goes to its
+  // place in the list below; the others are only numbers.
+  monthStrip(byDay, through) {
+    const days = this.days
+    const strip = element("div", { className: "calendar-strip", role: "group", "aria-label": `Days of ${monthName(this.anchor)} with rows` })
+    strip.append(...days.slice(0, 7).map(day => element("span", { className: "calendar-strip__weekday label muted", "aria-hidden": "true", text: weekdayName(day).slice(0, 1) })))
+    days.forEach(day => {
+      const count = through && day > through ? 0 : byDay.get(day).length // not read yet: only a number
+      const outside = day.slice(0, 7) !== this.anchor.slice(0, 7)
+      const number = String(Number(day.slice(8)))
+      const isToday = day === today() ? " calendar-strip__day--today" : ""
+      if (outside || count === 0) {
+        strip.append(element("span", { className: `calendar-strip__day${isToday}`, "aria-hidden": "true", text: outside ? "" : number }))
+        return
+      }
+      strip.append(element("button", { type: "button", className: `calendar-strip__day calendar-strip__day--rows${isToday}`, text: number,
+        "aria-label": `${dayName(day)}, ${day === through ? "rows" : count === 1 ? "1 row" : `${count} rows`}`,
+        onclick: () => {
+          const heading = this.el.body.querySelector(`#calendar-day-${day}`)
+          heading?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+          heading?.querySelector("button")?.focus({ preventScroll: true })
+        } }))
+    })
+    return strip
   }
 
   drawUndated() {
@@ -380,21 +465,27 @@ export class Calendar extends LayoutHost {
     if (cell && !event.target.closest("[data-row], button")) this.addOn(cell.dataset.day)
   }
 
-  // A day's rows: each opens, and (for an editor) has a Move to date
-  // control; and adding a row on the day.
-  // A day's rows, DAY_PAGE at a time in a list that scrolls (more come as
+  // A day's rows, read from the server DAY_PAGE at a time in a list that scrolls (more come as
   // it scrolls to its end, or with Show more): each opens, and (for an
   // editor) has a Move to date control; and adding a row on the day.
   openDay(day, anchor) {
-    const entries = this.byDay.get(day) || []
     openPanel({ anchor, returnTo: this.dayElement(day) || anchor, title: dayName(day), build: (body, popup) => {
       const list = element("ul", { className: "popup__list calendar-day-list" })
-      const more = element("button", { type: "button", className: "button button--quiet calendar-day-list__more" })
-      const showMore = () => {
-        const shown = list.querySelectorAll("[data-row]").length
-        entries.slice(shown, shown + DAY_PAGE).forEach(({ row }) => list.insertBefore(this.dayLine(row, day, popup), more.parentElement))
-        const left = entries.length - shown - DAY_PAGE
-        if (left > 0) more.textContent = `Show more (${left})`
+      const more = element("button", { type: "button", className: "button button--quiet calendar-day-list__more", text: "Loading…" })
+      const query = new URLSearchParams({ from: localISO(fromKey(day)), to: localISO(fromKey(addDays(day, 1))), limit: DAY_PAGE })
+      let shown = 0, loading = false
+      const showMore = async () => {
+        if (loading || !more.parentElement) return
+        loading = true
+        query.set("offset", shown)
+        const answer = await get(`${this.calendarUrl}?${query}`)
+        loading = false
+        if (!answer.ok) return (more.textContent = "Could not load this day's rows. Try again")
+        answer.data.rows.forEach(row => list.insertBefore(this.dayLine(row, day, popup), more.parentElement))
+        shown += answer.data.rows.length
+        const left = answer.data.total - shown
+        if (shown === 0) list.replaceChildren(element("li", { className: "muted", text: "No rows on this day." }))
+        else if (left > 0 && answer.data.rows.length) more.textContent = `Show more (${left})`
         else more.parentElement.remove()
       }
       more.addEventListener("click", showMore)
@@ -402,8 +493,7 @@ export class Calendar extends LayoutHost {
         if (more.isConnected && list.scrollTop + list.clientHeight >= list.scrollHeight - 40) showMore()
       })
       list.append(element("li", {}, more))
-      if (entries.length === 0) list.replaceChildren(element("li", { className: "muted", text: "No rows on this day." }))
-      else showMore()
+      showMore()
       body.append(list)
       if (this.editable && this.fixedDates) body.append(element("p", { className: "muted label", text: this.fixedNote }))
       if (this.editable && !this.fixedDates) {

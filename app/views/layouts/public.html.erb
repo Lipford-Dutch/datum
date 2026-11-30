@@ -3,12 +3,12 @@
   <head>
     <%# A page through a public link: never indexed, no scripts, no member's controls. %>
     <title><%= content_for(:title) || "datum" %></title>
-    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="no-referrer">
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
-    <%= stylesheet_link_tag "tokens", "fonts", "application", "lexxy", "pages", "tables", "sharing", "forms", "computed" %>
+    <%= stylesheet_link_tag "tokens", "fonts", "application", "lexxy", "pages", "tables", "sharing", "forms", "computed", "phone" %>
   </head>
 
   <body>

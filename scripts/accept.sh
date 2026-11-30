@@ -661,6 +661,34 @@ expect "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Content-Type: appli
 ! grep -q "$agent_token" "$scratch/server.log" || fail "the agent's token is in the server log"
 echo "ok: the agent's token is not in the server log"
 
+# M14: the installable web app, signed out (a browser fetches the manifest
+# without cookies). The manifest and the service worker are served with
+# their own types; the service worker keeps only the offline page and the
+# files it shows with, never a page, a row or an answer from the app.
+served() { curl -s -o "$scratch/served" -w '%{http_code} %{content_type}' "$base$1"; }
+case "$(served /manifest.webmanifest)" in "200 application/manifest+json"*) echo "ok: the manifest is served as a web app manifest" ;; *) fail "the manifest: got \"$(served /manifest.webmanifest)\"" ;; esac
+expect "$(ruby -rjson -e 'm = JSON.parse(File.read(ARGV[0])); puts [ m["name"], m["display"], m["icons"].size ].join(" ")' "$scratch/served")" \
+  "datum standalone 4" "the manifest names the app, opens it without browser chrome and lists its icons"
+for icon in $(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["icons"].map { _1["src"] }' "$scratch/served"); do
+  case "$(served "$icon")" in "200 image/"*) echo "ok: the icon $icon is served" ;; *) fail "the icon $icon: got \"$(served "$icon")\"" ;; esac
+done
+case "$(served /service-worker.js)" in "200 text/javascript"*) echo "ok: the service worker is served as JavaScript" ;; *) fail "the service worker: got \"$(served /service-worker.js)\"" ;; esac
+grep -q 'cache.put\|\.put(' "$scratch/served" && fail "the service worker stores answers as they pass"
+offline_files="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])[/OFFLINE_FILES = (\[.*?\])/, 1])' "$scratch/served")"
+[ -n "$offline_files" ] || fail "the service worker lists no offline files"
+for file in $offline_files; do
+  case "$file" in
+    /offline | /icon.svg | /assets/*.css) ;;
+    *) fail "the service worker keeps $file, which may hold a member's data" ;;
+  esac
+  case "$(served "$file")" in "200 "*) ;; *) fail "the offline file $file is not served" ;; esac
+done
+echo "ok: the service worker keeps only the offline page and its files"
+served /offline >/dev/null
+grep -q "You are offline" "$scratch/served" || fail "the offline page does not say it is offline"
+grep -q 'csrf-token' "$scratch/served" && fail "the offline page carries a CSRF token"
+echo "ok: the offline page holds nothing of a member's"
+
 stop_server
 
 echo "accept: PASS"

@@ -14,3 +14,8 @@ pin "lexxy", to: "lexxy.min.js"
 pin "@rails/activestorage", to: "activestorage.esm.js"
 # Board and calendar views (M7): board_controller.js, calendar_controller.js and their modules.
 pin_all_from "app/javascript/layouts", under: "layouts"
+# M14: the phone layout's breakpoint (shared by the grid, the layouts and the
+# sidebar), and the back gesture taken before Turbo sees it (the sidebar).
+pin "phone"
+pin "history_guard"
+pin "carry" # a side panel's unsaved row text, carried to the row's page when the layout changes

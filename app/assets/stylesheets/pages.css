@@ -238,7 +238,7 @@ lexxy-editor {
   background: var(--surface-100);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .page-title__input { font-size: max(16px, 1em); }
   .tree__row { min-height: 44px; }
   .tree__add.icon-button { min-width: 44px; min-height: 44px; opacity: 1; }

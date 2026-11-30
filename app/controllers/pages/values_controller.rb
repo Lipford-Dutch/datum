@@ -53,10 +53,12 @@ class Pages::ValuesController < ApplicationController
       given
     end
 
-    # The row page again, with the member's text kept and the problems said.
+    # The row page again, with the member's text kept and the problems said:
+    # a refused value's sentence beside its field (M14), the rest at the top.
     def show_again(result)
       @editable = true
-      @problems = result.problems
+      @field_problems = result.refused
+      @problems = result.refused.empty? ? result.problems : []
       @submitted = plain(params[:values]).then { it.is_a?(Hash) ? it : {} }
       render "rows/show", status: result.conflict ? :conflict : :unprocessable_entity
     end

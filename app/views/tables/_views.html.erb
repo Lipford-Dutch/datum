@@ -6,30 +6,32 @@
     <% end %>
   </ul>
   <% if editable %>
-    <%= button_to "Add a view", page_views_path(table), class: "button button--quiet", form_class: "view-tabs__form" %>
-    <%# "Add a form" (M8) for each layout that needs nothing chosen first; a
-        board and a calendar ask for their field (M7, tables/_new_layouts). %>
-    <% View::Layouts::ALL.values.drop(1).reject { it.name.in?(%w[board calendar]) }.each do |layout| %>
-      <%= button_to "Add a #{layout.label.downcase}", page_views_path(table), params: { layout: layout.name },
-            class: "button button--quiet", form_class: "view-tabs__form" %>
-    <% end %>
-    <%= render "tables/new_layouts", table: table %>
-    <details class="view-tabs__options">
-      <summary class="button button--quiet">View options</summary>
-      <div class="view-tabs__panel">
-        <%= form_with model: current, url: page_view_path(table, current), method: :patch, class: "inline-form" do |form| %>
-          <%= form.label :name, "Name of this view", class: "visually-hidden", for: "view_name" %>
-          <%= form.text_field :name, id: "view_name", class: "input input--short", maxlength: View::NAME_MAXIMUM, autocomplete: "off" %>
-          <%= form.submit "Rename", class: "button", aria: { label: "Rename this view" } %>
-        <% end %>
-        <div class="inline-form">
-          <%= button_to "Duplicate", page_view_duplicate_path(table, current), class: "button", aria: { label: "Duplicate this view" } %>
-          <%= button_to "Move left", page_view_move_path(table, current), method: :patch, params: { direction: "left" }, class: "button", disabled: views.first == current, aria: { label: "Move this view left" } %>
-          <%= button_to "Move right", page_view_move_path(table, current), method: :patch, params: { direction: "right" }, class: "button", disabled: views.last == current, aria: { label: "Move this view right" } %>
-          <%= button_to "Delete", page_view_path(table, current), method: :delete, class: "button button--danger", disabled: views.size == 1,
-                aria: { label: "Delete this view" }, form: { data: { turbo_confirm: "Delete the view #{current.name}? Rows are not deleted." } } %>
+    <div class="view-tabs__build desktop-only">
+      <%= button_to "Add a view", page_views_path(table), class: "button button--quiet", form_class: "view-tabs__form" %>
+      <%# "Add a form" (M8) for each layout that needs nothing chosen first; a
+          board and a calendar ask for their field (M7, tables/_new_layouts). %>
+      <% View::Layouts::ALL.values.drop(1).reject { it.name.in?(%w[board calendar]) }.each do |layout| %>
+        <%= button_to "Add a #{layout.label.downcase}", page_views_path(table), params: { layout: layout.name },
+              class: "button button--quiet", form_class: "view-tabs__form" %>
+      <% end %>
+      <%= render "tables/new_layouts", table: table %>
+      <details class="view-tabs__options">
+        <summary class="button button--quiet">View options</summary>
+        <div class="view-tabs__panel">
+          <%= form_with model: current, url: page_view_path(table, current), method: :patch, class: "inline-form" do |form| %>
+            <%= form.label :name, "Name of this view", class: "visually-hidden", for: "view_name" %>
+            <%= form.text_field :name, id: "view_name", class: "input input--short", maxlength: View::NAME_MAXIMUM, autocomplete: "off" %>
+            <%= form.submit "Rename", class: "button", aria: { label: "Rename this view" } %>
+          <% end %>
+          <div class="inline-form">
+            <%= button_to "Duplicate", page_view_duplicate_path(table, current), class: "button", aria: { label: "Duplicate this view" } %>
+            <%= button_to "Move left", page_view_move_path(table, current), method: :patch, params: { direction: "left" }, class: "button", disabled: views.first == current, aria: { label: "Move this view left" } %>
+            <%= button_to "Move right", page_view_move_path(table, current), method: :patch, params: { direction: "right" }, class: "button", disabled: views.last == current, aria: { label: "Move this view right" } %>
+            <%= button_to "Delete", page_view_path(table, current), method: :delete, class: "button button--danger", disabled: views.size == 1,
+                  aria: { label: "Delete this view" }, form: { data: { turbo_confirm: "Delete the view #{current.name}? Rows are not deleted." } } %>
+          </div>
         </div>
-      </div>
-    </details>
+      </details>
+    </div>
   <% end %>
 </nav>

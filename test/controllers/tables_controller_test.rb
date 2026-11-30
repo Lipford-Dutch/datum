@@ -132,7 +132,7 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     keyed = ->(name) { "values[#{table.fields.reload.find { it.name == name }.key}]" }
     assert_select "h1 input[name='#{keyed.("Name")}'][value=Roof]"
-    assert_select "input[name='#{keyed.("Price")}'][inputmode=decimal][value='1200.00']"
+    assert_select "input[name='#{keyed.("Price")}'][inputmode=text][value='1200.00']"
     assert_select "select[name='#{keyed.("Status")}'] option[selected]", "Open"
     assert_select "textarea[name='#{keyed.("Notes")}']"
     assert_select "input[type=checkbox][name='#{keyed.("Done")}']"
@@ -154,8 +154,10 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
 
     patch page_values_path(@jobs.roof), params: { expected: expected, values: { @jobs.name.key => "Roof", @jobs.price.key => "lots", @jobs.status.key => @jobs.open } }
     assert_response :unprocessable_entity
-    assert_select ".flash--alert li", "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50."
-    assert_select "input[name='values[#{@jobs.price.key}]'][value=lots]"
+    assert_select ".flash--alert", /1 field needs a change/
+    # M14: the sentence beside its field, which is marked and described by it.
+    assert_select "#problem_#{@jobs.price.key}", "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50."
+    assert_select "input[name='values[#{@jobs.price.key}]'][value=lots][aria-invalid=true][aria-describedby=problem_#{@jobs.price.key}]"
 
     patch page_values_path(@jobs.roof), params: { expected: expected, values: { @jobs.name.key => "New roof", @jobs.price.key => "1300", @jobs.status.key => @jobs.open } }
     assert_redirected_to page_path(@jobs.roof)

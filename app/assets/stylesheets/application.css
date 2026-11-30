@@ -120,7 +120,7 @@ a { color: var(--brand); }
 }
 
 /* Narrow screens: one column, the sidebar slides in behind a button. */
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
@@ -306,7 +306,7 @@ select.input { width: auto; }
 .link-box__row .input { flex: 1; min-width: 0; font: var(--type-formula); }
 
 /* Phone: 16px inputs (iOS zooms on smaller) and 44px tap targets. */
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .input, .button { min-height: 44px; font-size: 16px; }
   .app-nav { gap: 0; }
   .app-nav__link { padding: var(--space-2) var(--space-1); }

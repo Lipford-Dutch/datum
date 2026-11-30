@@ -23,7 +23,7 @@
 .public-note { margin: 0 0 0 auto; }
 .public-main .attachment img { max-width: 100%; height: auto; }
 
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .public-main { padding: var(--space-4); }
 }
 
