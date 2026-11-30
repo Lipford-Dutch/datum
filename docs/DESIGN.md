@@ -91,11 +91,21 @@ The values that sections 3 to 5 describe are in
 `app/assets/stylesheets/tokens.css`. It is the only stylesheet allowed a hex
 color (a test enforces it); change a value there, not here.
 
-## 8. Still open
+## 8. Logo
 
-- Logo. Until then the wordmark is "datum", lowercase, IBM Plex Sans 600,
-  and the app's icons are a placeholder "d" on the brand color, made by
-  `bin/icons` (M14), which says how to replace them.
+Chosen 2026-11-30: a lowercase "d" whose counter is one cell, beside the
+wordmark "datum" (lowercase, IBM Plex Sans 600). The files are in
+`app/assets/images/`: `datum-mark.svg` and `datum-mark-on-dark.svg` (the "d" alone), `datum-logo.svg`
+and `datum-logo-on-dark.svg` (mark and wordmark), `datum-mark-white.svg`
+(on a brand fill). `docs/brand/datum-logo-sheet.png` shows them together.
+The app's icons in `public/` are made from the same mark by `bin/icons`.
+
+## 9. Still open
+
+- Putting the logo in the app: the mark before the wordmark in the layout
+  (22px, `fill` set to `var(--brand)`), and the full logo on the sign-in
+  and public form pages and the README. Waits for M15, which changes those
+  files.
 - Select option colors.
 - Success and warning colors. Success must not be confused with `brand`,
   which is already green.
