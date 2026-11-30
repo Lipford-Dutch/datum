@@ -36,3 +36,10 @@ The first version: every feature marked v1 in `docs/PLAN.md` §3.
   `compose.yml`, `bin/datum backup` and `restore`, settings for running
   behind a proxy or tunnel, the workspace's time zone as a setting, and the
   install guide (`docs/INSTALL.md`).
+- **The sample workspace is a small-business hub** (2026-11-30), in place
+  of the Jobs tracker: Customers across industries, Deals on a board by
+  stage, Tasks on a calendar, a "New lead" form, rollups, and two rules
+  (enquiries start as leads; a deal's owner hears when it is won). The
+  docs' examples and screenshots follow it, and `script/screenshots` makes
+  the screenshots again. A board column with more cards than fit no longer
+  squeezes its cards on a phone.

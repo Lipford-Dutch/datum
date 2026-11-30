@@ -1,0 +1,157 @@
+#!/usr/bin/env ruby
+# The docs' screenshots, made again from the sample workspace: starts datum
+# on a free port with a throwaway data folder, adds an owner and two editors,
+# adds the sample workspace (bin/datum demo), signs in with headless Chrome
+# (the Selenium the system tests use) and saves PNGs, light theme, to
+# docs/assets/screens/: 1440x900 for the desktop shots, 390x844 for the
+# phone. Each is made smaller with pngquant or oxipng when one is installed,
+# else with libvips (datum's image library) as a palette PNG, else kept as
+# Chrome saved it.
+#
+#   script/screenshots              all of them
+#   script/screenshots deals-board  only the shots named
+require "bundler/setup"
+require "fileutils"
+require "json"
+require "net/http"
+require "open3"
+require "selenium-webdriver"
+require "socket"
+require "tmpdir"
+
+ROOT = File.expand_path("..", __dir__)
+OUT = File.join(ROOT, "docs/assets/screens")
+DESKTOP = [ 1440, 900 ].freeze
+PHONE = [ 390, 844 ].freeze
+PASSWORD = "screenshots only, thrown away".freeze
+# The people in the pictures: invented, at example.com.
+OWNER = { name: "Maya Okafor", email: "maya@example.com" }.freeze
+EDITORS = [ { name: "Sam Rivera", email: "sam@example.com" }, { name: "Jo Lindqvist", email: "jo@example.com" } ].freeze
+
+# What bin/rails runner prints for the shots to visit, once the sample is built.
+FIND = <<~RUBY.freeze
+  welcome = Demo.welcome
+  tables = welcome.children.index_by(&:title)
+  view = ->(table, name) { tables.fetch(table).views.find_by!(name: name) }
+  deals = tables.fetch("Deals")
+  stage = deals.fields.find_by!(name: "Stage")
+  negotiation = stage.value_type.choices.find { it["name"] == "Negotiation" }["id"]
+  deal = deals.live_rows.ordered.find { it.values[stage.key] == negotiation }
+  form = view.("Deals", "New lead")
+  token = Views::Edit.new(Member.owners.first, deals).switch_on_form_link(form)
+  puts JSON.generate(welcome: welcome.id, deals: deals.id, tasks: tables.fetch("Tasks").id, customers: tables.fetch("Customers").id,
+    pipeline: view.("Deals", "Pipeline").id, open_tasks: view.("Tasks", "Open tasks").id, calendar: view.("Tasks", "Calendar").id,
+    by_industry: view.("Customers", "By industry").id, deal: deal.id, form_token: token)
+RUBY
+
+def run(env, *command, stdin: nil)
+  out, status = Open3.capture2e(env, *command, stdin_data: stdin, chdir: ROOT)
+  abort "screenshots: #{command.join(" ")} failed:\n#{out}" unless status.success?
+  out
+end
+
+def free_port = TCPServer.open("127.0.0.1", 0) { it.addr[1] }
+
+# Starts bin/dev on the data folder and waits for /up; answers [pid, base url].
+def start_server(env, data)
+  port = free_port
+  log = File.join(data, "server.log")
+  pid = spawn(env.merge("PORT" => port.to_s), "bin/dev", "-b", "127.0.0.1", "-P", File.join(data, "server.pid"), chdir: ROOT, out: log, err: log)
+  base = "http://127.0.0.1:#{port}"
+  240.times do
+    return [ pid, base ] if (Net::HTTP.get_response(URI("#{base}/up")).is_a?(Net::HTTPSuccess) rescue false)
+    abort "screenshots: the app exited while starting:\n#{File.read(log)}" if Process.wait(pid, Process::WNOHANG)
+    sleep 0.5
+  end
+  abort "screenshots: the app did not start on #{base}:\n#{File.read(log)}"
+end
+
+def stop_server(pid, data)
+  puma = File.read(File.join(data, "server.pid")).to_i rescue nil
+  [ puma, pid ].compact.each { Process.kill("TERM", it) rescue nil }
+  Process.wait(pid) rescue nil
+end
+
+def browser
+  options = Selenium::WebDriver::Chrome::Options.new
+  options.add_argument("--headless=new")
+  options.add_argument("--hide-scrollbars")
+  options.add_argument("--window-size=#{DESKTOP.join(",")}")
+  options.binary = ENV["CHROME_BIN"] if ENV["CHROME_BIN"].to_s != ""
+  Selenium::WebDriver::Chrome::Service.driver_path = ENV["CHROMEDRIVER_PATH"] if ENV["CHROMEDRIVER_PATH"].to_s != ""
+  driver = Selenium::WebDriver.for(:chrome, options: options)
+  driver.execute_cdp("Emulation.setEmulatedMedia", features: [ { name: "prefers-color-scheme", value: "light" } ])
+  driver
+end
+
+# The viewport, exactly: a phone's is a touch screen at its own width.
+def size(driver, (width, height), phone: false)
+  driver.execute_cdp("Emulation.setDeviceMetricsOverride", width: width, height: height, deviceScaleFactor: 1, mobile: phone)
+  driver.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: phone)
+end
+
+def sign_in(driver, base)
+  driver.navigate.to("#{base}/session/new")
+  driver.find_element(name: "email").send_keys(OWNER[:email])
+  driver.find_element(name: "password").send_keys(PASSWORD)
+  driver.find_element(css: "form [type=submit]").click
+  Selenium::WebDriver::Wait.new(timeout: 20).until { !driver.current_url.include?("/session") }
+end
+
+# Opens path, waits for selector, the fonts and two frames, and saves the shot.
+def shoot(driver, base, name, path, selector)
+  driver.navigate.to("#{base}#{path}")
+  Selenium::WebDriver::Wait.new(timeout: 30).until { driver.find_elements(css: selector).any? }
+  driver.execute_async_script("const done = arguments[0]; document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))")
+  file = File.join(OUT, "#{name}.png")
+  driver.save_screenshot(file)
+  optimize(file)
+  puts format("%-24s %4d KB", "#{name}.png", (File.size(file) / 1024.0).round)
+end
+
+def optimize(file)
+  if system("command -v pngquant >/dev/null")
+    system("pngquant", "--force", "--skip-if-larger", "--quality=70-95", "--output", file, file)
+  elsif system("command -v oxipng >/dev/null")
+    system("oxipng", "--quiet", "-o", "4", "--strip", "safe", file)
+  elsif system("command -v vips >/dev/null")
+    smaller = "#{file}.tmp.png"
+    system("vips", "pngsave", file, smaller, "--palette", "--Q", "90", "--strip") && File.rename(smaller, file)
+    FileUtils.rm_f(smaller)
+  end
+end
+
+only = ARGV
+Dir.mktmpdir("datum-screens") do |data|
+  env = { "RAILS_ENV" => "development", "DATUM_DATA" => data, "DATUM_TIME_ZONE" => ENV.fetch("DATUM_TIME_ZONE", "UTC") }
+  pid, base = start_server(env, data)
+  driver = nil
+  begin
+    run(env, "bin/datum", "member", "add", "--name", OWNER[:name], "--email", OWNER[:email], "--role", "owner", stdin: "#{PASSWORD}\n")
+    EDITORS.each { run(env, "bin/datum", "member", "add", "--name", it[:name], "--email", it[:email], "--role", "editor", stdin: "#{PASSWORD}\n") }
+    run(env, "bin/datum", "demo", "--owner", OWNER[:email])
+    ids = JSON.parse(run(env, "bin/rails", "runner", FIND).lines.last, symbolize_names: true)
+
+    shots = [
+      [ "deals-board", "/pages/#{ids[:deals]}/views/#{ids[:pipeline]}", "[data-controller=board] .card[data-row]" ],
+      [ "open-tasks", "/pages/#{ids[:tasks]}/views/#{ids[:open_tasks]}", "[role=grid] [role=row][data-row]" ],
+      [ "tasks-calendar", "/pages/#{ids[:tasks]}/views/#{ids[:calendar]}", ".calendar-entry" ],
+      [ "customers-by-industry", "/pages/#{ids[:customers]}/views/#{ids[:by_industry]}", ".grid-row--group" ],
+      [ "deal-row", "/pages/#{ids[:deal]}", "main" ],
+      [ "welcome", "/pages/#{ids[:welcome]}", ".embed--grid [role=row][data-row]" ],
+      [ "new-lead-form", "/public/form?token=#{ids[:form_token]}", "form" ]
+    ]
+    FileUtils.mkdir_p(OUT)
+    driver = browser
+    size(driver, DESKTOP)
+    sign_in(driver, base)
+    shots.each { |name, path, selector| shoot(driver, base, name, path, selector) if only.empty? || only.include?(name) }
+    if only.empty? || only.include?("deals-board-phone")
+      size(driver, PHONE, phone: true)
+      shoot(driver, base, "deals-board-phone", shots.first[1], "[data-controller=board] .card[data-row]")
+    end
+  ensure
+    driver&.quit
+    stop_server(pid, data)
+  end
+end

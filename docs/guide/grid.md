@@ -4,7 +4,7 @@ The **grid** shows a table's rows as lines and its fields as columns, like a
 spreadsheet. It stays quick with thousands of rows: scroll as far as you
 like, and rows load as you reach them.
 
-![The grid](../screenshots/grid.png)
+![The open tasks of the sample workspace in the grid, soonest due first: each task's deal, due date, assignee and priority](../assets/screens/open-tasks.png)
 
 Viewers can scroll, select and copy. Editing needs an editor or owner.
 

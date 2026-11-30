@@ -11,9 +11,9 @@ class ApiDocsTest < ActionDispatch::IntegrationTest
   Example = Data.define(:verb, :path, :curl, :status, :response)
 
   setup do
-    @jobs = create_jobs_table
+    @jobs = create_jobs_table(title: "Orders", names: %w[Website Brochure])
     @agent, @token = create_agent(members(:editor), name: "Sync bot")
-    @page = Page.add(created_by: members(:editor), title: "Site notes")
+    @page = Page.add(created_by: members(:editor), title: "Shop notes")
     due = add_field(@jobs.table, "Due", "date")
     Rows::Write.new(members(:owner)).update(@jobs.roof, { due.key => "2026-11-10" })
     edit = Views::Edit.new(members(:owner), @jobs.table)

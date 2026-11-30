@@ -8,7 +8,7 @@ class FormulaDocsTest < Minitest::Test
 
   # The example row the reference describes.
   FIELDS = [
-    Formula::Field.new(id: "job", name: "Job", type: :text),
+    Formula::Field.new(id: "item", name: "Item", type: :text),
     Formula::Field.new(id: "qty", name: "Qty", type: :number),
     Formula::Field.new(id: "price", name: "Price", type: :currency),
     Formula::Field.new(id: "status", name: "Status", type: :single_select),
@@ -22,7 +22,7 @@ class FormulaDocsTest < Minitest::Test
   ].freeze
 
   ROW = {
-    "job" => "Fence repair", "qty" => 3, "price" => BigDecimal("2.50"), "status" => "Open",
+    "item" => "Logo redesign", "qty" => 3, "price" => BigDecimal("2.50"), "status" => "Open",
     "due" => Date.new(2026, 12, 1), "started" => Date.new(2026, 11, 15), "created" => Time.utc(2026, 11, 2, 9, 30),
     "done" => false, "notes" => nil, "tags" => %w[red blue], "costs" => [ 10, BigDecimal("2.50") ]
   }.freeze

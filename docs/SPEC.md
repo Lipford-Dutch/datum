@@ -44,8 +44,8 @@ an API, webhooks and an MCP server, with agents as named members.
 11. As an editor, I want to scroll, arrow around and type into a grid of thousands of rows without waiting, so that it feels like a spreadsheet.
 12. As an editor, I want to copy and paste cells and ranges, including from Excel, so that moving data in is quick.
 13. As an editor, I want an editor that suits each field type (a date picker, a list of options, a tick box), so that I cannot enter nonsense.
-14. As an editor, I want to link a row to rows in another table and see the link from both sides, so that a job knows its customer and a customer shows its jobs.
-15. As an editor, I want lookup and rollup fields, so that a job can show its customer's phone number and the total cost of its materials.
+14. As an editor, I want to link a row to rows in another table and see the link from both sides, so that a deal knows its customer and a customer shows its deals.
+15. As an editor, I want lookup and rollup fields, so that a deal can show its customer's industry and a customer the total value of the deals it has won.
 16. As an editor, I want to write a formula with field names in braces, so that a row can compute its own margin.
 17. As an editor, I want a formula mistake explained in a sentence with its position, so that I can fix it without help.
 18. As an editor, I want an empty input to give an empty result, not an error, so that a new row does not look broken.

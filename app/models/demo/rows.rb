@@ -7,15 +7,21 @@ class Demo::Rows
   end
 
   def build
-    customers = Demo::Sample.customers
+    customers = Demo::Sample.customers(@today, owners: account_owners)
     customer_ids = add("Customers", customers)
-    jobs = Demo::Sample.jobs(@today, customers: customers)
-    job_ids = add("Jobs", jobs.map { it.except("customer", "kind").merge("Customer" => [ customer_ids[it["customer"]] ]) })
-    add("Materials", Demo::Sample.materials(jobs).map { it.except("job").merge("Job" => [ job_ids[it["job"]] ]) })
-    add("Tasks", Demo::Sample.tasks(jobs).map { it.except("job").merge("Job" => [ job_ids[it["job"]] ]) })
+    deals = Demo::Sample.deals(@today, customers: customers)
+    deal_ids = add("Deals", deals.map { it.except("customer").merge("Customer" => [ customer_ids[it["customer"]] ]) })
+    add("Tasks", Demo::Sample.tasks(@today, deals).map { it.except("deal").merge("Deal" => [ deal_ids[it["deal"]] ]) })
   end
 
   private
+    # The people who look after accounts: the workspace's active owners and
+    # editors, the one building it first.
+    def account_owners
+      others = Member.people.active.where(role: %w[owner editor]).where.not(id: @owner.id).order(:id).pluck(:id)
+      [ @owner.id, *others ]
+    end
+
     # Adds the rows, values named by field name, and answers their ids in order.
     def add(table, list)
       fields = @fields.fetch(table)

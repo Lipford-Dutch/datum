@@ -11,12 +11,12 @@ formula reads changes, the result changes with it.
 
 ## The example row
 
-The examples on this page read one row of a Jobs table, and are worked out as
+The examples on this page read one row of an Orders table, and are worked out as
 if it were 29 November 2026 at 14:02.
 
 | Field | Type | Value in the row |
 |---|---|---|
-| Job | Text | Fence repair |
+| Item | Text | Logo redesign |
 | Qty | Number | 3 |
 | Price | Currency | 2.50 |
 | Status | Single select | Open |
@@ -69,7 +69,7 @@ error, not a guess.
 | `-` | subtract, or put in front of a value to make it negative | `{Qty} - 5` → `-2` |
 | `*` | multiply | `{Qty} * {Price}` → `7.5` |
 | `/` | divide | `{Price} / 4` → `0.625` |
-| `&` | join as text | `{Job} & " (" & {Status} & ")"` → `"Fence repair (Open)"` |
+| `&` | join as text | `{Item} & " (" & {Status} & ")"` → `"Logo redesign (Open)"` |
 | `=` | equal to | `{Status} = "open"` → `TRUE` |
 | `!=` | not equal to | `{Qty} != 3` → `FALSE` |
 | `<` | less than | `{Due} < TODAY()` → `FALSE` |
@@ -98,7 +98,7 @@ error:
 - Arithmetic or a comparison with a blank value gives blank:
   `{Notes} = "x"` → `blank`, and `{Qty} * {Notes}` would be blank too if
   Notes were a number field.
-- `&` and `CONCAT` treat a blank as empty text: `{Job} & {Notes}` → `"Fence repair"`.
+- `&` and `CONCAT` treat a blank as empty text: `{Item} & {Notes}` → `"Logo redesign"`.
 - `IF`, `AND`, `OR` and `NOT` treat a blank as FALSE.
 - `SUM`, `AVERAGE`, `MIN`, `MAX` and `COUNT` skip blanks.
 - To test for a blank, use `ISBLANK`: `ISBLANK({Notes})` → `TRUE`.
@@ -123,7 +123,7 @@ A multi select, a lookup or a link can hold several values: a list.
 condition is TRUE and the third otherwise. Leave out the third value to get a
 blank instead. Only the value it gives is worked out.
 
-`IF({Qty} > 2, "Big job", "Small job")` → `"Big job"`
+`IF({Qty} > 2, "Big order", "Small order")` → `"Big order"`
 
 ### AND
 
@@ -233,13 +233,13 @@ round to tens, hundreds and so on.
 `CONCAT(value, ...)` joins values as text, like `&`. It also takes lists,
 whose values are joined with a comma and a space.
 
-`CONCAT({Job}, ": ", {Tags})` → `"Fence repair: red, blue"`
+`CONCAT({Item}, ": ", {Tags})` → `"Logo redesign: red, blue"`
 
 ### LEN
 
 `LEN(text)` counts the characters in the text. A blank has 0.
 
-`LEN({Job})` → `12`
+`LEN({Item})` → `13`
 
 ### LOWER
 
@@ -258,28 +258,28 @@ whose values are joined with a comma and a space.
 `TRIM(text)` removes spaces at the start and end, and turns each run of spaces
 inside into one.
 
-`TRIM("  Fence   repair ")` → `"Fence repair"`
+`TRIM("  Logo   redesign ")` → `"Logo redesign"`
 
 ### LEFT
 
 `LEFT(text, count)` gives the first `count` characters. Leave out the count to
 get the first character.
 
-`LEFT({Job}, 5)` → `"Fence"`
+`LEFT({Item}, 4)` → `"Logo"`
 
 ### RIGHT
 
 `RIGHT(text, count)` gives the last `count` characters. Leave out the count to
 get the last character.
 
-`RIGHT({Job}, 6)` → `"repair"`
+`RIGHT({Item}, 8)` → `"redesign"`
 
 ### MID
 
 `MID(text, start, count)` gives `count` characters, starting from character
 number `start` (the first character is 1).
 
-`MID({Job}, 7, 3)` → `"rep"`
+`MID({Item}, 6, 3)` → `"red"`
 
 ### TODAY
 
@@ -450,7 +450,7 @@ Changing the zone works out every formula that uses `TODAY()` or `NOW()`
 again.
 
 When one change reaches more than a few hundred rows (renaming a customer
-with thousands of jobs), the first few hundred are worked out at once and
+with thousands of deals), the first few hundred are worked out at once and
 the rest in the background; the grid marks those cells as recalculating
 until they are done. Changing a formula works out every row of its table
 again in the same way.

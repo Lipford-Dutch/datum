@@ -24,26 +24,35 @@ datum opens on the home page. On a new workspace it says **Welcome to
 datum** and offers two buttons:
 
 - **Add the first page** makes an empty page and opens it.
-- **Start with a sample workspace** (owners only) builds a small jobs
-  tracker to look around in.
+- **Start with a sample workspace** (owners only) builds a small
+  business's hub to look around in.
 
 Once the workspace has pages, the home page lists the **Recently edited**
 ones instead. Click the datum logo at the top left to come back to it.
 
 ## The sample workspace
 
-The sample workspace is a small jobs tracker for a made-up trade business.
-It shows most of what datum does, with made-up data:
+The sample workspace is the hub of Kettlewren Studio, a made-up small firm
+that sets up websites, booking and bookkeeping for other small businesses.
+Its customers run software firms, shops, garages, cleaning companies, a
+law office, clinics and cafés. It shows most of what datum does, with
+made-up data:
 
-- a **Welcome** page with plain words on what is in it, and a view of the
-  open jobs placed in its text;
-- four tables under it: **Customers**, **Jobs**, **Tasks** and
-  **Materials**, linked to each other;
-- a lookup (each job shows its customer's phone), rollups (a job's material
-  cost) and formulas;
-- views of the jobs: **Open jobs** (a filtered grid), **Jobs by status** (a
-  board), **Calendar**, and **Job request** (a form);
-- a rule, **Tell the owner when a job is done**.
+- a **Welcome** page with plain words on what is in it, and the deals board
+  and the open tasks placed in its text;
+- three tables under it: **Customers**, **Deals** and **Tasks**, linked to
+  each other;
+- a lookup (each deal shows its customer's industry), rollups (a customer's
+  won value and open deals, a deal's open tasks) and formulas (a deal's
+  weighted value: its value times the chance of winning it);
+- views: **Pipeline** (the deals as a board by stage), **New lead** (a form
+  for enquiries), **Open tasks** (a filtered grid, soonest first),
+  **Calendar** (the tasks by due date) and **By industry** (the customers,
+  grouped);
+- two rules on Deals: **Enquiries start as leads** and **Tell the owner
+  when a deal is won**.
+
+![The Welcome page of the sample workspace: plain words on what is in it and what to try first](../assets/screens/welcome.png)
 
 It is ordinary data: change anything, add rows, try things.
 
@@ -58,7 +67,7 @@ workspace…** on its Welcome page, and under **Members**, in the
 
 The button opens a screen that says first what will happen:
 
-- **Deleted for good**: the pages, tables, rows, views and the rule the
+- **Deleted for good**: the pages, tables, rows, views and rules the
   sample made. They do not go to the trash and cannot be restored.
 - **Kept**: pages you put under the sample's pages move to the top level of
   the sidebar. Pages of yours that show a view of the sample will say "This

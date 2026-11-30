@@ -1,8 +1,8 @@
 # Tables and fields
 
-A **table** holds **rows** that all share one set of **fields**. A Jobs
-table might have the fields Name, Customer, Start, Price and Status, and one
-row per job.
+A **table** holds **rows** that all share one set of **fields**. A Deals
+table might have the fields Name, Customer, Stage, Value and Expected close,
+and one row per deal.
 
 ## Adding a table
 
@@ -87,13 +87,13 @@ the cell's list.
 
 ## Links between tables
 
-A **link** field points at rows of another table. A job links to its
-customer; a customer then shows its jobs.
+A **link** field points at rows of another table. A deal links to its
+customer; a customer then shows its deals.
 
 1. Add a field of type **Link**.
 2. Under **Options**, choose the **Linked table**.
 3. Leave **Allow more than one row** ticked if a row may link to several
-   (a customer with many jobs), or untick it for at most one.
+   (a customer with many deals), or untick it for at most one.
 
 datum adds a **partner** field to the other table at the same time: the same
 links, seen from there. Change a link on either side and the other side
@@ -147,6 +147,8 @@ switched off and say why.
 
 Add, change and delete rows in the grid (see
 [Working in the grid](grid.md)) or another view.
+
+![A deal of the sample workspace opened as a page: its fields, with the customer it links to, its stage, value and weighted value, above its body](../assets/screens/deal-row.png)
 
 **Every row is also a page.** Open a row (the open button at the start of
 its line, ++ctrl+enter++, or **Open row** in its menu) and it shows in a

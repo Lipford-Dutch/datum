@@ -49,11 +49,11 @@ in it even after a retype blanked them.
 The bell in the header shows how many notifications you have not read.
 Click it for the list. You are notified when:
 
-- someone **mentions** you in a comment ("Sam mentioned you on Roof");
+- someone **mentions** you in a comment ("Sam mentioned you on Website refresh");
 - someone **comments** on a page you created or commented on ("Sam
-  commented on Roof in Jobs");
-- someone **sets a person field to you** ("Sam set Assignee to you on Roof
-  in Jobs");
+  commented on Website refresh in Deals");
+- someone **sets a person field to you** ("Sam set Assignee to you on Send
+  the proposal in Tasks");
 - a **rule** notifies you, with the rule's message.
 
 You are never notified about your own actions, or about a page you may not

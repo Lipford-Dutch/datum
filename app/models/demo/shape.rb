@@ -1,11 +1,14 @@
 # The sample workspace's fields (Demo), added through Fields::Shape as a
-# member adding them would: typed fields, the links (each with its partner
-# on the other table), the customer's phone looked up on Jobs, material cost
-# rolled up onto Jobs and job prices onto Customers, and formulas for each
-# material's cost and each job's margin. Answers { "Table" => { "Field" => field } }.
+# member adding them would: typed fields, select choices with their colors,
+# the links (each with its partner on the other table), the customer's
+# industry looked up on Deals, formulas for a deal's weighted value, its
+# value once won and whether it is open, and rollups of those onto
+# Customers and of open tasks onto Deals.
+# Answers { "Table" => { "Field" => field } }.
 class Demo::Shape
   # Money computed from money is shown as money, like the currency fields it reads.
   MONEY = { "format" => "currency", "decimals" => 2 }.freeze
+  CLOSED = %(OR({Stage} = "Won", {Stage} = "Lost")).freeze
 
   def initialize(owner, tables)
     @owner, @tables = owner, tables
@@ -13,29 +16,54 @@ class Demo::Shape
   end
 
   def build
-    add "Customers", "Phone", "phone"
-    add "Customers", "Email", "email"
-    add "Customers", "Address", "text"
-    add "Jobs", "Status", "single_select", "choices" => Demo::Sample::STATUSES.map { { "name" => it } }
-    add "Jobs", "Start", "date"
-    add "Jobs", "Finish", "date"
-    add "Jobs", "Price", "currency"
-    link "Jobs", "Customer", to: "Customers"
-    link "Tasks", "Job", to: "Jobs"
-    add "Tasks", "Done", "checkbox"
-    add "Tasks", "Due", "date"
-    link "Materials", "Job", to: "Jobs"
-    add "Materials", "Qty", "number"
-    add "Materials", "Unit cost", "currency"
-    add "Materials", "Cost", "formula", "formula" => "{Qty} * {Unit cost}", **MONEY
-    add "Jobs", "Customer phone", "lookup", "link" => key("Jobs", "Customer"), "field" => key("Customers", "Phone")
-    add "Jobs", "Material cost", "rollup", "link" => key("Jobs", "Materials"), "field" => key("Materials", "Cost"), "function" => "sum", **MONEY
-    add "Jobs", "Margin", "formula", "formula" => "{Price} - {Material cost}", **MONEY
-    add "Customers", "Job total", "rollup", "link" => key("Customers", "Jobs"), "field" => key("Jobs", "Price"), "function" => "sum", **MONEY
+    customers
+    deals
+    tasks
+    computed
     @fields
   end
 
   private
+    def customers
+      add "Customers", "Industry", "single_select", "choices" => Demo::Sample.choices(Demo::Sample::INDUSTRIES)
+      add "Customers", "Contact", "text"
+      add "Customers", "Email", "email"
+      add "Customers", "Phone", "phone"
+      add "Customers", "Website", "url"
+      add "Customers", "Account owner", "person"
+      add "Customers", "Customer since", "date"
+    end
+
+    def deals
+      link "Deals", "Customer", to: "Customers"
+      add "Deals", "Stage", "single_select", "choices" => Demo::Sample.choices(Demo::Sample::STAGES)
+      add "Deals", "Value", "currency"
+      add "Deals", "Probability", "percent"
+      add "Deals", "Expected close", "date"
+      add "Deals", "Owner", "person"
+      add "Deals", "Enquiry", "long_text"
+    end
+
+    def tasks
+      link "Tasks", "Deal", to: "Deals"
+      add "Tasks", "Due", "date"
+      add "Tasks", "Assignee", "person"
+      add "Tasks", "Priority", "single_select", "choices" => Demo::Sample.choices(Demo::Sample::PRIORITIES)
+      add "Tasks", "Done", "checkbox"
+      add "Tasks", "Notes", "long_text"
+    end
+
+    def computed
+      add "Deals", "Weighted value", "formula", "formula" => "{Value} * {Probability} / 100", **MONEY
+      add "Deals", "Industry", "lookup", "link" => key("Deals", "Customer"), "field" => key("Customers", "Industry")
+      add "Deals", "Won value", "formula", "formula" => %(IF({Stage} = "Won", {Value}, 0)), **MONEY
+      add "Deals", "Open", "formula", "formula" => "IF(#{CLOSED}, 0, 1)"
+      add "Tasks", "Open", "formula", "formula" => "IF({Done}, 0, 1)"
+      add "Deals", "Open tasks", "rollup", "link" => key("Deals", "Tasks"), "field" => key("Tasks", "Open"), "function" => "sum"
+      add "Customers", "Won value", "rollup", "link" => key("Customers", "Deals"), "field" => key("Deals", "Won value"), "function" => "sum", **MONEY
+      add "Customers", "Open deals", "rollup", "link" => key("Customers", "Deals"), "field" => key("Deals", "Open"), "function" => "sum"
+    end
+
     def add(table, name, type, options = {})
       result = Fields::Shape.new(@owner, @tables.fetch(table)).add(name: name, type: type, options: options)
       raise Demo::Refused, "#{table} #{name}: #{result.problems.to_sentence}" unless result.ok?

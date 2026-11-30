@@ -1,17 +1,17 @@
 # datum
 
-datum is a place for a small team to keep its working data: customers, jobs,
-tasks, stock, requests. It looks like a spreadsheet and a notebook in one.
-You keep notes in **pages**, and lists of things in **tables**. Each table
-has **fields** (Name, Price, Status, Due date…) and **rows** (one per job,
-one per customer). A job can link to its customer, and the customer's page
-then lists its jobs.
+datum is a place for a small team to keep its working data: customers, deals,
+tasks, stock, orders, requests. It looks like a spreadsheet and a notebook in
+one. You keep notes in **pages**, and lists of things in **tables**. Each
+table has **fields** (Name, Value, Stage, Due date…) and **rows** (one per
+deal, one per customer). A deal can link to its customer, and the customer's
+page then lists its deals.
 
 You run datum yourself, on a computer your team owns. There is no fee per
 person and nobody else holds your data. Other programs and AI agents can
 read and change the same data through an API, webhooks and an MCP server.
 
-![The open jobs of the sample workspace in the grid](screenshots/grid.png)
+![The sample workspace's deals as a board, one column per stage from Lead to Lost](assets/screens/deals-board.png)
 
 ## Who it is for
 

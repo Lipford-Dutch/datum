@@ -16,7 +16,7 @@ class DemosControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select "h1, input[value=Welcome]"
     assert_select "a[href=?]", demo_path, text: "Remove the sample workspace…"
-    assert_select ".embed[aria-label='Jobs, Open jobs']"
+    assert_select ".embed[aria-label='Deals, Pipeline']"
 
     post demo_path
     assert_equal "The sample workspace is already here. Remove it first to build it again.", flash[:alert]
@@ -24,7 +24,7 @@ class DemosControllerTest < ActionDispatch::IntegrationTest
     get members_path
     assert_select "a[href=?]", demo_path, text: "Remove the sample workspace…"
     get demo_path
-    assert_select "p", /What the sample made: Welcome, Customers, Jobs, Tasks, and Materials, with the \d+ rows/
+    assert_select "p", /What the sample made: Welcome, Customers, Deals, and Tasks, with the \d+ rows/
     assert_select "input[type=checkbox]", 0, "nothing of a member's to tick"
     delete demo_path
     assert_redirected_to root_path
@@ -36,14 +36,14 @@ class DemosControllerTest < ActionDispatch::IntegrationTest
 
   test "the removal screen names what members added, and removes it only when ticked" do
     welcome = Demo.new(members(:owner)).build
-    jobs = Page.find_by(title: "Jobs", kind: "table")
+    deals = Page.find_by(title: "Deals", kind: "table")
     Page.add(created_by: members(:editor), parent: welcome, title: "Our notes")
-    Rows::Write.new(members(:editor)).create(jobs, { jobs.primary_field.key => "A job we added" })
+    Rows::Write.new(members(:editor)).create(deals, { deals.primary_field.key => "A deal we added" })
     sign_in_as members(:owner)
 
     get demo_path
     assert_select "p", /Pages members put under the sample's pages move to the top level of the sidebar: Our notes/
-    assert_select "label", /Also delete the rows members added to the sample's tables: 1 row in Jobs \(A job we added\)/
+    assert_select "label", /Also delete the rows members added to the sample's tables: 1 row in Deals \(A deal we added\)/
     delete demo_path
     assert_redirected_to demo_path
     assert_equal "Tick deleting the 1 row added to the sample's tables, or the sample stays.", flash[:alert]

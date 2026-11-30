@@ -2,7 +2,9 @@
 
 A **form** is a view that adds one row to a table. Members fill it in inside
 datum. Switch on its **public link**, and anyone holding the link can fill it
-in too, without an account: customers sending a request, staff in the field.
+in too, without an account: customers sending an enquiry, staff on the road.
+
+![The sample workspace's New lead form: a title, a short introduction, and two questions, what can we help with and how to reach you](../assets/screens/new-lead-form.png)
 
 ## Making a form
 
@@ -55,7 +57,7 @@ If something is wrong (a required field empty, text in a number field), the
 form is not sent and says what to change beside each field. Files are not
 kept when a form is not sent: choose them again.
 
-Viewers see the form but cannot send it: "Only members who may edit Jobs can
+Viewers see the form but cannot send it: "Only members who may edit Deals can
 send this form."
 
 ## The public link

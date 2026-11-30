@@ -22,7 +22,7 @@ Search looks in:
 Results whose title matches come first.
 
 It matches whole words, and the last word you type also matches the start
-of a longer word, so `fen` finds "Fence". Every word must be found. Up to
+of a longer word, so `quill` finds "Quillfeather". Every word must be found. Up to
 10 words are used. Capitals and punctuation do not matter.
 
 It does not look in numbers, dates, people, links, comments or the names of

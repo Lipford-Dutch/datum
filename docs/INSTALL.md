@@ -43,7 +43,7 @@ The first build takes a few minutes. Then open <http://localhost:3000> on that
 computer, or `http://<its address>:3000` from another one on your network.
 The first visit shows **Set up datum**: create the owner's account there.
 On the empty home page that follows, **Start with a sample workspace** adds a
-small jobs tracker to look around in; remove it in one step when you are
+small business's hub (customers, deals and tasks) to look around in; remove it in one step when you are
 done (from its Welcome page, or Members → Workspace).
 
 `docker compose up -d` runs datum in the background and starts it again

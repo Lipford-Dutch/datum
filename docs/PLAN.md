@@ -11,7 +11,7 @@ A self-hosted web app where a small, non-technical team keeps its working data
 in tables and pages: a Notion-style workspace in which tables lead and pages
 wrap them. It stands alone, and other programs and agents reach it through an
 API, webhooks and an MCP server. v1 is done when every row marked **v1** in §3
-works, the Jobs tracker demo workspace (§8) can be built end to end, and
+works, the demo workspace (§8, a small-business hub) can be built end to end, and
 `scripts/accept.sh` passes on Linux and macOS from a clean clone.
 
 ## 2. Decisions
@@ -77,7 +77,7 @@ Decided on 2026-11-29.
 | 25 | Export any view to CSV; export the whole workspace as files | v1 | M13 | |
 | 26 | Search over pages and rows | v1 | M13 | SQLite FTS5 |
 | 27 | Phone layout and installable web app | v1 | M14 | 16px inputs, 44px tap targets (`DESIGN.md` §6) |
-| 28 | Jobs tracker demo workspace, Docker image and compose file, backup and restore, install guide | v1 | M15 | Deployment must set trusted proxies so `request.remote_ip` is the real client address (the sign-in rate limits key on it): `DATUM_TRUSTED_PROXIES`, nobody unless named, §4 "Running it" |
+| 28 | Demo workspace (a small-business hub; a Jobs tracker until 2026-11-30, §8), Docker image and compose file, backup and restore, install guide | v1 | M15 | Deployment must set trusted proxies so `request.remote_ip` is the real client address (the sign-in rate limits key on it): `DATUM_TRUSTED_PROXIES`, nobody unless named, §4 "Running it" |
 | 29 | Checklists in a page body | Later | | Waits on Lexxy or an extension of ours |
 | 30 | A full block editor; several cursors typing in one paragraph | Later | | |
 | 31 | Many workspaces in one install | Later | | |
@@ -1903,20 +1903,26 @@ Rules that hold the design together:
 
 ### Running it: the sample workspace, Docker, backup (settled in M15)
 
-- **The sample workspace** (`Demo`, `app/models/demo/`) is a Welcome page
-  with Customers, Jobs, Tasks and Materials under it: links with their
-  partners, the customer's phone looked up on Jobs, material cost rolled up
-  onto Jobs and job prices onto Customers, Cost and Margin formulas, a board
-  by status, a calendar by start and finish, a request form (its public link
-  off until a member switches it on) and the open jobs embedded in the
-  Welcome page. It is built for an owner, in one transaction, through
+- **The sample workspace** (`Demo`, `app/models/demo/`) is the hub of a
+  made-up firm, Kettlewren Studio: a Welcome page with Customers, Deals and
+  Tasks under it: links with their partners, the customer's industry looked
+  up on Deals, Weighted value, Won value and Open formulas on Deals, won
+  value and open deals rolled up onto Customers and open tasks onto Deals,
+  a board of deals by stage (first on Deals, and embedded with the open
+  tasks in the Welcome page), a "New lead" form (its public link off until a member switches it
+  on), the open tasks by due date, a calendar of tasks, the customers
+  grouped by industry, and two rules: an enquiry the form sends starts at
+  Lead, and a deal's owner is told when it is won. Until 2026-11-30 it was
+  a Jobs tracker for a trade business (Customers, Jobs, Tasks, Materials);
+  it changed because datum is for any kind of business, and a construction
+  sample told software, retail or health teams it was not for them. It is built for an owner, in one transaction, through
   `Page.add_table`, `Fields::Shape`, `Rows::Write`, `Views::Edit` and
   `Page#update_body`, so it is ordinary data logged as that owner. The rows
   come from `Demo::Sample` with a fixed seed and dates around the day it is
   built, so the board and calendar always show something; every name is
-  invented (made-up surnames, streets in "Sampleton", 555-01xx numbers,
-  `example.com` addresses), and its money (Cost, Material cost, Margin, Job
-  total) is shown as currency. Building claims it inside its transaction,
+  invented (made-up company and people, 555-01xx numbers, `example.com`
+  addresses and websites), and its money (Value, Weighted value, Won value)
+  is shown as currency. Building claims it inside its transaction,
   read uncached, so two clicks at once build one. `workspaces.demo` keeps
   what it made: the ids of its pages, tables, rows, fields, views and rules.
   **Removing it removes that and nothing a member added** (`Demo::Removal`,
@@ -2305,12 +2311,16 @@ signs in, and by M15 builds the demo workspace through the API. The live app run
 checked as in production while plain HTTP still works; `start_server` and
 `stop_server` in the script are shared by every milestone's checks.
 
-**The demo workspace, Jobs tracker.** It ships as sample data and is the
-walk-through that proves v1. Tables: Customers, Jobs, Tasks, Materials. Links
-and lookups between them, a rollup of material cost onto a job, a formula for
-margin, a board of jobs by status, a calendar of jobs by date, a public
-request form that creates a job, and a rule that notifies a member when a job
-is marked done.
+**The demo workspace, a small-business hub.** It ships as sample data and is
+the walk-through that proves v1. Tables: Customers, Deals, Tasks. Links
+between them, a lookup of the customer's industry on a deal, rollups of won
+value and open deals onto a customer and of open tasks onto a deal, a
+formula for weighted value, a board of deals by stage, a calendar of tasks by
+due date, a public "New lead" form whose enquiries a rule puts at the stage
+Lead, and a rule that notifies a deal's owner when it is won. Changed on
+2026-11-30 from a Jobs tracker (Customers, Jobs, Tasks, Materials) for a
+trade business: datum is for any kind of business, and its sample and
+examples should read that way.
 
 ## 9. Still open
 
