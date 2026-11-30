@@ -142,6 +142,17 @@ class FieldsShapeTest < ActiveSupport::TestCase
     assert_equal %w[Name Price Status], @jobs.table.fields.reload.map(&:name)
   end
 
+  test "a move of a field read before another move landed logs where it was" do
+    notes = @shape.add(name: "Notes", type: "text").field
+    stale = Field.find(notes.id) # read at position 3
+    @shape.move(Field.find(notes.id), before: @jobs.status) # now at 2
+
+    @shape.move(stale, before: @jobs.price)
+
+    assert_equal %w[Name Notes Price Status], @jobs.table.fields.reload.map(&:name)
+    assert_equal({ "position" => 2 }, Change.where(page: @jobs.table, field_key: notes.key).last.old_value)
+  end
+
   test "adding a choice touches no other choice, so two members adding at once both keep theirs" do
     stale_one = Field.find(@jobs.status.id)
     stale_two = Field.find(@jobs.status.id)

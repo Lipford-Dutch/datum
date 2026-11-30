@@ -57,6 +57,30 @@ class PageTest < ActiveSupport::TestCase
     assert_equal [ 0, 1, 2 ], pages(:handbook).children.map(&:position)
   end
 
+  # Two requests at once, stepped in a fixed order: the second read its page
+  # before the first committed, so its copy holds a position the first changed.
+  test "a move by a page read before another move landed still writes its own place" do
+    handbook = pages(:handbook)
+    c0, c1, c2, c3, c4, c5 = 6.times.map { Page.add(parent: handbook, created_by: members(:owner), title: "Child #{it}") }
+    stale = Page.find(c3.id) # read at position 3
+
+    Page.find(c5.id).move_to(parent: handbook, before: c0) # c3 is now at 4
+    stale.move_to(parent: handbook, before: c2)            # lands at 3, the place its copy already says
+
+    assert_equal [ c5, c0, c1, c3, c2, c4 ], handbook.children.reload.to_a
+    assert_equal [ 0, 1, 2, 3, 4, 5 ], handbook.children.map(&:position), "no two siblings share a position"
+  end
+
+  test "a move by a page read before another move took it elsewhere still lands where it was sent" do
+    stale = Page.find(pages(:drawings).id) # read under Plans
+    Page.find(pages(:drawings).id).move_to(parent: pages(:handbook))
+
+    stale.move_to(parent: pages(:plans))
+
+    assert_equal pages(:plans), pages(:drawings).reload.parent
+    assert_empty pages(:handbook).children.reload
+  end
+
   test "the breadcrumb is the ancestors from the top" do
     assert_equal [ pages(:projects), pages(:plans) ], pages(:drawings).ancestors
     assert_empty pages(:projects).ancestors

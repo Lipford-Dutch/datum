@@ -71,6 +71,7 @@ module Page::Trash
   def restore
     transaction do
       self.class.uncached do
+        reload # as it is now: another request may have moved or trashed it since this copy was read
         if row? && parent_gone?
           raise Page::Tree::InvalidMove, "Restore the table #{parent&.name} first: this row belongs to it"
         elsif parent_id && parent_gone?

@@ -161,6 +161,25 @@ class PagesTest < ApplicationSystemTestCase
     assert_equal [ "Projects", "Plans" ], all("nav.breadcrumb a").map(&:text)
   end
 
+  # The earliest a member can pick a page: in the same moment the dialog's
+  # list appears, before the frame has finished rendering it. The click is
+  # made from the DOM change that shows the list, so the timing is fixed.
+  test "the Move to dialog opens a branch picked the moment its list appears" do
+    sign_in_as members(:editor)
+    visit page_path(pages(:handbook))
+    execute_script(<<~JS)
+      const frame = document.getElementById("page_move")
+      new MutationObserver((_, observer) => {
+        const link = [ ...frame.querySelectorAll("a") ].find(a => a.textContent.includes("Projects"))
+        if (link) { observer.disconnect(); link.click() }
+      }).observe(frame, { childList: true, subtree: true })
+    JS
+
+    click_on "Move to…"
+
+    within("dialog") { assert_link "Plans" }
+  end
+
   test "a page goes to the trash and comes back" do
     sign_in_as members(:editor)
     visit page_path(pages(:plans))

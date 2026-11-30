@@ -3,7 +3,8 @@
 # added at once) still give one stable order; a move renumbers the siblings
 # it lands among. Every check that guards a write reads uncached inside the
 # write's transaction, which SQLite begins IMMEDIATE, so two moves at once are
-# checked one after the other.
+# checked one after the other; the page itself is read again there too, since
+# a position its copy already holds is not written (dirty tracking).
 module Page::Tree
   extend ActiveSupport::Concern
 
@@ -136,6 +137,7 @@ module Page::Tree
   def move_to(parent:, before: nil, sharing_confirmed: false, switch_off_links: false, by: Current.member)
     transaction do
       self.class.uncached do
+        reload # the caller's copy may predate another move; a stale position would not be written
         check_move_into(parent)
         check_sharing_confirmed(parent, by) unless sharing_confirmed
         Sharing.switch_off_links(by, Sharing.links_below(self)) if switch_off_links

@@ -139,6 +139,7 @@ class Fields::Shape
     return refused(field, [ "The primary field is always first." ]) if field.primary?
 
     in_transaction do
+      field.reload # the log's "before" is where it is now
       others = table.fields.reload.reject { it.id == field.id }
       index = others.index { it.id == before&.id } || others.size
       index = 1 if index.zero? # never before the primary field
