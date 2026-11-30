@@ -9,7 +9,9 @@ class TrashesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".list__item", /Old notes/
     assert_select "button", "Restore"
     assert_select "button", "Delete for good"
-    assert_select "button", { text: "Empty the trash", count: 0 }, "owners only"
+    assert_select "button", { text: "Empty the trash", count: 0 }, "an owner's button"
+    assert_select "button", "Empty what you can"
+    assert_match "the ones you may edit", css_select("form[data-turbo-confirm]").map { it["data-turbo-confirm"] }.join
   end
 
   test "restoring a page puts it back and opens it" do
@@ -51,19 +53,42 @@ class TrashesControllerTest < ActionDispatch::IntegrationTest
     assert_not Page.exists?(old_notes)
   end
 
-  test "owners empty the trash; editors get 404" do
+  test "owners empty all of the trash; viewers get 404" do
     pages(:handbook).trash
 
-    sign_in_as members(:editor)
+    sign_in_as members(:viewer)
     delete trash_path
     assert_response :not_found
     assert_equal 2, Page.trashed.count
     sign_out
 
     sign_in_as members(:owner)
+    get trash_path
+    assert_match "everyone's", css_select("form[data-turbo-confirm]").map { it["data-turbo-confirm"] }.join
     delete trash_path
     assert_redirected_to trash_path
+    assert_equal "The trash is empty.", flash[:notice]
     assert_equal 0, Page.trashed.count
     assert Page.exists?(pages(:projects).id)
+  end
+
+  test "an editor empties only what they could delete one by one (#54)" do
+    hidden = Page.add(created_by: members(:owner), title: "Owners only")
+    Sharing.new(members(:owner), hidden).restrict
+    hidden.trash(by: members(:owner))
+    holder = Page.add(created_by: members(:owner), title: "Holder")
+    locked = Page.add(created_by: members(:owner), parent: holder, title: "Locked inside")
+    Sharing.new(members(:owner), locked).restrict
+    holder.trash(by: members(:owner))
+    old_notes = pages(:old_notes).id
+
+    sign_in_as members(:editor)
+    delete trash_path
+    assert_redirected_to trash_path
+    assert_equal "Deleted what you could. 1 page holds pages you cannot change, and stays for an owner.", flash[:notice]
+    assert_not Page.exists?(old_notes)
+    assert Page.exists?(hidden.id), "a page restricted away from the editor is not theirs to delete"
+    assert Page.exists?(holder.id)
+    assert Page.exists?(locked.id)
   end
 end

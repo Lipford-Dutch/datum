@@ -1,8 +1,9 @@
-# Webhooks (M11), for owners: adding one (its secret shown once), its
+# Webhooks (M11), for owners and editors (#54): adding one (its secret shown once), its
 # deliveries with each attempt, switching it off and on, and deleting it.
-# The rules are in Webhook and Webhooks::Address; this only reads the form.
+# The rules are in Webhook and Webhooks::Address (private addresses are an
+# owner's choice); this only reads the form.
 class WebhooksController < ApplicationController
-  require_role :owner
+  require_role :editor
   before_action :set_webhook, only: %i[ show update destroy ]
 
   DELIVERIES_SHOWN = 50

@@ -11,13 +11,15 @@ class ApiTokensTest < ActionDispatch::IntegrationTest
   test "no token, a bad one, a revoked one, an expired one, or one of a deactivated agent answers 401 with a sentence" do
     expired = Token.issue(@agent, name: "Soon", expires_in_days: "1").token
     revoked = Token.issue(@agent, name: "Gone").tap(&:revoke).token
-    deactivated = create_agent(members(:viewer), role: "viewer", name: "Old bot").then { |agent, token| agent.deactivate && token }
+    deactivated = create_agent(members(:editor), role: "viewer", name: "Old bot").then { |agent, token| agent.deactivate && token }
     orphaned = create_agent(members(:former).tap { it.update_columns(deactivated_at: nil) }, role: "viewer", name: "Orphan").last
     members(:former).update_columns(deactivated_at: Time.current)
+    demoted = create_agent(members(:owner), role: "viewer", name: "Demoted").last
+    Member.where(id: members(:owner).id).update_all(role: "viewer") # behind the hook's back: still refused (#54)
 
     travel 2.days do
       { nil => "Send an API token", "datum_notatoken" => "does not work", "nonsense" => "does not work", revoked => "does not work",
-        expired => "does not work", deactivated => "does not work", orphaned => "does not work" }.each do |token, sentence|
+        expired => "does not work", deactivated => "does not work", orphaned => "does not work", demoted => "does not work" }.each do |token, sentence|
         body = api(:get, "/api/v1/pages", token: token)
         assert_response :unauthorized, token.inspect
         assert_equal 401, body.dig("error", "status")
@@ -83,18 +85,24 @@ class ApiTokensTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "an agent whose owner is demoted between requests acts with the lower role at once" do
+  test "an agent stops at once when its person is made a viewer (#54)" do
     owner = Member.create!(name: "Pat", email: "pat@example.com", password: "correct horse battery", role: "owner")
     _, token = create_agent(owner, role: "owner", name: "Pat's bot")
     jobs = create_jobs_table
 
     api(:post, "/api/v1/tables/#{jobs.table.id}/rows", token: token, params: { values: { "Name" => "Before" } })
     assert_response :created
-    owner.change_role("viewer")
+    Member.where(id: owner.id).update_all(role: "viewer") # behind the role change's back
     api(:post, "/api/v1/tables/#{jobs.table.id}/rows", token: token, params: { values: { "Name" => "After" } })
-    assert_response :not_found
-    api(:get, "/api/v1/tables/#{jobs.table.id}/rows", token: token)
-    assert_response :success, "it may still read"
+    assert_response :unauthorized, "a viewer has no agents (#54), even before the hook deactivates them"
+
+    Member.where(id: owner.id).update_all(role: "editor")
+    api(:post, "/api/v1/tables/#{jobs.table.id}/rows", token: token, params: { values: { "Name" => "After" } })
+    assert_response :created
+    owner.reload.change_role("viewer")
+    owner.change_role("editor")
+    api(:get, "/api/v1/pages", token: token)
+    assert_response :unauthorized, "made a viewer, the agent is deactivated and its token revoked for good"
 
     owner.deactivate
     api(:get, "/api/v1/pages", token: token)

@@ -6,7 +6,10 @@
 <% if @pages.any? %>
   <% if Current.member.owner? %>
     <%= button_to "Empty the trash", trash_path, method: :delete, class: "button button--danger",
-          form: { data: { turbo_confirm: "Delete every page in the trash for good? This cannot be undone." } } %>
+          form: { data: { turbo_confirm: "Delete every page in the trash for good, everyone's? This cannot be undone." } } %>
+  <% elsif Current.member.editor? %>
+    <%= button_to "Empty what you can", trash_path, method: :delete, class: "button button--danger",
+          form: { data: { turbo_confirm: "Delete for good the pages listed here, the ones you may edit, with everything under them? A page holding pages you cannot change stays for an owner. This cannot be undone." } } %>
   <% end %>
 
   <%# A parent is named only when the member may see it, here or in the trash. %>

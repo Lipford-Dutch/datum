@@ -266,7 +266,7 @@ class ApiTest < ActionDispatch::IntegrationTest
   end
 
   test "a viewer agent reads but every write is 404, as on the web" do
-    _, token = create_agent(members(:viewer), role: "viewer", name: "Reader")
+    _, token = create_agent(members(:editor), role: "viewer", name: "Reader")
     api(:get, "#{@table}/rows", token: token)
     assert_response :success
     api(:post, "#{@table}/rows", token: token, params: { values: { "Name" => "No" } })

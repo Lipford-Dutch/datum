@@ -4,21 +4,27 @@ A **webhook** tells another program when rows change. When a row is added,
 changed or deleted, datum sends a signed `POST` to a URL you choose, so the
 program can act at once instead of asking over and over.
 
-Only **owners** add and manage the workspace's webhooks. Editors can send a
-webhook for one table from a [rule](../guide/rules.md#webhooks-from-a-rule)
-("call a webhook").
+**Owners and editors** add and manage the workspace's webhooks: adding,
+switching, deleting, the deliveries and **Send again**. Only an owner can
+**Allow private addresses**. Editors can also send a webhook for one table
+from a [rule](../guide/rules.md#webhooks-from-a-rule) ("call a webhook").
+
+A webhook's deliveries carry what the member who added it may see. An
+editor sees every webhook, also an owner's, but a table restricted away from
+them is counted, not named.
 
 ## Adding a webhook
 
-1. Go to **Members**, then follow the **Webhooks** link at the top.
+1. Press **Account** in the header, then **Webhooks**. (Owners also find it
+   at the top of **Members**.)
 2. Under **Add a webhook**, fill in:
     - **URL**: where datum sends, such as `https://example.com/hooks/datum`.
       Only `http` and `https`.
     - **Events**: `row.created`, `row.updated`, `row.deleted` (all ticked to
       start with).
     - **Tables**: **Every table**, or **Only these:** and tick them.
-    - **Allow private addresses**: leave it off unless the program is on
-      datum's own computer or network (see below).
+    - **Allow private addresses** (owners only): leave it off unless the
+      program is on datum's own computer or network (see below).
 3. Press **Add webhook**.
 
 datum makes the webhook's **secret** and shows it **once**. Copy it into the
@@ -77,7 +83,7 @@ Click a webhook in the list to see it. Its page shows:
 - **Delete**.
 
 A webhook whose deliveries have failed for a whole day is switched off and
-says so, until an owner switches it on again.
+says so, until an owner or editor switches it on again.
 
 Each webhook gets at most 60 deliveries a minute, oldest first; the rest
 wait their turn. A slow program holds up only its own webhook.
@@ -89,8 +95,8 @@ surprise, datum refuses addresses there: loopback (127.0.0.1), private
 ranges (10.x, 172.16–31.x, 192.168.x) and similar. The address is checked
 when the webhook is saved and again before every send.
 
-If the program is yours and runs on that network, tick **Allow private
-addresses** for that webhook. Some addresses are always refused, such as
+If the program is yours and runs on that network, an owner ticks **Allow
+private addresses** for that webhook; an editor cannot. Some addresses are always refused, such as
 169.254.x (where cloud servers keep their secrets).
 
 The complete list of refused ranges is in the

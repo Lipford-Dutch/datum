@@ -32,8 +32,10 @@ module Datum
 
     USAGE = "Usage: bin/datum backup <folder> (a new or empty folder), or bin/datum backup - (a tar archive on standard output)".freeze
 
-    def initialize(argv, data: Datum.data_path, stdout: $stdout, stderr: $stderr)
-      @argv, @data, @stdout, @stderr = argv, Pathname.new(data), stdout, stderr
+    # progress: called after each database and file copied, so a long
+    # backup made in the app shows it is alive (WorkspaceExport, #54).
+    def initialize(argv, data: Datum.data_path, stdout: $stdout, stderr: $stderr, progress: nil)
+      @argv, @data, @stdout, @stderr, @progress = argv, Pathname.new(data), stdout, stderr, progress
     end
 
     def run
@@ -102,6 +104,7 @@ module Datum
         backup.finish
         to.close
         from.close
+        @progress&.call
         entry(destination, target)
       end
 
@@ -117,6 +120,7 @@ module Datum
           destination = target.join(relative)
           FileUtils.mkdir_p(destination.dirname, mode: 0o700)
           FileUtils.cp(file, destination, preserve: true)
+          @progress&.call
           entry(destination, target)
         rescue Errno::ENOENT
           nil # deleted while copying: the database copied before it no longer names it

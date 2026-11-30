@@ -23,6 +23,19 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#activity a", text: "Edit"
   end
 
+  test "a viewer edits and deletes their own comment, and no one else's (#54 keeps viewers commenting)" do
+    mine = comment!(members(:viewer), @row, "<p>Mine</p>")
+    theirs = comment!(members(:editor), @row, "<p>Theirs</p>")
+    sign_in_as members(:viewer)
+    patch page_comment_path(@row, mine), params: { comment: { body: "<p>Mine, changed</p>" } }
+    assert_match "Mine, changed", mine.reload.body.to_s
+    delete page_comment_path(@row, theirs)
+    assert_response :not_found
+    assert_not theirs.reload.deleted?
+    delete page_comment_path(@row, mine)
+    assert mine.reload.deleted?
+  end
+
   test "posting from the panel answers with a fresh box and a reload of the list" do
     sign_in_as members(:editor)
     post page_comments_path(@row), params: { comment: { body: "<p>Done soon</p>" } }, as: :turbo_stream

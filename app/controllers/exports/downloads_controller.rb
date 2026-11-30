@@ -1,4 +1,4 @@
-# Downloading a workspace export through its one-time link (?token=), for a
+# Downloading a workspace export, or a backup (#54), through its one-time link (?token=), for a
 # signed-in owner. Until the file is ready the link says so and is not used
 # up; once it is, the first download uses it and the file is removed after.
 class Exports::DownloadsController < ApplicationController
@@ -11,10 +11,10 @@ class Exports::DownloadsController < ApplicationController
   def show
     return render(:waiting) unless @export.ready?
 
-    blob = @export.download!
-    headers["Content-Type"] = "application/zip"
+    @export.download!
+    headers["Content-Type"] = @export.content_type
     headers["Content-Disposition"] = ActionDispatch::Http::ContentDisposition.format(disposition: "attachment", filename: @export.filename)
-    headers["Content-Length"] = blob.byte_size.to_s
+    headers["Content-Length"] = @export.byte_size.to_s
     headers["Cache-Control"] = "no-store"
     export = @export
     self.response_body = Enumerator.new { |chunks| export.stream { chunks << it } }

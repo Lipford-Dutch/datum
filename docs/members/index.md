@@ -5,9 +5,9 @@ the workspace. Each member has one of three **roles**:
 
 | Role | In short |
 |---|---|
-| **Owner** | Does everything an editor does, and runs the workspace: members, roles, webhooks, exporting everything, the sample workspace and the workspace's settings. Sees every page, restricted or not. |
-| **Editor** | Does the work: adds and changes pages, tables, fields, rows, views, forms, rules and sharing, on the pages they may see. |
-| **Viewer** | Reads the pages they may see, comments, searches and exports a view to CSV. Changes nothing else. |
+| **Owner** | Does everything an editor does, and runs the workspace: members, roles, exporting everything, backups, the sample workspace and the workspace's settings. Sees every page, restricted or not. |
+| **Editor** | Does the work: adds and changes pages, tables, fields, rows, views, forms, rules, webhooks and sharing, on the pages they may see; has agents. |
+| **Viewer** | Reads the pages they may see, comments, searches and exports a view to CSV. Changes nothing else, and has no agents. |
 
 The full list is in the [roles reference](roles.md). Which pages each member
 sees can be narrowed further with [restricted pages](sharing.md).
@@ -45,6 +45,8 @@ role**. It takes effect at once, even on pages they have open.
   active owner".
 - A member's [agents](../agents/index.md) can never have a higher role than
   the member. Demoting a member lowers their agents' roles with them.
+- A viewer has no agents. Making a member a viewer deactivates their agents
+  and revokes their tokens at once, and the confirmation says so.
 
 ## Deactivating a member
 
@@ -59,8 +61,25 @@ Their name stays on everything they did: the change log, comments and rows
 that name them in a person field (marked "deactivated").
 
 **Reactivate** lets them sign in again with their old password. Their agents
-stay deactivated. There is no way to delete a member: a deactivated member
-holds no access.
+stay deactivated.
+
+## Removing a member
+
+Deactivating can be undone; removing cannot. Press **Remove** beside a
+member, and confirm. At once:
+
+- they are signed out everywhere and can never sign in again;
+- their agents are removed and every token revoked;
+- they leave every page's list;
+- reset links for them, and invite links they made, stop working;
+- their email is free: you can invite it again, which makes a new member,
+  not the old one back.
+
+They leave the **Members** list. What they wrote and changed keeps their
+name, as with a deactivated member: the change log, comments, pages they
+made, and person fields (marked "removed").
+
+You cannot remove yourself, nor the last active owner.
 
 ## Resetting a password
 

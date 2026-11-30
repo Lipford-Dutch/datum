@@ -4,6 +4,6 @@ class Members::BaseController < ApplicationController
 
   private
     def set_member
-      @member = Member.people.find(params[:member_id])
+      @member = Member.people.present.find(params[:member_id])
     end
 end

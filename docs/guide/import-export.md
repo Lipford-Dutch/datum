@@ -73,4 +73,5 @@ hours. **Your recent exports** lists each one's state (Waiting to start,
 Being made, Ready to download, Downloaded, Expired).
 
 An export is a way out of datum, **not a backup**: it cannot be loaded back.
-To be able to restore, use [backup and restore](../getting-started/backup.md).
+To be able to restore, use [backup and restore](../getting-started/backup.md):
+owners download a backup on the same **Export** screen.

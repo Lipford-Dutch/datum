@@ -55,7 +55,8 @@ access. Another member who can edit this page can."). Owners can.
 
 A deactivated member stays on the list, marked "Deactivated: no access now",
 so you can see and remove them; they would get the same access back if
-reactivated.
+reactivated. A member [removed](index.md#removing-a-member) for good leaves
+every list at once.
 
 To open the page to everyone again, press **Remove its own list**. The page
 is then open, or follows a restricted page above it.

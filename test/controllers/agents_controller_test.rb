@@ -41,7 +41,8 @@ class AgentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "another person's agent is out of reach; an owner sees it and may only deactivate it" do
-    agent = Member.add_agent(owner: members(:viewer), name: "Reader", role: "viewer")
+    other = Member.create!(name: "Vic Other", email: "vic@example.com", password: "correct horse battery", role: "editor")
+    agent = Member.add_agent(owner: other, name: "Reader", role: "viewer")
     sign_in_as members(:editor)
     get account_agents_path
     assert_no_match "Reader", response.body
@@ -57,7 +58,7 @@ class AgentsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as members(:owner)
     get account_agents_path
     assert_match "Reader", response.body
-    assert_match "added by Vera Viewer", response.body
+    assert_match "added by Vic Other", response.body
     post account_agent_tokens_path(agent), params: { token: { name: "Owner's" } }
     assert_response :not_found, "only the agent's own person makes its tokens"
     post account_agent_deactivation_path(agent)

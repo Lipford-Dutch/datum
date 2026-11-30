@@ -20,9 +20,9 @@ class AgentTest < ActiveSupport::TestCase
     assert_not refused.persisted?
     assert_equal [ "Role can be at most editor, the role of Eddie Editor" ], refused.errors.full_messages
 
-    agent = Member.add_agent(owner: members(:viewer), name: "Reader", role: "viewer")
+    agent = Member.add_agent(owner: members(:editor), name: "Reader", role: "viewer")
     assert agent.persisted?
-    assert_not agent.update(role: "editor")
+    assert_not agent.update(role: "owner")
   end
 
   test "an agent's role falls with its owner's when the owner is demoted, and stays fallen" do
@@ -30,14 +30,39 @@ class AgentTest < ActiveSupport::TestCase
     agent = Member.add_agent(owner: owner, name: "Pat's bot", role: "owner")
     assert agent.reload.owner?
 
-    assert owner.change_role("viewer")
+    assert owner.change_role("editor")
     agent.reload
-    assert_equal "viewer", agent.role
-    assert agent.viewer?
-    assert_not agent.editor?
+    assert_equal "editor", agent.role
+    assert agent.editor?
+    assert_not agent.owner?
 
     owner.change_role("owner")
-    assert_not agent.reload.editor?, "promoting the owner again does not raise the agent"
+    assert_not agent.reload.owner?, "promoting the owner again does not raise the agent"
+  end
+
+  test "viewers have no agents: a viewer adds none, makes no token, and one made a viewer loses theirs at once (#54)" do
+    refused = Member.add_agent(owner: members(:viewer), name: "Reader", role: "viewer")
+    assert_not refused.persisted?
+    assert_equal [ "A viewer cannot have agents" ], refused.errors.full_messages
+
+    owner = Member.create!(name: "Pat", email: "pat@example.com", password: "correct horse battery", role: "editor")
+    agent = Member.add_agent(owner: owner, name: "Pat's bot", role: "viewer")
+    other = Member.add_agent(owner: owner, name: "Pat's other bot", role: "editor")
+    token = Token.issue(agent, name: "Sync")
+    assert token.persisted?
+
+    assert owner.change_role("viewer")
+    assert_equal 2, owner.agents_retired
+    assert_not agent.reload.active?
+    assert agent.deactivated_at
+    assert_not other.reload.active?
+    assert token.reload.revoked_at, "the token is revoked, not only stopped"
+    assert_nil Token.authenticate(token.token)
+    assert_not Token.issue(agent, name: "Again").persisted?, "a viewer's agent makes no token"
+
+    assert owner.change_role("editor")
+    assert_not agent.reload.active?, "made an editor again, their agents stay deactivated"
+    assert_equal 0, owner.agents_retired
   end
 
   test "an agent acts with at most its owner's role even before its own is lowered" do
@@ -57,8 +82,9 @@ class AgentTest < ActiveSupport::TestCase
     assert_not agent.reload.active?
     assert agent.deactivated_at
 
-    other = Member.add_agent(owner: members(:viewer), name: "Reader", role: "viewer")
-    Member.where(id: members(:viewer).id).update_all(deactivated_at: Time.current)
+    pat = Member.create!(name: "Pat", email: "pat@example.com", password: "correct horse battery", role: "editor")
+    other = Member.add_agent(owner: pat, name: "Reader", role: "viewer")
+    Member.where(id: pat.id).update_all(deactivated_at: Time.current)
     assert_not Member.find(other.id).viewer?, "an agent is active only while its owner is"
   end
 
@@ -77,7 +103,8 @@ class AgentTest < ActiveSupport::TestCase
 
   test "who may change and see an agent" do
     mine = Member.add_agent(owner: members(:editor), name: "Mine", role: "viewer")
-    theirs = Member.add_agent(owner: members(:viewer), name: "Theirs", role: "viewer")
+    pat = Member.create!(name: "Pat", email: "pat@example.com", password: "correct horse battery", role: "editor")
+    theirs = Member.add_agent(owner: pat, name: "Theirs", role: "viewer")
 
     assert members(:editor).manages?(mine)
     assert_not members(:editor).manages?(theirs)

@@ -27,7 +27,11 @@ A restored row comes back into its table with its values.
   now. datum asks first. For a table, it also names the link fields in
   other tables that point at it: they are deleted too, and anything reading
   them shows an error.
-- **Empty the trash** (owners only) deletes everything in it for good.
+- **Empty the trash** deletes everything in it for good. Only an owner has
+  this button. An editor's button says **Empty what you can**: it deletes
+  what they could delete one by one, the pages listed for them with
+  everything under them. A page holding a restricted page they cannot edit
+  stays, for an owner.
 
 Neither can be undone.
 

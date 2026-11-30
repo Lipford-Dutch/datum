@@ -15,5 +15,10 @@
     <% else %>
       <%= button_to "Reactivate", member_deactivation_path(member), method: :delete, class: "button" %>
     <% end %>
+    <% unless member == Current.member %>
+      <%= button_to "Remove", member_removal_path(member), class: "button button--danger",
+            aria: { label: "Remove #{member.name}" },
+            form: { data: { turbo_confirm: "Remove #{member.name} for good? This cannot be undone. They cannot sign in again, their agents and tokens go, and they leave every page's list. What they wrote and changed keeps their name. Their email can be invited again, as a new member." } } %>
+    <% end %>
   </div>
 </li>

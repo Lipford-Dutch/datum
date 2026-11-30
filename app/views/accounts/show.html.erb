@@ -7,6 +7,7 @@
   <h2 id="agents-link-heading" class="section__title">Agents</h2>
   <p class="muted">Programs that use datum through its API or MCP act as agents of yours, with their own name, role and tokens.</p>
   <%= link_to "Agents", account_agents_path, class: "button" %>
+  <%= link_to "Webhooks", webhooks_path, class: "button" if @member.editor? %>
 </section>
 
 <section class="section" aria-labelledby="name-heading">

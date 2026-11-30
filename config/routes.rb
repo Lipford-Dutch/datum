@@ -14,6 +14,7 @@ Rails.application.routes.draw do
   resources :members, only: %i[ index update ] do
     scope module: :members do
       resource :deactivation, only: %i[ create destroy ]
+      resource :removal, only: :create # #54: for good
       resource :reset_link, only: :create
     end
   end

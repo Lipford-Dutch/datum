@@ -27,8 +27,12 @@
       <% end %>
     </fieldset>
     <div class="field">
-      <label class="checkbox-line"><%= form.check_box :allow_private %> Allow private addresses</label>
-      <p class="hint">Off by default. Datum refuses URLs on this machine or its private network (such as 127.0.0.1 or 192.168.1.10), so a webhook cannot reach the install's own services by surprise. Switch this on only for a service of yours on that network.</p>
+      <% if Current.member.owner? %>
+        <label class="checkbox-line"><%= form.check_box :allow_private %> Allow private addresses</label>
+        <p class="hint">Off by default. Datum refuses URLs on this machine or its private network (such as 127.0.0.1 or 192.168.1.10), so a webhook cannot reach the install's own services by surprise. Switch this on only for a service of yours on that network.</p>
+      <% else %>
+        <p class="hint">Datum refuses URLs on this machine or its private network (such as 127.0.0.1 or 192.168.1.10). Only an owner can allow them.</p>
+      <% end %>
     </div>
     <%= form.submit "Add webhook", class: "button button--primary" %>
   <% end %>
