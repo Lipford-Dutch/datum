@@ -89,18 +89,37 @@ meta_token() {
 
 # with_limit SECONDS COMMAND...: runs the command (and whatever it starts, in a
 # process group of its own), and stops it all after SECONDS, exiting 124 with
-# a sentence, so a hung browser or test worker can never stall a run. Ruby,
-# as macOS has no timeout(1).
+# a sentence, so a hung browser or test worker can never stall a run. It
+# returns only once every process of the group is gone (TERM, then KILL).
+# Ruby, as macOS has no timeout(1).
 with_limit() {
   ruby -e '
     limit = Integer(ARGV.shift)
     pid = Process.spawn(*ARGV, pgroup: true)
-    %w[TERM INT].each { |signal| trap(signal) { Process.kill(signal, -pid) rescue nil; exit 128 + Signal.list[signal] } }
     waiter = Process.detach(pid)
+    # The group is gone once no process is left in it (zombies included).
+    gone = lambda do |seconds|
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+      loop do
+        begin
+          Process.kill(0, -pid)
+        rescue Errno::ESRCH
+          return true
+        end
+        return false if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        sleep 0.05
+      end
+    end
+    stop = lambda do |signal|
+      Process.kill(signal, -pid) rescue nil
+      Process.kill("KILL", -pid) rescue nil unless gone.call(10)
+      waiter.join(5)
+      gone.call(5)
+    end
+    %w[TERM INT].each { |signal| trap(signal) { Thread.new { stop.call(signal) }.join; exit 128 + Signal.list[signal] } }
     exit(waiter.value.exitstatus || 1) if waiter.join(limit)
     warn "accept: #{ARGV.join(" ")} ran past #{limit} seconds and was stopped."
-    Process.kill("TERM", -pid) rescue nil
-    Process.kill("KILL", -pid) rescue nil unless waiter.join(10)
+    stop.call("TERM")
     exit 124' "$@"
 }
 

@@ -72,23 +72,37 @@ module SystemSignIn
     assert_link "Account", wait: 30
   end
 
-  # The page laid out at exactly width x height on every platform: the
-  # window is resized, and Chrome is told the viewport's size as well, since
-  # macOS will not make a window narrower than about 500px, even headless,
-  # and a phone's 360 then lays out as something wider (M15: the macOS run).
-  # Back at the desktop size the override is cleared, so the session is as
-  # every other test expects it.
+  # The one way a system test changes the screen's size, so the page is laid
+  # out at exactly width x height on every platform: Chrome is told the
+  # viewport's size (macOS will not make a window narrower than about 500px,
+  # even headless, so a resize alone gave a phone's 360 as something wider:
+  # M15, the macOS run), and the test waits until the page has that width
+  # before going on. Back at the desktop size the override is cleared, so the
+  # session is as every other test expects it.
   def viewport(width, height)
     page.current_window.resize_to(width, height)
     if [ width, height ] == ApplicationSystemTestCase::DESKTOP
       page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
     else
       page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: width, height: height, deviceScaleFactor: 1, mobile: false)
+      settled { page.evaluate_script("window.innerWidth") == width }
+      assert_equal width, page.evaluate_script("window.innerWidth"), "the viewport did not take the width #{width}"
     end
   end
 
+  # Waits, up to Capybara's wait, until the block is true (layout after a
+  # resize, which Chrome finishes on its own time).
+  def settled(seconds = Capybara.default_max_wait_time)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+    sleep 0.05 until yield || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+  end
+
+  # The page does not scroll sideways, once its layout has settled after a
+  # resize (M15: on macOS it was measured mid-layout).
   def assert_no_sideways_scroll
-    assert_equal 0, page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    overflow = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+    settled { page.evaluate_script(overflow).zero? }
+    assert_equal 0, page.evaluate_script(overflow)
   end
 end
 ApplicationSystemTestCase.include(SystemSignIn)
