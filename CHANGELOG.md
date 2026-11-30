@@ -23,6 +23,8 @@ The first version: every feature marked v1 in `docs/PLAN.md` §3.
 - **Boards and calendars** with drag and drop; **forms** for members or the
   public by link; views embedded in page bodies.
 - **Sharing:** pages restricted to named members, and read-only public links.
+- **Rules:** one trigger (a row added, a field changing to a value, a date
+  arriving) and one action (set a field, notify a member, call a webhook).
 - **Comments** with mentions, the change log shown on every page, and
   in-app notifications.
 - **For other programs:** agents as members with tokens, a REST API
@@ -30,7 +32,7 @@ The first version: every feature marked v1 in `docs/PLAN.md` §3.
 - **Import, export and search:** CSV and Excel into a new table, any view
   to CSV, the whole workspace as files, and one search box.
 - **Phone layout** and an installable web app.
-- **Running it:** a sample workspace (Jobs tracker), a Docker image and
+- **Running it:** a sample workspace (Jobs tracker, with a rule), a Docker image and
   `compose.yml`, `bin/datum backup` and `restore`, settings for running
   behind a proxy or tunnel, the workspace's time zone as a setting, and the
   install guide (`docs/INSTALL.md`).

@@ -862,9 +862,10 @@ jar="$scratch/cookies.txt"
 # M15: the v1 walk-through. The Jobs tracker (docs/PLAN.md §8) built through
 # the API with the agent's token: four tables, their links, a lookup, two
 # rollups, two formulas, a board, a calendar and a public request form, then
-# rows; the computed values, the board's columns, the calendar's month, a
-# form sent by the public, a search hit and a CSV export are read back; a
-# viewer agent and a stranger are refused. Then a backup taken while rows
+# rows, and a rule that tells the owner when a job is done; the computed
+# values, the board's columns, the calendar's month, a form sent by the
+# public, the rule's notification, a search hit and a CSV export are read
+# back; a viewer agent and a stranger are refused. Then a backup taken while rows
 # are written restores into a new folder, and a second server started on it
 # reads every row there when the backup began.
 
@@ -926,7 +927,13 @@ expect "$(api PATCH "/api/v1/views/$w_form" '{"form":{"field":{"key":"Name","lab
 expect "$(api POST "/api/v1/views/$w_form/form_link")" "201" "the agent switches on the form's public link"
 w_form_path="$(json_value data url)"
 w_form_path="${w_form_path#"$base"}"
-# M12: the rule "when Status becomes Done, notify the owner" is added here through the API once rules land.
+# The rule: rules have no API in v1, so the owner adds it on the rule screen
+# (the M12 checks' add_rule, with the owner's session from them).
+jar="$scratch/m12-owner.txt"
+rules_table="$w_jobs"
+add_rule "Tell the owner when a job is done" trigger=changed "watch_field=$(field_key "$w_jobs" Status)" op=is value=Done \
+  action=notify "notify=$owner_choice" "message={Name} is done, says the walk-through" >/dev/null
+jar="$scratch/cookies.txt"
 
 set -- $(api_rows "$w_customers" "[{\"values\":{\"Name\":\"Ada Quillfeather\",\"Phone\":\"555-0100\"}},{\"values\":{\"Name\":\"Bram Bramblewick\",\"Phone\":\"555-0101\"}}]")
 w_ada="$1" w_bram="$2"
@@ -961,7 +968,11 @@ expect "$(request POST "$w_form_path" --data-urlencode "values[$(field_key "$w_j
 jar="$scratch/cookies.txt"
 api GET "/api/v1/tables/$w_jobs/rows?filter=%5B%7B%22field%22%3A%22Name%22%2C%22op%22%3A%22is%22%2C%22value%22%3A%22Leaky%20gutter%22%7D%5D" >/dev/null
 expect "$(titles)" "Leaky gutter 1" "the request is a new job"
-# M12: here the agent marks Deck repair Done and the owner's bell counts the rule's notification.
+expect "$(api PATCH "/api/v1/rows/$w_deck" '{"values":{"Status":"Done"}}')" "200" "the agent marks Deck repair Done"
+jar="$scratch/m12-owner.txt"
+eventually "the rule tells the owner: Deck repair is done" \
+  sh -c 'curl -s -b "$1" "$2/notifications" | grep -q "Deck repair is done, says the walk-through"' sh "$jar" "$base"
+jar="$scratch/cookies.txt"
 
 expect "$(api GET "/api/v1/search?q=quillfeath")" "200" "the agent searches for quillfeath"
 expect "$(titles)" "Ada Quillfeather 1" "the search finds Ada"

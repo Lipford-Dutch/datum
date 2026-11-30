@@ -5,6 +5,8 @@ require "test_helper"
 # inputs say; it is ordinary data the owner can change; and removing it
 # leaves nothing behind.
 class DemoTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @owner = members(:owner)
     travel_to Time.utc(2026, 11, 30, 15)
@@ -84,6 +86,18 @@ class DemoTest < ActiveSupport::TestCase
     assert_equal before + 10 * unit, job.reload.values[key("Jobs", "Material cost")]
   end
 
+  test "its rule tells the owner when a job is marked Done, and only then" do
+    Demo.new(@owner).build
+    rule = Rule.sole
+    assert_equal [ "Tell the owner when a job is done", "Jobs" ], [ rule.name, rule.table.title ]
+    assert_empty Notification.where(kind: "rule"), "building it notifies nobody for the jobs already done"
+
+    job = Page.find(rows("Jobs").find { it["Status"] != choice("Done") }["id"])
+    assert Rows::Write.new(members(:editor)).update(job, { key("Jobs", "Status") => "Done" }).ok?
+    run_rules
+    assert_equal [ [ @owner.id, "#{job.title} is done." ] ], Notification.where(kind: "rule").pluck(:member_id, :message)
+  end
+
   test "only an owner builds it, and only once" do
     assert_raises(Demo::Refused) { Demo.new(members(:editor)) }
     Demo.new(@owner).build
@@ -92,13 +106,17 @@ class DemoTest < ActiveSupport::TestCase
   end
 
   test "removing it deletes everything it made in one step and leaves nothing behind" do
-    counted = [ Page, Field, View, Link, Change, Notification, BulkTask, ActionText::RichText, Comment ]
+    counted = [ Page, Field, View, Link, Change, Notification, BulkTask, ActionText::RichText, Comment, Rule, RuleRun ]
     before = counted.to_h { [ it.name, it.count ] }
     index_before = search_entries
 
     Demo.new(@owner).build
     jobs = Page.find_by(title: "Jobs", kind: "table")
     Rows::Write.new(members(:editor)).create(jobs, { jobs.primary_field.key => "A row a member added" })
+    open_job = Page.find(rows("Jobs").find { it["Status"] != choice("Done") }["id"])
+    Rows::Write.new(members(:editor)).update(open_job, { key("Jobs", "Status") => "Done" })
+    run_rules
+    assert_equal 1, Notification.where(kind: "rule").count, "the rule ran and told the owner"
     Page.find_by(title: "Tasks", kind: "table").trash(by: @owner) # a table already in the trash goes too
     Page.find_by(title: "Materials", kind: "table").update!(parent: nil) # and one moved out from under Welcome
     assert Demo.present?
@@ -119,6 +137,8 @@ class DemoTest < ActiveSupport::TestCase
     end
 
     def key(table, name) = Page.find_by(title: table, kind: "table").fields.find { it.name == name }.key
+
+    def choice(name) = Page.find_by(title: "Jobs", kind: "table").fields.find { it.name == "Status" }.value_type.choices.find { it["name"] == name }["id"]
 
     def search_entries = ActiveRecord::Base.connection.select_value("SELECT count(*) FROM search_index")
 end

@@ -20,6 +20,7 @@ module Demo::Welcome
         <li>Switch to <em>Calendar</em> to see when each job starts and finishes, and drag a job to another day.</li>
         <li>Change a material's quantity and watch its job's material cost and margin follow.</li>
         <li><em>Job request</em> is a form that adds a job. Switch on its public link to let customers send requests without an account.</li>
+        <li>Mark a job <em>Done</em>: the rule <em>Tell the owner when a job is done</em> puts a notification under the bell. Jobs → Rules shows it.</li>
       </ul>
       <h2>Open jobs</h2>
       #{embed}

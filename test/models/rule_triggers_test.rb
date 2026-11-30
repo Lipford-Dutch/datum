@@ -51,6 +51,21 @@ class RuleTriggersTest < ActiveSupport::TestCase
     end
   end
 
+  # M15: the zone is a workspace setting; changing it moves when a date arrives.
+  test "a date arrives by the workspace's time zone setting, and moves when an owner changes it" do
+    travel_to Time.utc(2026, 11, 30, 9) do
+      @rule = create_rule(@table, name: "Due tomorrow", trigger: "date", date_field: @due.key, action: "notify", notify: "member:#{members(:editor).id}")
+      set_due(@jobs.roof, "2026-12-01")
+    end
+    travel_to Time.utc(2026, 11, 30, 20) do # 05:00 on 1 December in Tokyo, still 30 November in UTC
+      check_dates
+      assert_empty runs_of(@rule), "in UTC the 1st has not arrived"
+      assert Workspace.current.change_time_zone("Asia/Tokyo", by: members(:owner))
+      check_dates
+      assert_equal [ @jobs.roof.id ], runs_of(@rule).pluck(:row_id), "in Tokyo it has"
+    end
+  end
+
   test "a date with a time counts by its day in the workspace's time zone" do
     stamp = add_field(@table, "Visit", "date", { "include_time" => true })
     travel_to Time.utc(2026, 11, 29, 12) do

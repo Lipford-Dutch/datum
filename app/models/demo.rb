@@ -1,16 +1,17 @@
 # The sample workspace, Jobs tracker (docs/PLAN.md §8): a Welcome page with
 # the tables Customers, Jobs, Tasks and Materials under it, their links, a
-# lookup, two rollups, formulas, a board, a calendar, a request form and an
-# embedded view. Built for an owner by `bin/datum demo` or the button on a
+# lookup, two rollups, formulas, a board, a calendar, a request form, a rule
+# that tells the owner when a job is done, and an embedded view. Built for an owner by `bin/datum demo` or the button on a
 # fresh workspace's home page, through the objects a member's clicks use
-# (Page.add_table, Fields::Shape, Rows::Write, Views::Edit, the body's
-# save), so it is ordinary data: anything in it can be changed or trashed.
+# (Page.add_table, Fields::Shape, Rows::Write, Views::Edit, Rules::Edit, the
+# body's save), so it is ordinary data: anything in it can be changed or trashed.
 # The pages it made are kept on the Workspace, and remove deletes them for
 # good in one step, with everything under them.
 class Demo
   class Refused < StandardError; end
 
   WELCOME = "Welcome".freeze
+  RULE = "Tell the owner when a job is done".freeze
 
   attr_reader :owner
 
@@ -36,7 +37,7 @@ class Demo
       fields = Demo::Shape.new(owner, tables).build
       Demo::Rows.new(owner, tables, fields, today: Datum.now.to_date).build
       views = Demo::Views.new(owner, tables, fields).build
-      # M12: the rule "when Status becomes Done, notify the owner" is added here once rules land.
+      add_rule(tables.fetch("Jobs"), fields.fetch("Jobs").fetch("Status"))
       write_welcome(welcome, views)
       Workspace.current.update!(demo_page_ids: [ welcome.id, *tables.values.map(&:id) ])
       welcome
@@ -54,6 +55,17 @@ class Demo
   end
 
   private
+    # When a job's Status becomes Done, the owner is told (M12), through the
+    # object the rule screen uses. Added after the rows, so building the
+    # sample does not notify for every job already done. It has a name of
+    # its own, so it reads the same to everyone who sees it.
+    def add_rule(jobs, status)
+      result = Rules::Edit.new(owner, jobs).create(
+        "name" => RULE, "trigger" => "changed", "watch_field" => status.key, "op" => "is", "value" => "Done",
+        "action" => "notify", "notify" => "member:#{owner.id}", "message" => "{Name} is done.")
+      raise Refused, "#{RULE}: #{result.problems.to_sentence}" unless result.ok?
+    end
+
     # The body says what the workspace is, in plain words, and shows the open jobs.
     def write_welcome(welcome, views)
       embed = %(<action-text-attachment sgid="#{views.fetch(:open).attachable_sgid}" content-type="#{Embeds::CONTENT_TYPE}"></action-text-attachment>)

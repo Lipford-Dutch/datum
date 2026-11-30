@@ -1921,8 +1921,11 @@ Rules that hold the design together:
   leaves nothing behind (tested by counting every table it touches). Owners
   only: the home page of a workspace with no pages offers it, the Welcome
   page and Members → Workspace remove it, and `bin/datum demo [remove]`
-  does both from the command line. M12's rule is added by the builder once
-  rules land.
+  does both from the command line. Its rule, "Tell the owner when a job is
+  done" (Status becomes Done, notify the owner), is made through
+  `Rules::Edit` after the rows, so building it notifies nobody, and has a
+  typed name, so it reads the same to every reader; removing the sample
+  takes the rule, its runs and its notifications with the tables.
 - **The time zone is a workspace setting** (`workspaces.time_zone`, an IANA
   name, owners only, on Members → Workspace, chosen from Rails' list of
   zones). `Datum.time_zone` reads it, so `TODAY()`, `NOW()` and the daily
@@ -1933,7 +1936,8 @@ Rules that hold the design together:
   15 minutes and works only when the workspace's date has moved on
   (`workspaces.today_on`), so midnight arrives on time in any zone, and a
   zone changed at run time needs no new schedule. M12's "a date arrives"
-  trigger reads the same date.
+  rules read `Datum.time_zone` too, so changing the setting moves when a
+  date arrives (`rule_triggers_test.rb`).
 - **The visitor's address** is `Datum::RemoteIp`, in place of Rails'
   `ActionDispatch::RemoteIp`, which takes `X-Forwarded-For` from anyone
   (it answered a forwarded address even from a public, untrusted peer), so
@@ -1981,7 +1985,10 @@ Rules that hold the design together:
   a board's columns, a calendar's rows in a range, a view as CSV, and a
   form's public link on and off, all through `Views::Edit`,
   `Views::Board`, `Views::Calendar` and `Export::View`, fields named by key
-  or name as elsewhere. No MCP tool was added for them.
+  or name as elsewhere. No MCP tool was added for them. Rules have no API in
+  v1 (M12), so the walk-through adds its rule on the rule screen with the
+  owner's session, then marks a job Done through the API and reads the
+  owner's notification.
 - **The acceptance in under four minutes** (from about 350 s on this
   machine): the system tests run in two processes (each its own Chrome,
   server and database) instead of one, and beside the unit tests and the

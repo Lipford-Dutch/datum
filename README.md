@@ -23,6 +23,8 @@ REST API, webhooks and an MCP server.
   sentence.
 - **Views:** a fast grid with copy and paste, boards and calendars you drag
   on, and forms for members or the public.
+- **Rules:** when a row is added, a field changes to a value or a date
+  arrives, set a field, notify a member or call a webhook.
 - **For a team:** roles, restricted pages and public links, comments with
   mentions, live updates, search, a phone layout, CSV and Excel import, and
   export of everything as plain files.
