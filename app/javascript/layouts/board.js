@@ -72,8 +72,8 @@ export class Board extends LayoutHost {
     const sections = this.sectionsShown
     const target = sections[Math.max(0, Math.min(sections.length - 1, this.columnIndex + by))]
     if (!target) return
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    this.el.columns.scrollTo({ left: target.offsetLeft - this.el.columns.offsetLeft, behavior: smooth ? "smooth" : "auto" })
+    // At once, so a second press steps from where the first one went.
+    this.el.columns.scrollTo({ left: target.offsetLeft - this.el.columns.offsetLeft, behavior: "instant" })
     this.drawSteps(target)
   }
 

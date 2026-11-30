@@ -64,7 +64,7 @@ class FormsAndEmbedsTest < ApplicationSystemTestCase
 
     using_session(:visitor) do
       visit public_form_path(token: token)
-      assert_selector "h2", text: "Job requests"
+      assert_selector "h1", text: "Job requests"
       assert_no_field lead.name
       [ "Olive Owner", "Eddie Editor", "Vera Viewer" ].each { assert_no_text it }
 
