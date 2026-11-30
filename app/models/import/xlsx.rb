@@ -135,42 +135,57 @@ class Import::Xlsx
     end
 
     # Each shared string's text (its runs joined, phonetic runs left out).
+    # The part declares how many it holds (uniqueCount): past the limit, it
+    # is refused before one is read; a part that understates it is stopped
+    # at the limit as it is read. The loop does as little per node as it
+    # can: the node type first, a name only for elements, no copies.
     def shared_strings
       strings = []
       characters = 0
+      element, finish, text_node, whitespace, cdata = READER::TYPE_ELEMENT, READER::TYPE_END_ELEMENT, READER::TYPE_TEXT,
+        READER::TYPE_SIGNIFICANT_WHITESPACE, READER::TYPE_CDATA
       read("xl/sharedStrings.xml") do |reader|
         text = nil
         phonetic = false
         capture = false
         reader.each do |node|
-          case node.node_type
-          when READER::TYPE_ELEMENT
+          type = node.node_type
+          if type == text_node || type == whitespace || type == cdata
+            next unless capture
+
+            value = node.value
+            characters += value.length
+            too_much_text! if characters > MAXIMUM_SHARED_CHARACTERS
+            text << value if text.length < MAXIMUM_CELL
+          elsif type == element
             case node.local_name
             when "si" then text = +""
+            when "t" then capture = !phonetic && text && !node.empty_element?
             when "rPh" then phonetic = true
-            when "t" then capture = !phonetic && !node.empty_element?
+            when "sst" then too_many_strings! if node.attribute("uniqueCount").to_i > MAXIMUM_SHARED_STRINGS
             end
-          when READER::TYPE_TEXT, READER::TYPE_SIGNIFICANT_WHITESPACE, READER::TYPE_CDATA
-            next unless capture && text
-
-            characters += node.value.length
-            raise Import::Refused, "The workbook holds more text than datum reads from one file. Save it as CSV, or split it, and try again." if characters > MAXIMUM_SHARED_CHARACTERS
-
-            text << node.value if text.length < MAXIMUM_CELL
-          when READER::TYPE_END_ELEMENT
+          elsif type == finish
             case node.local_name
+            when "si"
+              strings << text
+              too_many_strings! if strings.size > MAXIMUM_SHARED_STRINGS
+              text = nil
+              capture = false
             when "t" then capture = false
             when "rPh" then phonetic = false
-            when "si"
-              strings << text.first(MAXIMUM_CELL).freeze
-              raise Import::Refused, "The workbook holds more than #{MAXIMUM_SHARED_STRINGS.to_fs(:delimited)} different texts. Save it as CSV, or split it, and try again." if strings.size > MAXIMUM_SHARED_STRINGS
-
-              text = nil
             end
           end
         end
       end
       strings
+    end
+
+    def too_many_strings!
+      raise Import::Refused, "The workbook holds more than #{MAXIMUM_SHARED_STRINGS.to_fs(:delimited)} different texts. Save it as CSV, or split it, and try again."
+    end
+
+    def too_much_text!
+      raise Import::Refused, "The workbook holds more text than datum reads from one file. Save it as CSV, or split it, and try again."
     end
 
     # For each cell style, whether it shows a date. Empty without styles.

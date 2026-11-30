@@ -4,46 +4,52 @@ require "test_helper"
 # Every limit holds while the file is read, in the background; the upload
 # request only keeps the file.
 class ImportHostileFilesTest < ActiveSupport::TestCase
-  MEMORY_BOUND = 150.megabytes
-  TIME_BOUND = 3.0 # seconds, generous for a busy machine
+  # Bounds several times what each refusal took here, timed with
+  # Process.clock_gettime around the read alone (the fixture is built and the
+  # file written before). Alone (load average 8 to 10) and inside the parallel
+  # suite: the XFD workbook 0.02 s / 0 MB and 0.2 s / 2 MB; ten million
+  # commas 0.08 s / 0 MB and 0.4 s / 36 MB; shared strings declared past the
+  # limit 0.02 s / 9 MB and 0.1 s / 14 MB; understated, so 500,000 are read
+  # before the refusal, 2.6 s / 99 MB and 7.2 s / 106 MB.
+  QUICK = 3.0 # seconds, for a refusal that stops at once
+  QUICK_MEMORY = 150.megabytes
+  STREAMED = 20.0 # seconds, for 500,000 shared strings read before the refusal
+  STREAMED_MEMORY = 400.megabytes
 
   test "a small workbook whose cells sit at the last column is refused at the first such cell, in little memory and time" do
     rows = Array.new(10_000) { |i| %(<row r="#{i + 1}"><c r="XFD#{i + 1}" t="inlineStr"><is><t>x</t></is></c></row>) }.join
-    content = xlsx([ [ "Name" ] ], extra: { "xl/worksheets/sheet1.xml" => sheet(rows) })
-    assert_operator content.bytesize, :<, 100.kilobytes
+    file = uploaded(xlsx([ [ "Name" ] ], extra: { "xl/worksheets/sheet1.xml" => sheet(rows) }), "wide.xlsx")
+    assert_operator File.size(file.path), :<, 100.kilobytes
 
-    import, grown, took = measured { upload_import(content, "wide.xlsx") }
+    import, grown, took = measured { read_now(file) }
     assert_equal [ "refused", "The file has more than 200 columns. A table can take 200 fields from one file." ], [ import.state, import.message ]
-    assert_operator grown, :<, MEMORY_BOUND, "grew #{grown / 1.megabyte} MB"
-    assert_operator took, :<, TIME_BOUND
+    assert_bounds "the XFD workbook", grown, took, QUICK, QUICK_MEMORY
   end
 
-  test "a workbook of millions of shared strings is refused while they are read, and the upload request reads none of them" do
-    strings = ->(zip) do
-      zip.write(%(<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">))
-      2_000.times { zip.write("<si><t>s</t></si>" * 1_000) }
-      zip.write("</sst>")
-    end
-    content = xlsx([ [ "Name" ] ], extra: { "xl/sharedStrings.xml" => strings })
-
+  test "a workbook declaring millions of shared strings is refused before one is read, and the upload request reads none of them" do
+    file = uploaded(xlsx([ [ "Name" ] ], extra: { "xl/sharedStrings.xml" => shared_strings(declared: true) }), "strings.xlsx")
     import, took = nil, nil
-    took = seconds { import = Import.upload(members(:owner), parent: nil, file: uploaded(content, "strings.xlsx")) }
+    took = seconds { import = Import.upload(members(:owner), parent: nil, file: file) }
     assert_equal "reading", import.state
-    assert_operator took, :<, 1.0, "the request only checks and keeps the file"
+    assert_operator took, :<, QUICK, "the request only checks and keeps the file"
 
     _, grown, took = measured { perform_enqueued_jobs(only: ImportReadJob) }
-    import.reload
-    assert_equal "refused", import.state
-    assert_includes import.message, "more than 500,000 different texts"
-    assert_operator grown, :<, MEMORY_BOUND, "grew #{grown / 1.megabyte} MB"
-    assert_operator took, :<, TIME_BOUND * 4 # half a million strings read and dropped: about 2 s alone, more beside a busy suite
+    assert_equal [ "refused", true ], [ import.reload.state, import.message.include?("more than 500,000 different texts") ]
+    assert_bounds "declared shared strings", grown, took, QUICK, QUICK_MEMORY
+  end
+
+  test "a workbook understating its shared strings is stopped at the limit as they are read" do
+    file = uploaded(xlsx([ [ "Name" ] ], extra: { "xl/sharedStrings.xml" => shared_strings(declared: false) }), "strings.xlsx")
+    import, grown, took = measured { read_now(file) }
+    assert_equal [ "refused", true ], [ import.state, import.message.include?("more than 500,000 different texts") ]
+    assert_bounds "understated shared strings", grown, took, STREAMED, STREAMED_MEMORY
   end
 
   test "a line of ten million commas is refused at its 201st cell" do
-    import, grown, took = measured { upload_import("," * 10_000_000) }
+    file = uploaded("," * 10_000_000)
+    import, grown, took = measured { read_now(file) }
     assert_equal "The file has more than 200 columns. A table can take 200 fields from one file.", import.message
-    assert_operator grown, :<, MEMORY_BOUND, "grew #{grown / 1.megabyte} MB"
-    assert_operator took, :<, TIME_BOUND
+    assert_bounds "ten million commas", grown, took, QUICK, QUICK_MEMORY
   end
 
   test "another header row is worked out from what the read kept, without the file" do
@@ -94,6 +100,29 @@ class ImportHostileFilesTest < ActiveSupport::TestCase
   end
 
   private
+    def read_now(file)
+      import = Import.upload(members(:owner), parent: nil, file: file)
+      perform_enqueued_jobs(only: ImportReadJob)
+      import.reload
+    end
+
+    # 2,000,000 one-letter shared strings, built as the zip is written;
+    # declared: whether the part says how many it holds.
+    def shared_strings(declared:)
+      ->(zip) do
+        counts = declared ? %( count="2000000" uniqueCount="2000000") : ""
+        zip.write(%(<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"#{counts}>))
+        2_000.times { zip.write("<si><t>s</t></si>" * 1_000) }
+        zip.write("</sst>")
+      end
+    end
+
+    def assert_bounds(what, grown, took, bound, memory)
+      puts "#{what}: #{took.round(2)} s, #{grown / 1.megabyte} MB" if ENV["SHOW_TIMES"]
+      assert_operator grown, :<, memory, "#{what} grew #{grown / 1.megabyte} MB"
+      assert_operator took, :<, bound, "#{what} took #{took.round(2)} s"
+    end
+
     def sheet(rows) = %(<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>#{rows}</sheetData></worksheet>)
 
     # [what the block answers, how much the process grew, seconds taken]

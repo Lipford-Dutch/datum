@@ -1553,7 +1553,9 @@ Rules that hold the design together:
   followed. Limits as it reads: the declared expanded size (100 MB) and
   number of parts (1,000) before a byte is inflated, rubyzip stopping an
   entry that inflates past what it declared, at most 500,000 shared strings
-  and 20 million characters of them, a row stopped at its first cell past
+  and 20 million characters of them (refused before one is read when the
+  part declares more in `uniqueCount`, and at the limit as they are read
+  when it understates them: 0.02 s and 2.6 s here), a row stopped at its first cell past
   column 200 (read from the cell's reference: rows are never padded out to a
   far column), 200,000 characters a cell. xsv, chosen first, padded every
   row to the sheet's last column and kept every shared string, so a 7 KB
