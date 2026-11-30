@@ -8,7 +8,7 @@ require "test_helper"
 # search read a session, never a token, and the workspace export is for
 # people who are owners.
 class ImportWebhooksTest < ActionDispatch::IntegrationTest
-  BOUND = 60.0 # seconds for 10,000 rows with a webhook, generous for a busy machine
+  BOUND = 60.0 # seconds of this process's processor time for 10,000 rows with a webhook (M15: not the wall clock)
 
   test "a 10,000-row import queues a delivery per row and one drain job per webhook, and stays quick" do
     listener = WebhookListener.new
@@ -17,9 +17,9 @@ class ImportWebhooksTest < ActionDispatch::IntegrationTest
     import = upload_import(content)
     import.start!
 
-    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
     perform_enqueued_jobs(only: BulkTaskJob)
-    took = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    took = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
     puts "10,000 rows with two webhooks: #{took.round(1)} s" if ENV["SHOW_TIMES"]
 
     assert_equal "done", import.reload.state

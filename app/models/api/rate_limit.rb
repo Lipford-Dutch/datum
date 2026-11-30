@@ -9,8 +9,8 @@ class Api::RateLimit
   def self.hit(token, limit: Datum.api_rate_limit, now: Time.current)
     window = now.to_i / WINDOW
     key = "api:token:#{token.id}:#{window}"
-    count = Rails.cache.increment(key, 1, expires_in: WINDOW * 2)
-    count ||= Rails.cache.write(key, 1, expires_in: WINDOW * 2) && 1
-    [ count.to_i <= limit, WINDOW - (now.to_i % WINDOW) ]
+    count = DiskFull.cache.increment(key, 1, expires_in: WINDOW * 2)
+    count ||= DiskFull.cache.write(key, 1, expires_in: WINDOW * 2) && 1
+    [ count.to_i <= limit, WINDOW - (now.to_i % WINDOW) ] # M15: nil (a full disk) is no count, and refuses nothing
   end
 end

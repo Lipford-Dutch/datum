@@ -19,6 +19,6 @@ class Session < ApplicationRecord
   def mark_active
     return false if last_active_at > TOUCH_EVERY.ago
 
-    update_column(:last_active_at, Time.current)
+    DiskFull.tolerate(returning: false) { update_column(:last_active_at, Time.current) } # M15: a read goes on when the disk is full
   end
 end

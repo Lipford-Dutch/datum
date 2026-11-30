@@ -1,20 +1,31 @@
-# Once a day (config/recurring.yml, production): formulas that read the time
-# (TODAY() or NOW()) are worked out again in every row, since a formula is
-# not worked out on every read. A row written in between is worked out then
-# too. Each table and each chunk of its rows goes on its own, so one that
-# fails is logged and the rest still go. "Today" is the workspace's
-# (Datum.time_zone).
+# Formulas that read the time (TODAY() or NOW()) are worked out again in
+# every row once the workspace's date has moved on, since a formula is not
+# worked out on every read. A row written in between is worked out then
+# too. It runs every 15 minutes (config/recurring.yml) and does the work
+# only when the date in the workspace's zone (Workspace#time_zone, which an
+# owner can change) is not the one it last worked out for, so midnight
+# comes at the right time in any zone. Each table and each chunk of its
+# rows goes on its own, so one that fails is logged and the rest still go.
 class RecalculateTodayJob < ApplicationJob
   queue_as :default
 
   CHUNK = 500
 
-  def perform
-    tables.each do |table|
-      keys = Computed::Plan.new(table).volatile_keys
-      next if keys.empty?
+  # force: work them out even when the date has not moved on.
+  def perform(force: false)
+    workspace = Workspace.current
+    today = workspace.today
+    return if !force && workspace.today_on == today
 
-      # Each chunk on its own: one that fails is logged and the rest still go.
+    Computed::TimeReading.tables.each { recalculate(it) }
+    workspace.update_column(:today_on, today)
+  end
+
+  private
+    def recalculate(table)
+      keys = Computed::Plan.new(table).volatile_keys
+      return if keys.empty?
+
       table.live_rows.in_batches(of: CHUNK) do |rows|
         Rows::Write.new(nil).recalculate(table, rows.pluck(:id), keys)
       rescue StandardError => error
@@ -22,12 +33,5 @@ class RecalculateTodayJob < ApplicationJob
       end
     rescue StandardError => error
       Rails.logger.error("Could not work out the time-reading formulas of table #{table.id}: #{error.class}: #{error.message}")
-    end
-  end
-
-  private
-    def tables
-      ids = Field.where(type: "formula").select { Computed::Formulas.volatile?(it.options["formula"]) }.map(&:table_id).uniq
-      Page.where(id: ids, kind: "table", trashed_at: nil).to_a
     end
 end

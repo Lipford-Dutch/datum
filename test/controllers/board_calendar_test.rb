@@ -194,4 +194,26 @@ class BoardCalendarTest < ActionDispatch::IntegrationTest
     patch workspace_path, params: { workspace: { week_start: 9 } }
     assert_equal "Week start must be a day of the week", flash[:alert]
   end
+
+  test "only an owner sets the time zone, from the list" do
+    sign_in_as members(:editor)
+    patch workspace_path, params: { workspace: { time_zone: "Asia/Tokyo" } }
+    assert_response :not_found
+
+    sign_out
+    sign_in_as members(:owner)
+    get members_path
+    assert_select "select[name='workspace[time_zone]'] option[selected][value='Etc/UTC']"
+    assert_select "select[name='workspace[time_zone]'] option[value='America/New_York']", "(GMT-05:00) Eastern Time (US & Canada)"
+    patch workspace_path, params: { workspace: { time_zone: "America/New_York" } }
+    assert_redirected_to members_path
+    assert_equal "The workspace's time zone is now America/New_York. Formulas that read today's date are worked out again.", flash[:notice]
+    assert_equal "America/New_York", Datum.time_zone.tzinfo.name
+    patch workspace_path, params: { workspace: { time_zone: "Nowhere/Atall" } }
+    assert_equal "Time zone must be a time zone from the list", flash[:alert]
+    patch workspace_path(format: :json), params: { workspace: { time_zone: [ "x" ] } }, as: :json
+    assert_response :unprocessable_entity
+    assert_equal [ "Time zone must be a time zone from the list." ], response.parsed_body["errors"]
+    assert_equal "America/New_York", Workspace.current.zone_name
+  end
 end

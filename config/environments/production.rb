@@ -24,16 +24,29 @@ Rails.application.configure do
   # Store uploaded files on the local file system (see config/storage.yml for options).
   config.active_storage.service = :local
 
-  # Assume all access to the app is happening through a SSL-terminating reverse proxy.
-  config.assume_ssl = true
+  # M15: where datum is served from (Datum::Deployment, docs/INSTALL.md).
+  deployment = Datum::Deployment.new
 
-  # Force all access to the app over SSL, use Strict-Transport-Security, and use secure cookies.
-  config.force_ssl = true
+  # M15: with no SECRET_KEY_BASE given, the secret key the image's first start
+  # made in the data folder (bin/docker-entrypoint), so every process reads
+  # the same one, `docker compose exec datum bin/datum ...` too.
+  key_file = Datum.data_path.join("secret_key_base")
+  config.secret_key_base = key_file.read.strip if ENV["SECRET_KEY_BASE"].to_s.empty? && key_file.file?
 
-  # Skip http-to-https redirect for the default health check endpoint.
-  # config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
+  # DATUM_URL=https://...: HTTPS only. Cookies are secure and browsers are
+  # told to keep to HTTPS; the proxy in front ends TLS, so a request it
+  # passes on is taken as HTTPS unless it says plain HTTP, which is sent to
+  # HTTPS. Unset or http://: plain HTTP, for a home network. The health
+  # check answers either way.
+  config.assume_ssl = deployment.https?
+  config.force_ssl = deployment.https?
+  config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
+  # A request the proxy marks as plain HTTP is sent to HTTPS (Datum::HttpsRedirect).
+  config.middleware.insert_before 0, Datum::HttpsRedirect, deployment.url, deployment.trusted_proxies if deployment.https?
 
-  # Log to STDOUT with the current request id as a default log tag.
+  # Log to STDOUT with the current request id as a default log tag (docker
+  # logs reads it). Tokens, passwords and emails are filtered from parameters
+  # and paths (config/initializers/filter_parameter_logging.rb).
   config.log_tags = [ :request_id ]
   config.logger   = ActiveSupport::TaggedLogging.logger(STDOUT)
 
@@ -79,12 +92,10 @@ Rails.application.configure do
   # Only use :id for inspections in production.
   config.active_record.attributes_for_inspect = [ :id ]
 
-  # Enable DNS rebinding protection and other `Host` header attacks.
-  # config.hosts = [
-  #   "example.com",     # Allow requests from example.com
-  #   /.*\.example\.com/ # Allow requests from subdomains like `www.example.com`
-  # ]
-  #
-  # Skip DNS rebinding protection for the default health check endpoint.
-  # config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  # M15: DATUM_URL's host is the only one served (DNS rebinding protection),
+  # and its origin the only one live updates take; unset, any host name and
+  # the page's own origin. The health check answers on any host, for Docker's.
+  config.hosts = deployment.hosts
+  config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  config.action_cable.allowed_request_origins = deployment.cable_origins if deployment.cable_origins
 end

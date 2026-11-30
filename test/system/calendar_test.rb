@@ -110,13 +110,13 @@ class CalendarTest < ApplicationSystemTestCase
     end
     assert_unique_ids
 
-    page.driver.browser.manage.window.resize_to(360, 740)
+    viewport(360, 740)
     visit page_view_path(@jobs.table, @days, month: "2026-11")
     assert_selector ".calendar-list .calendar-list__day", text: /15/
     assert_selector ".calendar-list .calendar-entry", text: "Gate"
     assert_no_sideways_scroll
   ensure
-    page.driver.browser.manage.window.resize_to(1280, 800)
+    viewport(1280, 800)
   end
 
   test "a calendar dated by a formula shows its rows but never moves them, and says why" do

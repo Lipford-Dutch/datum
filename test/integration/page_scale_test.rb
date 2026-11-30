@@ -3,7 +3,7 @@ require "test_helper"
 # A workspace with thousands of pages stays quick: what is live is found by
 # walking only the trash, and home reads ten rows.
 class PageScaleTest < ActionDispatch::IntegrationTest
-  BOUND = 1.0 # seconds, generous for a busy machine; the quadratic version took 2 to 2.6 s
+  BOUND = 1.0 # seconds of this process's processor time (M15: not the wall clock, which a busy machine stretches); the quadratic version took 2 to 2.6 s
 
   setup do
     now = Time.current
@@ -38,8 +38,8 @@ class PageScaleTest < ActionDispatch::IntegrationTest
 
   private
     def seconds
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
       yield
-      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
     end
 end

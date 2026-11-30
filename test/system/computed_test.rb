@@ -21,7 +21,7 @@ class ComputedTest < ApplicationSystemTestCase
     wait_for { Array(@shop.value(@shop.birch, "Jobs")).include?(@shop.fence.id) }
     assert_equal [ @shop.birch.id ], @shop.value(@shop.fence, "Customer"), "a job takes one customer, so it moved"
 
-    find(".grid-editor input").send_keys([ :control, "a" ], :backspace, "Gazebo")
+    find(".grid-editor input").send_keys([ SELECT_ALL, "a" ], :backspace, "Gazebo")
     assert_selector ".grid-editor [role=option]", text: "Add a row “Gazebo” to Jobs"
     send_keys :down, :enter
     wait_for { Page.rows.exists?(parent: @shop.jobs, title: "Gazebo") }
@@ -76,7 +76,7 @@ class ComputedTest < ApplicationSystemTestCase
     end
 
     def column_of(name)
-      all("[role=columnheader][aria-colindex]").find { it.text == name }["aria-colindex"]
+      find("[role=columnheader][aria-colindex]", exact_text: name)["aria-colindex"] # retries if the header is drawn anew
     end
 
     def cell_selector(table, title, field_name)

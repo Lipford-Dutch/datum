@@ -218,30 +218,30 @@ class PhoneTest < ApplicationSystemTestCase
 
   test "turning a tablet into a phone's width never drops what was typed: a cell edit is saved, a refused one keeps the grid, a row open beside it carries its text" do
     sign_in_as members(:editor)
-    page.current_window.resize_to(1180, 820)
+    viewport(1180, 820)
     visit page_path(@jobs.table)
     price = ->(row) { find("[role=row][data-row='#{row.id}'] [aria-colindex='2']") }
 
     price.(@jobs.roof).double_click
-    find(".grid-editor input").send_keys([ :control, "a" ], :backspace, "1500")
-    page.current_window.resize_to(820, 1180)
+    find(".grid-editor input").send_keys([ SELECT_ALL, "a" ], :backspace, "1500")
+    viewport(820, 1180)
     assert_selector ".row-card", text: "Roof"
     wait_for { @jobs.roof.reload.values[@jobs.price.key].to_d == 1500 }
 
-    page.current_window.resize_to(1180, 820)
+    viewport(1180, 820)
     price.(@jobs.fence).double_click
-    find(".grid-editor input").send_keys([ :control, "a" ], :backspace, "lots")
-    page.current_window.resize_to(820, 1180)
+    find(".grid-editor input").send_keys([ SELECT_ALL, "a" ], :backspace, "lots")
+    viewport(820, 1180)
     assert_selector ".grid-editor__problem, .grid-problem"
     assert_selector "[role=grid]"
     assert_no_selector ".row-card"
     send_keys :escape
 
-    page.current_window.resize_to(1180, 820)
+    viewport(1180, 820)
     find("[role=row][data-row='#{@jobs.fence.id}']").hover
     click_on "Open Fence"
     within(".row-panel") { fill_in "Price", with: "999" }
-    page.current_window.resize_to(820, 1180)
+    viewport(820, 1180)
     assert_current_path page_path(@jobs.fence)
     assert_field "Price", with: "999"
     assert_text "Your changes from before are here and are not saved yet."
@@ -273,28 +273,36 @@ class PhoneTest < ApplicationSystemTestCase
   test "the calendar on a phone is a list by day under the month as a strip; a busy day shows a few rows, and later days load as it scrolls" do
     due = add_field(@jobs.table, "Due", "date")
     Rows::Write.new(members(:owner)).update(@jobs.roof, { due.key => "2026-11-03" })
-    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 520.times.map { { @jobs.name.key => "Busy #{it}", due.key => "2026-11-10" } } +
-      [ { @jobs.name.key => "Late job", due.key => "2026-11-25" } ])
+    # A row on each day from the 4th to the 9th puts the marker for later days
+    # some 600px below a phone's screen, so they are not read until the list
+    # is scrolled, whatever the platform's fonts (M15: on macOS it was near
+    # the fold).
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, (4..9).map { { @jobs.name.key => "Early #{it}", due.key => "2026-11-0#{it}" } } +
+      520.times.map { { @jobs.name.key => "Busy #{it}", due.key => "2026-11-10" } } + [ { @jobs.name.key => "Late job", due.key => "2026-11-25" } ])
     calendar = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "calendar", "name" => "By date", "date_field" => due.key).view
     sign_in_as members(:editor)
     phone_size
     visit page_view_path(@jobs.table, calendar, month: "2026-11")
 
-    # The first 500 rows: the 3rd whole, the 10th not yet, the 25th not read.
+    # The first 500 rows: the 3rd to the 9th whole, the 10th not yet, the 25th not read.
     assert_selector "#calendar-day-2026-11-10"
     within(:xpath, "//h3[@id='calendar-day-2026-11-10']/following-sibling::ul[1]") do
       assert_selector ".calendar-entry", count: 3
       assert_button "More rows on this day"
     end
     assert_no_selector "#calendar-day-2026-11-25"
-    assert_operator all(".calendar-list .calendar-entry").size, :<=, 6
+    assert_operator all(".calendar-list .calendar-entry").size, :<=, 10 # one each on the 3rd to the 9th, and 3 on the 10th
 
     strip_day = find(".calendar-strip button", text: /\A3\z/)
     assert_match(/1 row\z/, strip_day["aria-label"])
     strip_day.click
     assert_equal "calendar-day-2026-11-03", page.evaluate_script("document.activeElement.closest('h3').id")
 
-    find(".calendar-list__later").scroll_to(:center)
+    # Scrolling brings the later days. Going to the 3rd can already have
+    # scrolled the marker for them into view, and they may have come (and the
+    # marker gone) by now (M15: on macOS they had): scroll to it if it is
+    # still there; either way the 25th, absent above, must come.
+    page.execute_script("document.querySelector('.calendar-list__later')?.scrollIntoView({ block: 'center' })")
     assert_selector "#calendar-day-2026-11-25"
     within(:xpath, "//h3[@id='calendar-day-2026-11-10']/following-sibling::ul[1]") do
       assert_selector ".calendar-entry", count: 3
@@ -311,7 +319,7 @@ class PhoneTest < ApplicationSystemTestCase
     add_field(@jobs.table, "Per day", "formula", { "formula" => "{Price} / 0" })
     sign_in_as members(:editor)
     page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
-    page.current_window.resize_to(1024, 768)
+    viewport(1024, 768)
     visit page_path(@jobs.table)
     assert_selector "[role=grid] [role=gridcell]", text: "Roof"
     assert_no_selector ".row-card"

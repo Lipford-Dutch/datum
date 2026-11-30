@@ -28,8 +28,10 @@ Capybara.default_max_wait_time = 10
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # System tests run in one process. Past 50 tests Rails would fork a worker
   # per processor, each driving its own Chrome against its own server, and on
-  # a busy machine a worker hangs and the run never ends. They are browser
-  # bound, not CPU bound, so one process costs little.
+  # a busy machine a worker hung and the run never ended (PR #34; why it hung
+  # is not known, so M15 tried two workers and went back to one). They are
+  # browser bound, not CPU bound, so one process costs little; scripts/accept.sh
+  # runs them beside the unit tests and the live checks, under a time limit.
   parallelize(workers: 1)
 
   # The sign-in rate limits count in the cache; start every test from zero.
@@ -41,7 +43,9 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     Selenium::WebDriver::Chrome::Service.driver_path = ENV["CHROMEDRIVER_PATH"]
   end
 
-  driven_by :selenium, using: :headless_chrome, screen_size: [ 1280, 800 ] do |options|
+  DESKTOP = [ 1280, 800 ].freeze
+
+  driven_by :selenium, using: :headless_chrome, screen_size: DESKTOP do |options|
     options.binary = ENV["CHROME_BIN"] if ENV["CHROME_BIN"].present?
     options.add_argument("--no-sandbox") if ENV["CI"]
     options.add_argument("--disable-dev-shm-usage")
@@ -52,6 +56,10 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     options.add_preference("profile.password_manager_leak_detection", false)
   end
 end
+
+# Select All in a text box: Command-A on macOS, where Control-A moves to the
+# start of the line (M15: the macOS run typed into the middle of the text).
+SELECT_ALL = RUBY_PLATFORM.include?("darwin") ? :command : :control
 
 # Signing in through the real form.
 module SystemSignIn
@@ -64,8 +72,37 @@ module SystemSignIn
     assert_link "Account", wait: 30
   end
 
+  # The one way a system test changes the screen's size, so the page is laid
+  # out at exactly width x height on every platform: Chrome is told the
+  # viewport's size (macOS will not make a window narrower than about 500px,
+  # even headless, so a resize alone gave a phone's 360 as something wider:
+  # M15, the macOS run), and the test waits until the page has that width
+  # before going on. Back at the desktop size the override is cleared, so the
+  # session is as every other test expects it.
+  def viewport(width, height)
+    page.current_window.resize_to(width, height)
+    if [ width, height ] == ApplicationSystemTestCase::DESKTOP
+      page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+    else
+      page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: width, height: height, deviceScaleFactor: 1, mobile: false)
+      settled { page.evaluate_script("window.innerWidth") == width }
+      assert_equal width, page.evaluate_script("window.innerWidth"), "the viewport did not take the width #{width}"
+    end
+  end
+
+  # Waits, up to Capybara's wait, until the block is true (layout after a
+  # resize, which Chrome finishes on its own time).
+  def settled(seconds = Capybara.default_max_wait_time)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+    sleep 0.05 until yield || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+  end
+
+  # The page does not scroll sideways, once its layout has settled after a
+  # resize (M15: on macOS it was measured mid-layout).
   def assert_no_sideways_scroll
-    assert_equal 0, page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    overflow = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+    settled { page.evaluate_script(overflow).zero? }
+    assert_equal 0, page.evaluate_script(overflow)
   end
 end
 ApplicationSystemTestCase.include(SystemSignIn)

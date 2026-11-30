@@ -6,7 +6,7 @@ require "test_helper"
 class SearchScaleTest < ActiveSupport::TestCase
   ROWS = 100_000
   TABLES = 10
-  BOUND = 2.0 # seconds, generous for a busy machine
+  BOUND = 2.0 # seconds of this process's processor time (M15: not the wall clock, which a busy machine stretches)
 
   setup do
     owner = members(:owner)
@@ -42,8 +42,8 @@ class SearchScaleTest < ActiveSupport::TestCase
 
   private
     def seconds
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
       yield
-      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
     end
 end

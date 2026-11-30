@@ -7,18 +7,16 @@ require "rails/all"
 Bundler.require(*Rails.groups)
 
 require_relative "../lib/datum/version"
+require_relative "../lib/datum/data_path"
 require_relative "../lib/datum/public_form_limit"
 require_relative "../lib/datum/time_zone"
 require_relative "../lib/datum/api_limits"
 require_relative "../lib/datum/api_errors"
+require_relative "../lib/datum/deployment"
+require_relative "../lib/datum/remote_ip"
+require_relative "../lib/datum/https_redirect"
 
 module Datum
-  # The folder that holds every SQLite database and every stored file.
-  # DATUM_DATA sets it; unset, it is the app's own storage/.
-  def self.data_path
-    Pathname.new(ENV["DATUM_DATA"].presence || File.expand_path("../storage", __dir__)).expand_path
-  end
-
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.1
@@ -43,6 +41,18 @@ module Datum
     config.middleware.insert_before ActionDispatch::Cookies, Datum::PublicFormLimit
     # M11: Rails' own refusals under /api and /mcp, in their JSON shapes.
     config.middleware.use Datum::ApiErrors
+    # M15: the visitor's address believes X-Forwarded-For only from trusted
+    # proxies (DATUM_TRUSTED_PROXIES; Datum::Deployment), in every environment.
+    # Tests stand a documentation address, 192.0.2.10, in for a proxy, so both
+    # a proxied request and a direct one with a forged header can be sent.
+    proxies = Rails.env.test? ? { "DATUM_TRUSTED_PROXIES" => "192.0.2.10" }.merge(ENV.to_h.compact_blank) : ENV
+    config.middleware.swap ActionDispatch::RemoteIp, Datum::RemoteIp, Datum::Deployment.new(proxies).trusted_proxies
+
+    # M15: Rails 8 limits every regular expression to 1 second (against
+    # ReDoS). Decoding a large form or API body runs a regexp over all of
+    # it, and on a busy machine that took longer than a second, failing a
+    # request that was within its limits. 5 seconds still stops a runaway one.
+    Regexp.timeout = 5
 
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")

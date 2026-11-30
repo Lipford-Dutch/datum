@@ -50,6 +50,14 @@ M12 done (2026-11-29): rules, one trigger and one action each, on a
 "Rules" screen per table (`Rule`, `app/models/rules`, `Rules::Edit`), set
 off in the write path (`Rules::Fire`) and run as their own actor by
 `RunRulesJob`.
+M15 done (2026-11-30): the sample workspace (`Demo`, `bin/datum demo`), the
+workspace's time zone as a setting (`Workspace#time_zone`), views in the API
+(`Api::Views`), the visitor's address through trusted proxies only
+(`Datum::RemoteIp`, `Datum::Deployment`), backup and restore
+(`Datum::Backup`, `Datum::Restore`), the Docker image, `compose.yml` and
+`scripts/docker-check.sh`, `docs/INSTALL.md` and `docs/DEVELOPMENT.md`.
+Every row marked v1 in `docs/PLAN.md` §3 is built; version 0.1.0, not yet
+tagged (the maintainers tag it after a sceptical review).
 The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
@@ -70,13 +78,20 @@ bin/datum member add --name N --email E --role owner   # add a member; password 
 bin/datum agent add --name N --owner E --role editor   # add an agent for a person; prints its API token
 bin/icons                      # the app's icons from tokens.css (needs rsvg-convert)
 bin/rails search:rebuild       # build the search index again (M13), to repair it
+bin/datum demo                 # add the sample workspace (M15); bin/datum demo remove deletes it
+bin/datum backup <dir>         # copy every database and stored file, safely while datum runs (- : a tar on stdout)
+bin/datum restore <dir>        # put a backup into an empty DATUM_DATA and migrate (--replace; - : a tar on stdin)
+bin/datum member password --email E   # a lost password; the new one on stdin
+bash scripts/docker-check.sh   # build the image and run docs/INSTALL.md's commands (slow; by hand)
 ```
 `DATUM_DATA=<dir>` puts every SQLite database and stored file in `<dir>`;
 unset, development and test use `storage/`. `DATUM_TIME_ZONE=<zone>` (such as
-`America/New_York`) is the workspace's time zone, for `TODAY()`, `NOW()` and
-the daily recalculation; unset, UTC (`Datum.time_zone`).
+`America/New_York`) is the time zone a new workspace starts with, for
+`TODAY()`, `NOW()` and the daily recalculation; unset, UTC. Owners change it
+in the app from then on (`Workspace#time_zone`, read by `Datum.time_zone`).
 `DATUM_API_RATE_LIMIT=<n>` is the requests a minute one API token may make;
-unset, 600 (`Datum.api_rate_limit`).
+unset, 600 (`Datum.api_rate_limit`). `DATUM_TRUSTED_PROXIES` and `DATUM_URL`
+say how it is served behind a proxy or over HTTPS (M15, `docs/INSTALL.md`).
 
 ## Pointers
 - `CONTEXT.md` — the glossary. Use its words (table, row, field, view, rule) in code, UI and docs.

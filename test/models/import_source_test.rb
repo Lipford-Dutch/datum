@@ -66,9 +66,9 @@ class ImportSourceTest < ActiveSupport::TestCase
     end
     content = xlsx([ [ "Name" ] ], extra: { "xl/worksheets/sheet1.xml" => sheet })
     assert_operator content.bytesize, :<, Import::Source::MAXIMUM_BYTES, "small on disk"
-    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
     assert_refused("expands to more than 100 MB") { Import::Source.read(path_for(content, "bomb.xlsx"), "xlsx") }
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 1.0, "refused from the sizes the zip declares, without inflating it"
+    assert_operator Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started, :<, 1.0, "refused from the sizes the zip declares, without inflating it"
   end
 
   test "a file that is not a workbook is refused as one" do
@@ -79,7 +79,10 @@ class ImportSourceTest < ActiveSupport::TestCase
   private
     def read(content, name = "jobs.csv") = Import::Source.read(path_for(content, name), Import::Source.format_for(name))
 
-    def path_for(content, name) = uploaded(content, name).path
+    # The file is kept for the test's lifetime: dropped, its Tempfile is
+    # deleted by the garbage collector, which a busy run can reach before
+    # the file is read (M15: ENOENT under load).
+    def path_for(content, name) = ((@files ||= []) << uploaded(content, name)).last.path
 
     def assert_refused(words, &)
       error = assert_raises(Import::Refused, &)

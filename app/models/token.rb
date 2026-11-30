@@ -56,7 +56,7 @@ class Token < ApplicationRecord
   def used_from(address)
     return if last_used_at&.after?(TOUCH_EVERY.ago) && last_used_ip == address
 
-    update_columns(last_used_at: Time.current, last_used_ip: address)
+    DiskFull.tolerate { update_columns(last_used_at: Time.current, last_used_ip: address) } # M15: a read goes on when the disk is full
   end
 
   private

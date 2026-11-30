@@ -143,7 +143,7 @@ class BoardTest < ApplicationSystemTestCase
     assert_stayed
 
     # A phone: the columns are one screen wide and a swipe brings the next one.
-    page.driver.browser.manage.window.resize_to(360, 740)
+    viewport(360, 740)
     visit page_view_path(@jobs.table, @board)
     assert_column "Open", [], count: 0
     stay_put
@@ -151,7 +151,7 @@ class BoardTest < ApplicationSystemTestCase
     wait_for { page.evaluate_script("document.querySelector('.board-columns').scrollLeft") > 150 }
     assert_stayed
 
-    page.driver.browser.manage.window.resize_to(1280, 800)
+    viewport(1280, 800)
     visit page_view_path(@jobs.table, calendar, month: "2026-11")
     assert_selector "[role=gridcell][data-day='2026-11-10']"
     stay_put
@@ -161,7 +161,7 @@ class BoardTest < ApplicationSystemTestCase
     assert_stayed
   ensure
     page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
-    page.driver.browser.manage.window.resize_to(1280, 800)
+    viewport(1280, 800)
   end
 
   test "dragging a card changes its field at once; a refused drag goes back with the server's sentence; another session sees the move" do
@@ -191,7 +191,7 @@ class BoardTest < ApplicationSystemTestCase
 
   test "a viewer gets the board read-only, and at a phone's width it scrolls sideways a column at a time" do
     sign_in_as members(:viewer)
-    page.driver.browser.manage.window.resize_to(360, 740)
+    viewport(360, 740)
     visit page_view_path(@jobs.table, @board)
     assert_column "Open", %w[Roof], count: 1
     assert_no_button "Add a row to Open"
@@ -202,16 +202,19 @@ class BoardTest < ApplicationSystemTestCase
     assert_no_sideways_scroll
     assert_equal "mandatory", page.evaluate_script("getComputedStyle(document.querySelector('.board-columns')).scrollSnapType").split.last
   ensure
-    page.driver.browser.manage.window.resize_to(1280, 800)
+    viewport(1280, 800)
   end
 
   private
     # A finger moving sideways from the middle of an element, by pixels.
+    # A quick sideways swipe of a finger, made by Chrome in one go at a
+    # finger's speed: sent as separate touch events, a busy machine could
+    # leave the finger still for longer than the hold that starts a drag
+    # (M15: under load the swipe became a drag).
     def swipe(element, by:)
       x, y = middle(element)
-      touch :start, x: x, y: y
-      [ 0.25, 0.5, 0.75, 1 ].each { touch :move, x: x + by * it, y: y }
-      touch :end
+      page.driver.browser.execute_cdp("Input.synthesizeScrollGesture", x: x.round, y: y.round, xDistance: by, yDistance: 0,
+        gestureSourceType: "touch", speed: 2000, preventFling: true)
     end
 
     # Marks this page; assert_stayed checks it is still the same page (no

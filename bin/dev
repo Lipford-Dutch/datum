@@ -1,2 +1,6 @@
 #!/usr/bin/env ruby
+# The development server. M15: it first prepares the databases in the data
+# folder it is pointed at (DATUM_DATA), so `DATUM_DATA=$(mktemp -d) bin/dev`
+# runs on a fresh scratch workspace.
+system("./bin/rails", "db:prepare", out: File::NULL, exception: true)
 exec "./bin/rails", "server", *ARGV

@@ -28,7 +28,7 @@ class Public::FormsController < Public::BaseController
   layout "public"
 
   skip_forgery_protection only: :create
-  rate_limit to: SENDS_BY_ADDRESS, within: SENDS_WITHIN, only: :create, name: "form_address", with: -> { refuse_sends }
+  rate_limit to: SENDS_BY_ADDRESS, within: SENDS_WITHIN, only: :create, name: "form_address", with: -> { refuse_sends }, store: DiskFull.cache
   before_action :html_only, :set_form
   before_action :refuse_full_form, only: :create
 
@@ -70,11 +70,11 @@ class Public::FormsController < Public::BaseController
     def rows_key = "public-form-rows:#{@form.id}"
 
     def refuse_full_form
-      refuse_sends if Rails.cache.read(rows_key, raw: true).to_i >= ROWS_BY_FORM
+      refuse_sends if DiskFull.cache.read(rows_key, raw: true).to_i >= ROWS_BY_FORM
     end
 
     def count_row
-      Rails.cache.increment(rows_key, 1, expires_in: SENDS_WITHIN)
+      DiskFull.cache.increment(rows_key, 1, expires_in: SENDS_WITHIN)
     end
 
     def refuse_sends

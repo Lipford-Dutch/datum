@@ -49,4 +49,14 @@
     <%= form.select :week_start, Workspace::DAYS.each_with_index.to_a, {}, class: "input" %>
     <%= form.submit "Save", class: "button", aria: { label: "Save the first day of the week" } %>
   <% end %>
+  <% workspace = Workspace.current %>
+  <%= form_with model: workspace, url: workspace_path, method: :patch, class: "inline-form" do |form| %>
+    <%= form.label :time_zone, "Time zone, for today's date in formulas" %>
+    <%= form.select :time_zone, options_for_select(Workspace.zone_choices(workspace.zone_name), workspace.zone_name), {}, class: "input" %>
+    <%= form.submit "Save", class: "button", aria: { label: "Save the time zone" } %>
+  <% end %>
+  <% if Demo.present? %>
+    <p class="hint">The sample workspace, Jobs tracker, is here.</p>
+    <%= render "demos/remove" %>
+  <% end %>
 </section>

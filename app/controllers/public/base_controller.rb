@@ -11,8 +11,8 @@ class Public::BaseController < ApplicationController
   BY_LINK = 600    # requests a minute through one link
 
   allow_unauthenticated_access
-  rate_limit to: BY_ADDRESS, within: 1.minute, name: "address", with: -> { refuse_too_many }
-  rate_limit to: BY_LINK, within: 1.minute, name: "link", by: -> { Share.digest(params[:token]) }, with: -> { refuse_too_many }
+  rate_limit to: BY_ADDRESS, within: 1.minute, name: "address", with: -> { refuse_too_many }, store: DiskFull.cache
+  rate_limit to: BY_LINK, within: 1.minute, name: "link", by: -> { Share.digest(params[:token]) }, with: -> { refuse_too_many }, store: DiskFull.cache
   before_action :private_headers
 
   private

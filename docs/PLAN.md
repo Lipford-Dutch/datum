@@ -1,7 +1,8 @@
 # datum — Build Plan
 
-Status: **planned**, no code yet (2026-11-29). The shape and stack were decided
-in a design interview on 2026-11-29 and tested the same day (`RESEARCH.md`).
+Status: **v1 built** (2026-11-30): every row marked v1 in §3 is built, M0
+to M15, and passes `scripts/accept.sh`. The shape and stack were decided in
+a design interview on 2026-11-29 and tested the same day (`RESEARCH.md`).
 Terms are defined in `../CONTEXT.md`; how it looks and talks is in `DESIGN.md`.
 
 ## 1. Goal
@@ -76,7 +77,7 @@ Decided on 2026-11-29.
 | 25 | Export any view to CSV; export the whole workspace as files | v1 | M13 | |
 | 26 | Search over pages and rows | v1 | M13 | SQLite FTS5 |
 | 27 | Phone layout and installable web app | v1 | M14 | 16px inputs, 44px tap targets (`DESIGN.md` §6) |
-| 28 | Jobs tracker demo workspace, Docker image and compose file, backup and restore, install guide | v1 | M15 | Deployment must set trusted proxies so `request.remote_ip` is the real client address (the sign-in rate limits key on it) |
+| 28 | Jobs tracker demo workspace, Docker image and compose file, backup and restore, install guide | v1 | M15 | Deployment must set trusted proxies so `request.remote_ip` is the real client address (the sign-in rate limits key on it): `DATUM_TRUSTED_PROXIES`, nobody unless named, §4 "Running it" |
 | 29 | Checklists in a page body | Later | | Waits on Lexxy or an extension of ours |
 | 30 | A full block editor; several cursors typing in one paragraph | Later | | |
 | 31 | Many workspaces in one install | Later | | |
@@ -1112,7 +1113,9 @@ Rules that hold the design together:
   `RecalculateTodayJob`, daily at 12:05am in the workspace's time zone
   (`config/recurring.yml`), each table and each chunk of rows on its own.
   The zone is `Datum.time_zone`, read from `DATUM_TIME_ZONE` (UTC when
-  unset): one method, so it can become a workspace setting (§9).
+  unset): one method, so it can become a workspace setting (§9). M15 made
+  it one, and the job looks every 15 minutes for the date to move on
+  ("Running it").
 - **The formula editor** (`grid/formula_editor.js`, in the grid's panels and,
   through `formula_editor_controller.js`, in the field form) checks the text
   on the server as the member types (`GET /pages/:table/formula`,
@@ -1898,6 +1901,181 @@ Rules that hold the design together:
   messages are filled in for the recipient and payloads read with the
   maker's access (`test/integration/hidden_values_test.rb`).
 
+### Running it: the sample workspace, Docker, backup (settled in M15)
+
+- **The sample workspace** (`Demo`, `app/models/demo/`) is a Welcome page
+  with Customers, Jobs, Tasks and Materials under it: links with their
+  partners, the customer's phone looked up on Jobs, material cost rolled up
+  onto Jobs and job prices onto Customers, Cost and Margin formulas, a board
+  by status, a calendar by start and finish, a request form (its public link
+  off until a member switches it on) and the open jobs embedded in the
+  Welcome page. It is built for an owner, in one transaction, through
+  `Page.add_table`, `Fields::Shape`, `Rows::Write`, `Views::Edit` and
+  `Page#update_body`, so it is ordinary data logged as that owner. The rows
+  come from `Demo::Sample` with a fixed seed and dates around the day it is
+  built, so the board and calendar always show something; every name is
+  invented (made-up surnames, streets in "Sampleton", 555-01xx numbers,
+  `example.com` addresses), and its money (Cost, Material cost, Margin, Job
+  total) is shown as currency. Building claims it inside its transaction,
+  read uncached, so two clicks at once build one. `workspaces.demo` keeps
+  what it made: the ids of its pages, tables, rows, fields, views and rules.
+  **Removing it removes that and nothing a member added** (`Demo::Removal`,
+  decided in M15's review): a screen first names, by name and count, what
+  members added that depends on it, and then pages they put under its pages
+  are moved to the top level and kept; rows they added to its tables go
+  with the tables, and link fields on their own tables that point into it
+  go (through `Fields::Shape`, with the lookups and rollups reading through
+  them named, as they will show an error), only when the owner ticks that
+  line, otherwise nothing is removed; fields, views and rules they added to
+  its tables go with the tables, and pages embedding one of its views will
+  say it is gone, both named. What it made goes for good
+  (`Page#destroy_for_good`, a table moved out or trashed too), leaving
+  nothing behind (tested by counting every table it touches). Owners only:
+  the home page of a workspace with no pages offers it, the Welcome page and
+  Members → Workspace remove it, and `bin/datum demo [remove]
+  [--delete-added-rows] [--delete-links]` does both from the command line. Its rule, "Tell the owner when a job is
+  done" (Status becomes Done, notify the owner), is made through
+  `Rules::Edit` after the rows, so building it notifies nobody, and has a
+  typed name, so it reads the same to every reader; removing the sample
+  takes the rule, its runs and its notifications with the tables.
+- **The time zone is a workspace setting** (`workspaces.time_zone`, an IANA
+  name, owners only, on Members → Workspace, chosen from Rails' list of
+  zones). `Datum.time_zone` reads it, so `TODAY()`, `NOW()` and the daily
+  recalculation use it; `DATUM_TIME_ZONE` (UTC when unset) is only what a
+  new workspace starts with (`Datum.default_time_zone`, checked at boot). A
+  change starts a `recalculate` BulkTask per table with a formula that reads
+  the time (`Computed::TimeReading`). `RecalculateTodayJob` now runs every
+  15 minutes and works only when the workspace's date has moved on
+  (`workspaces.today_on`), so midnight arrives on time in any zone, and a
+  zone changed at run time needs no new schedule. M12's "a date arrives"
+  rules read `Datum.time_zone` too, so changing the setting moves when a
+  date arrives (`rule_triggers_test.rb`).
+- **The visitor's address** is `Datum::RemoteIp`, in place of Rails'
+  `ActionDispatch::RemoteIp`, which takes `X-Forwarded-For` from anyone
+  (it answered a forwarded address even from a public, untrusted peer), so
+  every rate limit keyed on `request.remote_ip` (M1, M8, M9, M11) could be
+  dodged by sending a new header each time. It walks back from the address
+  that connected through trusted proxies only. `DATUM_TRUSTED_PROXIES`
+  (`Datum::Deployment`): nobody by default, which is right for direct use on
+  a home network; behind a proxy or tunnel, its address or range, or
+  `loopback` without Docker. There is no preset for every private address
+  (M15's review: it trusted every visitor on the network, and Docker's
+  gateway, as proxies). `compose.yml` gives datum a network of its own with a
+  fixed range (`DATUM_SUBNET`, 172.31.250.0/24), so a proxy on the same
+  computer reaches it from one known address, the gateway 172.31.250.1,
+  which the guide says to trust, with the port published on 127.0.0.1
+  only. Tested in the middleware, through the sign-in rate limit (tests
+  stand 192.0.2.10 in for a proxy), by booting production, and in the image
+  by `docker-check.sh`, which forges the header directly, through the
+  proxy, and from another container.
+- **Where it is served from** is one variable, `DATUM_URL`: with `https://`
+  it turns on `assume_ssl` and `force_ssl` (secure cookies, HSTS; `/up` is
+  exempt), sends a request a trusted proxy marks `X-Forwarded-Proto: http`
+  to the same path at `DATUM_URL` (`Datum::HttpsRedirect`: 301, or 308 for a
+  form; the address is DATUM_URL's, never the request's Host), allows only its host (`config.hosts`; `/up`
+  answers any host, for Docker's health check) and only its origin for
+  Action Cable. Unset or `http://` is plain HTTP on any host name, which
+  `docker compose up` needs and a home network wants; that is the switch
+  for plain HTTP. Production logs to standard output with tokens, emails
+  and passwords filtered, as before.
+- **Docker.** The generated Dockerfile, corrected: libvips, the gems
+  without development and test, every database and file in `/data`
+  (`DATUM_DATA`, one volume), Solid Queue in Puma (`SOLID_QUEUE_IN_PUMA`,
+  one process), a `HEALTHCHECK` on `/up`. Root owns the code and the gems;
+  the app's user owns only `tmp`, `log` and `/data`. Puma serves on port 80
+  itself: Thruster, Rails' default, is left out, as it is a proxy of its own
+  that logged every query string (link tokens with them) and would have had
+  to be trusted for every visitor's address. The precompile step's
+  throwaway `tmp/local_secret.txt` is removed in its own layer. Starting the
+  server with no `SECRET_KEY_BASE`, the entrypoint makes one in
+  `/data/secret_key_base` (mode 600) and production reads it from there, so
+  `docker compose exec datum bin/datum ...` uses the same key; other
+  commands make none, so a restore into a new volume finds it empty. `compose.yml` has one
+  service, one named volume and one published port, with the settings read
+  from `.env`. `scripts/docker-check.sh` runs `docs/INSTALL.md`'s commands
+  against it, and checks no layer holds a database, a key or an `.env`;
+  it runs by hand and in CI's manually dispatched `docker` job.
+- **Backup** (`bin/datum backup <dir>`, `Datum::Backup`, plain Ruby and the
+  `sqlite3` gem, no Rails) copies each `*.sqlite3` in the data folder with
+  SQLite's online backup API (one step: a consistent snapshot while the app
+  writes), then the stored files twice over (what a copied database names is
+  there, whichever way a file came or went meanwhile), then the secret key,
+  with `manifest.json` (datum version, each file's size and SHA-256); its
+  folders are 0700 and its files 0600. **In Docker a backup is a tar archive
+  on standard output** (`bin/datum backup -`, read back by `bin/datum
+  restore -` from standard input), which the host's own shell writes under
+  `umask 077`: the file belongs to whoever ran the command, alone, whatever
+  their uid and whatever user datum runs as in the container. The archive
+  is written and read with RubyGems' own tar code (`Gem::Package`), never a
+  tar program, so it is the same on every platform and carries no extended
+  attributes (macOS's tar adds ones it then cannot restore); restore keeps
+  standard input in a file first, as that reader needs to seek (decided in
+  M15's review: a bind-mounted folder written by the container's uid 1000
+  left a host user with another uid a backup they could not read, copy or
+  delete). The guide uses no bind mount at all. Backups are named by date
+  and time, so two in a day do not clash.
+  **Restore** (`Datum::Restore`) checks every checksum and the version
+  first and changes nothing on a problem, refuses a data folder that holds
+  anything but a secret key unless `--replace` (which deletes it), copies, then runs
+  `bin/rails db:prepare`, so an older backup is migrated. The live check
+  backs up while a writer adds rows and reads them back from a second
+  server on the restored folder.
+- **Views in the API** (`Api::Views`): the walk-through had to build a
+  board, a calendar and a form with a token, which M11's API could not.
+  `POST /api/v1/tables/:id/views`, `GET`/`PATCH`/`DELETE /api/v1/views/:id`,
+  a board's columns, a calendar's rows in a range, a view as CSV, and a
+  form's public link on and off, all through `Views::Edit`,
+  `Views::Board`, `Views::Calendar` and `Export::View`, fields named by key
+  or name as elsewhere. No MCP tool was added for them. Rules have no API in
+  v1 (M12), so the walk-through adds its rule on the rule screen with the
+  owner's session, then marks a job Done through the API and reads the
+  owner's notification.
+- **The acceptance's time** (about 350 s on this machine before M15): the
+  system tests run beside the unit tests and the live checks rather than
+  after them, in a data folder of their own, and their report is printed at
+  the end and decides the result; the run takes about 280 s here. Two
+  system-test workers took it to about 175 s, but PR #34 had a forked worker
+  hang a run for 37 minutes for a reason never found, so they run in one
+  process, and `accept.sh` stops them, and everything they started, after
+  900 seconds with a sentence (`with_limit`, a Ruby watchdog, as macOS has
+  no `timeout`; `test/lib/accept_time_limit_test.rb`): a slower gate rather
+  than one that can hang. No test was dropped. `bin/setup --skip-server`
+  and `bin/dev` replace the script's own `bundle install` and `rails
+  server`, so the commands in `DEVELOPMENT.md` are the ones it runs;
+  `bin/dev` prepares the databases of the folder it is pointed at. M15
+  added no gem.
+- **`scripts/accept.sh` runs on macOS's bash 3.2 and BSD tools.** Bash 3.2
+  mis-parses `\"` inside a double-quoted command substitution used as an
+  argument (`expect "$(json POST p "{\"a\":1,\"b\":2}")"`): the JSON's
+  braces end up unquoted and brace expansion splits one body into several
+  requests. Every such call now assigns first (`got=$(...)`, which parses as
+  written) and passes `"$got"`; `\|` in a basic grep pattern (GNU only, so a
+  negated grep passed on macOS without checking) became `grep -E`; and
+  `expect` refuses anything but three arguments with a description, so
+  split arguments can never print "ok:". `test/lib/scripts_portability_test.rb`
+  keeps both scripts free of these and of bash 4 syntax and GNU-only flags,
+  and the live checks were run here under bash 3.2.57, the version macOS
+  ships.
+- **No test passes or fails by the wall clock** (M15's review: four timing
+  assertions failed on a machine at load 76). The scale tests measure the
+  processor time this process spends (`CLOCK_PROCESS_CPUTIME_ID`), which
+  other processes' load hardly changes, against bounds several times the
+  idle figure, and the embed test also counts the rows read. The
+  `Regexp::TimeoutError` was Rails 8's global one-second limit on every
+  regular expression, hit while the test client encoded a 5 MB form; the
+  same regexp decodes large form and API bodies in the app, so a loaded
+  machine could fail a request within its limits. `Regexp.timeout` is 5
+  seconds (still a stop for a runaway one), and that test sends its body
+  already encoded.
+- **A full disk** (`DiskFull`): the bookkeeping a read does (rate-limit
+  counts in the cache, a session's or token's last use) gives up quietly,
+  so reading goes on and a limit that cannot be counted refuses nothing; a
+  change answers 507, "The disk datum stores its data on is full. Free some
+  space; nothing was lost." (web, JSON and API; a form is not redirected, so
+  what was typed stays), and owners see it as a banner while it lasts.
+  Tested with a database really filled (`PRAGMA max_page_count`) and, in
+  the image, on a full 24 MB volume.
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -2024,7 +2202,7 @@ A sketch; each milestone settles its own tables.
 | `fields` | A table's fields: `table_id`, `key` (the key in `vals`), `name`, `type`, `position`, `primary`, `options` (select choices, decimals, symbol, include time; later link target, formula text) |
 | `links` | One line per side of a link: field, from row, to row, position (M6). A row's vals mirror its lines |
 | `views` | A table's views: name, layout, position, filters, sorts, group_by, hidden_fields, field_order, field_widths, frozen_fields (M5); a form's `form_settings` (JSON) and `form_token_digest` (its public link, null when off) (M8); card_fields, hidden_columns, collapsed_columns, date_field, end_date_field (M7) |
-| `workspaces` | The workspace's settings, one row: week_start (M7) |
+| `workspaces` | The workspace's settings, one row: week_start (M7); time_zone, today_on (the date the time-reading formulas were last worked out for) and demo (what the sample workspace made, M15) |
 | `changes` | The change log: page, field key, old value, new value (JSON), member or form, time. On a table, field definitions |
 
 **Who made a change (M8).** A change is made by a member (`member_id`) or by
@@ -2071,6 +2249,9 @@ GET    /api/v1/tables/:id/rows          ?view= &filter= &sort= &offset= &limit=
 POST   /api/v1/tables/:id/rows          one row, or up to 100, all or none
 GET    /api/v1/rows/:id   PATCH /api/v1/rows/:id   DELETE /api/v1/rows/:id
 GET    /api/v1/search?q=                Search#find (M13): pages and rows, filtered through Access, paged
+POST   /api/v1/tables/:id/views   GET|PATCH|DELETE /api/v1/views/:id     (M15)
+GET    /api/v1/views/:id/board   /calendar?from=&to=   /export          a board's columns, a calendar's rows, CSV
+POST   /api/v1/views/:id/form_link   DELETE /api/v1/views/:id/form_link   a form's public link
 POST   /mcp                             MCP over streamable HTTP
 GET    /up
 ```
@@ -2133,9 +2314,6 @@ is marked done.
 
 ## 9. Still open
 
-- The workspace's time zone is `DATUM_TIME_ZONE`, read only through
-  `Datum.time_zone` (M6). It becomes a workspace setting once M7's
-  `Workspace` record lands.
 - Select option colours, success and warning colours, the logo (`DESIGN.md` §8).
 - Date format in the change log for an office team (`DESIGN.md` §2 uses
   `2026-11-29 14:02`).

@@ -224,9 +224,9 @@ class EmbedsTest < ActionDispatch::IntegrationTest
     end
 
     def seconds
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
       yield
-      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
     end
 
     # How many rows were read from the database while the block ran.

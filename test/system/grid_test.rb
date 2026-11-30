@@ -341,12 +341,12 @@ class GridTest < ApplicationSystemTestCase
     assert_equal({ "field" => @jobs.price.key, "direction" => "asc" }, view.group_by)
 
     # A phone: the same rows as a list of cards (M14), filtered by the same view.
-    page.current_window.resize_to(360, 740)
+    viewport(360, 740)
     assert_selector ".row-card", text: "Roof"
     assert_no_selector ".row-card", text: "Fence"
     assert_no_sideways_scroll
   ensure
-    page.current_window.resize_to(1280, 800)
+    viewport(1280, 800)
   end
 
   test "with the pointer: resize and reorder fields, which save to the view, and drag a row to a new place" do
@@ -461,8 +461,10 @@ class GridTest < ApplicationSystemTestCase
       assert_selector "[role=grid] :focus"
     end
 
+    # find, not all(...).find: it tries again when the header is drawn anew
+    # under it (after a retype), where a list read once goes stale.
     def column_of(name)
-      all("[role=columnheader][aria-colindex]").find { it.text == name }["aria-colindex"]
+      find("[role=columnheader][aria-colindex]", exact_text: name)["aria-colindex"]
     end
 
     def cell_selector(title, field_name)
@@ -498,7 +500,7 @@ class GridTest < ApplicationSystemTestCase
 
       send_keys :enter
       assert_selector ".grid-editor"
-      find(".grid-editor input, .grid-editor textarea").send_keys([ :control, "a" ], :backspace) unless keys.first.is_a?(Array)
+      find(".grid-editor input, .grid-editor textarea").send_keys([ SELECT_ALL, "a" ], :backspace) unless keys.first.is_a?(Array)
       send_keys(*keys, :enter)
     end
 

@@ -66,7 +66,7 @@ class ImportExportSearchPhoneTest < ApplicationSystemTestCase
     fill_in "import_column_1_name", with: "Cost each"
     fill_in "import[name]", with: "Roofs and gates"
     assert_text "Saved"
-    page.current_window.resize_to(640, 360) # turned sideways
+    viewport(640, 360) # turned sideways
     assert_field "import_column_1_name", with: "Cost each"
     visit import_path(import)
     assert_field "import_column_1_name", with: "Cost each"

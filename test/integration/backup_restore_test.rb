@@ -1,0 +1,179 @@
+require "test_helper"
+require "open3"
+require_relative "../../lib/datum/backup"
+require_relative "../../lib/datum/restore"
+
+# M15: bin/datum backup and restore. A backup taken while a database is
+# being written holds every row that existed when it began, and its
+# checksums verify; a restore refuses a damaged backup, a newer version's,
+# and a folder that already holds data unless told to replace it, and runs
+# the migrations on a backup from an older version.
+class BackupRestoreTest < ActiveSupport::TestCase
+  setup do
+    @scratch = Pathname.new(Dir.mktmpdir)
+    @data = @scratch.join("data")
+    @data.mkpath
+  end
+
+  teardown { FileUtils.rm_rf(@scratch) }
+
+  test "a backup taken while rows are written holds every row there at its start, and the files with checksums" do
+    database = SQLite3::Database.new(@data.join("production.sqlite3").to_s)
+    database.execute("PRAGMA journal_mode = WAL")
+    database.execute("CREATE TABLE rows (id INTEGER PRIMARY KEY, title TEXT)")
+    500.times { database.execute("INSERT INTO rows (title) VALUES (?)", [ "Row #{it}" ]) }
+    @data.join("files/ab/cd").mkpath
+    @data.join("files/ab/cd/abcd1234").write("a stored file")
+    @data.join("secret_key_base").write("s3cret")
+
+    writing = true
+    writer = Thread.new do
+      other = SQLite3::Database.new(@data.join("production.sqlite3").to_s)
+      other.busy_timeout = 5_000
+      while writing
+        other.execute("INSERT INTO rows (title) VALUES ('Written during')")
+        sleep 0.001 # lets this process's other thread, the backup, run
+      end
+      other.close
+    end
+    sleep 0.05
+    at_start = database.get_first_value("SELECT count(*) FROM rows")
+    status, out, err = backup(@scratch.join("backup"))
+    writing = false
+    writer.join
+
+    assert_equal 0, status, err
+    assert_match(/\ABacked up 1 databases and 1 files to /, out)
+    copy = SQLite3::Database.new(@scratch.join("backup/production.sqlite3").to_s)
+    assert_equal "ok", copy.get_first_value("PRAGMA integrity_check")
+    assert_operator copy.get_first_value("SELECT count(*) FROM rows"), :>=, at_start
+    assert_equal 500, copy.get_first_value("SELECT count(*) FROM rows WHERE title LIKE 'Row %'")
+    manifest = JSON.parse(@scratch.join("backup/manifest.json").read)
+    assert_equal Datum::VERSION, manifest["datum"]
+    assert_equal %w[production.sqlite3 files/ab/cd/abcd1234 secret_key_base], manifest["files"].map { it["path"] }
+    manifest["files"].each { assert_equal it["sha256"], Digest::SHA256.file(@scratch.join("backup", it["path"])).hexdigest }
+    modes = @scratch.join("backup").glob("**/*").to_h { [ it.relative_path_from(@scratch.join("backup")).to_s, format("%o", it.stat.mode & 0o777) ] }
+    assert_equal [ "700" ], ([ @scratch.join("backup") ] + @scratch.join("backup").glob("**/*").select(&:directory?)).map { format("%o", it.stat.mode & 0o777) }.uniq, "every folder is the owner's alone"
+    assert_equal [ "600" ], modes.reject { |path, _| @scratch.join("backup", path).directory? }.values.uniq, "every file is the owner's alone: #{modes.inspect}"
+
+    restored = @scratch.join("restored")
+    status, out, err = restore(@scratch.join("backup"), data: restored)
+    assert_equal 0, status, err
+    assert_match(/Restored the backup made by datum #{Datum::VERSION}/, out)
+    assert_equal "a stored file", restored.join("files/ab/cd/abcd1234").read
+    assert_equal 500, SQLite3::Database.new(restored.join("production.sqlite3").to_s).get_first_value("SELECT count(*) FROM rows WHERE title LIKE 'Row %'")
+  end
+
+  test "a restore refuses a damaged backup, a newer version's, a folder that is not a backup, and a folder with data unless told to replace it" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (id INTEGER PRIMARY KEY)")
+    backup(@scratch.join("backup"))
+    assert_equal [ 1, "", "datum: #{@scratch.join("backup")} is not empty. Back up into a new or empty folder.\n" ], backup(@scratch.join("backup"))
+
+    fresh = @scratch.join("fresh volume")
+    fresh.mkpath
+    fresh.join("secret_key_base").write("made by the image's first start")
+    assert_equal 0, restore(@scratch.join("backup"), data: fresh).first, "a folder holding only a secret key is empty enough"
+
+    status, _, err = restore(@scratch.join("backup"), data: @data)
+    assert_equal 1, status
+    assert_equal "datum: #{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first.\n", err
+    @data.join("left over.txt").write("x")
+    assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+    assert_not @data.join("left over.txt").exist?
+
+    @scratch.join("backup/production.sqlite3").open("a") { it.write("tampered") }
+    status, _, err = restore(@scratch.join("backup"), data: @scratch.join("empty"))
+    assert_equal [ 1, "datum: production.sqlite3 does not match its checksum: the backup is damaged.\n" ], [ status, err ]
+    assert_not @scratch.join("empty").exist?, "nothing is restored from a damaged backup"
+
+    manifest = @scratch.join("backup/manifest.json")
+    manifest.write(JSON.generate(JSON.parse(manifest.read).merge("datum" => "99.0.0")))
+    assert_match(/made by datum 99.0.0, newer than this one/, restore(@scratch.join("backup"), data: @scratch.join("empty"))[2])
+    assert_match(/holds no manifest.json: it is not a datum backup/, restore(@scratch, data: @scratch.join("empty"))[2])
+  end
+
+  # M15: Docker's backup is an archive on standard output, written by the
+  # shell that runs the command, so it belongs to whoever ran it.
+  test "a backup sent as a tar archive on standard output restores from standard input; its files stay private inside it" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("INSERT INTO rows VALUES ('kept')")
+    @data.join("secret_key_base").write("s3cret")
+    @data.join("files/ab/cd").mkpath
+    @data.join("files/ab/cd/abcd1234").write("a stored file")
+    out, err = StringIO.new("".b), StringIO.new
+    assert_equal 0, Datum::Backup.new([ "-" ], data: @data, stdout: out, stderr: err).run, err.string
+    assert_match(/\ABacked up 1 databases and 1 files\.\n\z/, err.string, "what it says goes to standard error, not into the archive")
+    archive = @scratch.join("backup.tar")
+    archive.binwrite(out.string)
+    listing, = Open3.capture2("tar", "-tvf", archive.to_s) # the system's tar reads it
+    entries = listing.lines.to_h { [ it.split.last.delete_suffix("/"), it[0, 10] ] }
+    assert_equal({ "files" => "drwx------", "files/ab" => "drwx------", "files/ab/cd" => "drwx------", "files/ab/cd/abcd1234" => "-rw-------",
+      "manifest.json" => "-rw-------", "production.sqlite3" => "-rw-------", "secret_key_base" => "-rw-------" }, entries)
+
+    restored = @scratch.join("restored")
+    status, = restore_from(out.string, data: restored)
+    assert_equal 0, status
+    assert_equal [ "kept" ], SQLite3::Database.new(restored.join("production.sqlite3").to_s).execute("SELECT title FROM rows").flatten
+    assert_equal "s3cret", restored.join("secret_key_base").read
+    assert_equal "a stored file", restored.join("files/ab/cd/abcd1234").read
+
+    damaged = out.string.dup
+    damaged[damaged.size / 2, 64] = "x" * 64
+    assert_equal 1, restore_from(damaged, data: @scratch.join("other")).first
+    assert_equal [ 1, "datum: standard input is not a datum backup's archive.\n" ], restore_from("not a tar", data: @scratch.join("other")).values_at(0, 2)
+  end
+
+  test "the real commands: a backup from an older version restores, and its migrations run" do
+    old = @scratch.join("old")
+    *, previous, latest = ActiveRecord::Base.connection_pool.migration_context.migrations.map(&:version).sort
+    run!({ "DATUM_DATA" => old.to_s }, "bin/rails", "db:create", "db:migrate", "VERSION=#{previous}")
+    run!({ "DATUM_DATA" => old.to_s }, "bin/datum", "backup", @scratch.join("backup").to_s)
+    manifest = @scratch.join("backup/manifest.json")
+    manifest.write(JSON.generate(JSON.parse(manifest.read).merge("datum" => "0.0.0")))
+
+    out = run!({ "DATUM_DATA" => @scratch.join("new").to_s }, "bin/datum", "restore", @scratch.join("backup").to_s)
+    assert_match(/Restored the backup made by datum 0.0.0/, out)
+    versions = SQLite3::Database.new(@scratch.join("new/development.sqlite3").to_s).execute("SELECT version FROM schema_migrations").flatten.map(&:to_i)
+    assert_includes versions, latest
+  end
+
+  private
+    def backup(target, data: @data)
+      out, err = StringIO.new, StringIO.new
+      [ Datum::Backup.new([ target.to_s ], data: data, stdout: out, stderr: err).run, out.string, err.string ]
+    end
+
+    # Restores from bytes sent through a real pipe, as a shell's < does (a
+    # pipe cannot seek: a StringIO would hide that).
+    def restore_from(bytes, data:)
+      out, err = StringIO.new, StringIO.new
+      reader, writer = IO.pipe
+      [ reader, writer ].each(&:binmode)
+      sender = Thread.new do
+        writer.write(bytes)
+      ensure
+        writer.close
+      end
+      status = Datum::Restore.new([ "-" ], data: data, stdin: reader, stdout: out, stderr: err, migrate: -> { true }).run
+      sender.join
+      reader.close
+      [ status, out.string, err.string ]
+    end
+
+    def restore(source, *flags, data:)
+      out, err = StringIO.new, StringIO.new
+      [ Datum::Restore.new([ source.to_s, *flags ], data: data, stdout: out, stderr: err, migrate: -> { true }).run, out.string, err.string ]
+    end
+
+    # Runs a command from the app in development against its own data folder.
+    # Development dumps the schema after migrating: SCHEMA sends it to the
+    # scratch folder, never over db/schema.rb that other tests are loading.
+    def run!(env, *command)
+      env = { "RAILS_ENV" => "development", "SCHEMA" => @scratch.join("schema.rb").to_s }.merge(env)
+      out, err, status = Bundler.with_original_env do
+        Open3.capture3(env, RbConfig.ruby, *command, chdir: Rails.root.to_s)
+      end
+      assert status.success?, "#{command.join(" ")}: #{err}"
+      out
+    end
+end

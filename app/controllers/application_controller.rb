@@ -1,4 +1,5 @@
 class ApplicationController < ActionController::Base
+  include DiskFullRefusal # M15: first, so every other rescue_from is asked before it
   include NullByteRefusal
   include FirstRun
   include Authentication

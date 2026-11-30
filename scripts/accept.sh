@@ -15,17 +15,20 @@ fail() {
 
 # --- Live check helpers, reused by every milestone's checks. ---
 
-# Runs a command against the live app's environment and scratch data.
-live_env() { env RAILS_ENV=development DATUM_DATA="$scratch/live" "$@"; }
+# Runs a command against the live app's environment and scratch data
+# ($live_data, M15: another folder for a server on restored data).
+live_data="$scratch/live"
+live_env() { env RAILS_ENV=development DATUM_DATA="$live_data" "$@"; }
 
 # Boots the app (development: real CSRF, plain HTTP) on a free port with its
-# own scratch data, and waits for /up. Sets $base.
+# own scratch data, and waits for /up. Sets $base. bin/dev prepares the
+# databases in a new data folder itself (M15: DEVELOPMENT.md's scratch
+# workspace, DATUM_DATA=<new folder> bin/dev, is this).
 start_server() {
-  mkdir -p "$scratch/live"
-  live_env bin/rails db:prepare >/dev/null
+  mkdir -p "$live_data"
   port="$(ruby -rsocket -e 'puts TCPServer.new("127.0.0.1", 0).addr[1]')"
   base="http://127.0.0.1:$port"
-  live_env bin/rails server -b 127.0.0.1 -p "$port" -P "$scratch/server.pid" >"$scratch/server.log" 2>&1 &
+  live_env PORT="$port" bin/dev -b 127.0.0.1 -P "$scratch/server-$port.pid" >"$scratch/server.log" 2>&1 &
   server_pid=$!
   tries=0
   until curl -fs -o /dev/null "$base/up"; do
@@ -36,10 +39,18 @@ start_server() {
   done
 }
 
+# Stops the server: Puma itself (its pid file; M15: bin/rails leaves it
+# running when only its own process is stopped) and the command that ran it.
 stop_server() {
   [ -n "$server_pid" ] || return 0
+  puma_pid="$(cat "$scratch/server-$port.pid" 2>/dev/null || true)"
+  [ -z "$puma_pid" ] || kill "$puma_pid" 2>/dev/null || true
   kill "$server_pid" 2>/dev/null || true
   wait "$server_pid" 2>/dev/null || true
+  tries=0
+  while [ -n "$puma_pid" ] && kill -0 "$puma_pid" 2>/dev/null && [ "$tries" -lt 100 ]; do
+    tries=$((tries + 1)); sleep 0.1
+  done
   server_pid=""
 }
 
@@ -76,14 +87,61 @@ meta_token() {
   echo "$token"
 }
 
-# expect ACTUAL EXPECTED DESCRIPTION
+# with_limit SECONDS COMMAND...: runs the command (and whatever it starts, in a
+# process group of its own), and stops it all after SECONDS, exiting 124 with
+# a sentence, so a hung browser or test worker can never stall a run. It
+# returns only once every process of the group is gone (TERM, then KILL).
+# Ruby, as macOS has no timeout(1).
+with_limit() {
+  ruby -e '
+    limit = Integer(ARGV.shift)
+    pid = Process.spawn(*ARGV, pgroup: true)
+    waiter = Process.detach(pid)
+    # The group is gone once no live process is left in it. macOS answers
+    # EPERM for a group whose only members are zombies; these are our own
+    # processes, so that too means nothing live is left.
+    gone = lambda do |seconds|
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+      loop do
+        begin
+          Process.kill(0, -pid)
+        rescue Errno::ESRCH, Errno::EPERM
+          return true
+        end
+        return false if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        sleep 0.05
+      end
+    end
+    stop = lambda do |signal|
+      Process.kill(signal, -pid) rescue nil
+      Process.kill("KILL", -pid) rescue nil unless gone.call(5)
+      waiter.join(5)
+      gone.call(5)
+    end
+    %w[TERM INT].each { |signal| trap(signal) { Thread.new { stop.call(signal) }.join; exit 128 + Signal.list[signal] } }
+    exit(waiter.value.exitstatus || 1) if waiter.join(limit)
+    warn "accept: #{ARGV.join(" ")} ran past #{limit} seconds and was stopped."
+    stop.call("TERM")
+    exit 124' "$@"
+}
+
+# expect ACTUAL EXPECTED DESCRIPTION. Exactly three arguments and a
+# description, or it fails: arguments that a shell split or shifted (bash 3.2
+# once split a JSON body this way) must never print "ok:".
 expect() {
+  [ $# -eq 3 ] && [ -n "$3" ] || fail "expect takes ACTUAL EXPECTED DESCRIPTION; it got $# arguments: $*"
   [ "$1" = "$2" ] || fail "$3: expected \"$2\", got \"$1\""
   echo "ok: $3"
 }
 
 cleanup() {
   [ -z "${hook_pid:-}" ] || kill "$hook_pid" 2>/dev/null || true
+  [ -z "${writer_pid:-}" ] || kill "$writer_pid" 2>/dev/null || true
+  if [ -n "${system_pid:-}" ]; then
+    pkill -P "$system_pid" 2>/dev/null || true
+    kill "$system_pid" 2>/dev/null || true
+    wait "$system_pid" 2>/dev/null || true
+  fi
   stop_server
   rm -r "$scratch"
 }
@@ -95,8 +153,9 @@ trap cleanup EXIT
 export RAILS_ENV=test DATUM_DATA="$scratch/data"
 mkdir -p "$DATUM_DATA"
 
-# A clean clone has no gems yet.
-bundle check >/dev/null 2>&1 || bundle install
+# A clean clone has no gems yet: bin/setup installs them and prepares the
+# scratch databases (M15: the command docs/DEVELOPMENT.md gives).
+bin/setup --skip-server
 
 # System tests run headless Chrome. Use a system Chromium and its driver when
 # present, so Selenium does not download one; otherwise Selenium finds Chrome.
@@ -108,8 +167,17 @@ echo "== gate"
 bin/rubocop
 bin/brakeman --quiet --no-pager
 bin/rails db:test:prepare
+# M15: the browser tests wait on Chrome, not the processor, so they run
+# beside the unit tests and the live checks, in a data folder of their own;
+# their report is printed, and decides, at the end. They take about four
+# minutes here and longer on a slow runner: past SYSTEM_LIMIT seconds they are
+# stopped and the run fails, rather than hanging (PR #34's hung worker).
+SYSTEM_LIMIT=900
+system_data="$scratch/system"
+mkdir -p "$system_data"
+( export DATUM_DATA="$system_data" && bin/rails db:test:prepare >/dev/null && with_limit "$SYSTEM_LIMIT" bin/rails test:system ) >"$scratch/system.log" 2>&1 &
+system_pid=$!
 bin/rails test
-bin/rails test:system
 bin/datum version
 
 echo "== live checks"
@@ -208,20 +276,26 @@ name="$(json_value fields 0 key)"
 
 for row in "Roof 1200 $open" "Fence 450.5 $done_id" "Gate 80 $open"; do
   set -- $row
-  expect "$(json POST "/pages/$table_id/rows" "{\"values\":{\"$name\":\"$1\",\"$price\":$2,\"$status\":\"$3\"}}")" \
+  got=$(json POST "/pages/$table_id/rows" "{\"values\":{\"$name\":\"$1\",\"$price\":$2,\"$status\":\"$3\"}}")
+  expect "$got" \
     "201 " "the owner adds the row $1 through JSON"
 done
 gate_id="$(json_value row id)"
 
-expect "$(rows --data-urlencode "sorts=[{\"field\":\"$price\",\"direction\":\"desc\"}]")" "Roof,Fence,Gate 3" \
+got=$(rows --data-urlencode "sorts=[{\"field\":\"$price\",\"direction\":\"desc\"}]")
+expect "$got" "Roof,Fence,Gate 3" \
   "the rows read back sorted by price, highest first"
-expect "$(rows --data-urlencode "filters=[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}]" \
-  --data-urlencode "sorts=[{\"field\":\"$price\"}]")" "Gate,Roof 2" "the open rows read back sorted by price"
-expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"95.5\"}}")" "200 " "the owner changes one cell"
+got=$(rows --data-urlencode "filters=[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}]" \
+  --data-urlencode "sorts=[{\"field\":\"$price\"}]")
+expect "$got" "Gate,Roof 2" "the open rows read back sorted by price"
+got=$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"95.5\"}}")
+expect "$got" "200 " "the owner changes one cell"
 expect "$(json_value row values "$price")" "95.5" "the changed cell reads back"
-expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"lots\"}}")" "422 " "a bad value is refused"
+got=$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"lots\"}}")
+expect "$got" "422 " "a bad value is refused"
 expect "$(json_value errors 0)" "Price is not a number: write it like 1234.5 or 1,234.5." "the refusal is a sentence naming the field"
-expect "$(request GET "/pages/$table_id/rows.json" -G --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"; DROP TABLE pages\"}]")" \
+got=$(request GET "/pages/$table_id/rows.json" -G --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"; DROP TABLE pages\"}]")
+expect "$got" \
   "422 " "a filter with an operator Price does not have is refused"
 
 expect "$(request DELETE /session -H "X-CSRF-Token: $csrf")" "303 $base/session/new" "the owner signs out"
@@ -229,8 +303,10 @@ expect "$(sign_in "$viewer_email" "$password")" "302 $base/" "the viewer signs i
 request GET / >/dev/null
 csrf="$(meta_token)"
 expect "$(rows)" "Roof,Fence,Gate 3" "the viewer reads the rows"
-expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"1\"}}")" "404 " "the viewer's write is refused"
-expect "$(rows --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"=\",\"value\":95.5}]")" "Gate 1" \
+got=$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"1\"}}")
+expect "$got" "404 " "the viewer's write is refused"
+got=$(rows --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"=\",\"value\":95.5}]")
+expect "$got" "Gate 1" \
   "the viewer's write changed nothing"
 
 # M9: sharing. The owner restricts a page to themselves; an editor gets 404
@@ -284,7 +360,7 @@ jar="$visitor_jar"
 expect "$(request GET "$link_path")" "200 " "signed out, the public link opens the page"
 grep -q "Private plans" "$scratch/body.html" || fail "the public page does not show its title"
 grep -q 'name="robots" content="noindex' "$scratch/body.html" || fail "the public page is not marked noindex"
-! grep -q "${link_path#/public?token=}" "$scratch/server.log" || fail "the raw token is in the server log"
+! grep -qF -e "${link_path#/public?token=}" "$scratch/server.log" || fail "the raw token is in the server log"
 echo "ok: the raw token is not in the server log"
 jar="$owner_jar"
 expect "$(request DELETE "/pages/$private_id/public_link" -H "X-CSRF-Token: $owner_csrf")" \
@@ -321,7 +397,8 @@ expect "$(request GET "/notifications/$notification")" "302 $base/pages/$gate_id
 
 jar="$editor_jar"
 csrf="$editor_csrf"
-expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"120\"}}")" "200 " "the editor changes a cell"
+got=$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"120\"}}")
+expect "$got" "200 " "the editor changes a cell"
 request GET "/pages/$gate_id/activity" >/dev/null
 grep -q "Editor changed Price from 95.50 to 120.00" "$scratch/body.html" \
   || fail "the row's activity does not say \"Editor changed Price from 95.50 to 120.00\""
@@ -345,11 +422,13 @@ expect "$(request DELETE /session -H "X-CSRF-Token: $csrf")" "303 $base/session/
 expect "$(sign_in "$email" "$password")" "302 $base/" "the owner signs in for views"
 request GET / >/dev/null
 csrf="$(meta_token)"
-expect "$(json POST "/pages/$table_id/views" "{\"view\":{\"name\":\"Open by price\",\"filters\":[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}],\"sorts\":[{\"field\":\"$price\",\"direction\":\"desc\"}]}}")" \
+got=$(json POST "/pages/$table_id/views" "{\"view\":{\"name\":\"Open by price\",\"filters\":[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}],\"sorts\":[{\"field\":\"$price\",\"direction\":\"desc\"}]}}")
+expect "$got" \
   "201 " "the owner saves a view with a filter and a sort"
 view_id="$(json_value view id)"
 expect "$(rows --data-urlencode "view=$view_id")" "Roof,Gate 2" "the rows read back through the view, filtered and sorted"
-expect "$(json PATCH "/pages/$table_id/views/$view_id" "{\"view\":{\"filters\":[{\"field\":\"$price\",\"op\":\"contains\",\"value\":\"1\"}]}}")" \
+got=$(json PATCH "/pages/$table_id/views/$view_id" "{\"view\":{\"filters\":[{\"field\":\"$price\",\"op\":\"contains\",\"value\":\"1\"}]}}")
+expect "$got" \
   "422 " "a view filter with an operator Price does not have is refused"
 expect "$(request GET "/pages/$table_id/views/$view_id")" "200 " "the view has a page of its own"
 
@@ -374,7 +453,8 @@ grep -q "action=\"/pages/$table_id/views/$form_id/submission\"" "$scratch/body.h
 expect "$(request POST "/pages/$table_id/views/$form_id/submission" -H "X-CSRF-Token: $csrf" \
   --data-urlencode "values[$name]=Porch" --data-urlencode "values[$price]=300")" \
   "303 $base/pages/$table_id/views/$form_id?sent=1" "the owner sends the form"
-expect "$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Porch\"}]")" "Porch 1" "the sent row reads back"
+got=$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Porch\"}]")
+expect "$got" "Porch 1" "the sent row reads back"
 porch_id="$(json_value rows 0 id)"
 request GET "/pages/$porch_id/activity" >/dev/null
 grep -q "Owner set Name to Porch" "$scratch/body.html" || fail "the sent row is not logged as the owner's"
@@ -390,7 +470,7 @@ owner_form_jar="$jar"
 jar="$scratch/form_visitor.txt"
 expect "$(request GET "$form_path")" "200 " "signed out, the form's link opens the form"
 grep -q 'name="robots" content="noindex' "$scratch/body.html" || fail "the public form is not marked noindex"
-! grep -q "Owner\|Viewer\|Editor" "$scratch/body.html" || fail "the public form names a member"
+! grep -Eq "Owner|Viewer|Editor" "$scratch/body.html" || fail "the public form names a member"
 echo "ok: the public form names no member"
 expect "$(request POST "$form_path" --data-urlencode "values[$name]=Leak" --data-urlencode "values[$price]=90")" \
   "303 $base/public/form?sent=1&token=${form_path#/public/form?token=}" "signed out, the public sends the form without a session or CSRF token"
@@ -398,10 +478,11 @@ expect "$(request POST "$form_path" --data-urlencode "values[$name]=Leak 2" --da
   "422 " "a bad value on the public form is refused"
 grep -q "Price is not a number: write it like 1234.5 or 1,234.5." "$scratch/body.html" || fail "the refusal is not a sentence beside the field"
 echo "ok: the refusal is a sentence beside the field"
-! grep -q "${form_path#/public/form?token=}" "$scratch/server.log" || fail "the form's raw token is in the server log"
+! grep -qF -e "${form_path#/public/form?token=}" "$scratch/server.log" || fail "the form's raw token is in the server log"
 echo "ok: the form's raw token is not in the server log"
 jar="$owner_form_jar"
-expect "$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Leak\"}]")" "Leak 1" "the public's row reads back"
+got=$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Leak\"}]")
+expect "$got" "Leak 1" "the public's row reads back"
 leak_id="$(json_value rows 0 id)"
 request GET "/pages/$leak_id/activity" >/dev/null
 grep -q "Public form: Requests set Name to Leak" "$scratch/body.html" || fail "the public's row is not logged as the form"
@@ -444,7 +525,8 @@ new_table() {
 
 # add_field TABLE JSON DESCRIPTION: adds a field through the grid's JSON and prints its key.
 add_field() {
-  expect "$(json POST "/pages/$1/fields" "{\"field\":$2}")" "201 " "$3" >&2
+  got=$(json POST "/pages/$1/fields" "{\"field\":$2}")
+  expect "$got" "201 " "$3" >&2
   json_value field key
 }
 
@@ -476,12 +558,14 @@ billed="$(add_field "$customers_id" "{\"name\":\"Billed\",\"type\":\"rollup\",\"
 
 request GET "/pages/$customers_id/rows.json" >/dev/null
 customer_name="$(json_value fields 0 key)"
-expect "$(json POST "/pages/$customers_id/rows" "{\"values\":{\"$customer_name\":\"Acme Builders\",\"$phone\":\"555 0100\"}}")" \
+got=$(json POST "/pages/$customers_id/rows" "{\"values\":{\"$customer_name\":\"Acme Builders\",\"$phone\":\"555 0100\"}}")
+expect "$got" \
   "201 " "the owner adds the customer Acme Builders"
 acme_id="$(json_value row id)"
 request GET "/pages/$jobs_id/rows.json" >/dev/null
 job_name="$(json_value fields 0 key)"
-expect "$(json POST "/pages/$jobs_id/rows" "{\"values\":{\"$job_name\":\"Deck\",\"$job_price\":\"12.50\",\"$qty\":\"4\",\"$customer\":[$acme_id]}}")" \
+got=$(json POST "/pages/$jobs_id/rows" "{\"values\":{\"$job_name\":\"Deck\",\"$job_price\":\"12.50\",\"$qty\":\"4\",\"$customer\":[$acme_id]}}")
+expect "$got" \
   "201 " "the owner adds the job Deck, linked to Acme Builders"
 deck_id="$(json_value row id)"
 
@@ -493,7 +577,8 @@ expect "$(cell "$jobs_id" Deck "$customer_phone")" '["555 0100"]' "the lookup sh
 expect "$(cell "$jobs_id" Deck "$total")" "50" "the formula reads 50"
 expect "$(cell "$customers_id" "Acme Builders" "$billed")" "50" "the rollup reads 50"
 
-expect "$(json PATCH "/pages/$deck_id/values" "{\"values\":{\"$qty\":\"6\"}}")" "200 " "the owner changes Qty to 6"
+got=$(json PATCH "/pages/$deck_id/values" "{\"values\":{\"$qty\":\"6\"}}")
+expect "$got" "200 " "the owner changes Qty to 6"
 expect "$(json_value row values "$total")" "75" "the write answers the job's new total"
 expect "$(cell "$jobs_id" Deck "$total")" "75" "the formula now reads 75"
 expect "$(cell "$customers_id" "Acme Builders" "$billed")" "75" "the customer's rollup now reads 75"
@@ -526,22 +611,26 @@ plan_name="$(json_value fields 0 key)"
 for row in "Roof $stage_open 2026-11-10" "Fence $stage_done 2026-11-29" "Gate $stage_done"; do
   set -- $row
   values="\"$plan_name\":\"$1\",\"$stage\":\"$2\"${3:+,\"$due\":\"$3\"}"
-  expect "$(json POST "/pages/$plan_id/rows" "{\"values\":{$values}}")" "201 " "the owner adds $1"
+  got=$(json POST "/pages/$plan_id/rows" "{\"values\":{$values}}")
+  expect "$got" "201 " "the owner adds $1"
 done
 plan_gate="$(json_value row id)"
 columns() {
   request GET "/pages/$plan_id/views/$1/board.json" >/dev/null
   ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["columns"].map { "#{_1["name"]} #{_1["count"]}" }.join(", ")' "$scratch/body.html"
 }
-expect "$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"board\",\"group_by\":{\"field\":\"$stage\",\"direction\":\"asc\"}}}")" \
+got=$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"board\",\"group_by\":{\"field\":\"$stage\",\"direction\":\"asc\"}}}")
+expect "$got" \
   "201 " "the owner adds a board grouped by Stage"
 board_id="$(json_value view id)"
 expect "$(columns "$board_id")" "Open 1, Done 2, No value 0" "the board's columns read back with their counts"
-expect "$(json PATCH "/pages/$plan_gate/values" "{\"values\":{\"$stage\":\"$stage_open\"},\"expected\":{\"$stage\":\"$stage_done\"}}")" \
+got=$(json PATCH "/pages/$plan_gate/values" "{\"values\":{\"$stage\":\"$stage_open\"},\"expected\":{\"$stage\":\"$stage_done\"}}")
+expect "$got" \
   "200 " "the owner moves Gate to Open through the endpoint the drag uses"
 expect "$(json_value row values "$stage")" "$stage_open" "the moved card's value reads back"
 expect "$(columns "$board_id")" "Open 2, Done 1, No value 0" "the counts follow the move"
-expect "$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"calendar\",\"date_field\":\"$due\"}}")" \
+got=$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"calendar\",\"date_field\":\"$due\"}}")
+expect "$got" \
   "201 " "the owner adds a calendar by Due"
 calendar_id="$(json_value view id)"
 request GET "/pages/$plan_id/views/$calendar_id/calendar.json" -G --data-urlencode "from=2026-11-01" --data-urlencode "to=2026-12-01" >/dev/null
@@ -653,12 +742,13 @@ expect "$(api POST /mcp '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 expect "$(api POST /mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')" "200" "MCP tools/list"
 expect "$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["result"]["tools"].map { _1["name"] }.join(",")' "$scratch/body.html")" \
   "list_pages,read_page,read_table,list_rows,read_row,create_row,update_row,add_comment,search" "MCP lists the nine tools"
-expect "$(api POST /mcp "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"read_row\",\"arguments\":{\"id\":$ann_id}}}")" \
+got=$(api POST /mcp "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"read_row\",\"arguments\":{\"id\":$ann_id}}}")
+expect "$got" \
   "200" "MCP calls read_row"
 expect "$(json_value result structuredContent data title)" "Ann" "the tool reads the row"
 expect "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Content-Type: application/json" --data '{"jsonrpc":"2.0","id":4,"method":"tools/list"}' "$base/mcp")" \
   "401" "MCP without a token answers 401"
-! grep -q "$agent_token" "$scratch/server.log" || fail "the agent's token is in the server log"
+! grep -qF -e "$agent_token" "$scratch/server.log" || fail "the agent's token is in the server log"
 echo "ok: the agent's token is not in the server log"
 
 # M14: the installable web app, signed out (a browser fetches the manifest
@@ -673,7 +763,7 @@ for icon in $(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["icons"].map {
   case "$(served "$icon")" in "200 image/"*) echo "ok: the icon $icon is served" ;; *) fail "the icon $icon: got \"$(served "$icon")\"" ;; esac
 done
 case "$(served /service-worker.js)" in "200 text/javascript"*) echo "ok: the service worker is served as JavaScript" ;; *) fail "the service worker: got \"$(served /service-worker.js)\"" ;; esac
-grep -q 'cache.put\|\.put(' "$scratch/served" && fail "the service worker stores answers as they pass"
+grep -Eq 'cache\.put|\.put\(' "$scratch/served" && fail "the service worker stores answers as they pass"
 offline_files="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])[/OFFLINE_FILES = (\[.*?\])/, 1])' "$scratch/served")"
 [ -n "$offline_files" ] || fail "the service worker lists no offline files"
 for file in $offline_files; do
@@ -749,10 +839,10 @@ grep -q "<mark>quartzite</mark>" "$scratch/body.html" || fail "the owner's resul
 echo "ok: the owner finds the restricted page, with a snippet"
 jar="$editor_jar"
 expect "$(request GET /search -G --data-urlencode "q=quartz")" "200 " "the editor searches for quartz"
-! grep -q "Vault notes\|quartzite\|/pages/$vault_id" "$scratch/body.html" || fail "the editor's search shows the restricted page"
+! grep -Eq "Vault notes|quartzite|/pages/$vault_id" "$scratch/body.html" || fail "the editor's search shows the restricted page"
 grep -q "Nothing found" "$scratch/body.html" || fail "the editor's search does not say nothing was found"
 expect "$(request GET /search -G --data-urlencode "q=quartz" --data-urlencode "frame=1")" "200 " "and in the header's box"
-! grep -q "Vault notes\|quartzite" "$scratch/body.html" || fail "the editor's header search shows the restricted page"
+! grep -Eq "Vault notes|quartzite" "$scratch/body.html" || fail "the editor's header search shows the restricted page"
 echo "ok: the editor finds nothing"
 jar="$owner_jar"
 
@@ -836,6 +926,192 @@ rules_api GET "/api/v1/rows/$porch" >/dev/null
 expect "$(json_value data values "$rule_count")" "2" "Count holds the last write before the stop"
 jar="$scratch/cookies.txt"
 
+# M15: the v1 walk-through. The Jobs tracker (docs/PLAN.md §8) built through
+# the API with the agent's token: four tables, their links, a lookup, two
+# rollups, two formulas, a board, a calendar and a public request form, then
+# rows, and a rule that tells the owner when a job is done; the computed
+# values, the board's columns, the calendar's month, a form sent by the
+# public, the rule's notification, a search hit and a CSV export are read
+# back; a viewer agent and a stranger are refused. Then a backup taken while rows
+# are written restores into a new folder, and a second server started on it
+# reads every row there when the backup began.
+
+# api_table TITLE: a table added through the API; prints its id.
+api_table() {
+  got=$(api POST /api/v1/pages "{\"title\":\"$1\",\"kind\":\"table\"}")
+  [ "$got" = 201 ] || fail "adding the table $1: $(cat "$scratch/body.html")"
+  json_value data id
+}
+# api_field TABLE JSON: a field added through the API; prints its key.
+api_field() {
+  [ "$(api POST "/api/v1/tables/$1/fields" "$2")" = 201 ] || fail "adding the field $2: $(cat "$scratch/body.html")"
+  json_value data key
+}
+# field_key TABLE NAME: a field's key, by its name.
+field_key() {
+  api GET "/api/v1/tables/$1" >/dev/null
+  ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["data"]["fields"].find { _1["name"] == ARGV[1] }&.fetch("key")' "$scratch/body.html" "$2"
+}
+# api_rows TABLE JSON: rows added through the API; prints their ids.
+api_rows() {
+  got=$(api POST "/api/v1/tables/$1/rows" "{\"rows\":$2}")
+  [ "$got" = 201 ] || fail "adding rows to $1: $(cat "$scratch/body.html")"
+  ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["data"].map { _1["id"] }.join(" ")' "$scratch/body.html"
+}
+# value ROW NAME: a row's value of the field named NAME, as JSON.
+value() {
+  api GET "/api/v1/rows/$1" >/dev/null
+  ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0])); key = b["fields"].find { _1["name"] == ARGV[1] }["key"]; puts JSON.generate(b["data"]["values"][key])' "$scratch/body.html" "$2"
+}
+# titles: the titles and the total of the last list answered.
+titles() { ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0])); puts "#{b["data"].map { _1["title"] }.join(",")} #{b["total"]}"' "$scratch/body.html"; }
+
+w_customers="$(api_table Customers)" w_jobs="$(api_table Jobs)" w_tasks="$(api_table Tasks)" w_materials="$(api_table Materials)"
+echo "ok: the agent adds the tables Customers, Jobs, Tasks and Materials"
+w_phone="$(api_field "$w_customers" '{"name":"Phone","type":"phone"}')"
+api_field "$w_jobs" '{"name":"Status","type":"single_select","options":{"choices":["Requested","Scheduled","In progress","Done"]}}' >/dev/null
+api_field "$w_jobs" '{"name":"Start","type":"date"}' >/dev/null
+w_price="$(api_field "$w_jobs" '{"name":"Price","type":"currency"}')"
+w_customer="$(api_field "$w_jobs" "{\"name\":\"Customer\",\"type\":\"link\",\"options\":{\"table\":$w_customers,\"many\":false}}")"
+api_field "$w_tasks" "{\"name\":\"Job\",\"type\":\"link\",\"options\":{\"table\":$w_jobs,\"many\":false}}" >/dev/null
+api_field "$w_tasks" '{"name":"Done","type":"checkbox"}' >/dev/null
+api_field "$w_materials" "{\"name\":\"Job\",\"type\":\"link\",\"options\":{\"table\":$w_jobs,\"many\":false}}" >/dev/null
+api_field "$w_materials" '{"name":"Qty","type":"number"}' >/dev/null
+api_field "$w_materials" '{"name":"Unit cost","type":"currency"}' >/dev/null
+w_cost="$(api_field "$w_materials" '{"name":"Cost","type":"formula","options":{"formula":"{Qty} * {Unit cost}"}}')"
+echo "ok: the agent adds the typed fields, three links and the formula Cost = {Qty} * {Unit cost}"
+api_field "$w_jobs" "{\"name\":\"Customer phone\",\"type\":\"lookup\",\"options\":{\"link\":\"$w_customer\",\"field\":\"$w_phone\"}}" >/dev/null
+api_field "$w_jobs" "{\"name\":\"Material cost\",\"type\":\"rollup\",\"options\":{\"link\":\"$(field_key "$w_jobs" Materials)\",\"field\":\"$w_cost\",\"function\":\"sum\"}}" >/dev/null
+api_field "$w_jobs" '{"name":"Margin","type":"formula","options":{"formula":"{Price} - {Material cost}"}}' >/dev/null
+api_field "$w_customers" "{\"name\":\"Job total\",\"type\":\"rollup\",\"options\":{\"link\":\"$(field_key "$w_customers" Jobs)\",\"field\":\"$w_price\",\"function\":\"sum\"}}" >/dev/null
+echo "ok: the agent adds the customer's phone looked up on Jobs, material cost and job totals rolled up, and Margin = {Price} - {Material cost}"
+
+expect "$(api POST "/api/v1/tables/$w_jobs/views" '{"layout":"board","name":"Jobs by status","group_by":{"field":"Status"}}')" "201" "the agent adds a board of Jobs by status"
+w_board="$(json_value data id)"
+expect "$(api POST "/api/v1/tables/$w_jobs/views" '{"layout":"calendar","name":"Calendar","date_field":"Start"}')" "201" "the agent adds a calendar of Jobs by start"
+w_calendar="$(json_value data id)"
+expect "$(api POST "/api/v1/tables/$w_jobs/views" '{"layout":"form","name":"Job request"}')" "201" "the agent adds a request form"
+w_form="$(json_value data id)"
+expect "$(api PATCH "/api/v1/views/$w_form" '{"form":{"field":{"key":"Name","label":"What needs doing?","required":true}}}')" "200" "the agent words the form's first question"
+expect "$(api POST "/api/v1/views/$w_form/form_link")" "201" "the agent switches on the form's public link"
+w_form_path="$(json_value data url)"
+w_form_path="${w_form_path#"$base"}"
+# The rule: rules have no API in v1, so the owner adds it on the rule screen
+# (the M12 checks' add_rule, with the owner's session from them).
+jar="$scratch/m12-owner.txt"
+rules_table="$w_jobs"
+add_rule "Tell the owner when a job is done" trigger=changed "watch_field=$(field_key "$w_jobs" Status)" op=is value=Done \
+  action=notify "notify=$owner_choice" "message={Name} is done, says the walk-through" >/dev/null
+jar="$scratch/cookies.txt"
+
+set -- $(api_rows "$w_customers" "[{\"values\":{\"Name\":\"Ada Quillfeather\",\"Phone\":\"555-0100\"}},{\"values\":{\"Name\":\"Bram Bramblewick\",\"Phone\":\"555-0101\"}}]")
+w_ada="$1" w_bram="$2"
+set -- $(api_rows "$w_jobs" "[{\"values\":{\"Name\":\"Deck repair\",\"Status\":\"Scheduled\",\"Start\":\"2026-11-10\",\"Price\":2400,\"Customer\":[$w_ada]}},
+  {\"values\":{\"Name\":\"Fence install\",\"Status\":\"In progress\",\"Start\":\"2026-11-20\",\"Price\":3000,\"Customer\":[$w_ada]}},
+  {\"values\":{\"Name\":\"Gutter cleaning\",\"Status\":\"Requested\",\"Start\":\"2026-12-05\",\"Price\":300,\"Customer\":[$w_bram]}}]")
+w_deck="$1" w_fence="$2"
+set -- $(api_rows "$w_materials" "[{\"values\":{\"Name\":\"Boards\",\"Job\":[$w_deck],\"Qty\":20,\"Unit cost\":14.5}},
+  {\"values\":{\"Name\":\"Screws\",\"Job\":[$w_deck],\"Qty\":2,\"Unit cost\":32}},{\"values\":{\"Name\":\"Pickets\",\"Job\":[$w_fence],\"Qty\":100,\"Unit cost\":4.8}}]")
+w_boards="$1"
+api_rows "$w_tasks" "[{\"values\":{\"Name\":\"Measure the deck\",\"Job\":[$w_deck]}},{\"values\":{\"Name\":\"Set the posts\",\"Job\":[$w_fence],\"Done\":true}}]" >/dev/null
+echo "ok: the agent adds 2 customers, 3 jobs, 3 materials and 2 tasks"
+
+expect "$(value "$w_boards" Cost)" "290" "Boards cost 20 × 14.50 = 290"
+expect "$(value "$w_deck" "Material cost")" "354" "Deck repair's material cost rolls up to 354"
+expect "$(value "$w_deck" Margin)" "2046" "Deck repair's margin is 2400 - 354 = 2046"
+expect "$(value "$w_fence" Margin)" "2520" "Fence install's margin is 3000 - 480 = 2520"
+expect "$(value "$w_deck" "Customer phone")" '["555-0100"]' "Deck repair looks up its customer's phone"
+expect "$(value "$w_ada" "Job total")" "5400" "Ada's job total rolls up to 5400"
+expect "$(api PATCH "/api/v1/rows/$w_boards" '{"values":{"Qty":30}}')" "200" "the agent changes the boards to 30"
+expect "$(value "$w_deck" Margin)" "1901" "and Deck repair's margin follows: 2400 - 499 = 1901"
+
+api GET "/api/v1/views/$w_board/board" >/dev/null
+expect "$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["data"]["columns"].map { "#{_1["name"]} #{_1["count"]}" }.join(", ")' "$scratch/body.html")" \
+  "Requested 1, Scheduled 1, In progress 1, Done 0, No value 0" "the board's columns read back with their counts"
+api GET "/api/v1/views/$w_calendar/calendar?from=2026-11-01&to=2026-12-01" >/dev/null
+expect "$(titles)" "Deck repair,Fence install 2" "the calendar's November holds Deck repair and Fence install"
+
+jar="$scratch/public.txt"
+expect "$(request POST "$w_form_path" --data-urlencode "values[$(field_key "$w_jobs" Name)]=Leaky gutter")" \
+  "303 $base/public/form?sent=1&token=${w_form_path#/public/form?token=}" "signed out, the public sends a job request"
+jar="$scratch/cookies.txt"
+api GET "/api/v1/tables/$w_jobs/rows?filter=%5B%7B%22field%22%3A%22Name%22%2C%22op%22%3A%22is%22%2C%22value%22%3A%22Leaky%20gutter%22%7D%5D" >/dev/null
+expect "$(titles)" "Leaky gutter 1" "the request is a new job"
+expect "$(api PATCH "/api/v1/rows/$w_deck" '{"values":{"Status":"Done"}}')" "200" "the agent marks Deck repair Done"
+jar="$scratch/m12-owner.txt"
+eventually "the rule tells the owner: Deck repair is done" \
+  sh -c 'curl -s -b "$1" "$2/notifications" | grep -q "Deck repair is done, says the walk-through"' sh "$jar" "$base"
+jar="$scratch/cookies.txt"
+
+expect "$(api GET "/api/v1/search?q=quillfeath")" "200" "the agent searches for quillfeath"
+expect "$(titles)" "Ada Quillfeather 1" "the search finds Ada"
+api GET "/api/v1/tables/$w_materials" >/dev/null
+w_materials_view="$(json_value data views 0 id)"
+expect "$(api GET "/api/v1/views/$w_materials_view/export")" "200" "the agent exports Materials as CSV"
+expect "$(ruby -e 'print File.read(ARGV[0]).dump' "$scratch/body.html")" \
+  '"\uFEFFName,Job,Qty,Unit cost,Cost\nBoards,Deck repair,30,14.50,435\nScrews,Deck repair,2,32.00,64\nPickets,Fence install,100,4.80,480\n"' \
+  "the CSV holds the materials with their jobs and costs"
+
+reader_token="$(live_env bin/datum agent add --name "Reader bot" --owner "$email" --role viewer 2>/dev/null)" || fail "bin/datum agent add did not add the viewer agent"
+# as_reader METHOD PATH [JSON]: api, with the viewer agent's token.
+as_reader() {
+  own_token="$agent_token" agent_token="$reader_token"
+  api "$@"
+  agent_token="$own_token"
+}
+expect "$(as_reader GET "/api/v1/rows/$w_deck")" "200" "a viewer agent reads a job"
+expect "$(as_reader PATCH "/api/v1/rows/$w_deck" '{"values":{"Price":1}}')" "404" "but cannot change it"
+expect "$(as_reader POST "/api/v1/tables/$w_jobs/views" '{"layout":"grid"}')" "404" "nor add a view"
+expect "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/v1/tables/$w_jobs")" "401" "a stranger without a token gets 401"
+expect "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer datum_not_a_token" "$base/api/v1/tables/$w_jobs")" "401" "and with a made-up token"
+expect "$(api DELETE "/api/v1/views/$w_form/form_link")" "200" "the agent switches the form's link off"
+expect "$(curl -s -o /dev/null -w '%{http_code}' "$base$w_form_path")" "404" "and a stranger holding it gets 404"
+expect "$(value "$w_deck" Price)" "2400" "nothing the refused requests sent was written"
+
+# Backup and restore: rows written in a loop while bin/datum backup runs.
+w_log="$(api_table "Backup log")"
+writer_token="$(live_env bin/datum agent add --name "Writer bot" --owner "$email" --role editor 2>/dev/null)" || fail "bin/datum agent add did not add the writer"
+( i=0
+  while [ ! -f "$scratch/stop-writing" ]; do
+    curl -s -o /dev/null -X POST -H "Authorization: Bearer $writer_token" -H "Content-Type: application/json" \
+      --data "{\"values\":{\"Name\":\"Entry $i\"}}" "$base/api/v1/tables/$w_log/rows"
+    i=$((i + 1))
+    sleep 0.1 # under the token's rate limit, so it is still writing when the backup runs
+  done ) &
+writer_pid=$!
+tries=0
+until api GET "/api/v1/tables/$w_log/rows?limit=1" >/dev/null && [ "$(json_value total)" -ge 20 ]; do
+  tries=$((tries + 1)); [ "$tries" -lt 100 ] || fail "the writer added no rows"; sleep 0.1
+done
+api GET "/api/v1/tables/$w_log/rows?limit=1" >/dev/null
+at_start="$(json_value total)"
+live_env bin/datum backup "$scratch/backup" >/dev/null || fail "bin/datum backup failed"
+echo "ok: bin/datum backup copies the data while rows are being written ($at_start rows when it began)"
+touch "$scratch/stop-writing"
+wait "$writer_pid" 2>/dev/null || true
+! live_env bin/datum restore "$scratch/backup" >/dev/null 2>"$scratch/restore.err" || fail "a restore into the live data folder was not refused"
+grep -q "already holds data" "$scratch/restore.err" || fail "the refusal does not say why: $(cat "$scratch/restore.err")"
+echo "ok: a restore into a folder that holds data is refused"
+env RAILS_ENV=development DATUM_DATA="$scratch/restored" bin/datum restore "$scratch/backup" >/dev/null || fail "bin/datum restore failed"
+echo "ok: bin/datum restore checks the backup's checksums and puts it into a new folder"
 stop_server
+live_data="$scratch/restored"
+start_server
+echo "ok: a second server starts on the restored folder"
+api GET "/api/v1/tables/$w_log/rows?limit=1" >/dev/null
+[ "$(json_value total)" -ge "$at_start" ] || fail "the restored table has $(json_value total) rows, fewer than the $at_start there when the backup began"
+api GET "/api/v1/tables/$w_log/rows?filter=%5B%7B%22field%22%3A%22Name%22%2C%22op%22%3A%22is%22%2C%22value%22%3A%22Entry%20$((at_start - 1))%22%7D%5D" >/dev/null
+expect "$(titles)" "Entry $((at_start - 1)) 1" "the restored data holds every row there when the backup began"
+expect "$(value "$w_deck" Margin)" "1901" "and the walk-through's jobs, with their computed values"
+
+stop_server
+
+echo "== system tests"
+system_status=0
+wait "$system_pid" || system_status=$?
+system_pid=""
+cat "$scratch/system.log"
+[ "$system_status" -ne 124 ] || fail "the system tests did not finish within $SYSTEM_LIMIT seconds"
+[ "$system_status" -eq 0 ] || fail "the system tests failed"
 
 echo "accept: PASS"

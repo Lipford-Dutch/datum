@@ -166,6 +166,28 @@ Rails.application.routes.draw do
   get "exports/download" => "exports/downloads#show", as: :export_download
   resource :search, only: :show
 
+  # M15: the sample workspace (owners only), added and removed whole; and
+  # views through the API: adding one to a table, reading, changing and
+  # deleting it, a board's columns, a calendar's rows, a view as CSV and a
+  # form's public link.
+  resource :demo, only: %i[ show create destroy ]
+  namespace :api, defaults: { format: :json } do
+    namespace :v1 do
+      resources :tables, only: [] do
+        resources :views, only: :create
+      end
+      resources :views, only: %i[ show destroy ] do
+        scope module: :views do
+          resource :board, only: :show
+          resource :calendar, only: :show
+          resource :export, only: :show
+          resource :form_link, only: %i[ create destroy ]
+        end
+      end
+      patch "views/:id" => "views#update", as: nil
+    end
+  end
+
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "rails/health#show", as: :rails_health_check

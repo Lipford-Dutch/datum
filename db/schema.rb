@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_060608) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_064640) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -422,6 +422,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_060608) do
     t.integer "week_start", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "time_zone"
+    t.date "today_on"
+    t.text "demo", default: "{}", null: false
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"

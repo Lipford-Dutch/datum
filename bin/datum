@@ -1,21 +1,37 @@
 #!/usr/bin/env ruby
 # datum's command line. `version` and `help` stay plain Ruby: they must not
 # load Rails, so they answer at once and work without a database. Commands
-# that need the database load Rails themselves.
+# that need the database load Rails themselves; backup and restore load only
+# the gems (M15).
 require_relative "../lib/datum/version"
 
 USAGE = <<~TEXT
   Usage: bin/datum <command>
 
   Commands:
-    version      Print the datum version
-    member add   Add a member: --name N --email E --role owner|editor|viewer,
-                 with the password on standard input
-    agent add    Add an agent for a person and make it an API token:
-                 --name N --owner EMAIL --role owner|editor|viewer
-                 [--token-name T]; prints the token
-    help         Show this help
+    version          Print the datum version
+    member add       Add a member: --name N --email E --role owner|editor|viewer,
+                     with the password on standard input
+    member password  Set a member's password (a lost owner password):
+                     --email E, with the new password on standard input
+    agent add        Add an agent for a person and make it an API token:
+                     --name N --owner EMAIL --role owner|editor|viewer
+                     [--token-name T]; prints the token
+    demo             Add the sample workspace, Jobs tracker [--owner EMAIL]
+    demo remove      Delete the sample workspace for good
+    backup DIR       Copy every database and stored file into DIR (new or
+                     empty), safely while datum runs; DIR - writes a tar
+                     archive to standard output
+    restore DIR      Put a backup back into an empty DATUM_DATA and run the
+                     migrations [--replace: delete what is there first];
+                     DIR - reads a tar archive from standard input
+    help             Show this help
 TEXT
+
+def unknown(group)
+  warn "datum: unknown #{group} command \"#{ARGV[1]}\"\n\n#{USAGE}"
+  exit 2
+end
 
 case ARGV.first
 when nil, "help", "--help", "-h"
@@ -23,21 +39,34 @@ when nil, "help", "--help", "-h"
 when "version", "--version"
   puts "datum #{Datum::VERSION}"
 when "member"
-  if ARGV[1] == "add"
+  # Bundler may start the process again (to switch to the lockfile's version,
+  # as in the Docker image); that must happen before the password is read
+  # from standard input, or the second run reads nothing.
+  require_relative "../config/boot"
+  case ARGV[1]
+  when "add"
     require_relative "../lib/datum/member_add"
     exit Datum::MemberAdd.new(ARGV.drop(2)).run
-  else
-    warn "datum: unknown member command \"#{ARGV[1]}\"\n\n#{USAGE}"
-    exit 2
+  when "password"
+    require_relative "../lib/datum/member_password"
+    exit Datum::MemberPassword.new(ARGV.drop(2)).run
+  else unknown("member")
   end
 when "agent"
-  if ARGV[1] == "add"
-    require_relative "../lib/datum/agent_add"
-    exit Datum::AgentAdd.new(ARGV.drop(2)).run
-  else
-    warn "datum: unknown agent command \"#{ARGV[1]}\"\n\n#{USAGE}"
-    exit 2
-  end
+  unknown("agent") unless ARGV[1] == "add"
+  require_relative "../lib/datum/agent_add"
+  exit Datum::AgentAdd.new(ARGV.drop(2)).run
+when "demo"
+  require_relative "../lib/datum/demo_command"
+  exit Datum::DemoCommand.new(ARGV.drop(1)).run
+when "backup"
+  require_relative "../config/boot"
+  require_relative "../lib/datum/backup"
+  exit Datum::Backup.new(ARGV.drop(1)).run
+when "restore"
+  require_relative "../config/boot"
+  require_relative "../lib/datum/restore"
+  exit Datum::Restore.new(ARGV.drop(1)).run
 else
   warn "datum: unknown command \"#{ARGV.first}\"\n\n#{USAGE}"
   exit 2

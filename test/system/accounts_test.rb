@@ -6,13 +6,13 @@ class AccountsTest < ApplicationSystemTestCase
 
   test "first run at 360px: set up the owner, sign out, sign in again" do
     [ Page, Member ].each(&:delete_all)
-    page.current_window.resize_to(360, 740)
+    viewport(360, 740)
 
     visit root_path
     assert_selector "h1", text: "Set up datum"
     assert_no_selector "#sidebar"
     assert_phone_ready "setup", ready: "h1" # M14: the phone rules, portrait and landscape
-    page.current_window.resize_to(360, 740)
+    viewport(360, 740)
 
     fill_in "Name", with: "Ann Owner"
     fill_in "Email", with: "ann@example.com"
@@ -28,7 +28,7 @@ class AccountsTest < ApplicationSystemTestCase
     assert_no_sideways_scroll
     sign_in_as Member.sole
   ensure
-    page.current_window.resize_to(1280, 800)
+    viewport(1280, 800)
   end
 
   test "after signing out, going back shows the sign-in page, never a private page (M14: shared phones)" do
@@ -59,6 +59,7 @@ class AccountsTest < ApplicationSystemTestCase
     click_on "Copy link"
     assert_selector "button", text: /Copied|Ctrl\+C/
     click_on "Sign out"
+    assert_button "Sign in" # signed out before the link is opened, not while it opens (M15: the macOS run)
 
     visit link
     assert_text "You are invited as viewer"
