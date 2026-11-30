@@ -66,6 +66,7 @@
               <%= hidden_field_tag "field[choices][#{index}][id]", choice["id"], id: nil %>
               <%= label_tag "#{dom_id(field, :choice)}_#{index}", "Choice #{index + 1}" %>
               <%= text_field_tag "field[choices][#{index}][name]", choice["name"], id: "#{dom_id(field, :choice)}_#{index}", class: "input", maxlength: Field::Types::Choices::NAME_MAXIMUM %>
+              <%= render "tables/choice_color", choice: choice, name: "field[choices][#{index}][color]", id: "#{dom_id(field, :choice)}_#{index}_color" %>
             </div>
           <% end %>
           <p class="hint">Renaming a choice keeps it in every row. Clearing a name removes the choice from every row.</p>

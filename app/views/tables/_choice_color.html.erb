@@ -1,0 +1,7 @@
+<%# One choice's color: a select of the eight, its chip beside it showing the one chosen (choice_color_controller.js). %>
+<div class="choice-color" data-controller="choice-color">
+  <%= choice_chip(choice, data: { choice_color_target: "chip" }, aria: { hidden: true }) %>
+  <%= label_tag id, "Color of #{choice["name"]}", class: "visually-hidden" %>
+  <%= select_tag name, options_for_select(choice_color_options, Field::Types::Choices.color(choice)), id: id,
+        class: "input input--short", data: { action: "choice-color#show" } %>
+</div>

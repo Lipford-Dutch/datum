@@ -22,8 +22,9 @@ class Search
   TITLE_WEIGHT = 10.0
 
   # A found page: the page, its table for a row, and a snippet ([before,
-  # match, after], or nil), with the field it came from for a row.
-  Item = Data.define(:page, :table, :snippet, :field)
+  # match, after], or nil), with the field it came from for a row. choices:
+  # when that field is a select, the row's choices, drawn as chips.
+  Item = Data.define(:page, :table, :snippet, :field, :choices)
   # One group: its items in rank order, how many there are in all, and where they start.
   Group = Data.define(:items, :total, :offset) do
     def more? = offset + items.size < total
@@ -98,8 +99,8 @@ class Search
       ids.filter_map do |id|
         page = pages[id] or next
         table = tables[page.parent_id] if page.row?
-        field, snippet = snippet_for(page, table, terms)
-        Item.new(page: page, table: table, snippet: snippet, field: field)
+        field, snippet, choices = snippet_for(page, table, terms)
+        Item.new(page: page, table: table, snippet: snippet, field: field&.name, choices: choices)
       end
     end
 
@@ -107,7 +108,9 @@ class Search
     def snippet_for(page, table, terms)
       if table
         Search::Text.values(page, table.fields.to_a).each do |field, text|
-          snippet = Search::Snippet.around(text, terms) and return [ field.name, snippet ]
+          next unless (snippet = Search::Snippet.around(text, terms))
+
+          return [ field, snippet, (field.value_type.chosen(field.value_type.read(page)) if field.value_type.is_a?(Field::Types::Choices)) ]
         end
       end
       [ nil, Search::Snippet.around(Search::Text.body(page.rich_text_body), terms) ]

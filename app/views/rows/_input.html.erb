@@ -35,7 +35,7 @@
     <% type.choices.each do |choice| %>
       <div class="field--check">
         <%= check_box_tag "#{name}[]", choice["id"], chosen.include?(choice["id"]) || chosen.include?(choice["name"]), id: "#{id}_#{choice["id"]}" %>
-        <%= label_tag "#{id}_#{choice["id"]}", choice["name"] %>
+        <%= label_tag "#{id}_#{choice["id"]}", choice_chip(choice) %>
       </div>
     <% end %>
     <% if type.choices.empty? %><p class="hint">This field has no choices yet.</p><% end %>

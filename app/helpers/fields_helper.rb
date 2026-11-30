@@ -24,6 +24,18 @@ module FieldsHelper
     types.map { [ Field.type_class(it).label, it ] }
   end
 
+  # A select option as a chip in its choice's color (DESIGN.md §6).
+  def choice_chip(choice, **attributes)
+    tag.span(choice["name"], **attributes, class: [ "chip chip--option chip--#{Field::Types::Choices.color(choice)}", attributes[:class] ])
+  end
+
+  # The choices a select value holds, as chips.
+  def choice_chips(field, value)
+    safe_join(field.value_type.chosen(value).map { choice_chip(it) }, " ")
+  end
+
+  # [label, color] for a choice's color select.
+  def choice_color_options = Field::Types::Choices::COLORS.map { [ it.capitalize, it ] }
 
   # A short note of the options that change how a field reads: " · 2 decimal places".
   def field_options_summary(field)

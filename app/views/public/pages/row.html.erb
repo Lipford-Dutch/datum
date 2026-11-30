@@ -13,6 +13,8 @@
           <span><%= shown_value(field, @page, table: @page.parent).presence || "Empty" %></span>
         <% elsif value.nil? || value == [] %>
           <span class="muted">Empty</span>
+        <% elsif type.is_a?(Field::Types::Choices) %>
+          <span class="row-value__chips"><%= choice_chips(field, value) %></span>
         <% elsif field.type == "attachment" %>
           <% type.blobs(value).each do |blob| %>
             <%= link_to blob.filename.to_s, public_file_path(blob.signed_id, token: params[:token], disposition: "attachment"), class: "file-link" %>

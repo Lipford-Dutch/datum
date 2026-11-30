@@ -7,7 +7,7 @@
 class Views::Board
   PAGE = 50
 
-  Column = Data.define(:id, :name, :count, :hidden, :collapsed)
+  Column = Data.define(:id, :name, :color, :count, :hidden, :collapsed) # color: nil for NO_VALUE
 
   attr_reader :view, :field
 
@@ -26,9 +26,9 @@ class Views::Board
 
     counts = query(group_by: { "field" => field.key, "direction" => "asc" }, limit: 1).groups
       .reject { it[:more] }.to_h { [ it[:value] || View::NO_VALUE, it[:count] ] }
-    choices = field.value_type.choices.map { [ it["id"], it["name"] ] } + [ [ View::NO_VALUE, "No value" ] ]
-    choices.map do |id, name|
-      Column.new(id: id, name: name, count: counts.fetch(id, 0), hidden: id.in?(view.hidden_columns), collapsed: id.in?(view.collapsed_columns))
+    choices = field.value_type.choices.map { [ it["id"], it["name"], it["color"] ] } + [ [ View::NO_VALUE, "No value", nil ] ]
+    choices.map do |id, name, color|
+      Column.new(id: id, name: name, color: color, count: counts.fetch(id, 0), hidden: id.in?(view.hidden_columns), collapsed: id.in?(view.collapsed_columns))
     end
   end
 

@@ -16,4 +16,10 @@
 <div class="field">
   <%= label_tag choices_name, "Choices, one per line (single and multi select)" %>
   <%= text_area_tag choices_name, Array(options["choices"]).map { it["name"] }.join("\n"), rows: 4, class: "input" %>
+  <%# Each choice there now keeps its color by name; a new one takes the least used. %>
+  <% Array(options["choices"]).each_with_index do |choice, index| %>
+    <% colors = "#{choices_name.sub("choices_text", "choice_colors")}[#{index}]" %>
+    <%= hidden_field_tag "#{colors}[name]", choice["name"], id: nil %>
+    <%= render "tables/choice_color", choice: choice, name: "#{colors}[color]", id: "#{choices_name.parameterize(separator: "_")}_color_#{index}" %>
+  <% end %>
 </div>
