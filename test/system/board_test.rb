@@ -119,25 +119,16 @@ class BoardTest < ApplicationSystemTestCase
     assert_equal in_order.first(shown.size), shown
   end
 
-  test "with a finger, a press held still drags a card to another column; a swipe scrolls and never drags or leaves the page" do
+  test "with a finger, a press held still drags a card to another column; a sideways swipe never drags or leaves the page, and on a phone moves a column" do
+    calendar = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "calendar", "date_field" => add_field(@jobs.table, "Due", "date").key).view
     sign_in_as members(:editor)
     visit page_view_path(@jobs.table, @board)
     assert_column "Open", %w[Roof], count: 1
     page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 1)
-    path = current_url
+    stay_put
 
-    # If the page is left, what led there is kept for the failure message.
-    page.execute_script(<<~JS)
-      const seen = []
-      ;[ "click", "pointerdown", "pointercancel", "pointerup", "touchend" ].forEach(type => document.addEventListener(type, event => seen.push(`${type}:${event.target.className || event.target.tagName}`), true))
-      window.addEventListener("pagehide", () => sessionStorage.setItem("left", JSON.stringify(seen)))
-    JS
-    x, y = middle(card(@jobs.roof))
-    touch :start, x: x, y: y
-    touch :move, x: x + 60, y: y
-    touch :move, x: x + 160, y: y
-    touch :end
-    assert_equal path, current_url, "the swipe left the page; events before it left: #{page.evaluate_script("sessionStorage.getItem('left')")}"
+    swipe card(@jobs.roof), by: 160
+    swipe card(@jobs.fence), by: -160
     assert_column "Open", %w[Roof], count: 1
     refute page.evaluate_script("document.documentElement.classList.contains('is-dragging')")
 
@@ -149,9 +140,28 @@ class BoardTest < ApplicationSystemTestCase
     touch :end
     assert_column "Done", %w[Roof Fence], count: 2
     wait_for { @jobs.roof.reload.values[@jobs.status.key] == @jobs.done }
-    assert_equal path, current_url
+    assert_stayed
+
+    # A phone: the columns are one screen wide and a swipe brings the next one.
+    page.driver.browser.manage.window.resize_to(360, 740)
+    visit page_view_path(@jobs.table, @board)
+    assert_column "Open", [], count: 0
+    stay_put
+    swipe find(".board-column[data-column='#{@jobs.open}'] .board-column__name"), by: -200
+    wait_for { page.evaluate_script("document.querySelector('.board-columns').scrollLeft") > 150 }
+    assert_stayed
+
+    page.driver.browser.manage.window.resize_to(1280, 800)
+    visit page_view_path(@jobs.table, calendar, month: "2026-11")
+    assert_selector "[role=gridcell][data-day='2026-11-10']"
+    stay_put
+    swipe find("[role=gridcell][data-day='2026-11-10']"), by: 200
+    swipe find("[role=gridcell][data-day='2026-11-12']"), by: -200
+    assert_selector "[role=gridcell][data-day='2026-11-10']"
+    assert_stayed
   ensure
     page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    page.driver.browser.manage.window.resize_to(1280, 800)
   end
 
   test "dragging a card changes its field at once; a refused drag goes back with the server's sentence; another session sees the move" do
@@ -196,6 +206,26 @@ class BoardTest < ApplicationSystemTestCase
   end
 
   private
+    # A finger moving sideways from the middle of an element, by pixels.
+    def swipe(element, by:)
+      x, y = middle(element)
+      touch :start, x: x, y: y
+      [ 0.25, 0.5, 0.75, 1 ].each { touch :move, x: x + by * it, y: y }
+      touch :end
+    end
+
+    # Marks this page; assert_stayed checks it is still the same page (no
+    # navigation, back or reload), whatever events the browser sent.
+    def stay_put
+      @stay_url = current_url
+      page.execute_script("window.stayedHere = true")
+    end
+
+    def assert_stayed
+      assert_equal @stay_url, current_url, "a swipe left the page"
+      assert page.evaluate_script("window.stayedHere === true"), "a swipe reloaded or left the page"
+    end
+
     # A column's heading, where a dragged card lands first.
     def column(id)
       find(".board-column[data-column='#{id}'] .board-column__name")

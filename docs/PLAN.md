@@ -1225,11 +1225,15 @@ Rules that hold the design together:
 - **Touch.** Drag is pointer events, not HTML drag and drop. With a mouse a
   press becomes a drag after 5px of movement; with a finger, after a press
   held still for 400 ms, so a plain swipe still scrolls the column or the
-  page (`touch-action: pan-x pan-y` on cards and entries). Once a touch drag
-  has started, a non-passive `touchmove` listener stops the page scrolling
-  and the long-press menu, and `overscroll-behavior` keeps a sideways swipe
-  from becoming the browser's back gesture. The "Move to" menu stays the
-  other way to move a card.
+  page. Over the board and the calendar the browser pans only up and down
+  (`touch-action: pan-y`), so a sideways finger is never the browser's
+  gesture and cannot become its back swipe, on any browser version (Chrome
+  158 took a sideways swipe on a card as history navigation despite
+  `overscroll-behavior`); the board pans its columns sideways itself
+  (`Board#pan`) and settles on the nearest column, the next one after a long
+  swipe. Once a touch drag has started, a non-passive `touchmove` listener
+  stops the page scrolling and the long-press menu. The "Move to" menu stays
+  the other way to move a card.
 - **Values from tables the member may not view (M6's rule).** The board's
   and calendar's JSON send rows through `Rows::Json` with the member's access
   and the view and fields through `Computed::Shown`, so a card or entry draws

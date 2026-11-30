@@ -32,7 +32,44 @@ export class Board extends LayoutHost {
     this.toolbar = new LayoutToolbar(this.el.toolbar, this)
     this.toolbar.render()
     this.el.columns.addEventListener("keydown", event => this.key(event))
+    this.el.columns.addEventListener("pointerdown", event => this.pan(event))
     this.load()
+  }
+
+  // A finger moving sideways over the board scrolls its columns (the
+  // browser pans only up and down here: touch-action pan-y), and on letting
+  // go the columns settle on the nearest one, a column further when the
+  // swipe was a long one. A press held still is a drag instead (drag.js).
+  pan(event) {
+    if (event.pointerType !== "touch") return
+    const columns = this.el.columns
+    const startX = event.clientX, startLeft = columns.scrollLeft
+    let panning = false
+    const move = moved => {
+      if (moved.pointerId !== event.pointerId || this.dragging) return
+      const dx = moved.clientX - startX
+      if (!panning && Math.abs(dx) < 8) return
+      panning = true
+      columns.classList.add("is-panning")
+      columns.scrollLeft = startLeft - dx
+    }
+    const end = () => {
+      document.removeEventListener("pointermove", move)
+      document.removeEventListener("pointerup", end)
+      document.removeEventListener("pointercancel", end)
+      if (!panning) return
+      columns.classList.remove("is-panning")
+      const starts = [ ...columns.children ].map(child => child.offsetLeft - columns.offsetLeft)
+      const moved = columns.scrollLeft - startLeft
+      let target = starts.reduce((best, left) => (Math.abs(left - columns.scrollLeft) < Math.abs(best - columns.scrollLeft) ? left : best), 0)
+      if (Math.abs(moved) > 40 && Math.sign(target - startLeft) !== Math.sign(moved)) {
+        target = (moved > 0 ? starts.find(left => left > startLeft + 1) : [ ...starts ].reverse().find(left => left < startLeft - 1)) ?? target
+      }
+      columns.scrollTo({ left: target, behavior: "smooth" })
+    }
+    document.addEventListener("pointermove", move)
+    document.addEventListener("pointerup", end)
+    document.addEventListener("pointercancel", end)
   }
 
   get sorted() {

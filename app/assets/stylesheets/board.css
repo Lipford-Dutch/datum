@@ -74,11 +74,16 @@
   .card__menu { opacity: 1; }
 }
 
-/* Touch: a finger scrolls as usual (pan) until a press held still starts a
-   drag (layouts/drag.js), which then stops the page scrolling; no pinch or
-   double-tap zoom on a card, no long-press callout, and a sideways swipe at
-   a column's edge never becomes the browser's back gesture. */
-.card, .calendar-entry { touch-action: pan-x pan-y; -webkit-touch-callout: none; }
+/* Touch. Over the board and the calendar the browser pans only up and down
+   (a column's cards, the page); a sideways finger is never the browser's, so
+   it can never become its back gesture, whatever the browser's version. The
+   board pans its columns sideways itself (Board#pan), one column at a time
+   on a phone. A press held still starts a drag (layouts/drag.js), which then
+   stops the page scrolling; no long-press callout on a card. The overscroll
+   rules are a second guard for browsers that honour them. */
+.board-columns, .calendar-body, .calendar-undated { touch-action: pan-y; }
+.card, .calendar-entry { -webkit-touch-callout: none; }
+.board-columns.is-panning { scroll-snap-type: none; }
 .board-columns, .calendar-body { overscroll-behavior-x: contain; }
 html.has-layout, html.has-layout body { overscroll-behavior-x: none; }
 html.is-dragging, html.is-dragging body { overscroll-behavior: none; touch-action: none; }
