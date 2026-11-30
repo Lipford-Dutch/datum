@@ -108,12 +108,15 @@ and `datum-logo-on-dark.svg` (mark and wordmark), `datum-mark-white.svg`
 (on a brand fill). `docs/brand/datum-logo-sheet.png` shows them together.
 The app's icons in `public/` are made from the same mark by `bin/icons`.
 
+In the app the SVGs are inlined (`LogoHelper`) with their fills taken from
+the tokens, the mark in `brand` and the word in `ink`, so a dark theme shows
+the on-dark version without a second hex: the mark (22px) before the
+wordmark in the header, the full logo on the signed-out pages (sign-in,
+first run, joining, resetting) and on public pages and forms. The README
+shows `datum-logo.svg`, or `datum-logo-on-dark.svg` in a dark theme.
+
 ## 9. Still open
 
-- Putting the logo in the app: the mark before the wordmark in the layout
-  (22px, `fill` set to `var(--brand)`), and the full logo on the sign-in
-  and public form pages and the README. Waits for M15, which changes those
-  files.
 - Success and warning colors. Success must not be confused with `brand`,
   which is already green.
 - Components: grid cell, board card, select chip, button, input, page tree
