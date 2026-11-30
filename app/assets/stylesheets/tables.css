@@ -97,3 +97,7 @@ fieldset.row-value legend { margin-bottom: var(--space-1); padding: 0; }
   .input--short { max-width: none; }
   .field--check input[type="checkbox"] { width: 24px; height: 24px; }
 }
+
+/* A choice's color select, its chip beside it (tables/_choice_color). */
+.choice-color { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.row-value__chips .chip { margin-right: var(--space-1); }

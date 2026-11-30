@@ -9,15 +9,42 @@ module Field::Types::Choices
   MAXIMUM = 200
   NAME_MAXIMUM = 100
   ID_FORMAT = /\Aopt_[0-9a-z]{10}\z/
+  # In the order a new choice takes them (DESIGN.md §6; tokens.css --option-*).
+  COLORS = %w[gray red orange yellow green blue purple pink].freeze
+
+  # A choice's color as stored, or gray.
+  def self.color(choice) = choice["color"].presence_in(COLORS) || COLORS.first
+
+  # Names, one per line, as choices. colors ({ "0" => { "name", "color" } },
+  # as the field forms send them: tables/_type_options) gives a name its color.
+  def self.from_lines(text, colors = nil)
+    colors = colors.to_unsafe_h if colors.respond_to?(:to_unsafe_h)
+    by_name = (colors.is_a?(Hash) ? colors.values : []).grep(Hash).to_h { [ it["name"].to_s.squish.downcase, it["color"] ] }
+    text.to_s.lines.map(&:strip).reject(&:empty?).map do |name|
+      color = by_name[name.squish.downcase]
+      color.is_a?(String) && color.present? ? { "name" => name, "color" => color } : name
+    end
+  end
 
   class_methods do
     def option_specs = [ { name: "choices", label: "Choices", kind: :choices, default: [] } ]
   end
 
-  def choices = Array(options["choices"])
+  # Each choice with its color, gray when it has none.
+  def choices = Array(options["choices"]).map { it.merge("color" => Field::Types::Choices.color(it)) }
 
-  # Choices submitted as names, or { "id", "name" } to keep or rename one.
-  # A new name gets a new id; an id the field does not have is refused.
+  def public_options = options.merge("choices" => choices)
+
+  # The choices a value holds (an id or a list of ids), in the field's order.
+  def chosen(value)
+    ids = Array(value)
+    choices.select { it["id"].in?(ids) }
+  end
+
+  # Choices submitted as names, or { "id", "name", "color" } to keep, rename
+  # or recolor one. A new name gets a new id; an id the field does not have
+  # is refused. A choice keeps its color unless one is given; a new one
+  # without a color takes the one the field uses least (COLORS breaks ties).
   def clean_options(raw, current: {})
     raw = options_hash(raw)
     return { "choices" => Array(current["choices"]) } unless raw.key?("choices")
@@ -32,8 +59,13 @@ module Field::Types::Choices
       id = given["id"].presence&.to_s
       raise Field::Type::Invalid, deleted_choice if id && !known.key?(id)
 
-      { "id" => id || new_id(known), "name" => name }
+      color = given["color"].presence
+      raise Field::Type::Invalid, "#{color.to_s.truncate(40)} is not a choice color. Use one of #{COLORS.to_sentence(last_word_connector: " or ")}." if color && !color.in?(COLORS)
+
+      color ||= Field::Types::Choices.color(known[id]) if id
+      { "id" => id || new_id(known), "name" => name, "color" => color }
     end
+    color_new(cleaned)
     raise Field::Type::Invalid, "A field can have at most #{MAXIMUM} choices." if cleaned.size > MAXIMUM
 
     duplicate = cleaned.group_by { it["name"].downcase }.find { |_, same| same.size > 1 }
@@ -54,10 +86,22 @@ module Field::Types::Choices
       Array(given).filter_map do |choice|
         choice = choice.to_unsafe_h if choice.respond_to?(:to_unsafe_h)
         case choice
-        when Hash then choice.stringify_keys.slice("id", "name")
+        when Hash then choice.stringify_keys.slice("id", "name", "color")
         when String then { "name" => choice } unless choice.strip.empty?
         else raise Field::Type::Invalid, "Each choice is a name, or an id and a name."
         end
+      end
+    end
+
+    # The choices still without a color take the least used, in list order.
+    def color_new(cleaned)
+      counts = COLORS.index_with { 0 }
+      cleaned.each { counts[it["color"]] += 1 if it["color"] }
+      cleaned.each do |choice|
+        next if choice["color"]
+
+        choice["color"] = COLORS.min_by { [ counts[it], COLORS.index(it) ] }
+        counts[choice["color"]] += 1
       end
     end
 

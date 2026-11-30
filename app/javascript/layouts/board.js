@@ -3,6 +3,7 @@ import { LayoutToolbar } from "layouts/toolbar"
 import { startDrag } from "layouts/drag"
 import { get, send } from "grid/api"
 import { openMenu, element } from "grid/menu"
+import { choiceChip } from "grid/cells/select"
 
 const NO_VALUE = "none" // View::NO_VALUE
 
@@ -55,6 +56,11 @@ export class Board extends LayoutHost {
         this.drawSteps()
       })
     })
+  }
+
+  // A card leaves out the field its column already shows as a chip.
+  get cardFields() {
+    return super.cardFields.filter(field => field.key !== this.groupKey)
   }
 
   get sectionsShown() {
@@ -280,7 +286,9 @@ export class Board extends LayoutHost {
     const headingId = `board-column-${column.id}`
     const count = element("span", { className: "board-column__count label muted" })
     this.setCount(count, column.count)
-    const heading = element("h2", { className: "board-column__name", id: headingId }, element("span", { text: column.name }), count)
+    // A choice's column is headed by its chip; "No value" by plain words.
+    const name = column.color ? choiceChip({ name: column.name, color: column.color }) : element("span", { text: column.name })
+    const heading = element("h2", { className: "board-column__name", id: headingId }, name, count)
     const now = () => this.column(column.id) // the column as it is when a control is used
     if (column.collapsed) {
       const expand = element("button", { type: "button", className: "button button--quiet", text: "Expand", "aria-label": `Expand ${column.name}`,

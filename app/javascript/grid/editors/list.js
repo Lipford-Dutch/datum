@@ -1,4 +1,5 @@
 import { Editor } from "grid/editors/base"
+import { choiceChip } from "grid/cells/select"
 
 let lists = 0
 
@@ -18,6 +19,11 @@ export class ListEditor extends Editor {
 
   canAdd() {
     return this.ctx.editable
+  }
+
+  // Whether an option is drawn as its choice's chip (a select; never a person).
+  get chips() {
+    return true
   }
 
   build() {
@@ -78,7 +84,8 @@ export class ListEditor extends Editor {
       li.setAttribute("role", "option")
       li.className = "grid-editor__option" + (index === this.active ? " grid-editor__option--active" : "") + (item.add ? " grid-editor__option--add" : "")
       li.setAttribute("aria-selected", String(this.multiple ? this.chosen.has(item.id) : item.id === [].concat(this.value ?? [])[0] && !item.add))
-      li.textContent = item.name
+      if (this.chips && item.id && !item.add) li.append(choiceChip(item))
+      else li.textContent = item.name
       return li
     }))
     if (this.items.length === 0) {
@@ -157,6 +164,10 @@ export class PersonEditor extends ListEditor {
   }
 
   canAdd() {
+    return false
+  }
+
+  get chips() {
     return false
   }
 }

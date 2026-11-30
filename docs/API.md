@@ -539,6 +539,8 @@ curl -s "$DATUM/api/v1/tables/$TABLE/fields" -H "Authorization: Bearer $TOKEN" -
 
 Changes a field: any of `name`; `choices` (a select's whole list, names to add, `{ "id", "name" }` to keep or rename one; a choice left out is removed from every row); `options` (a link, lookup, rollup or formula); `type` (retyped, converting every value, blanking those that will not convert).
 
+Each choice of a select also has a `color`, one of `gray red orange yellow green blue purple pink`, sent on every field read (here, in `GET /api/v1/tables/:id` and in MCP's `read_table`; a choice saved without one reads as `gray`). Writing, a choice may give `{ "name", "color" }` or `{ "id", "name", "color" }`; any other color is refused with 422. A choice that names no color keeps the one it has, and a new one takes the color the field uses least, in that order. Renaming keeps the color. Row values do not change: they hold choice ids, and CSV exports hold names only.
+
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Stage"}'
 ```

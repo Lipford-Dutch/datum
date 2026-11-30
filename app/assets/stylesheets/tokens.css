@@ -17,6 +17,8 @@
  *   accent       formula, lookup and rollup markers
  *   danger       formula errors, destructive actions
  *   on-danger    text and icons on a danger fill (white fails on dark danger)
+ *   option-*     fill of a select option chip (gray, red, orange, yellow,
+ *                green, blue, purple, pink); text on it is ink
  */
 :root, [data-theme="light"] {
   color-scheme: light;
@@ -25,6 +27,8 @@
   --ink: #1d201c; --ink-muted: #5c6159;
   --brand: #1f6f5c; --on-brand: #ffffff;
   --accent: #9a5200; --danger: #b42318; --on-danger: #ffffff;
+  --option-gray: #e4e4de; --option-red: #fbd9d3; --option-orange: #fbdfc2; --option-yellow: #f6e7a8;
+  --option-green: #d3ecc9; --option-blue: #d3e3f8; --option-purple: #e4dbf6; --option-pink: #f8d7e6;
 }
 [data-theme="dark"] {
   color-scheme: dark;
@@ -33,6 +37,8 @@
   --ink: #ecede8; --ink-muted: #a3a89f;
   --brand: #5cc4a6; --on-brand: #0f1a16;
   --accent: #f0a640; --danger: #f97066; --on-danger: #0f1a16;
+  --option-gray: #3a3e3a; --option-red: #5a2a25; --option-orange: #56361a; --option-yellow: #4a3f14;
+  --option-green: #26472a; --option-blue: #223f63; --option-purple: #40325f; --option-pink: #58283f;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -42,6 +48,8 @@
     --ink: #ecede8; --ink-muted: #a3a89f;
     --brand: #5cc4a6; --on-brand: #0f1a16;
     --accent: #f0a640; --danger: #f97066; --on-danger: #0f1a16;
+    --option-gray: #3a3e3a; --option-red: #5a2a25; --option-orange: #56361a; --option-yellow: #4a3f14;
+    --option-green: #26472a; --option-blue: #223f63; --option-purple: #40325f; --option-pink: #58283f;
   }
 }
 

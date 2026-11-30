@@ -116,7 +116,9 @@ export function lookupCell(cellFor) {
       if (special(el, value, row) || !Array.isArray(value)) return
       const shown = target(field)
       const type = shown ? cellFor(shown) : text
-      chips(el, value, (chip, item) => type.draw(chip, item, shown || field, ctx, null))
+      // A looked-up choice is a name in the lookup's own neutral chip: color means a select's own value.
+      const choice = [ "choice", "choices" ].includes(type.editor)
+      chips(el, value, (chip, item) => choice ? (chip.textContent = type.text(item, shown, ctx, null)) : type.draw(chip, item, shown || field, ctx, null))
     },
     text: (value, field, ctx) => {
       const plain = plainText(value)

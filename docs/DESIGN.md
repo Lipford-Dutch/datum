@@ -74,8 +74,16 @@ Numbers in number, currency and percent fields use tabular figures
 - **Focus:** 2px `brand` ring on every focusable control, never removed.
 - **Field header:** `label` style in `ink-muted`; field type icon left of the
   name; computed fields get the icon in `accent`.
-- **Select options:** chips with `radius-sm`. Option colors are not chosen
-  yet; when they are, each must hold 4.5:1 text in both themes.
+- **Select options:** chips with `radius-sm`. Each choice of a single or
+  multi select field has one of eight colors: gray, red, orange, yellow,
+  green, blue, purple, pink (`--option-*` in `tokens.css`). Gray is the
+  default; a new choice takes the color the field uses least, in that order.
+  A select option chip is that color's fill with `ink` text and no border.
+  The choice's name is always on the chip; color never carries meaning
+  alone. Link chips, lookup lists and mentions stay neutral, so a colored
+  chip always means "a select option". On a board, the column heading shows
+  its choice's chip; cards do not repeat it. Contrast checked 2026-11-30:
+  `ink` on every fill is at least 12.3:1 in light and 8.8:1 in dark.
 - **Phone:** same tokens. Browse, edit fields, fill forms, move cards only.
   Inputs are 16px there (iOS zooms the page on anything smaller) and every
   tap target is at least 44px tall, so rows are taller than on a desktop.
@@ -106,7 +114,6 @@ The app's icons in `public/` are made from the same mark by `bin/icons`.
   (22px, `fill` set to `var(--brand)`), and the full logo on the sign-in
   and public form pages and the README. Waits for M15, which changes those
   files.
-- Select option colors.
 - Success and warning colors. Success must not be confused with `brand`,
   which is already green.
 - Components: grid cell, board card, select chip, button, input, page tree

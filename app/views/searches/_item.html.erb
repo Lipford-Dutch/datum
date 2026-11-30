@@ -7,7 +7,11 @@
   <% if item.snippet %>
     <p class="search-item__snippet label muted">
       <% if item.field %><span class="search-item__field"><%= item.field %>:</span><% end %>
-      <%= item.snippet[0] %><mark><%= item.snippet[1] %></mark><%= item.snippet[2] %>
+      <% if item.choices.present? %>
+        <%= safe_join(item.choices.map { choice_chip(it) }, " ") %>
+      <% else %>
+        <%= item.snippet[0] %><mark><%= item.snippet[1] %></mark><%= item.snippet[2] %>
+      <% end %>
     </p>
   <% end %>
 </li>

@@ -157,6 +157,16 @@
   font: var(--type-label);
   text-overflow: ellipsis;
 }
+/* A select option: its choice's color, the name always on it. */
+.chip--option { border-color: transparent; color: var(--ink); }
+.chip--gray { background: var(--option-gray); }
+.chip--red { background: var(--option-red); }
+.chip--orange { background: var(--option-orange); }
+.chip--yellow { background: var(--option-yellow); }
+.chip--green { background: var(--option-green); }
+.chip--blue { background: var(--option-blue); }
+.chip--purple { background: var(--option-purple); }
+.chip--pink { background: var(--option-pink); }
 .grid-cell__value .chip + .chip { margin-left: var(--space-1); }
 .grid-check {
   position: relative;
