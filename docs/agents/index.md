@@ -18,10 +18,17 @@ rules:
 An agent has a role like a person: owner, editor or viewer. Two rules keep
 it in check:
 
-- **Its role is at most its person's.** A viewer can only add viewer agents.
-  If the person is demoted, their agents' roles are lowered with them.
+- **Its role is at most its person's.** An editor can add editor and viewer
+  agents. If the person is demoted, their agents' roles are lowered with
+  them.
+- **Viewers have no agents.** Only owners and editors add agents and make
+  tokens. A member made a viewer loses theirs at once: their agents are
+  deactivated and their tokens revoked. A viewer who needs to read from a
+  program can export a view to CSV.
 - **It falls with its person.** If the person is deactivated, so are their
-  agents, and their tokens stop working at once.
+  agents, and their tokens stop working at once. If the person is
+  [removed](../members/index.md#removing-a-member), their agents are removed
+  and their tokens revoked.
 
 [Restricted pages](../members/sharing.md) apply to an agent as to a person:
 it sees a restricted page only if the page is shared with **the agent
@@ -33,14 +40,15 @@ should be a viewer.
 
 ## Adding an agent
 
-Any member can add agents for themselves.
+Owners and editors can add agents for themselves. A viewer's Agents page
+says "Viewers cannot have agents".
 
 1. Press **Account** in the header, then **Agents**.
 2. Under **Add an agent**, give it a **Name** and a **Role**, and press
    **Add agent**.
 
 Whoever looks after the computer datum runs on can also add one from the
-command line, for any person, which prints a token straight away:
+command line, for any owner or editor, which prints a token straight away:
 
 ```sh
 bin/datum agent add --name "Sync bot" --owner sam@example.com --role editor
@@ -90,7 +98,7 @@ for the API or MCP. Through the API and MCP an agent cannot:
 - **share** pages, restrict them or make public links;
 - make or change **rules** or **webhooks**;
 - manage **members**, roles or other agents;
-- **import** files, export the workspace, or use the **trash** (it can move
+- **import** files, export or back up the workspace, or use the **trash** (it can move
   things to the trash, not restore them);
 - change workspace settings.
 

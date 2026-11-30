@@ -27,7 +27,7 @@ Two things narrow it for every role but owner:
 | Move or reorder a page | ✓ | ✓ where they may edit, both the page and where it goes | ✗ |
 | Move a page to the trash | ✓ | ✓ if they may edit it and every page under it | ✗ |
 | See the trash, restore, delete one page for good | ✓ everything | ✓ what they could edit | ✗ |
-| Empty the trash | ✓ | ✗ | ✗ |
+| Empty the trash | ✓ everything in it | ✓ what they could delete one by one | ✗ |
 | Add, rename, retype, reorder and delete fields | ✓ | ✓ where they may edit | ✗ |
 | Add, change and delete rows | ✓ | ✓ where they may edit | ✗ |
 | Copy rows from the grid | ✓ | ✓ | ✓ |
@@ -68,18 +68,21 @@ Two things narrow it for every role but owner:
 | | Owner | Editor | Viewer |
 |---|---|---|---|
 | Add, change, switch, run and delete a table's rules | ✓ | ✓ where they may edit | ✗ |
-| Tick **Allow private addresses** on a webhook rule | ✓ | ✗ | ✗ |
-| Add, change and delete the workspace's webhooks; see deliveries; **Send again** | ✓ | ✗ | ✗ |
+| Tick **Allow private addresses** on a webhook or a webhook rule | ✓ | ✗ | ✗ |
+| Add, change and delete the workspace's webhooks; see deliveries; **Send again** | ✓ | ✓ | ✗ |
 
 ## Agents and tokens
 
 | | Owner | Editor | Viewer |
 |---|---|---|---|
-| Add agents of their own, with a role up to their own | ✓ (owner, editor or viewer) | ✓ (editor or viewer) | ✓ (viewer) |
-| Change their own agents' roles; make and revoke their tokens | ✓ | ✓ | ✓ |
-| See every member's agents | ✓ | ✗ (their own only) | ✗ (their own only) |
-| Deactivate an agent | ✓ any | ✓ their own | ✓ their own |
+| Add agents of their own, with a role up to their own | ✓ (owner, editor or viewer) | ✓ (editor or viewer) | ✗ |
+| Change their own agents' roles; make and revoke their tokens | ✓ | ✓ | ✗ |
+| See every member's agents | ✓ | ✗ (their own only) | ✗ |
+| Deactivate an agent | ✓ any | ✓ their own | ✗ |
 | Make or revoke tokens for someone else's agent | ✗ | ✗ | ✗ |
+
+A viewer has no agents. A member made a viewer loses theirs at once: their
+agents are deactivated and every token of theirs is revoked.
 
 ## Import and export
 
@@ -88,6 +91,7 @@ Two things narrow it for every role but owner:
 | Import a CSV or Excel file as a new table | ✓ | ✓ where they may add a table | ✗ |
 | Export a view to CSV | ✓ | ✓ | ✓ (any table they may see) |
 | Export the whole workspace | ✓ (people only, not agents) | ✗ | ✗ |
+| Download a backup of the whole install | ✓ (people only, not agents) | ✗ | ✗ |
 
 ## Running the workspace
 
@@ -95,17 +99,29 @@ Two things narrow it for every role but owner:
 |---|---|---|---|
 | Invite members, choose their role | ✓ | ✗ | ✗ |
 | Change roles, deactivate and reactivate members | ✓ | ✗ | ✗ |
+| Remove a member for good | ✓ (never themself or the last owner) | ✗ | ✗ |
 | Make a password reset link for a member | ✓ | ✗ | ✗ |
 | Workspace settings: time zone, first day of the week | ✓ | ✗ | ✗ |
 | Add and remove the sample workspace | ✓ | ✗ | ✗ |
 | See the "disk is full" warning on every page | ✓ | ✗ | ✗ |
 | Change their own name and password | ✓ | ✓ | ✓ |
 
-**Backup and restore** are not in the app, for any role. They are commands
-run on the computer datum runs on (`bin/datum backup`, `bin/datum restore`),
-by whoever looks after it. The same goes for every other
-[command](../reference/command-line.md): anyone who can run commands there
-has full control of the workspace.
+**Backup and restore** are an owner's job. An owner downloads a backup in
+the app, under **Export**. Restoring replaces everything, so it is not in
+the app: it is a command run on the computer datum runs on
+(`bin/datum restore`), as is `bin/datum backup`. See
+[Backup and restore](../getting-started/backup.md). The same goes for every
+other [command](../reference/command-line.md): anyone who can run commands
+there has full control of the workspace.
+
+## One workspace per install
+
+Roles apply to the whole install: one datum holds one workspace, and a
+member's role is the same on every page in it. To give someone access to one
+area only, such as a client's project, restrict that area's top page and put
+them on its list (see [Restricted pages and sharing](sharing.md)). Everything
+under the page follows its list, and what is restricted away from them is
+not there for them at all.
 
 ## How datum says no
 

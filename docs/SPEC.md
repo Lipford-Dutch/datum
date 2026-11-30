@@ -31,8 +31,8 @@ an API, webhooks and an MCP server, with agents as named members.
 **Owner (sets it up)**
 1. As the owner, I want the first visit to a fresh install to create my account, so that setup needs no command line.
 2. As the owner, I want to invite people by link and give each a role (owner, editor, viewer), so that the right people can change things.
-3. As the owner, I want to remove a member or change their role, so that leavers lose access at once.
-4. As the owner, I want to back up and restore the whole workspace, so that a dead disk is not the end of our data.
+3. As the owner, I want to change a member's role, deactivate them (which I can undo) or remove them for good, so that leavers lose access at once while what they did keeps their name.
+4. As the owner, I want to download a backup of the whole workspace in the app, and restore it with a command on the server, so that a dead disk is not the end of our data.
 5. As the owner, I want to export everything as plain files, so that we are never locked in.
 6. As the owner, I want a sample workspace I can look at and delete, so that I can see what the tool does before building my own.
 
@@ -63,13 +63,13 @@ an API, webhooks and an MCP server, with agents as named members.
 30. As an editor, I want to restrict a page to named members, and have everything under it follow, so that private things stay private.
 31. As an editor, I want to share a page by a read-only public link and switch the link off later, so that a client can look without an account.
 32. As an editor, I want to import a CSV or Excel file into a new table with sensible field types guessed, so that I do not start from nothing.
-33. As an editor, I want to export any view to CSV, so that I can hand data to someone outside.
+33. As an editor or a viewer, I want to export any view I can see to CSV, so that I can hand data to someone outside.
 34. As an editor, I want one search box that finds pages and rows I am allowed to see, so that I can get to a thing by remembering a word in it.
 35. As an editor, I want a rule such as "when Status becomes Done, notify Sam", so that routine follow-ups happen without me.
 36. As an editor, I want to use it on my phone to look things up, change a field, fill a form and move a card, so that I can work away from a desk.
 
 **Viewer**
-37. As a viewer, I want to read every page I have access to and change nothing, so that I can be kept informed safely.
+37. As a viewer, I want to read every page I have access to and comment on it, changing nothing else and with no agents of my own, so that I can be kept informed and join the discussion safely.
 38. As a viewer, I want controls I cannot use to be absent, not broken, so that the tool is not confusing.
 
 **Agent or other program**
@@ -83,7 +83,7 @@ an API, webhooks and an MCP server, with agents as named members.
 44. A request without access never reveals whether the page exists.
 45. A public form cannot be used to flood a table.
 46. A rule cannot set itself off forever.
-47. A failed webhook is retried and its failures are visible to an owner.
+47. A failed webhook is retried and its failures are visible to owners and editors.
 48. A formula that would loop is refused when saved, naming the fields in the loop.
 49. An import with bad rows imports the good ones and reports the bad ones by line.
 

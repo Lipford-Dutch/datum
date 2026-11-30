@@ -200,7 +200,8 @@ Rules that hold the design together:
   up. The daily `PurgeTrashJob` (3am, `config/recurring.yml`, production)
   and "Empty the trash" delete each page on its own: one that fails is
   logged, stays in the trash and is counted, and the rest go. Editors
-  restore and delete single pages for good; only owners empty the trash.
+  restore and delete single pages for good; owners empty the trash, and
+  (since #54) editors empty what they could delete one by one.
 - **The body** saves on its own, apart from the title, and each save names
   the `body_version` it started from. A save from an older version gets 409:
   the member's text stays in the editor, saving stops, and they choose
@@ -2082,6 +2083,42 @@ Rules that hold the design together:
   Tested with a database really filled (`PRAGMA max_page_count`) and, in
   the image, on a full 24 MB volume.
 
+### Roles settled (#54, 2026-11-30)
+
+- **Viewers comment** (and edit or delete their own comments), as before.
+- **Viewers have no agents.** `Member#add_agent` and `Token` refuse a
+  viewer; an agent acts only while its person is an active owner or editor
+  (`Member#active?`), so a token cannot outlive a demotion even between
+  requests. `Member#change_role` to viewer deactivates the person's agents
+  and revokes their tokens in the same transaction, and the role notice says
+  so. A migration did the same to the viewers' agents already there.
+  Viewers still export a view to CSV.
+- **Remove a member** (`Member#remove`, owners only, beside Deactivate).
+  The row stays as a **tombstone** (`removed_at`, no email or password):
+  the change log, comments, pages and person fields point at it by id and
+  name it from one place (`Member#label`), so deleting it would leave
+  history naming nobody. Removing deactivates first (sessions, reset links,
+  rules, live connections), then removes their agents and revokes every
+  token, deletes their shares and notifications, revokes invites they made
+  and frees the email: an invite for it makes a new member. Never oneself,
+  never the last active owner; a removed member cannot be reactivated.
+- **Emptying the trash**: owners everything, editors what `Access#trashed`
+  lists for them, each page through `destroy_for_good` as one by one, so a
+  page holding pages they may not edit stays (`Page.empty_trash`).
+- **Webhooks**: owners and editors (the screen, deliveries, Send again).
+  Allowing private addresses stays an owner's choice on webhooks
+  (`Webhook` refuses it from anyone else) and rules alike. An editor sees
+  an owner's webhook with tables restricted away from them counted, not
+  named; deliveries still carry what the webhook's maker may see.
+- **Backup in the app**, owners only: a `WorkspaceExport` of kind `backup`
+  runs `Datum::Backup` (the tar `bin/datum backup -` writes) in the
+  background job and keeps the tar in `tmp/exports`, outside the data folder,
+  for one download through a one-time link. Built in a job, not in the
+  request, so a large workspace holds no request thread while it is copied;
+  only the download itself streams. Restore stays `bin/datum restore`.
+- **One workspace per install.** Roles apply to the whole install; access
+  to one area is given by restricting its top page.
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -2199,7 +2236,7 @@ A sketch; each milestone settles its own tables.
 
 | Table | Holds |
 |---|---|
-| `members` | People and agents: name, email, password digest (both null for an agent), kind, role, `owner_id` (an agent's person), `deactivated_at`. Never deleted; the change log points at them |
+| `members` | People and agents: name, email, password digest (both null for an agent), kind, role, `owner_id` (an agent's person), `deactivated_at`, `removed_at` (#54: a removed member, a tombstone with no email or password). Never deleted; the change log points at them |
 | `sessions` | A signed-in browser: member, address, user agent, `last_active_at` |
 | `invites`, `password_resets` | One-time links: token digest, role or member, who made it, `expires_at`, `used_at`, `revoked_at` |
 | `tokens` | An agent's API tokens: name, SHA-256 digest, last used time and address, `expires_at`, `revoked_at` (M11) |
@@ -2227,7 +2264,7 @@ member's form is logged as that member. M12's rules added their own actor
 column the same way: `rule_id`, no foreign key, and the constraint takes
 any of the three.
 | `imports` | M13: a file being imported: member, parent, the table made (no foreign key: a cancelled import removes it), its BulkTask, file name and format, state, the preview's choices (`settings` JSON), the first rows (`preview`), progress (`total`, `rows_done`, `imported`), the report (`report`, `refused_count`), `message`. The file is an Active Storage attachment, purged once done |
-| `workspace_exports` | M13: an owner's export of the whole workspace: state, the one-time link (`token_digest`, `expires_at`, `used_at`, `revoked_at`), the zip as an attachment |
+| `workspace_exports` | M13: an owner's export of the whole workspace: state, the one-time link (`token_digest`, `expires_at`, `used_at`, `revoked_at`), the zip as an attachment. `kind` (#54): `files`, or `backup`, whose tar waits in `tmp/exports` instead |
 | `search_index` | M13: a contentless FTS5 virtual table, one entry per page keyed by its id: `title`, `body`. Holds no text, only the index |
 | `comments` | Comments on a page: member, rich text body (mentions are attachments naming members), `edited_at`, `deleted_at` |
 | `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; a rule's names its rule and run (M12); removed after 90 days |

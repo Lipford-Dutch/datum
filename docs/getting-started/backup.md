@@ -11,7 +11,20 @@ in.
     copy it off the computer datum runs on: a backup on the same disk does
     not survive that disk.
 
+Backup and restore are the **owner's** job. Editors and viewers cannot take
+a backup.
+
 ## Taking a backup
+
+### In the app
+
+An owner presses **Export** in the header, then **Download a backup**. datum
+makes the backup in the background, while it goes on running, and shows a
+one-time download link once: it opens the file when it is ready, works
+once, and expires after 24 hours. The file is a `.tar`, the same as
+`bin/datum backup -` writes, and restores the same way.
+
+### From the command line
 
 `bin/datum backup` copies everything while datum is running and in use. It
 writes a manifest of checksums, so a restore can tell if a file is missing
@@ -79,7 +92,7 @@ These are different things:
 | What it is for | Getting datum back after a dead disk or a bad update | Taking your data out of datum, to read or use elsewhere |
 | What it holds | Everything, exactly, with the secret key | Pages as HTML and Markdown, tables as CSV, a manifest |
 | Can it be loaded back? | Yes, with `bin/datum restore` | No |
-| Who can make one | Whoever runs commands on the computer datum runs on | Owners, in the app |
+| Who can make one | Owners, in the app, or whoever runs commands on the computer datum runs on | Owners, in the app |
 
-There is no backup button in the app. A backup is taken from the command
-line, by whoever looks after the computer.
+Restoring is not in the app: it replaces everything, so it is a command,
+run by an owner (or whoever looks after the computer) with datum stopped.
