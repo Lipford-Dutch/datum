@@ -61,6 +61,7 @@ class Views::Edit
   # Puts view just before the view before (nil: last).
   def move(view, before: nil)
     in_transaction do
+      view.reload # a position the caller's copy already holds would not be written
       others = table.views.reload.reject { it.id == view.id }
       others.insert(others.index { it.id == before&.id } || others.size, view)
       renumber(others)

@@ -33,6 +33,22 @@ class PageTrashTest < ActiveSupport::TestCase
     assert_includes Access.new(members(:owner)).visible, pages(:drawings)
   end
 
+  # The restoring request read the page before another request moved and
+  # trashed it, so its copy holds a place that is no longer the page's.
+  test "a restore by a page read before it moved lands last at the top level, out of the trash" do
+    later = 3.times.map { Page.add(parent: pages(:projects), created_by: members(:owner), title: "Later #{it}") }.last
+    stale = Page.find(later.id) # read at position 3, the next free place at the top level
+    later.move_to(parent: pages(:projects), before: pages(:plans))
+    later.trash
+    pages(:projects).trash
+
+    stale.restore
+
+    assert_nil later.reload.trashed_at
+    assert_equal later, Page.roots.untrashed.ordered.last
+    assert_equal [ 0, 1, 2, 3 ], Page.roots.order(:position).pluck(:position), "no two top-level pages share a position"
+  end
+
   test "a restore whose parent was deleted for good lands at the top level" do
     pages(:plans).trash
     pages(:projects).trash

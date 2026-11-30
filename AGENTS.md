@@ -100,5 +100,8 @@ unset, 600 (`Datum.api_rate_limit`).
   Nothing writes a row's values or decides access any other way.
 - The grid speaks JSON; everything around it is server-rendered HTML with Turbo.
 - One milestone = one issue = one branch = one PR = one worker thread in its own worktree.
+- A test that fails only on CI is a race until shown otherwise. Run it under contention in its own data dir:
+  `export DATUM_DATA=$(mktemp -d); for i in $(seq 32); do ruby -e 'loop{}' & done; for i in $(seq 30); do bin/rails test <file> | tail -1; done | sort | uniq -c; kill $(jobs -p)`,
+  then pin the interleaving in a test (a copy read before another write lands, a click from a MutationObserver), never a sleep.
 - Commits: `<type>: <description>`. The author is the person who ran the
   session; no tool credits and no co-author trailers.

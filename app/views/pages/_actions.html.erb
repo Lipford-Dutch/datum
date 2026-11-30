@@ -10,7 +10,7 @@
       <button type="button" class="button" aria-haspopup="dialog" data-action="dialog#open">Move to…</button>
       <dialog class="dialog" aria-labelledby="move-title" data-dialog-target="dialog">
         <h2 id="move-title" class="dialog__title">Move <span data-page-name="<%= page.id %>"><%= page.name %></span></h2>
-        <turbo-frame id="page_move" src="<%= edit_page_move_path(page) %>" loading="lazy" target="_top">
+        <turbo-frame id="page_move" data-src="<%= edit_page_move_path(page) %>" data-dialog-target="frame" target="_top">
           <p class="muted">Loading…</p>
         </turbo-frame>
         <button type="button" class="button button--quiet dialog__close" data-action="dialog#close">Cancel</button>

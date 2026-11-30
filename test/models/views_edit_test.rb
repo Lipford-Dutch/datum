@@ -32,6 +32,19 @@ class ViewsEditTest < ActiveSupport::TestCase
     assert_equal [ "By price" ], @jobs.table.views.reload.map(&:name)
   end
 
+  # The second member's copy of the view was read before the first move landed.
+  test "a move of a view read before another move landed still writes its own place" do
+    second = @edit.create("name" => "Second").view
+    third = @edit.create("name" => "Third").view
+    stale = View.find(second.id) # read at position 1
+
+    @edit.move(View.find(third.id), before: @first) # Second is now at 2
+    @edit.move(stale, before: @first)               # Second lands at 1, the place its copy already says
+
+    assert_equal [ "Third", "Second", "All rows" ], @jobs.table.views.reload.map(&:name)
+    assert_equal [ 0, 1, 2 ], @jobs.table.views.map(&:position), "no two views share a position"
+  end
+
   test "a refused setting changes nothing and says why" do
     result = @edit.update(@first, "name" => "", "filters" => [ { "field" => @jobs.status.key, "op" => ">", "value" => "x" } ])
     refute result.ok?
