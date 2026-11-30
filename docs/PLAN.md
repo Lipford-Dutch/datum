@@ -2030,15 +2030,20 @@ Rules that hold the design together:
   v1 (M12), so the walk-through adds its rule on the rule screen with the
   owner's session, then marks a job Done through the API and reads the
   owner's notification.
-- **The acceptance in under four minutes** (from about 350 s on this
-  machine): the system tests run in two processes (each its own Chrome,
-  server and database) instead of one, and beside the unit tests and the
-  live checks rather than after them, in a data folder of their own; their
-  report is printed at the end and decides the result. No test was dropped.
-  `bin/setup --skip-server` and `bin/dev` replace the script's own `bundle
-  install` and `rails server`, so the commands in `DEVELOPMENT.md` are the
-  ones it runs; `bin/dev` prepares the databases of the folder it is
-  pointed at. M15 added no gem.
+- **The acceptance's time** (about 350 s on this machine before M15): the
+  system tests run beside the unit tests and the live checks rather than
+  after them, in a data folder of their own, and their report is printed at
+  the end and decides the result; the run takes about 280 s here. Two
+  system-test workers took it to about 175 s, but PR #34 had a forked worker
+  hang a run for 37 minutes for a reason never found, so they run in one
+  process, and `accept.sh` stops them, and everything they started, after
+  900 seconds with a sentence (`with_limit`, a Ruby watchdog, as macOS has
+  no `timeout`; `test/lib/accept_time_limit_test.rb`): a slower gate rather
+  than one that can hang. No test was dropped. `bin/setup --skip-server`
+  and `bin/dev` replace the script's own `bundle install` and `rails
+  server`, so the commands in `DEVELOPMENT.md` are the ones it runs;
+  `bin/dev` prepares the databases of the folder it is pointed at. M15
+  added no gem.
 - **`scripts/accept.sh` runs on macOS's bash 3.2 and BSD tools.** Bash 3.2
   mis-parses `\"` inside a double-quoted command substitution used as an
   argument (`expect "$(json POST p "{\"a\":1,\"b\":2}")"`): the JSON's
