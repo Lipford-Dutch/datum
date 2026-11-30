@@ -4,7 +4,7 @@ require_relative "../test_helpers/phone_test_helper"
 # Choice colors in a real browser: chips in the grid and its list editor, a
 # choice added there taking a color, a board's column headings (its cards
 # not repeating them), a color chosen by keyboard alone, and a phone's width.
-class ChoiceColorsTest < ApplicationSystemTestCase
+class ChoiceColorsSystemTest < ApplicationSystemTestCase
   include PhoneTestHelper
 
   setup do
