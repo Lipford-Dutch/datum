@@ -1,0 +1,50 @@
+<% content_for :title, "Webhook · datum" %>
+
+<p><%= link_to "Webhooks", webhooks_path %></p>
+<h1 class="page-title"><%= @webhook.url %></h1>
+<p class="muted"><%= webhook_summary(@webhook) %></p>
+
+<%= render "shared/copy_link" %>
+
+<% unless @webhook.switched_on? %>
+  <div class="flash flash--alert" role="status"><%= @webhook.disabled_reason || "This webhook is off." %></div>
+<% end %>
+
+<div class="inline-form">
+  <% if @webhook.switched_on? %>
+    <%= button_to "Switch off", webhook_path(@webhook), method: :patch, params: { switch: "off" }, class: "button" %>
+  <% else %>
+    <%= button_to "Switch on", webhook_path(@webhook), method: :patch, params: { switch: "on" }, class: "button button--primary" %>
+  <% end %>
+  <%= button_to "Make a new secret", webhook_path(@webhook), method: :patch, params: { secret: "new" }, class: "button",
+        form: { data: { turbo_confirm: "Make a new secret? The old one stops signing deliveries at once." } } %>
+  <%= button_to "Delete", webhook_path(@webhook), method: :delete, class: "button button--danger",
+        form: { data: { turbo_confirm: "Delete this webhook and its deliveries?" } } %>
+</div>
+
+<section class="section" aria-labelledby="deliveries-heading">
+  <h2 id="deliveries-heading" class="section__title">Deliveries</h2>
+  <p class="hint">The last <%= WebhooksController::DELIVERIES_SHOWN %>, newest first. A failed delivery is tried again after 1 minute, 5, 30, 2 hours, 6 and 12, for up to a day; a webhook whose deliveries fail for a day is switched off.</p>
+  <% if @deliveries.empty? %>
+    <p class="muted">Nothing sent yet.</p>
+  <% else %>
+    <ul class="list">
+      <% @deliveries.each do |delivery| %>
+        <li class="list__item delivery" id="<%= dom_id(delivery) %>">
+          <div class="list__main">
+            <span><%= delivery.event %> · row <%= delivery.payload.dig("row", "id") %> · <%= delivery_state(delivery) %></span>
+            <span class="muted label">Queued <%= delivery.created_at.utc.strftime("%Y-%m-%d %H:%M:%S") %></span>
+            <% if delivery.tries.any? %>
+              <ol class="delivery__tries label">
+                <% delivery.tries.each do |try| %>
+                  <li><%= try.created_at.utc.strftime("%Y-%m-%d %H:%M:%S") %>: <%= try.ok? ? "#{try.status}, delivered" : (try.error || try.status) %> (<%= try.duration_ms %> ms)</li>
+                <% end %>
+              </ol>
+            <% end %>
+          </div>
+          <%= button_to "Send again", webhook_delivery_resend_path(@webhook, delivery), class: "button" unless delivery.state == "sending" %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+</section>

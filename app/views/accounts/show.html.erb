@@ -3,6 +3,12 @@
 <h1 class="page-title">Your account</h1>
 <p class="muted"><%= @member.email %> · <%= @member.role %></p>
 
+<section class="section" aria-labelledby="agents-link-heading">
+  <h2 id="agents-link-heading" class="section__title">Agents</h2>
+  <p class="muted">Programs that use datum through its API or MCP act as agents of yours, with their own name, role and tokens.</p>
+  <%= link_to "Agents", account_agents_path, class: "button" %>
+</section>
+
 <section class="section" aria-labelledby="name-heading">
   <h2 id="name-heading" class="section__title">Name</h2>
   <%= form_with model: @member, url: account_path, method: :patch, class: "form" do |form| %>

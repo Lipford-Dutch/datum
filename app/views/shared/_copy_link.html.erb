@@ -1,11 +1,11 @@
-<%# A link shown once, right after it is made: only a digest of it is kept. %>
+<%# A link (or, M11, a token or secret) shown once, right after it is made: only a digest or a sealed copy is kept. %>
 <% if flash[:link] %>
   <div class="link-box" data-controller="clipboard" role="status">
     <p class="link-box__label"><%= flash[:link_label] %> Copy it now; it will not be shown again.</p>
     <div class="link-box__row">
-      <input type="text" class="input" readonly value="<%= flash[:link] %>" aria-label="Link to copy"
+      <input type="text" class="input" readonly value="<%= flash[:link] %>" aria-label="<%= flash[:link_button] ? "Text to copy" : "Link to copy" %>"
              data-clipboard-target="source">
-      <button type="button" class="button" data-action="clipboard#copy" data-clipboard-target="button">Copy link</button>
+      <button type="button" class="button" data-action="clipboard#copy" data-clipboard-target="button"><%= flash[:link_button] || "Copy link" %></button>
     </div>
   </div>
 <% end %>

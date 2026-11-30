@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_024920) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -91,6 +91,37 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
     t.index ["page_id", "created_at"], name: "index_comments_on_page_id_and_created_at"
   end
 
+  create_table "deliveries", force: :cascade do |t|
+    t.integer "webhook_id"
+    t.string "url", null: false
+    t.text "secret_ciphertext"
+    t.boolean "allow_private", default: false, null: false
+    t.string "event", null: false
+    t.text "payload", null: false
+    t.string "state", default: "pending", null: false
+    t.integer "attempts", default: 0, null: false
+    t.string "claim_token"
+    t.datetime "next_attempt_at"
+    t.datetime "delivered_at"
+    t.integer "last_status"
+    t.string "last_error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["state", "next_attempt_at"], name: "index_deliveries_on_state_and_next_attempt_at"
+    t.index ["webhook_id", "created_at"], name: "index_deliveries_on_webhook_id_and_created_at"
+  end
+
+  create_table "delivery_attempts", force: :cascade do |t|
+    t.integer "delivery_id", null: false
+    t.integer "webhook_id"
+    t.integer "status"
+    t.string "error"
+    t.integer "duration_ms"
+    t.datetime "created_at", null: false
+    t.index ["delivery_id"], name: "index_delivery_attempts_on_delivery_id"
+    t.index ["webhook_id", "created_at"], name: "index_delivery_attempts_on_webhook_id_and_created_at"
+  end
+
   create_table "fields", force: :cascade do |t|
     t.integer "table_id", null: false
     t.string "key"
@@ -103,6 +134,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
     t.datetime "updated_at", null: false
     t.index "table_id, lower(name)", name: "index_fields_on_table_id_and_lower_name", unique: true
     t.index ["table_id", "key"], name: "index_fields_on_table_id_and_key", unique: true
+  end
+
+  create_table "idempotency_keys", force: :cascade do |t|
+    t.integer "member_id", null: false
+    t.string "key", null: false
+    t.string "fingerprint", null: false
+    t.integer "status"
+    t.text "resource_ids"
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "index_idempotency_keys_on_created_at"
+    t.index ["member_id", "key"], name: "index_idempotency_keys_on_member_id_and_key", unique: true
   end
 
   create_table "invites", force: :cascade do |t|
@@ -133,14 +175,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
 
   create_table "members", force: :cascade do |t|
     t.string "name", null: false
-    t.string "email", null: false
-    t.string "password_digest", null: false
+    t.string "email"
+    t.string "password_digest"
     t.string "kind", default: "person", null: false
     t.string "role", null: false
     t.datetime "deactivated_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "owner_id"
     t.index ["email"], name: "index_members_on_email", unique: true
+    t.index ["owner_id"], name: "index_members_on_owner_id"
   end
 
   create_table "notifications", force: :cascade do |t|
@@ -222,6 +266,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
     t.index ["token_digest"], name: "index_shares_on_token_digest", unique: true
   end
 
+  create_table "tokens", force: :cascade do |t|
+    t.integer "member_id", null: false
+    t.string "name", null: false
+    t.string "token_digest", null: false
+    t.datetime "last_used_at"
+    t.string "last_used_ip"
+    t.datetime "expires_at"
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["member_id"], name: "index_tokens_on_member_id"
+    t.index ["token_digest"], name: "index_tokens_on_token_digest", unique: true
+  end
+
   create_table "views", force: :cascade do |t|
     t.integer "table_id", null: false
     t.string "name", null: false
@@ -247,6 +305,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
     t.index ["table_id", "position"], name: "index_views_on_table_id_and_position"
   end
 
+  create_table "webhooks", force: :cascade do |t|
+    t.integer "created_by_id", null: false
+    t.string "url", null: false
+    t.text "secret_ciphertext", null: false
+    t.text "table_ids"
+    t.text "events", default: "[]", null: false
+    t.boolean "allow_private", default: false, null: false
+    t.datetime "failing_since"
+    t.datetime "drain_queued_at"
+    t.datetime "disabled_at"
+    t.string "disabled_reason"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_webhooks_on_created_by_id"
+  end
+
   create_table "workspaces", force: :cascade do |t|
     t.integer "week_start", default: 0, null: false
     t.datetime "created_at", null: false
@@ -261,12 +335,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
   add_foreign_key "changes", "pages"
   add_foreign_key "comments", "members"
   add_foreign_key "comments", "pages"
+  add_foreign_key "deliveries", "webhooks", on_delete: :cascade
+  add_foreign_key "delivery_attempts", "deliveries", on_delete: :cascade
   add_foreign_key "fields", "pages", column: "table_id"
+  add_foreign_key "idempotency_keys", "members"
   add_foreign_key "invites", "members"
   add_foreign_key "invites", "members", column: "created_by_id"
   add_foreign_key "links", "fields", on_delete: :cascade
   add_foreign_key "links", "pages", column: "from_id", on_delete: :cascade
   add_foreign_key "links", "pages", column: "to_id", on_delete: :cascade
+  add_foreign_key "members", "members", column: "owner_id"
   add_foreign_key "notifications", "changes", on_delete: :cascade
   add_foreign_key "notifications", "comments", on_delete: :cascade
   add_foreign_key "notifications", "members"
@@ -280,5 +358,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
   add_foreign_key "shares", "members"
   add_foreign_key "shares", "members", column: "created_by_id"
   add_foreign_key "shares", "pages"
+  add_foreign_key "tokens", "members"
   add_foreign_key "views", "pages", column: "table_id"
+  add_foreign_key "webhooks", "members", column: "created_by_id"
 end

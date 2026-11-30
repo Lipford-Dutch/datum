@@ -12,7 +12,7 @@ class Session < ApplicationRecord
 
   # The session with this id if it is still in use and its member active.
   def self.resume(id)
-    fresh.joins(:member).merge(Member.active).find_by(id: id) if id
+    fresh.joins(:member).merge(Member.active.people).find_by(id: id) if id
   end
 
   # Records use at most once per TOUCH_EVERY. True when it did.

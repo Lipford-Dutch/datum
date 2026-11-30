@@ -1,7 +1,7 @@
 module NotificationsHelper
   # What a notification says: who did what, on which page.
   def notification_sentence(notification)
-    actor = notification.actor&.name || "datum"
+    actor = notification.actor&.label || "datum"
     where = notification_page_name(notification.page)
     times = notification.times > 1 ? " #{notification.times} times" : ""
     case notification.kind

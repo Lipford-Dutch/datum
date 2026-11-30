@@ -1,0 +1,63 @@
+# A table through the API: reading it with its fields and views, and
+# changing its shape through Fields::Shape (adding a field; renaming it,
+# its choices, its options or its type; deleting it).
+class Api::Tables < Api::Base
+  def read(id)
+    { "data" => json.table(find_table(:view, id)) }
+  end
+
+  # { name, type, options }
+  def add_field(table_id, params)
+    params = input(params).only!(%w[name type options])
+    table = find_table(:edit, table_id)
+    name = params.string("name", required: true, maximum: Field::NAME_MAXIMUM)
+    type = params.string("type", required: true)
+    refuse!([ { "message" => "#{type.truncate(40)} is not a field type. Types: #{Field::TYPES.join(", ")}.", "field" => "type" } ]) unless type.in?(Field::TYPES)
+    field_result(shape(table).add(name: name, type: type, options: params.object("options") || {}))
+  end
+
+  # Any of { name, choices, options, type }: renamed, then its choices (a
+  # select: the whole list, names or { id, name }), then its options (a
+  # link, lookup, rollup or formula), then retyped (type, with options).
+  def change_field(id, params)
+    params = input(params).only!(%w[name choices options type])
+    field = find_field(:edit, id)
+    shape = shape(field.table)
+    result = shape.rename(field, params.string("name", maximum: Field::NAME_MAXIMUM)) if params.key?("name")
+    if ok?(result) && params.key?("choices")
+      refuse!([ "choices are for a single or multi select field." ]) unless field.type.in?(Fields::Shape::SELECTS)
+      result = shape.update_choices(field, params.list("choices"))
+    end
+    if ok?(result) && params.key?("options") && !params.key?("type")
+      result = shape.update_options(field, params.object("options"))
+    end
+    if ok?(result) && params.key?("type")
+      type = params.string("type", required: true)
+      refuse!([ { "message" => "#{type.truncate(40)} is not a field type.", "field" => "type" } ]) unless type.in?(Field::TYPES)
+      result = shape.retype(field, type: type, options: params.object("options") || {}) unless type == field.type && !params.key?("options")
+    end
+    field_result(result || Fields::Shape::Result.new(field: field.reload, problems: []))
+  end
+
+  def read_field(id)
+    { "data" => json.field(find_field(:view, id)) }
+  end
+
+  def delete_field(id)
+    field = find_field(:edit, id)
+    result = shape(field.table).delete(field)
+    refuse!(result.problems) unless result.ok?
+    { "data" => { "id" => field.id, "key" => field.key, "deleted" => true } }
+  end
+
+  private
+    def shape(table) = Fields::Shape.new(member, table)
+
+    def ok?(result) = result.nil? || result.ok?
+
+    def field_result(result)
+      refuse!(result.problems) unless result.ok?
+
+      { "data" => json.field(result.field.reload) }
+    end
+end

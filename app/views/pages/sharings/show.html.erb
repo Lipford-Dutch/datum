@@ -46,7 +46,7 @@
           <% shares.each do |share| %>
             <li class="list__item" id="<%= dom_id(share) %>">
               <div class="list__main">
-                <span><%= share.member.name %><%= " (you)" if share.member == Current.member %><%= " (deactivated)" unless share.member.active? %></span>
+                <span><%= share.member.label %><%= " (you)" if share.member == Current.member %><%= " (deactivated)" unless share.member.active? %></span>
                 <span class="muted label">
                   <% if share.member.active? %>Can <%= share.level %> · role <%= share.member.role %><% else %>Deactivated: no access now, <%= share.level %> again if reactivated<% end %>
                 </span>
@@ -76,7 +76,7 @@
         <% if others.any? %>
           <%= form_with url: page_shares_path(@page), class: "inline-form section" do |form| %>
             <%= form.label :member_id, "Add a member" %>
-            <%= form.select :member_id, others.map { [ it.name, it.id ] }, {}, class: "input" %>
+            <%= form.select :member_id, others.map { [ it.label, it.id ] }, {}, class: "input" %>
             <%= form.label :level, "Level", class: "visually-hidden" %>
             <%= form.select :level, Share::LEVELS.map { [ it.capitalize, it ] }, {}, class: "input" %>
             <%= form.submit "Add", class: "button button--primary" %>

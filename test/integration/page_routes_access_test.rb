@@ -18,7 +18,10 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   PUBLIC_FORM_CONTROLLERS = %w[ public/forms ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
     members/reset_links accounts accounts/passwords rails/health
-    notifications notifications/bells notifications/readings workspaces ].freeze
+    notifications notifications/bells notifications/readings workspaces
+    accounts/agents accounts/agents/deactivations accounts/agents/tokens webhooks webhooks/resends ].freeze
+  # M11: signed in by an agent's token, never a session: test/integration/api_routes_access_test.rb.
+  TOKEN_CONTROLLERS = %w[ api/v1/pages api/v1/tables api/v1/fields api/v1/rows api/v1/comments api/v1/searches mcp ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
   TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
@@ -57,7 +60,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   end
 
   test "every route belongs to a page controller or to a known other one" do
-    unknown = @route_list.map { it[2] }.uniq - PAGE_CONTROLLERS - PUBLIC_CONTROLLERS - PUBLIC_FORM_CONTROLLERS - OTHER_CONTROLLERS
+    unknown = @route_list.map { it[2] }.uniq - PAGE_CONTROLLERS - PUBLIC_CONTROLLERS - PUBLIC_FORM_CONTROLLERS - OTHER_CONTROLLERS - TOKEN_CONTROLLERS
     assert_empty unknown, "classify these controllers in this test"
     assert_operator page_routes.size, :>=, 36
   end

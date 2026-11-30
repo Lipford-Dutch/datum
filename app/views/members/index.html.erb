@@ -1,6 +1,7 @@
 <% content_for :title, "Members · datum" %>
 
 <h1 class="page-title">Members</h1>
+<p class="muted">Agents are on each person's <%= link_to "Agents", account_agents_path %> page; programs hear of changes through <%= link_to "Webhooks", webhooks_path %>.</p>
 
 <%= render "shared/copy_link" %>
 

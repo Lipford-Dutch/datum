@@ -11,6 +11,9 @@ USAGE = <<~TEXT
     version      Print the datum version
     member add   Add a member: --name N --email E --role owner|editor|viewer,
                  with the password on standard input
+    agent add    Add an agent for a person and make it an API token:
+                 --name N --owner EMAIL --role owner|editor|viewer
+                 [--token-name T]; prints the token
     help         Show this help
 TEXT
 
@@ -25,6 +28,14 @@ when "member"
     exit Datum::MemberAdd.new(ARGV.drop(2)).run
   else
     warn "datum: unknown member command \"#{ARGV[1]}\"\n\n#{USAGE}"
+    exit 2
+  end
+when "agent"
+  if ARGV[1] == "add"
+    require_relative "../lib/datum/agent_add"
+    exit Datum::AgentAdd.new(ARGV.drop(2)).run
+  else
+    warn "datum: unknown agent command \"#{ARGV[1]}\"\n\n#{USAGE}"
     exit 2
   end
 else

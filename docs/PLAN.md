@@ -1255,6 +1255,159 @@ Rules that hold the design together:
   formula's stored value through the date type it is shown as.
 - **Closing the row panel** swaps in a fresh, empty frame, so a row page
   still loading lands in the detached one rather than on the page.
+### Agents, the API, webhooks and MCP (settled in M11)
+
+- **Agents are members** (`kind` `agent`): a name, a role and an owner (the
+  person who added it, `members.owner_id`); no email and no password, so
+  `email` and `password_digest` became nullable and their validations (with
+  `has_secure_password`'s own) apply to people only. `Member.sign_in` and
+  `Session.resume` take people only, so an agent never signs in to the web.
+  Any active person adds agents of their own under "Agents" (linked from
+  their Account page; Webhooks from the Members page, so the header stays
+  as M7's phone layout expects), changes their roles and tokens, and deactivates them; an owner sees
+  and may deactivate every agent (`Member#manages?`, `#oversees?`). The
+  members page lists people only. Deactivating an agent is final; a new one
+  is added instead.
+- **An agent's role is at most its owner's**, two ways: the role
+  predicates read `effective_role`, the lower of the agent's and its
+  owner's, and an agent is `active?` only while its owner is; and the
+  stored role falls with the owner (`Member#change_role` lowers their
+  agents in the same transaction, `#deactivate` deactivates them). The
+  first holds even if the second were skipped, and each API request reads
+  the agent and its owner afresh, so a demotion counts from the next
+  request. Promoting the owner again does not raise the agent. Agents never
+  count as the workspace's active owner.
+- **Agents are named as agents** wherever others see who did something, in
+  one method, `Member#label` ("Sync bot (agent of Sam)"): the change log
+  (`Activity::Sentences.actor_name`), comments, notifications, the share
+  list and its picker, the mention picker and the person pickers (the
+  grid's member list, the row form). Shares apply to agents exactly as to
+  people. Nothing assumes a member has an email (`Field::Types::Person`
+  matched by email without a nil check).
+- **Tokens** (`tokens`: member, name, SHA-256 `token_digest`, `last_used_at`
+  and `last_used_ip`, written at most once a minute unless the address
+  changes, `expires_at`, `revoked_at`). `datum_` and 32 base58 characters,
+  shown once (the same flash pattern as invite links). `Token.authenticate`
+  answers nil alike for unknown, revoked, expired, or an agent (or owner)
+  who cannot act. `TokenAuthentication` reads only `Authorization: Bearer`
+  and the API and MCP controllers are `ActionController::API`, which read no
+  cookie: a session never works there and a token never works for the web.
+  401 is a sentence with `WWW-Authenticate: Bearer`. The header is not
+  logged by Rails and the token is never a parameter, so it is not in the
+  log (tested, and checked live).
+- **Rate limit** per token, not per address: `Datum.api_rate_limit`
+  (`DATUM_API_RATE_LIMIT`, 600 a minute when unset; a bad value stops the
+  boot), counted in the cache per minute window (`Api::RateLimit`); past it
+  429 with `Retry-After`. MCP shares the count.
+- **The API is `/api/v1`**, and every answer also says
+  `Datum-Api-Version: 1`. The contract is §6 and `docs/API.md`, which a test
+  holds to the routes both ways and whose every example it runs.
+  Controllers only read the request; each action is a plain object in
+  `app/models/api` (`Api::Pages`, `Api::Tables`, `Api::Rows`,
+  `Api::Comments`, `Api::Search`) that the MCP tools call too, asking
+  `Access` and writing through `Rows::Write`, `Fields::Shape`,
+  `Comments::Write`, `Page.add`/`add_table` and `Page#move_to`/`#trash`, with
+  the member passed in (never `Current`). Values go out through
+  `Api::Json`, which reads rows with `Rows::Json` (so `Computed::Reading`)
+  and fields and views with `Computed::Shown`.
+- **Input.** The body is parsed here, not by Rails' params (no wrapping, no
+  deep munging), so a type is what was sent; `Api::Input` reads each value
+  by the shape it must have and refuses a name the request does not take,
+  so a misspelling is never ignored. Fields are named by key or name
+  (`Api::FieldRefs`; a key wins). 400 for a body that is not a JSON object
+  or a null character, 404 for no access (never 403), 422 for shape or a
+  refused value, one error shape `{ error: { status, message, problems } }`.
+  `test/integration/api_fuzz_test.rb` sends every route, tool and field
+  option wrong types and finds no 500 (each option checks its own shape in
+  its type's `clean_options`). What Rails refuses before a controller runs
+  (bad UTF-8, parameters it cannot parse) is answered in the same shapes by
+  `Datum::ApiErrors`, a middleware just above the router, for `/api` and
+  `/mcp` only. A field a reader may not see the values of lists no operators.
+- **Adding rows** is one row or up to 100, all or none:
+  `Rows::Write#create_rows(strict: true)` refuses the whole chunk when any
+  row of it is refused, before anything is written. A refused update now
+  carries `refused` by key too, so problems name their field.
+- **Versions.** A row's version is its `updated_at` to the microsecond
+  (`Rows::Write.version`), its ETag; `Rows::Write#update(version:)` compares
+  it inside the write's transaction and answers the same conflict as the
+  grid (409). Worked-out values (Recalc) do not touch `updated_at`, so they
+  never make a conflict; the other side of a link does, since a link is an
+  edit of both rows.
+- **Idempotency** (`idempotency_keys`: member, key, fingerprint of method,
+  path and body, status, `resource_ids`; unique per member and key). The key
+  is claimed by inserting it before the work, so of two requests at once
+  only one does it (the other gets 409). What is kept for 24 hours is the
+  status and the ids of what was made, never the answer: a repeat reads
+  them again through Access and `Computed::Reading` as the agent is now
+  (each controller's `replay`), so a replay is not a second way out for a
+  value (a thing it may no longer see is 404; `hidden_values_test.rb`). A
+  different request with the key is 422; a refusal is not kept. Keys go
+  after a day (`RemoveOldIdempotencyKeysJob`, hourly) and with their agent
+  when it is deactivated.
+- **Webhooks** (`webhooks`: creator, URL, secret sealed with a key derived
+  from `secret_key_base`, since it must be read back to sign; `table_ids`
+  or null for all, `events`, `allow_private`, `failing_since`, `disabled_at`
+  and its reason; `deliveries`; `delivery_attempts`). Owners only. Each
+  write of `Rows::Write` queues its deliveries in its own transaction once
+  its values, recalculated ones too, are final (`Webhooks::Queue`, called by
+  create, update, trash, restore and clear just after the hook); the job
+  (`DeliverWebhooksJob`) is enqueued after commit. Only rows written fire:
+  a recalculation on its own, a link's other side and a shape change do
+  not. A payload is frozen when queued and read with the webhook creator's
+  access, so it follows the one-way-out rule; a creator who may no longer
+  view the table sends nothing. A restore is `row.created` with
+  `restored: true`.
+- **Sending.** Signed `X-Datum-Signature: sha256=<HMAC of the body>`; the
+  body carries `delivery` and `sent_at` (= `X-Datum-Timestamp`), so the
+  timestamp is under the signature and a receiver can refuse a replay.
+  **One job per webhook** drains its due deliveries oldest first: a write
+  starts it only if no drain holds the webhook's lease
+  (`webhooks.drain_queued_at`, taken in one conditional UPDATE; a lease not
+  touched for 10 minutes ended with its process), so a paste of 5,000 rows
+  queues one job per webhook, not one per row. It sends at most 60 a minute
+  (counted from the attempts) and comes back after a minute at the rate,
+  gives its thread back every 30 seconds, and once nothing is due lets the
+  lease go and comes back when the next retry is due. One-off deliveries
+  (M12) get a job each. **Each try is claimed** with its own token
+  (`deliveries.claim_token`) and finished only while it still holds it, so
+  a try the sweep took back (left "sending" 5 minutes) and then finishing
+  late changes nothing. Retried after 1, 5 and 30 minutes, 2, 6 and 12
+  hours, given up a day after it was queued; a webhook failing for a day is
+  switched off with a sentence. A minute's sweep (`config/recurring.yml`)
+  takes back stuck tries, starts the drain of each webhook with something
+  due, sends due one-offs, and removes finished deliveries after 30 days.
+- **Where a webhook may send** (`Webhooks::Address`, `Webhooks::Request`):
+  http and https only, no user info; the host is resolved on save and again
+  before each send, every address checked, and the connection made to the
+  checked address (`Net::HTTP#ipaddr=`), so a DNS answer that changes
+  between check and send cannot reach the install's network. Loopback,
+  private and shared addresses are refused unless the webhook's
+  `allow_private` is ticked (per webhook, an owner's choice, off by
+  default; chosen over a workspace setting so it needs no settings record
+  and a self-hoster allows exactly the hook that needs it); link-local
+  (cloud metadata), unspecified, multicast and reserved are always refused.
+  The benchmarking range and the IPv6 ranges that reach IPv4 hosts through
+  translation (NAT64, 6to4, Teredo) count as private. Redirects are not
+  followed; one 5 s deadline covers the whole request (3 s of it to
+  connect), so an answer trickled in slowly fails; 64 KB is read.
+- **M12's "call a webhook"** reuses it: `Delivery.send_once(url:, secret:,
+  event:, payload:, allow_private:)` queues a delivery with no webhook (its
+  own sealed secret) in the caller's transaction, checked, signed, retried
+  and sent after commit like any other.
+- **MCP** is hand-written (`Mcp::Server`, `Mcp::Tools`, `McpController`):
+  JSON-RPC 2.0 over streamable HTTP, `POST /mcp` answered as JSON, no
+  session and no event stream (GET and DELETE are 405), protocol versions
+  2025-06-18, 2025-03-26 and 2024-11-05. No SDK gem: the part datum needs
+  (initialize, ping, tools/list, tools/call, one message per request) is a
+  page of code, and a gem would bring its own transport and session model
+  to fit around Rails. A refusal is a tool result with `isError` and the
+  API's sentence; an `Origin` from another site is refused.
+- **Screens.** "Agents" (`/account/agents`) and "Webhooks" (`/webhooks`,
+  owners) are plain HTML: a token and a secret are shown once with Copy;
+  the webhook page lists the last 50 deliveries, each attempt with its
+  status or error, and "Send again".
+- **Search** answers 501 from `Api::Search#call`, the one marked place M13
+  fills.
 
 ### Formula language (v1)
 
@@ -1339,6 +1492,9 @@ Give a reason here before adding a gem.
 | bcrypt | `has_secure_password` hashes member passwords with it; the Rails authentication generator turns it on (M1) |
 | A spreadsheet reader for Excel import, chosen in M13 | Parsing `.xlsx` by hand is not worth it; must be MIT and pure Ruby |
 
+M11 added no gem: the MCP server is hand-written (see "Agents, the API,
+webhooks and MCP"), and webhooks use Ruby's own `net/http`.
+
 Fonts (IBM Plex, SIL Open Font License) are self-hosted in the app.
 
 Icons are [Lucide](https://lucide.dev) (ISC; the few icons it took from
@@ -1369,10 +1525,11 @@ A sketch; each milestone settles its own tables.
 
 | Table | Holds |
 |---|---|
-| `members` | People and agents: name, email, password digest, kind, role, `deactivated_at`. Never deleted; the change log points at them |
+| `members` | People and agents: name, email, password digest (both null for an agent), kind, role, `owner_id` (an agent's person), `deactivated_at`. Never deleted; the change log points at them |
 | `sessions` | A signed-in browser: member, address, user agent, `last_active_at` |
 | `invites`, `password_resets` | One-time links: token digest, role or member, who made it, `expires_at`, `used_at`, `revoked_at` |
-| `tokens` | An agent's API tokens, stored hashed |
+| `tokens` | An agent's API tokens: name, SHA-256 digest, last used time and address, `expires_at`, `revoked_at` (M11) |
+| `idempotency_keys` | The first answer to an API POST with an Idempotency-Key, per member, kept 24 hours (M11) |
 | `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id` (null only for a row sent through a public form), `body_version`, `trashed_at`. The body is Action Text; a row's attachment fields hold files attached to it; an embedded view is an attachment naming the view |
 | `fields` | A table's fields: `table_id`, `key` (the key in `vals`), `name`, `type`, `position`, `primary`, `options` (select choices, decimals, symbol, include time; later link target, formula text) |
 | `links` | One line per side of a link: field, from row, to row, position (M6). A row's vals mirror its lines |
@@ -1396,34 +1553,39 @@ column the same way.
 | `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; removed after 90 days |
 | `shares` | A page shared with a member at a level, or a public link (token digest, `revoked_at`); `pages.restricted` says which pages the member shares decide |
 | `rules` | A table's rules: trigger, action, their settings, last run |
-| `webhooks`, `deliveries` | Where to send events, and each attempt |
+| `webhooks`, `deliveries`, `delivery_attempts` | Where to send row events (URL, sealed secret, tables, events, `allow_private`, when it began failing, when it was switched off and why); each event to send (its frozen payload, state, next try); each try with its status or error (M11) |
 
 ## 6. HTTP API and MCP contract
 
 Agents authenticate with `Authorization: Bearer <token>`. Fields are addressed
-by id or by name. Settled in M11, with `docs/API.md` as the reference.
+by key or by name; answers give both. The version is in the path. Settled in
+M11, with `docs/API.md` as the reference (every route there, every example
+run by a test).
 
 ```
-GET    /api/pages                      the tree the token may see
-GET    /api/pages/:id                  one page with its body
-POST   /api/pages   PATCH /api/pages/:id   DELETE /api/pages/:id
-GET    /api/tables/:id                 a table with its fields and views
-POST   /api/tables/:id/fields   PATCH /api/fields/:id   DELETE /api/fields/:id
-GET    /api/tables/:id/rows            ?view= &filter= &sort= &offset= &limit=
-POST   /api/tables/:id/rows            create one or many
-GET    /api/rows/:id   PATCH /api/rows/:id   DELETE /api/rows/:id
-POST   /api/rows/:id/comments
-GET    /api/search?q=
-POST   /mcp                            MCP over streamable HTTP
+GET    /api/v1/pages                    the pages the token may see (?parent_id= for one branch)
+GET    /api/v1/pages/:id                one page with its body
+POST   /api/v1/pages   PATCH /api/v1/pages/:id   DELETE /api/v1/pages/:id
+GET    /api/v1/pages/:id/comments   POST /api/v1/pages/:id/comments   (rows and tables are pages)
+GET    /api/v1/tables/:id               a table with its fields and views
+POST   /api/v1/tables/:id/fields   PATCH /api/v1/fields/:id   DELETE /api/v1/fields/:id
+GET    /api/v1/tables/:id/rows          ?view= &filter= &sort= &offset= &limit=
+POST   /api/v1/tables/:id/rows          one row, or up to 100, all or none
+GET    /api/v1/rows/:id   PATCH /api/v1/rows/:id   DELETE /api/v1/rows/:id
+GET    /api/v1/search?q=                501 until M13
+POST   /mcp                             MCP over streamable HTTP
 GET    /up
 ```
+
+Comments moved from `/api/rows/:id/comments` to `/api/v1/pages/:id/comments`:
+any page takes comments, and a row's id is a page id.
 
 MCP tools: `list_pages`, `read_page`, `read_table`, `list_rows`, `read_row`,
 `create_row`, `update_row`, `add_comment`, `search`.
 
 Webhook events: `row.created`, `row.updated`, `row.deleted`, each with the
-table, the row, the fields that changed and who changed them, signed with a
-shared secret.
+table, the row and its values, the fields that changed (old and new) and who
+changed them, signed with a shared secret (`X-Datum-Signature`).
 
 ## 7. Milestones
 

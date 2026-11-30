@@ -83,3 +83,27 @@ class BinDatumPasswordSpacesTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_url
   end
 end
+
+# `bin/datum agent add` (M11): an agent for a person, and its token alone on standard output.
+class BinDatumAgentTest < ActiveSupport::TestCase
+  require_relative "../../lib/datum/agent_add"
+
+  test "adds an agent with a token that works, printing only the token" do
+    out, err = StringIO.new, StringIO.new
+    status = Datum::AgentAdd.new(%w[--name Bot --owner OLIVE@example.com --role editor], stdout: out, stderr: err).run
+    assert_equal 0, status, err.string
+    token = out.string.strip
+    assert_equal "Bot", Token.authenticate(token).member.name
+    assert_match "Added the agent Bot for Olive Owner as editor", err.string
+  end
+
+  test "an unknown owner, a role above theirs, or missing options are refused" do
+    out, err = StringIO.new, StringIO.new
+    assert_equal 1, Datum::AgentAdd.new(%w[--name Bot --owner nobody@example.com --role viewer], stdout: out, stderr: err).run
+    assert_equal 1, Datum::AgentAdd.new(%w[--name Bot --owner vera@example.com --role owner], stdout: out, stderr: err).run
+    assert_match "Role can be at most viewer", err.string
+    assert_equal 2, Datum::AgentAdd.new(%w[--name Bot], stdout: out, stderr: err).run
+    assert_empty out.string
+    assert_not Member.exists?(name: "Bot")
+  end
+end

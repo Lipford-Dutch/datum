@@ -1,0 +1,84 @@
+require "test_helper"
+
+# Where a webhook may send (M11): refused for a scheme that is not http or
+# https, loopback, link-local and private addresses (unless allowed), a
+# redirect, a DNS answer that changes to one of those before the send; the
+# connection goes to the address checked; slow and long answers are cut off.
+class WebhookAddressesTest < ActiveSupport::TestCase
+  setup { @listener = WebhookListener.new }
+  teardown { @listener.close }
+
+  test "only http and https URLs with a host" do
+    [ "ftp://example.com/x", "javascript:alert(1)", "file:///etc/passwd", "gopher://example.com", "http://", "not a url", "",
+      "http://user:pass@example.com/", "https://#{"a" * 2001}.com" ].each do |url|
+      webhook = Webhook.new(created_by: members(:owner), url: url, events: Webhook::EVENTS)
+      assert_not webhook.valid?, url
+    end
+  end
+
+  test "loopback, private and shared addresses are refused unless allowed; link-local and reserved always" do
+    %w[127.0.0.1 10.1.2.3 172.16.5.4 192.168.1.10 100.64.0.1 198.18.0.5 [::1] [fd00::1] [::ffff:127.0.0.1]
+      [64:ff9b::7f00:1] [64:ff9b:1::a00:1] [2002:7f00:1::1] [2001:0:4136:e378:8000:63bf:3fff:fdd2]].each do |host|
+      refused = Webhook.new(created_by: members(:owner), url: "http://#{host}/hook", events: Webhook::EVENTS)
+      assert_not refused.valid?, host
+      assert_match "private address", refused.errors.full_messages.to_sentence, host
+      assert Webhook.new(created_by: members(:owner), url: "http://#{host}/hook", events: Webhook::EVENTS, allow_private: true).valid?, host
+    end
+    %w[169.254.169.254 0.0.0.0 224.0.0.1 [fe80::1]].each do |host|
+      refused = Webhook.new(created_by: members(:owner), url: "http://#{host}/hook", events: Webhook::EVENTS, allow_private: true)
+      assert_not refused.valid?, host
+      assert_match "link-local or reserved", refused.errors.full_messages.to_sentence, host
+    end
+  end
+
+  test "a host is refused when any of its addresses is private" do
+    resolving("hooks.example" => [ "93.184.216.34", "10.0.0.7" ], "public.example" => [ "93.184.216.34" ]) do
+      assert_not Webhook.new(created_by: members(:owner), url: "https://hooks.example/x", events: Webhook::EVENTS).valid?
+      assert Webhook.new(created_by: members(:owner), url: "https://public.example/x", events: Webhook::EVENTS).valid?
+    end
+  end
+
+  test "a DNS answer that changes to a private address between the check and the send is refused at the send" do
+    webhook = resolving("flip.example" => [ "93.184.216.34" ]) { create_webhook("http://flip.example/hook", allow_private: false) }
+    result = resolving("flip.example" => [ "127.0.0.1" ]) { Webhooks::Request.new(webhook.url).post("{}", {}) }
+    assert_not result.ok?
+    assert_match "private address", result.error
+    assert_nil @listener.next_request(timeout: 0.2)
+  end
+
+  test "the request goes to the address that was checked, never a new DNS answer" do
+    result = resolving("pinned.example" => [ "127.0.0.1" ]) do
+      Webhooks::Request.new("http://pinned.example:#{@listener.port}/hook", allow_private: true).post("{}", {})
+    end
+    assert result.ok?, result.error
+    assert_equal "pinned.example:#{@listener.port}", @listener.next_request.headers["host"]
+  end
+
+  test "a redirect is not followed and counts as a failure" do
+    @listener.status = 302
+    @listener.location = "http://169.254.169.254/latest/meta-data"
+    result = Webhooks::Request.new(@listener.url, allow_private: true).post("{}", {})
+    assert_not result.ok?
+    assert_equal 302, result.status
+    assert_match "redirect", result.error
+    assert @listener.next_request
+    assert_nil @listener.next_request(timeout: 0.2), "nothing followed it"
+  end
+
+  test "a URL that does not answer in time is given up on" do
+    Webhooks::Request.read_timeout = 1
+    @listener.pause = 3
+    result = Webhooks::Request.new(@listener.url, allow_private: true).post("{}", {})
+    assert_equal "The URL did not answer within 1 seconds.", result.error
+    assert_operator result.duration_ms, :<, 2_500
+  ensure
+    Webhooks::Request.read_timeout = nil
+  end
+
+  test "at most 64 KB of an answer is read" do
+    @listener.body_bytes = 200.megabytes
+    result = Webhooks::Request.new(@listener.url, allow_private: true).post("{}", {})
+    assert result.ok?, result.error
+    assert_operator @listener.written, :<, 100.megabytes, "the connection was dropped, not read to the end"
+  end
+end

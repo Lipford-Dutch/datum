@@ -1,7 +1,7 @@
 <%# A comment in the list. Its author may edit it; its author or an owner may delete it. %>
 <turbo-frame id="<%= dom_id(comment) %>" target="_top" class="comment">
   <div class="comment__head">
-    <span class="comment__author"><%= comment.member.name %></span>
+    <span class="comment__author"><%= comment.member.label %></span>
     <time class="label muted" datetime="<%= comment.created_at.utc.iso8601 %>"><%= comment.created_at.utc.strftime("%Y-%m-%d %H:%M") %></time>
     <% if comment.edited? && !comment.deleted? %><span class="label muted">(edited)</span><% end %>
   </div>

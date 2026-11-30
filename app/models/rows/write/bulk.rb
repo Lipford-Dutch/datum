@@ -35,15 +35,16 @@ class Rows::Write::Bulk
 
   # Removes keys from the rows of the table named by ids (outside the
   # trash), in one statement, logging each value removed. Answers the rows
-  # that changed, read back, and { row id => { key => nil } } for each.
+  # that changed, read back, { row id => { key => nil } } for each, and
+  # { row id => { key => old value } }.
   def clear(ids, keys, fields)
-    return [ [], {} ] if keys.empty?
+    return [ [], {}, {} ] if keys.empty?
 
     olds = Page.rows.untrashed.where(parent_id: @table.id, id: ids).pluck(:id, :vals).filter_map do |id, vals|
       values = vals.present? ? JSON.parse(vals).slice(*keys) : {}
       [ id, values ] if values.any?
     end.to_h
-    return [ [], {} ] if olds.empty?
+    return [ [], {}, {} ] if olds.empty?
 
     changed = Page.where(id: olds.keys)
     keys.each { |key| changed.update_all([ "vals = json_remove(vals, ?)", "$.\"#{key}\"" ]) }
@@ -52,7 +53,7 @@ class Rows::Write::Bulk
     @log.cleared(olds)
     rows = Page.where(id: olds.keys).to_a
     Rows::Write::Files.sync(rows, fields) if fields.any? { it.type == "attachment" && keys.include?(it.key) }
-    [ rows, olds.transform_values { |values| values.transform_values { nil } } ]
+    [ rows, olds.transform_values { |values| values.transform_values { nil } }, olds ]
   end
 
   private
