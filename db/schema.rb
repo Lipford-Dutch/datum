@@ -424,7 +424,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_064640) do
     t.datetime "updated_at", null: false
     t.string "time_zone"
     t.date "today_on"
-    t.text "demo_page_ids", default: "[]", null: false
+    t.text "demo", default: "{}", null: false
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"

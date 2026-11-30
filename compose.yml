@@ -3,10 +3,13 @@
 # and open http://localhost:3000: the first visit sets up the owner.
 # Settings go in a file named .env beside this one (docs/INSTALL.md):
 #   DATUM_PORT             where it listens, 3000 by default; 127.0.0.1:3000
-#                          to take visitors only through a proxy on this machine
+#                          when a proxy or tunnel on this computer is in front,
+#                          so nothing else can reach datum round it
 #   DATUM_URL              the address members open, https://... behind HTTPS
-#   DATUM_TRUSTED_PROXIES  who may name a visitor's address: loopback, private, ...
+#   DATUM_TRUSTED_PROXIES  the address a proxy reaches datum from (on Linux
+#                          172.31.250.1, this network's gateway); unset, nobody
 #   DATUM_TIME_ZONE        the zone a new workspace starts with, such as America/New_York
+#   DATUM_SUBNET           datum's own network, 172.31.250.0/24 unless it clashes
 # Every database, stored file and the secret key live in the volume datum-data.
 services:
   datum:
@@ -19,8 +22,16 @@ services:
       - datum-data:/data
     environment:
       DATUM_URL: ${DATUM_URL:-}
-      DATUM_TRUSTED_PROXIES: ${DATUM_TRUSTED_PROXIES:-loopback}
+      DATUM_TRUSTED_PROXIES: ${DATUM_TRUSTED_PROXIES:-}
       DATUM_TIME_ZONE: ${DATUM_TIME_ZONE:-}
 
 volumes:
   datum-data:
+
+# A network of datum's own with a fixed range, so a proxy on this computer
+# reaches datum from one known address, its gateway (172.31.250.1).
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DATUM_SUBNET:-172.31.250.0/24}

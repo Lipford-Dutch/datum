@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # M15: the Docker image and compose.yml, end to end, with the commands
 # docs/INSTALL.md gives. It builds the image, starts it with compose on a
-# free port with a scratch volume, sets up the owner through the setup
-# screen, adds a row, restarts the container and rebuilds the image and reads
-# the row back each time, backs up and restores, resets the owner's password,
-# and checks that no key or database is in the image's layers. It takes a few
-# minutes, so it runs by hand and in a manually dispatched CI job, never in
-# scripts/accept.sh. Needs Docker with compose, curl and ruby.
+# free port with a scratch volume and network, sets up the owner through the
+# setup screen, adds a row, restarts the container and rebuilds the image and
+# reads the row back each time, backs up (twice in a row) and restores (into
+# a brand-new volume, and over the old one), resets the owner's password,
+# sends forged addresses through each setup the guide describes, checks no
+# link token reaches the log, the code cannot be changed by the app, a full
+# disk keeps reads working, and no key or database is in the image's layers.
+# It takes a few minutes, so it runs by hand and in a manually dispatched CI
+# job, never in scripts/accept.sh. Needs Docker with compose, curl and ruby.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -14,7 +17,10 @@ scratch="$(mktemp -d)"
 project="datum-check-$$"
 port="$(ruby -rsocket -e 'puts TCPServer.new("127.0.0.1", 0).addr[1]')"
 base="http://127.0.0.1:$port"
-export DATUM_PORT="127.0.0.1:$port" COMPOSE_PROJECT_NAME="$project"
+# A network range of its own, so it never clashes with a real install's.
+octet=$((200 + $$ % 50))
+gateway="172.31.$octet.1"
+export DATUM_PORT="127.0.0.1:$port" COMPOSE_PROJECT_NAME="$project" DATUM_SUBNET="172.31.$octet.0/24"
 
 fail() {
   echo "docker-check: FAIL: $*" >&2
@@ -28,6 +34,7 @@ expect() {
 }
 
 cleanup() {
+  docker rm -f "$project-full" >/dev/null 2>&1 || true
   compose down --volumes --rmi all >/dev/null 2>&1 || true
   rm -rf "$scratch" "backups/$project"
   [ -n "${made_backups:-}" ] && rmdir backups 2>/dev/null || true
@@ -69,6 +76,21 @@ api() {
 }
 json_value() { ruby -rjson -e 'puts JSON.parse(File.read(ARGV.shift)).dig(*ARGV.map { |k| k.match?(/\A\d+\z/) ? k.to_i : k })' "$scratch/body.json" "$@"; }
 
+# seen_as PROBE: the address datum logged for the request to /session/new?probe=PROBE.
+seen_as() {
+  tries=0
+  until compose logs --no-color datum 2>/dev/null | grep -q "probe=$1\" for "; do
+    tries=$((tries + 1)); [ "$tries" -lt 50 ] || fail "no request with probe=$1 in the log"; sleep 0.2
+  done
+  compose logs --no-color datum 2>/dev/null | sed -n "s/.*probe=$1\" for \([0-9a-f.:]*\) .*/\1/p" | tail -n 1
+}
+# The guide's backup command, named by date and time.
+back_up() {
+  name="$(date +%Y-%m-%d-%H%M%S)"
+  compose run --rm -T -v ./backups:/backups datum bin/datum backup "/backups/$project/$name" >/dev/null || fail "the backup $name failed"
+  echo "$name"
+}
+
 echo "== build and first run (docker compose up -d --build)"
 compose up -d --build --quiet-pull 2>&1 | tail -n 3
 wait_healthy
@@ -89,8 +111,18 @@ expect "$(api POST /api/v1/pages '{"title":"Survivors","kind":"table"}')" "201" 
 table="$(json_value data id)"
 expect "$(api POST "/api/v1/tables/$table/rows" '{"values":{"Name":"Still here"}}')" "201" "and a row"
 row="$(json_value data id)"
-! compose logs --no-color datum 2>/dev/null | grep -q "$token" || fail "the token is in the container's log"
-echo "ok: the container logs to standard output without the token"
+marker="linktoken$$marker"
+curl -s -o /dev/null "$base/public?token=$marker"
+curl -s -o /dev/null "$base/public/form?token=$marker"
+sleep 1
+! compose logs --no-color datum 2>/dev/null | grep -q "$token\|$marker" || fail "a token is in the container's log"
+echo "ok: the container logs to standard output, and neither an API token nor a link's token is in it"
+curl -s -o /dev/null -H "X-Forwarded-For: 203.0.113.66" "$base/session/new?probe=direct"
+expect "$(seen_as direct)" "$gateway" "used directly, a forged X-Forwarded-For is ignored: datum logs the address the request came from"
+
+compose exec -T datum sh -c 'touch /rails/app/written' 2>/dev/null && fail "the app could change its own code"
+compose exec -T datum sh -c 'touch /rails/tmp/written && rm /rails/tmp/written' || fail "the app cannot write its tmp folder"
+echo "ok: the app cannot change its own code; it writes only tmp, log and the data volume"
 
 echo "== restart and rebuild"
 compose restart datum >/dev/null 2>&1
@@ -109,16 +141,28 @@ echo "== backup, restore and a lost password"
 mkdir -p backups
 mkdir -p "backups/$project"
 chmod 777 "backups/$project" # the container's user writes here, whatever this machine's user is
-compose run --rm -T -v ./backups:/backups datum bin/datum backup "/backups/$project/$(date +%Y-%m-%d)" >/dev/null
-nightly="$(date +%Y-%m-%d)"
-[ -f "backups/$project/$nightly/manifest.json" ] || fail "the backup has no manifest"
-echo "ok: docker compose run --rm -v ./backups:/backups datum bin/datum backup writes a backup beside compose.yml"
+first="$(back_up)"
+sleep 1
+second="$(back_up)"
+[ -f "backups/$project/$first/manifest.json" ] && [ -f "backups/$project/$second/manifest.json" ] || fail "the backups have no manifest"
+echo "ok: the guide's backup command writes beside compose.yml, and twice in a row too ($first, $second)"
+[ "$(stat -c %a "backups/$project/$second" 2>/dev/null || stat -f %Lp "backups/$project/$second")" = "700" ] || fail "the backup's folder can be read by others"
+echo "ok: the backup's folder is its owner's alone"
+
 expect "$(api DELETE "/api/v1/rows/$row")" "200" "the row is deleted after the backup"
+compose down --volumes >/dev/null 2>&1
+compose run --rm -T -v ./backups:/backups datum bin/datum restore "/backups/$project/$second" >/dev/null || fail "a restore into a brand-new volume was refused"
+compose up -d 2>&1 | tail -n 1
+wait_healthy
+expect "$(api GET "/api/v1/rows/$row")" "200" "restored into a brand-new volume without --replace, the deleted row is back"
+expect "$(request GET /)" "200 " "and the owner's session works: the backup brought the secret key"
+
+expect "$(api DELETE "/api/v1/rows/$row")" "200" "the row is deleted again"
 compose stop datum >/dev/null 2>&1
-compose run --rm -T -v ./backups:/backups datum bin/datum restore "/backups/$project/$nightly" --replace >/dev/null
+compose run --rm -T -v ./backups:/backups datum bin/datum restore "/backups/$project/$second" --replace >/dev/null
 compose start datum >/dev/null 2>&1
 wait_healthy
-expect "$(api GET "/api/v1/rows/$row")" "200" "after bin/datum restore --replace, the deleted row is back"
+expect "$(api GET "/api/v1/rows/$row")" "200" "after bin/datum restore --replace over the old volume, the row is back"
 
 printf 'a brand new password\n' | compose exec -T datum bin/datum member password --email owner@example.com >/dev/null
 rm -f "$jar"
@@ -129,17 +173,51 @@ expect "$(request POST /session --data-urlencode "authenticity_token=$(csrf_toke
 compose exec -T datum bin/datum help | grep -q "backup DIR" || fail "bin/datum help in the container does not list backup"
 echo "ok: docker compose exec datum bin/datum help lists the commands"
 
-echo "== behind HTTPS (DATUM_URL, DATUM_TRUSTED_PROXIES)"
-DATUM_URL="https://datum.example.test" DATUM_TRUSTED_PROXIES=private compose up -d 2>&1 | tail -n 1
+echo "== behind a proxy or tunnel on this computer, over HTTPS"
+# As the guide sets it: published on 127.0.0.1 only, the gateway trusted.
+DATUM_URL="https://datum.example.test" DATUM_TRUSTED_PROXIES="$gateway" compose up -d 2>&1 | tail -n 1
 wait_healthy
-expect "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: datum.example.test' "$base/session/new")" "200" "with DATUM_URL, its host is served (the proxy ends TLS)"
+case "$(compose port datum 80)" in 127.0.0.1:*) echo "ok: the port is published on 127.0.0.1 only: nothing on the network reaches datum round the proxy" ;; *) fail "published on $(compose port datum 80)" ;; esac
+proxy() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H "Host: datum.example.test" "$@"; }
+expect "$(proxy -H "X-Forwarded-For: 203.0.113.77" -H "X-Forwarded-Proto: https" "$base/session/new?probe=proxied")" "200 " "the proxy passes a visitor on"
+expect "$(seen_as proxied)" "203.0.113.77" "and datum logs the visitor's address the proxy names"
+expect "$(proxy -H "X-Forwarded-Proto: http" "$base/session/new?x=1")" "301 https://datum.example.test/session/new?x=1" \
+  "a request the proxy got over plain HTTP is sent to HTTPS"
 case "$(curl -s -D - -o /dev/null -H 'Host: datum.example.test' "$base/session/new")" in
   *[Ss]trict-[Tt]ransport-[Ss]ecurity*) echo "ok: and browsers are told to keep to HTTPS" ;;
   *) fail "no Strict-Transport-Security header with DATUM_URL=https://..." ;;
 esac
 expect "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: elsewhere.test' "$base/session/new")" "403" "another host name is refused"
+# Another machine on datum's network, not the proxy, forging the header.
+docker run --rm --network "${project}_default" --entrypoint curl "$project:latest" -s -o /dev/null \
+  -H "Host: datum.example.test" -H "X-Forwarded-For: 203.0.113.88" "http://datum/session/new?probe=forged" || fail "the other machine could not reach datum"
+case "$(seen_as forged)" in
+  203.0.113.88 | "$gateway") fail "a forged X-Forwarded-For from another machine was believed" ;;
+  172.31.$octet.*) echo "ok: from another machine, a forged X-Forwarded-For is ignored: datum logs where it came from" ;;
+  *) fail "unexpected address for the forged request: $(seen_as forged)" ;;
+esac
 DATUM_URL="" DATUM_TRUSTED_PROXIES="" compose up -d 2>&1 | tail -n 1
 wait_healthy
+
+echo "== a full disk"
+# A data folder of 24 MB, filled to the last byte once datum runs on it.
+full_port="$(ruby -rsocket -e 'puts TCPServer.new("127.0.0.1", 0).addr[1]')"
+docker run -d --name "$project-full" --tmpfs /data:size=24m,uid=1000,gid=1000,mode=0700 -p "127.0.0.1:$full_port:80" "$project:latest" >/dev/null
+full_base="http://127.0.0.1:$full_port"
+tries=0
+until curl -fs -o /dev/null "$full_base/up"; do tries=$((tries + 1)); [ "$tries" -lt 120 ] || fail "the full-disk container did not start"; sleep 1; done
+printf 'correct horse battery\n' | docker exec -i "$project-full" bin/datum member add --name Owner --email owner@example.com --role owner >/dev/null
+full_token="$(docker exec "$project-full" bin/datum agent add --name Bot --owner owner@example.com --role editor 2>/dev/null)"
+full_api() { curl -s -o "$scratch/full.json" -w '%{http_code}' -X "$1" -H "Authorization: Bearer $full_token" -H "Content-Type: application/json" ${3:+--data "$3"} "$full_base$2"; }
+expect "$(full_api POST /api/v1/pages '{"title":"Notes","kind":"table"}')" "201" "datum runs on a small volume"
+full_table="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["data"]["id"]' "$scratch/full.json")"
+docker exec "$project-full" sh -c 'dd if=/dev/zero of=/data/filler bs=1M 2>/dev/null; true'
+expect "$(full_api GET "/api/v1/tables/$full_table")" "200" "with the disk full, reading works"
+expect "$(curl -s -o /dev/null -w '%{http_code}' "$full_base/session/new")" "200" "and the sign-in page opens"
+expect "$(full_api POST "/api/v1/tables/$full_table/rows" '{"values":{"Name":"One more"}}')" "507" "a change answers 507"
+grep -q "The disk datum stores its data on is full. Free some space; nothing was lost." "$scratch/full.json" || fail "the 507 does not say why: $(cat "$scratch/full.json")"
+echo "ok: and says the disk is full and nothing was lost"
+docker rm -f "$project-full" >/dev/null
 
 echo "== the image holds no key or database"
 docker save "$project:latest" -o "$scratch/image.tar"
@@ -147,10 +225,10 @@ mkdir "$scratch/image"
 tar -xf "$scratch/image.tar" -C "$scratch/image"
 found=""
 for layer in $(find "$scratch/image" -type f \( -name '*.tar' -o -path '*/blobs/sha256/*' \)); do
-  names="$(tar -tf "$layer" 2>/dev/null | grep -E '(\.sqlite3|master\.key|secret_key_base|\.env)$' || true)"
+  names="$(tar -tf "$layer" 2>/dev/null | grep -E '(\.sqlite3|master\.key|secret_key_base|local_secret\.txt|\.env)$' || true)"
   [ -z "$names" ] || found="$found $names"
 done
 [ -z "$found" ] || fail "the image's layers hold:$found"
-echo "ok: no layer of the image holds a database, a key or an .env file"
+echo "ok: no layer of the image holds a database, a key (the build's throwaway one too) or an .env file"
 
 echo "docker-check: PASS"

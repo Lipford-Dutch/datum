@@ -17,6 +17,14 @@ class Api::V1::BaseController < ActionController::API
   before_action :refuse_bad_input, prepend: true
   after_action { response.headers["Datum-Api-Version"] = Api::VERSION.to_s }
 
+  # M15: a full disk: reads go on, a change answers 507 with DiskFull's
+  # sentence. Declared first, so the handlers below are asked before it.
+  rescue_from ActiveRecord::StatementInvalid, SQLite3::Exception do |error|
+    raise error unless DiskFull.error?(error)
+
+    DiskFull.seen!
+    render_error(Api::Error.new(507, DiskFull::SENTENCE))
+  end
   rescue_from Api::Error, with: :render_error
   rescue_from(Access::Denied, ActiveRecord::RecordNotFound) { render_error(Api::Error.not_found) }
   rescue_from ActiveRecord::StatementTimeout do

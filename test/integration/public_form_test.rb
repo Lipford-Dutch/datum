@@ -124,7 +124,9 @@ class PublicFormTest < ActionDispatch::IntegrationTest
     post @url, params: { values: { @jobs.name.key => "x" * (Forms::Submission::MAXIMUM_REQUEST_BYTES + 1) } }
     assert_response :content_too_large
     assert_match "This form is too large to send.", response.body
-    post @url, params: { values: { @jobs.name.key => "x" * 5.megabytes } }
+    # Sent already encoded: the test client's own encoding of 5 MB runs a
+    # regexp over it that a busy machine can push past Regexp.timeout.
+    post @url, params: "values%5B#{@jobs.name.key}%5D=#{"x" * 5.megabytes}", headers: { "CONTENT_TYPE" => "application/x-www-form-urlencoded" }
     assert_response :content_too_large, "urlencoded, not Rails' 400"
     post @url, params: { values: { @jobs.name.key => "y", @photos.key => [ Rack::Test::UploadedFile.new(StringIO.new("z" * 2.megabytes), "text/plain", original_filename: "big.txt") ] } }
     assert_response :content_too_large, "multipart, from a form that takes no files"

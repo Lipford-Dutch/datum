@@ -51,6 +51,16 @@ class DemoTest < ActiveSupport::TestCase
     end
   end
 
+  test "its money reads as money, computed or typed" do
+    Demo.new(@owner).build
+    shown = { "Jobs" => [ "Price", "Material cost", "Margin" ], "Materials" => [ "Unit cost", "Cost" ], "Customers" => [ "Job total" ] }
+    shown.each do |table, names|
+      fields = Page.find_by(title: table, kind: "table").fields.index_by(&:name)
+      row = Page.find_by(title: table, kind: "table").live_rows.find { |r| names.all? { r.values[fields[it].key] } }
+      names.each { assert_match(/\A\$[\d,]+\.\d\d\z/, fields[it].value_type.format(row.values[fields[it].key]), "#{table} #{it}") }
+    end
+  end
+
   test "its views: open jobs, a board by status, a calendar by start, a request form, and the Welcome page embeds the open jobs" do
     welcome = Demo.new(@owner).build
     table = Page.find_by(title: "Jobs", kind: "table")
@@ -111,21 +121,62 @@ class DemoTest < ActiveSupport::TestCase
     index_before = search_entries
 
     Demo.new(@owner).build
-    jobs = Page.find_by(title: "Jobs", kind: "table")
-    Rows::Write.new(members(:editor)).create(jobs, { jobs.primary_field.key => "A row a member added" })
     open_job = Page.find(rows("Jobs").find { it["Status"] != choice("Done") }["id"])
     Rows::Write.new(members(:editor)).update(open_job, { key("Jobs", "Status") => "Done" })
     run_rules
     assert_equal 1, Notification.where(kind: "rule").count, "the rule ran and told the owner"
     Page.find_by(title: "Tasks", kind: "table").trash(by: @owner) # a table already in the trash goes too
-    Page.find_by(title: "Materials", kind: "table").update!(parent: nil) # and one moved out from under Welcome
+    Page.find_by(title: "Materials", kind: "table").move_to(parent: nil, by: @owner) # and one moved out from under Welcome
     assert Demo.present?
 
-    Demo.new(@owner).remove
+    plan = Demo::Removal.new(@owner).plan
+    assert_equal [ [], [], [], [], [] ], [ plan.moving, plan.added_rows, plan.links, plan.with_tables, plan.embeds ], "nothing of a member's"
+    assert Demo::Removal.new(@owner).remove.ok?
     assert_not Demo.present?
     assert_equal before, counted.to_h { [ it.name, it.count ] }
     assert_equal index_before, search_entries
-    assert_equal [], Workspace.current.demo_page_ids
+    assert_equal({}, Workspace.current.demo)
+  end
+
+  test "removing it keeps what members added: their pages move out, and their rows and links go only when ticked" do
+    welcome = Demo.new(@owner).build
+    jobs = Page.find_by(title: "Jobs", kind: "table")
+    customers = Page.find_by(title: "Customers", kind: "table")
+    notes = Page.add(created_by: members(:editor), parent: welcome, title: "Our notes")
+    inner = Page.add(created_by: members(:editor), parent: notes, title: "Inner notes")
+    added = Rows::Write.new(members(:editor)).create(jobs, { jobs.primary_field.key => "A job we added" }).row
+    suppliers = Page.add_table(created_by: @owner, title: "Suppliers")
+    client = add_field(suppliers, "Client", "link", { "table" => customers.id, "many" => false })
+    phone = add_field(suppliers, "Client phone", "lookup", { "link" => client.key, "field" => key("Customers", "Phone") })
+    Views::Edit.new(@owner, jobs).create("name" => "Mine")
+    shown = Page.add(created_by: @owner, title: "Dashboard")
+    sgid = Page.find_by(title: "Jobs", kind: "table").views.first.attachable_sgid
+    shown.update_body(%(<action-text-attachment sgid="#{sgid}" content-type="#{Embeds::CONTENT_TYPE}"></action-text-attachment>),
+      version: shown.body_version, session: Data.define(:member, :id).new(member: @owner, id: nil))
+
+    plan = Demo::Removal.new(@owner).plan
+    assert_equal [ "Our notes" ], plan.moving.map(&:name)
+    assert_equal [ { table: "Jobs", count: 1, names: [ "A job we added" ] } ], plan.added_rows
+    assert_equal [ "Client in Suppliers" ], plan.links.map(&:name)
+    assert_equal [ "Client phone in Suppliers" ], plan.readers.map(&:name)
+    assert_equal [ "the field Suppliers on Customers", "the view Mine on Jobs" ], plan.with_tables
+    assert_equal [ "Dashboard" ], plan.embeds.map(&:name)
+
+    refused = Demo::Removal.new(@owner).remove
+    assert_equal [ "Tick deleting the 1 row added to the sample's tables, or the sample stays.",
+      "Tick removing the 1 link field on your own tables that point into the sample, or the sample stays." ], refused.problems
+    assert Demo.present?
+    assert Page.exists?(added.id)
+    assert_not Demo::Removal.new(@owner).remove(rows: true).ok?, "both ticks are needed"
+
+    assert Demo::Removal.new(@owner).remove(rows: true, links: true).ok?
+    assert_not Demo.present?
+    assert_equal [ nil, notes.id ], [ notes.reload.parent_id, inner.reload.parent_id ], "their pages are kept, at the top level"
+    assert_not Page.exists?(added.id)
+    assert Page.exists?(suppliers.id), "their table is kept"
+    assert_not Field.exists?(client.id), "the link they ticked is gone"
+    assert Field.exists?(phone.id), "a lookup through it stays, showing an error"
+    assert Page.exists?(shown.id)
   end
 
   private

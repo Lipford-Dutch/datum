@@ -13,7 +13,13 @@ class BinDatumDemoTest < ActionDispatch::IntegrationTest
     assert_match(/\AAdded the sample workspace for Olive Owner: Welcome, with Customers \(30 rows\), Jobs \(40 rows\), Tasks \(\d+ rows\), and Materials \(\d+ rows\)\.\n\z/, out)
     assert_equal [ 1, "datum: The sample workspace is already here. Remove it first to build it again.\n" ], demo.values_at(0, 2)
 
-    assert_equal [ 0, "Deleted the sample workspace for good.\n" ], demo("remove").first(2)
+    jobs = Page.find_by(title: "Jobs", kind: "table")
+    Rows::Write.new(members(:editor)).create(jobs, { jobs.primary_field.key => "A job we added" })
+    status, out, err = demo("remove")
+    assert_equal [ 1, "Rows added to Jobs: 1 (A job we added).\n" ], [ status, out ]
+    assert_match "Add --delete-added-rows or --delete-links.", err
+    assert Demo.present?
+    assert_equal [ 0, "Rows added to Jobs: 1 (A job we added).\nDeleted the sample workspace for good.\n" ], demo("remove", "--delete-added-rows").first(2)
     assert_not Demo.present?
     assert_equal [ 0, "There is no sample workspace to remove.\n" ], demo("remove").first(2)
     assert_equal 1, demo("--owner", "eddie@example.com").first, "an editor is not an owner"

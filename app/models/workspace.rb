@@ -6,12 +6,12 @@
 # (Datum.time_zone), an IANA name. A new workspace starts with
 # DATUM_TIME_ZONE, or UTC; a row from before M15 reads that until an owner
 # saves a zone. Changing it works out again, through a BulkTask per table,
-# every formula that reads the time. demo_page_ids: the pages the sample
-# workspace made (Demo).
+# every formula that reads the time. demo: what the sample workspace made
+# (Demo), by kind: the ids of its pages, tables, rows, fields, views and rules.
 class Workspace < ApplicationRecord
   DAYS = %w[Sunday Monday Tuesday Wednesday Thursday Friday Saturday].freeze
 
-  attribute :demo_page_ids, :json, default: -> { [] }
+  attribute :demo, :json, default: -> { {} }
 
   validates :week_start, inclusion: { in: 0..6, message: "must be a day of the week" }
   validate :time_zone_known

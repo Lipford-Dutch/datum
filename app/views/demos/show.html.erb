@@ -1,0 +1,52 @@
+<% content_for :title, "Remove the sample workspace · datum" %>
+
+<h1 class="page-title">Remove the sample workspace</h1>
+
+<section class="section" aria-labelledby="goes-heading">
+  <h2 id="goes-heading" class="section__title">Deleted for good</h2>
+  <p>What the sample made: <%= (@plan.pages + @plan.tables).map(&:name).to_sentence %>, with the
+    <%= pluralize(@plan.row_count, "row") %>, the views and the rule it made. They cannot be restored.</p>
+  <% if @plan.with_tables.any? %>
+    <p>What members added to the sample's tables goes with them: <%= @plan.with_tables.to_sentence %>.</p>
+  <% end %>
+</section>
+
+<% if @plan.moving.any? || @plan.embeds.any? %>
+  <section class="section" aria-labelledby="kept-heading">
+    <h2 id="kept-heading" class="section__title">Kept</h2>
+    <% if @plan.moving.any? %>
+      <p>Pages members put under the sample's pages move to the top level of the sidebar: <%= @plan.moving.map(&:name).to_sentence %>.</p>
+    <% end %>
+    <% if @plan.embeds.any? %>
+      <p>These pages show a view of the sample and will say it is no longer available: <%= @plan.embeds.map(&:name).to_sentence %>.</p>
+    <% end %>
+  </section>
+<% end %>
+
+<%= form_with url: demo_path, method: :delete, class: "form" do |form| %>
+  <% if @plan.asks_rows? %>
+    <div class="field">
+      <label>
+        <%= check_box_tag :rows, "1", false %>
+        Also delete the rows members added to the sample's tables:
+        <%= @plan.added_rows.map { |added| "#{pluralize(added[:count], "row")} in #{added[:table]} (#{added[:names].to_sentence}#{", and more" if added[:count] > added[:names].size})" }.to_sentence %>.
+      </label>
+    </div>
+  <% end %>
+  <% if @plan.asks_links? %>
+    <div class="field">
+      <label>
+        <%= check_box_tag :links, "1", false %>
+        Also delete the link <%= "field".pluralize(@plan.links.size) %> on your own tables that <%= @plan.links.size == 1 ? "points" : "point" %> into the sample, with <%= @plan.links.size == 1 ? "its" : "their" %> values:
+        <%= @plan.links.map(&:name).to_sentence %>.
+        <% if @plan.readers.any? %>
+          <%= @plan.readers.map(&:name).to_sentence %> <%= @plan.readers.size == 1 ? "reads" : "read" %> through <%= @plan.links.size == 1 ? "it" : "them" %> and will show an error.
+        <% end %>
+      </label>
+    </div>
+  <% end %>
+  <% if @plan.asks_rows? || @plan.asks_links? %>
+    <p class="hint">Without these ticks nothing is removed.</p>
+  <% end %>
+  <%= form.submit "Remove the sample workspace", class: "button button--danger" %>
+<% end %>

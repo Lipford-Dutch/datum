@@ -1,3 +1,2 @@
-<%# The sample workspace's removal, for an owner (DemosController#destroy). %>
-<%= button_to "Remove the sample workspace", demo_path, method: :delete, class: "button button--danger",
-  form: { data: { turbo_confirm: "Delete the sample workspace for good? Its pages, tables and rows are deleted and cannot be restored." } } %>
+<%# The way to remove the sample workspace, for an owner: the screen that says first what goes (DemosController#show). %>
+<%= link_to "Remove the sample workspace…", demo_path, class: "button button--danger" %>

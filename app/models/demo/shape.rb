@@ -4,6 +4,9 @@
 # rolled up onto Jobs and job prices onto Customers, and formulas for each
 # material's cost and each job's margin. Answers { "Table" => { "Field" => field } }.
 class Demo::Shape
+  # Money computed from money is shown as money, like the currency fields it reads.
+  MONEY = { "format" => "currency", "decimals" => 2 }.freeze
+
   def initialize(owner, tables)
     @owner, @tables = owner, tables
     @fields = tables.transform_values { |table| { "Name" => table.primary_field } }
@@ -24,11 +27,11 @@ class Demo::Shape
     link "Materials", "Job", to: "Jobs"
     add "Materials", "Qty", "number"
     add "Materials", "Unit cost", "currency"
-    add "Materials", "Cost", "formula", "formula" => "{Qty} * {Unit cost}"
+    add "Materials", "Cost", "formula", "formula" => "{Qty} * {Unit cost}", **MONEY
     add "Jobs", "Customer phone", "lookup", "link" => key("Jobs", "Customer"), "field" => key("Customers", "Phone")
-    add "Jobs", "Material cost", "rollup", "link" => key("Jobs", "Materials"), "field" => key("Materials", "Cost"), "function" => "sum"
-    add "Jobs", "Margin", "formula", "formula" => "{Price} - {Material cost}"
-    add "Customers", "Job total", "rollup", "link" => key("Customers", "Jobs"), "field" => key("Jobs", "Price"), "function" => "sum"
+    add "Jobs", "Material cost", "rollup", "link" => key("Jobs", "Materials"), "field" => key("Materials", "Cost"), "function" => "sum", **MONEY
+    add "Jobs", "Margin", "formula", "formula" => "{Price} - {Material cost}", **MONEY
+    add "Customers", "Job total", "rollup", "link" => key("Customers", "Jobs"), "field" => key("Jobs", "Price"), "function" => "sum", **MONEY
     @fields
   end
 

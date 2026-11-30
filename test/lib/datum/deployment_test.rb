@@ -5,16 +5,14 @@ require "open3"
 # environment: which proxies may name the visitor's address, HTTPS, the
 # host names served and the origins live updates take.
 class DeploymentTest < ActiveSupport::TestCase
-  test "trusted proxies: loopback by default, private ranges, addresses, or none" do
-    assert_equal %w[127.0.0.0/8 ::1/128], ranges(nil)
-    assert_includes ranges("private"), "172.16.0.0/12"
-    assert_includes ranges("private"), "127.0.0.0/8"
-    assert_equal %w[127.0.0.0/8 ::1/128 10.0.0.2/32], ranges("loopback, 10.0.0.2")
+  test "trusted proxies: nobody by default, loopback, or addresses and ranges; no preset for every private address" do
+    assert_equal [], ranges(nil)
+    assert_equal [], ranges("")
+    assert_equal %w[127.0.0.0/8 ::1/128 172.31.250.1/32], ranges("loopback, 172.31.250.1")
     assert_equal [ "172.18.0.0/16" ], ranges("172.18.0.0/16")
-    assert_equal [], ranges("none")
-    error = assert_raises(ArgumentError) { ranges("my proxy") }
-    assert_equal 'DATUM_TRUSTED_PROXIES names "my proxy", which is not an address, a range, loopback, private or none.', error.message
-    assert_raises(ArgumentError) { ranges("none,loopback") }
+    error = assert_raises(ArgumentError) { ranges("private") }
+    assert_equal 'DATUM_TRUSTED_PROXIES names "private", which is not an address, a range such as 172.31.250.0/24, or loopback.', error.message
+    assert_raises(ArgumentError) { ranges("my proxy") }
   end
 
   test "DATUM_URL decides HTTPS, the hosts served and the origins live updates take" do
@@ -43,19 +41,38 @@ class DeploymentTest < ActiveSupport::TestCase
     assert_equal "127.0.0.1", address(proxies, "127.0.0.1", "not an address")
     assert_equal "127.0.0.1", address(proxies, "127.0.0.1", nil)
     assert_equal "127.0.0.1", address([], "127.0.0.1", "203.0.113.9"), "none: nobody is trusted"
+    default = Datum::Deployment.new({}).trusted_proxies
+    assert_equal "192.168.1.50", address(default, "192.168.1.50", "203.0.113.9"), "by default a visitor on the network cannot name another address"
+  end
+
+  test "with DATUM_URL=https://..., a request a trusted proxy marks plain HTTP is sent to HTTPS; anyone else's mark is ignored" do
+    url = Datum::Deployment.new("DATUM_URL" => "https://datum.example.com").url
+    redirect = Datum::HttpsRedirect.new(->(_) { [ 200, {}, [ "served" ] ] }, url, [ IPAddr.new("172.31.250.1") ])
+    call = ->(method, path, from, proto) { redirect.call(Rack::MockRequest.env_for(path, method: method, "REMOTE_ADDR" => from, "HTTP_X_FORWARDED_PROTO" => proto, "HTTP_HOST" => "evil.example")) }
+
+    status, headers, = call.("GET", "/pages/1?tab=2", "172.31.250.1", "http")
+    assert_equal [ 301, "https://datum.example.com/pages/1?tab=2" ], [ status, headers["location"] ]
+    assert_equal 308, call.("POST", "/session", "172.31.250.1", "http").first, "a form is not resent as a GET"
+    assert_equal 200, call.("GET", "/pages/1", "172.31.250.1", "https").first
+    assert_equal 200, call.("GET", "/pages/1", "198.51.100.4", "http").first, "only a trusted proxy's word counts"
+    assert_equal 200, call.("GET", "/up", "172.31.250.1", "http").first, "the health check answers either way"
+  end
+
+  test "Rails' 1 second limit on every regular expression is raised for a busy machine" do
+    assert_equal 5, Regexp.timeout
   end
 
   test "the app uses it in place of Rails' own, and production boots with the settings" do
     assert_includes Rails.application.middleware.map(&:klass), Datum::RemoteIp
     assert_not_includes Rails.application.middleware.map(&:klass), ActionDispatch::RemoteIp
 
-    out, err, status = production("DATUM_URL" => "https://datum.example.com", "DATUM_TRUSTED_PROXIES" => "private")
+    out, err, status = production("DATUM_URL" => "https://datum.example.com", "DATUM_TRUSTED_PROXIES" => "172.31.250.1")
     assert status.success?, err
-    assert_equal [ "true", "true", "[\"datum.example.com\"]", "[\"https://datum.example.com\"]", "true", "true", "true" ], out.lines.map(&:strip)
+    assert_equal [ "true", "true", "[\"datum.example.com\"]", "[\"https://datum.example.com\"]", "true", "true", "true", "true" ], out.lines.map(&:strip)
 
     out, err, status = production({})
     assert status.success?, err
-    assert_equal [ "false", "false", "[]", "nil", "true", "true", "true" ], out.lines.map(&:strip)
+    assert_equal [ "false", "false", "[]", "nil", "true", "true", "true", "false" ], out.lines.map(&:strip)
   end
 
   private
@@ -82,6 +99,7 @@ class DeploymentTest < ActiveSupport::TestCase
         puts Rails.logger.broadcasts.any? { it.instance_variable_get(:@logdev)&.dev == STDOUT }
         puts ActiveSupport::ParameterFilter.new(config.filter_parameters).filter("token" => "datum_x")["token"] == "[FILTERED]"
         puts Rails.application.middleware.map(&:klass).include?(Datum::RemoteIp)
+        puts Rails.application.middleware.map(&:klass).include?(Datum::HttpsRedirect)
       RUBY
       Dir.mktmpdir do |data|
         base = { "RAILS_ENV" => "production", "DATUM_DATA" => data, "SECRET_KEY_BASE_DUMMY" => "1", "DATUM_URL" => nil, "DATUM_TRUSTED_PROXIES" => nil }

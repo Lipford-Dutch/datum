@@ -2,6 +2,7 @@ require "test_helper"
 
 class SessionsControllerTest < ActionDispatch::IntegrationTest
   REFUSED = "That email and password do not match an active member."
+  PROXY = { "REMOTE_ADDR" => "192.0.2.10" }.freeze # the trusted proxy in tests (config/application.rb)
 
   test "signed out, the home page sends you to sign in, and back after" do
     get root_path
@@ -55,15 +56,15 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   test "sign-in is rate limited per email, whatever the client address" do
     10.times do |i|
       post session_path, params: { email: "eddie@example.com", password: "guess #{i}" },
-        headers: { "X-Forwarded-For" => "203.0.113.#{i + 1}" }
+        headers: { "X-Forwarded-For" => "203.0.113.#{i + 1}" }, env: PROXY # M15: visitors behind the trusted proxy
     end
-    post session_path, params: { email: " Eddie@Example.com ", password: PASSWORD }, headers: { "X-Forwarded-For" => "198.51.100.1" }
+    post session_path, params: { email: " Eddie@Example.com ", password: PASSWORD }, headers: { "X-Forwarded-For" => "198.51.100.1" }, env: PROXY
 
     assert_match(/Too many attempts/, flash[:alert])
     get root_path
     assert_redirected_to new_session_path
 
-    post session_path, params: { email: "vera@example.com", password: PASSWORD }, headers: { "X-Forwarded-For" => "198.51.100.2" }
+    post session_path, params: { email: "vera@example.com", password: PASSWORD }, headers: { "X-Forwarded-For" => "198.51.100.2" }, env: PROXY
     assert_redirected_to root_url, "another member is not held off"
   end
 
@@ -117,7 +118,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   test "the limit per address counts each visitor behind a trusted proxy, and a spoofed header from elsewhere is ignored" do
     11.times do |i|
       post session_path, params: { email: "nobody#{i}@example.com", password: "guess" },
-        headers: { "X-Forwarded-For" => "203.0.113.#{i + 1}" }, env: { "REMOTE_ADDR" => "127.0.0.1" }
+        headers: { "X-Forwarded-For" => "203.0.113.#{i + 1}" }, env: PROXY
     end
     assert_equal REFUSED, flash[:alert], "eleven visitors behind the proxy are eleven addresses"
     assert_equal "203.0.113.11", request.remote_ip

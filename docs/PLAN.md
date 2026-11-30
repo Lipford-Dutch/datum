@@ -77,7 +77,7 @@ Decided on 2026-11-29.
 | 25 | Export any view to CSV; export the whole workspace as files | v1 | M13 | |
 | 26 | Search over pages and rows | v1 | M13 | SQLite FTS5 |
 | 27 | Phone layout and installable web app | v1 | M14 | 16px inputs, 44px tap targets (`DESIGN.md` §6) |
-| 28 | Jobs tracker demo workspace, Docker image and compose file, backup and restore, install guide | v1 | M15 | Deployment must set trusted proxies so `request.remote_ip` is the real client address (the sign-in rate limits key on it): `DATUM_TRUSTED_PROXIES`, §4 "Running it" |
+| 28 | Jobs tracker demo workspace, Docker image and compose file, backup and restore, install guide | v1 | M15 | Deployment must set trusted proxies so `request.remote_ip` is the real client address (the sign-in rate limits key on it): `DATUM_TRUSTED_PROXIES`, nobody unless named, §4 "Running it" |
 | 29 | Checklists in a page body | Later | | Waits on Lexxy or an extension of ours |
 | 30 | A full block editor; several cursors typing in one paragraph | Later | | |
 | 31 | Many workspaces in one install | Later | | |
@@ -1915,13 +1915,25 @@ Rules that hold the design together:
   come from `Demo::Sample` with a fixed seed and dates around the day it is
   built, so the board and calendar always show something; every name is
   invented (made-up surnames, streets in "Sampleton", 555-01xx numbers,
-  `example.com` addresses). `workspaces.demo_page_ids` keeps the pages it
-  made; removing it deletes each for good (`Page#destroy_for_good`, with
-  everything under it, a table moved out or trashed too) in one step, and
-  leaves nothing behind (tested by counting every table it touches). Owners
-  only: the home page of a workspace with no pages offers it, the Welcome
-  page and Members → Workspace remove it, and `bin/datum demo [remove]`
-  does both from the command line. Its rule, "Tell the owner when a job is
+  `example.com` addresses), and its money (Cost, Material cost, Margin, Job
+  total) is shown as currency. Building claims it inside its transaction,
+  read uncached, so two clicks at once build one. `workspaces.demo` keeps
+  what it made: the ids of its pages, tables, rows, fields, views and rules.
+  **Removing it removes that and nothing a member added** (`Demo::Removal`,
+  decided in M15's review): a screen first names, by name and count, what
+  members added that depends on it, and then pages they put under its pages
+  are moved to the top level and kept; rows they added to its tables go
+  with the tables, and link fields on their own tables that point into it
+  go (through `Fields::Shape`, with the lookups and rollups reading through
+  them named, as they will show an error), only when the owner ticks that
+  line, otherwise nothing is removed; fields, views and rules they added to
+  its tables go with the tables, and pages embedding one of its views will
+  say it is gone, both named. What it made goes for good
+  (`Page#destroy_for_good`, a table moved out or trashed too), leaving
+  nothing behind (tested by counting every table it touches). Owners only:
+  the home page of a workspace with no pages offers it, the Welcome page and
+  Members → Workspace remove it, and `bin/datum demo [remove]
+  [--delete-added-rows] [--delete-links]` does both from the command line. Its rule, "Tell the owner when a job is
   done" (Status becomes Done, notify the owner), is made through
   `Rules::Edit` after the rows, so building it notifies nobody, and has a
   typed name, so it reads the same to every reader; removing the sample
@@ -1943,14 +1955,24 @@ Rules that hold the design together:
   (it answered a forwarded address even from a public, untrusted peer), so
   every rate limit keyed on `request.remote_ip` (M1, M8, M9, M11) could be
   dodged by sending a new header each time. It walks back from the address
-  that connected through trusted proxies only. `DATUM_TRUSTED_PROXIES`:
-  `loopback` by default (Thruster inside the image, or a proxy on the same
-  machine), `private`, addresses and ranges, or `none`
-  (`Datum::Deployment`). Tested in the middleware, through the sign-in rate
-  limit, and by booting production.
+  that connected through trusted proxies only. `DATUM_TRUSTED_PROXIES`
+  (`Datum::Deployment`): nobody by default, which is right for direct use on
+  a home network; behind a proxy or tunnel, its address or range, or
+  `loopback` without Docker. There is no preset for every private address
+  (M15's review: it trusted every visitor on the network, and Docker's
+  gateway, as proxies). `compose.yml` gives datum a network of its own with a
+  fixed range (`DATUM_SUBNET`, 172.31.250.0/24), so a proxy on the same
+  computer reaches it from one known address, the gateway 172.31.250.1,
+  which the guide says to trust, with the port published on 127.0.0.1
+  only. Tested in the middleware, through the sign-in rate limit (tests
+  stand 192.0.2.10 in for a proxy), by booting production, and in the image
+  by `docker-check.sh`, which forges the header directly, through the
+  proxy, and from another container.
 - **Where it is served from** is one variable, `DATUM_URL`: with `https://`
-  it turns on `assume_ssl` and `force_ssl` (secure cookies, HSTS, a
-  redirect; `/up` is exempt), allows only its host (`config.hosts`; `/up`
+  it turns on `assume_ssl` and `force_ssl` (secure cookies, HSTS; `/up` is
+  exempt), sends a request a trusted proxy marks `X-Forwarded-Proto: http`
+  to the same path at `DATUM_URL` (`Datum::HttpsRedirect`: 301, or 308 for a
+  form; the address is DATUM_URL's, never the request's Host), allows only its host (`config.hosts`; `/up`
   answers any host, for Docker's health check) and only its origin for
   Action Cable. Unset or `http://` is plain HTTP on any host name, which
   `docker compose up` needs and a home network wants; that is the switch
@@ -1958,11 +1980,17 @@ Rules that hold the design together:
   and passwords filtered, as before.
 - **Docker.** The generated Dockerfile, corrected: libvips, the gems
   without development and test, every database and file in `/data`
-  (`DATUM_DATA`, one volume, owned by the non-root user), Solid Queue in
-  Puma (`SOLID_QUEUE_IN_PUMA`, one process), a `HEALTHCHECK` on `/up`. With
-  no `SECRET_KEY_BASE`, the entrypoint makes one in `/data/secret_key_base`
-  (mode 600) on first start and production reads it from there, so `docker
-  compose exec datum bin/datum ...` uses the same key. `compose.yml` has one
+  (`DATUM_DATA`, one volume), Solid Queue in Puma (`SOLID_QUEUE_IN_PUMA`,
+  one process), a `HEALTHCHECK` on `/up`. Root owns the code and the gems;
+  the app's user owns only `tmp`, `log` and `/data`. Puma serves on port 80
+  itself: Thruster, Rails' default, is left out, as it is a proxy of its own
+  that logged every query string (link tokens with them) and would have had
+  to be trusted for every visitor's address. The precompile step's
+  throwaway `tmp/local_secret.txt` is removed in its own layer. Starting the
+  server with no `SECRET_KEY_BASE`, the entrypoint makes one in
+  `/data/secret_key_base` (mode 600) and production reads it from there, so
+  `docker compose exec datum bin/datum ...` uses the same key; other
+  commands make none, so a restore into a new volume finds it empty. `compose.yml` has one
   service, one named volume and one published port, with the settings read
   from `.env`. `scripts/docker-check.sh` runs `docs/INSTALL.md`'s commands
   against it, and checks no layer holds a database, a key or an `.env`;
@@ -1972,10 +2000,12 @@ Rules that hold the design together:
   SQLite's online backup API (one step: a consistent snapshot while the app
   writes), then the stored files twice over (what a copied database names is
   there, whichever way a file came or went meanwhile), then the secret key,
-  with `manifest.json` (datum version, each file's size and SHA-256).
+  with `manifest.json` (datum version, each file's size and SHA-256); its
+  folders are 0700 and its files 0600. The guide names backups by date and
+  time, so two in a day do not clash.
   **Restore** (`Datum::Restore`) checks every checksum and the version
   first and changes nothing on a problem, refuses a data folder that holds
-  anything unless `--replace` (which deletes it), copies, then runs
+  anything but a secret key unless `--replace` (which deletes it), copies, then runs
   `bin/rails db:prepare`, so an older backup is migrated. The live check
   backs up while a writer adds rows and reads them back from a second
   server on the restored folder.
@@ -1996,7 +2026,27 @@ Rules that hold the design together:
   report is printed at the end and decides the result. No test was dropped.
   `bin/setup --skip-server` and `bin/dev` replace the script's own `bundle
   install` and `rails server`, so the commands in `DEVELOPMENT.md` are the
-  ones it runs. M15 added no gem.
+  ones it runs; `bin/dev` prepares the databases of the folder it is
+  pointed at. M15 added no gem.
+- **No test passes or fails by the wall clock** (M15's review: four timing
+  assertions failed on a machine at load 76). The scale tests measure the
+  processor time this process spends (`CLOCK_PROCESS_CPUTIME_ID`), which
+  other processes' load hardly changes, against bounds several times the
+  idle figure, and the embed test also counts the rows read. The
+  `Regexp::TimeoutError` was Rails 8's global one-second limit on every
+  regular expression, hit while the test client encoded a 5 MB form; the
+  same regexp decodes large form and API bodies in the app, so a loaded
+  machine could fail a request within its limits. `Regexp.timeout` is 5
+  seconds (still a stop for a runaway one), and that test sends its body
+  already encoded.
+- **A full disk** (`DiskFull`): the bookkeeping a read does (rate-limit
+  counts in the cache, a session's or token's last use) gives up quietly,
+  so reading goes on and a limit that cannot be counted refuses nothing; a
+  change answers 507, "The disk datum stores its data on is full. Free some
+  space; nothing was lost." (web, JSON and API; a form is not redirected, so
+  what was typed stays), and owners see it as a banner while it lasts.
+  Tested with a database really filled (`PRAGMA max_page_count`) and, in
+  the image, on a full 24 MB volume.
 
 ### Formula language (v1)
 
@@ -2124,7 +2174,7 @@ A sketch; each milestone settles its own tables.
 | `fields` | A table's fields: `table_id`, `key` (the key in `vals`), `name`, `type`, `position`, `primary`, `options` (select choices, decimals, symbol, include time; later link target, formula text) |
 | `links` | One line per side of a link: field, from row, to row, position (M6). A row's vals mirror its lines |
 | `views` | A table's views: name, layout, position, filters, sorts, group_by, hidden_fields, field_order, field_widths, frozen_fields (M5); a form's `form_settings` (JSON) and `form_token_digest` (its public link, null when off) (M8); card_fields, hidden_columns, collapsed_columns, date_field, end_date_field (M7) |
-| `workspaces` | The workspace's settings, one row: week_start (M7); time_zone, today_on (the date the time-reading formulas were last worked out for) and demo_page_ids (M15) |
+| `workspaces` | The workspace's settings, one row: week_start (M7); time_zone, today_on (the date the time-reading formulas were last worked out for) and demo (what the sample workspace made, M15) |
 | `changes` | The change log: page, field key, old value, new value (JSON), member or form, time. On a table, field definitions |
 
 **Who made a change (M8).** A change is made by a member (`member_id`) or by

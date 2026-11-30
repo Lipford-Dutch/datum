@@ -5,7 +5,7 @@ require "test_helper"
 # quick and never list rows. Trashing the table touches no row.
 class RowsScaleTest < ActionDispatch::IntegrationTest
   ROWS = 10_000
-  BOUND = 1.0 # seconds, generous for a busy machine; filter and sort take about 30 ms here
+  BOUND = 1.0 # seconds of this process's processor time (M15: not the wall clock, which a busy machine stretches); filter and sort take about 30 ms here
 
   setup do
     owner = members(:owner)
@@ -119,8 +119,8 @@ class RowsScaleTest < ActionDispatch::IntegrationTest
     end
 
     def seconds
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
       yield
-      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
     end
 end

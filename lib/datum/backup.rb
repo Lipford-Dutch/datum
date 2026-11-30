@@ -15,6 +15,9 @@ module Datum
   # names the datum version and each file's size and SHA-256, which
   # `bin/datum restore` checks before it puts anything back.
   #
+  # The backup's folders are 0700 and its files 0600: only the user who made
+  # it can read them.
+  #
   # The databases are copied first and the files after them, twice over:
   # files added since the first pass are copied on the second, so every file
   # a copied database names is there (one deleted meanwhile was copied on
@@ -38,7 +41,8 @@ module Datum
       return fail("#{target} is not empty. Back up into a new or empty folder") if target.exist? && !target.empty?
       return fail("there is no datum data in #{@data}") unless @data.directory? && databases.any?
 
-      FileUtils.mkdir_p(target)
+      FileUtils.mkdir_p(target, mode: 0o700)
+      File.chmod(0o700, target)
       entries = databases.map { copy_database(it, target) }
       entries += copy_files(target)
       entries += copy_files(target, skip: entries.map { it["path"] })
@@ -76,7 +80,7 @@ module Datum
           next if skip.include?(relative)
 
           destination = target.join(relative)
-          FileUtils.mkdir_p(destination.dirname)
+          FileUtils.mkdir_p(destination.dirname, mode: 0o700)
           FileUtils.cp(file, destination, preserve: true)
           entry(destination, target)
         rescue Errno::ENOENT
@@ -87,17 +91,20 @@ module Datum
       def copy_plain(file, target)
         destination = target.join(file.basename)
         FileUtils.cp(file, destination, preserve: true)
-        File.chmod(0o600, destination)
         entry(destination, target)
       end
 
+      # Every file in a backup is the owner's alone (0600), as is its folder
+      # and every folder in it (0700): it holds the whole workspace and its key.
       def entry(file, target)
+        File.chmod(0o600, file)
         { "path" => file.relative_path_from(target).to_s, "size" => file.size, "sha256" => Digest::SHA256.file(file).hexdigest }
       end
 
       def write_manifest(target, entries)
         manifest = { "datum" => Datum::VERSION, "made_at" => Time.now.utc.iso8601, "from" => @data.to_s, "files" => entries }
         target.join(MANIFEST).write(JSON.pretty_generate(manifest) + "\n")
+        File.chmod(0o600, target.join(MANIFEST))
       end
 
       def usage

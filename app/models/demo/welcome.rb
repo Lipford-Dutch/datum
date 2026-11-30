@@ -24,7 +24,7 @@ module Demo::Welcome
       </ul>
       <h2>Open jobs</h2>
       #{embed}
-      <p>When you are ready to start on your own, an owner removes the sample workspace with the button at the top of this page, or from the members page under Workspace. Nothing else is touched.</p>
+      <p>When you are ready to start on your own, an owner removes the sample workspace with the button at the top of this page, or from the members page under Workspace. That deletes what the sample made. Anything you added is named first: pages you put under this one are kept and moved to the top level, and rows you added to its tables, or links to it from your own tables, are deleted only if you tick them.</p>
     HTML
   end
 end

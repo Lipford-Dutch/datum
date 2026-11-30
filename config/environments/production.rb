@@ -33,13 +33,16 @@ Rails.application.configure do
   key_file = Datum.data_path.join("secret_key_base")
   config.secret_key_base = key_file.read.strip if ENV["SECRET_KEY_BASE"].to_s.empty? && key_file.file?
 
-  # DATUM_URL=https://...: HTTPS only. Plain HTTP is sent to HTTPS, cookies are
-  # secure and browsers are told to keep to HTTPS; the proxy in front ends
-  # TLS, so every request it passes on is taken as HTTPS. Unset or http://:
-  # plain HTTP, for a home network. The health check answers either way.
+  # DATUM_URL=https://...: HTTPS only. Cookies are secure and browsers are
+  # told to keep to HTTPS; the proxy in front ends TLS, so a request it
+  # passes on is taken as HTTPS unless it says plain HTTP, which is sent to
+  # HTTPS. Unset or http://: plain HTTP, for a home network. The health
+  # check answers either way.
   config.assume_ssl = deployment.https?
   config.force_ssl = deployment.https?
   config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
+  # A request the proxy marks as plain HTTP is sent to HTTPS (Datum::HttpsRedirect).
+  config.middleware.insert_before 0, Datum::HttpsRedirect, deployment.url, deployment.trusted_proxies if deployment.https?
 
   # Log to STDOUT with the current request id as a default log tag (docker
   # logs reads it). Tokens, passwords and emails are filtered from parameters

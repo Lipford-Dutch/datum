@@ -43,6 +43,9 @@
       </nav>
 
       <main id="main" class="app-main" tabindex="-1" data-sidebar-target="outside">
+        <% if DiskFull.recent? && Current.member&.owner? %>
+          <div class="flash flash--alert" role="alert"><%= DiskFull::SENTENCE %> Changes cannot be saved until there is room again.</div>
+        <% end %>
         <%= render "layouts/shared/flash" %>
         <%= yield %>
         <%# A table's own log (M10): tables/show belongs to the grid, so its panel is placed here. %>

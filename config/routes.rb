@@ -170,7 +170,7 @@ Rails.application.routes.draw do
   # views through the API: adding one to a table, reading, changing and
   # deleting it, a board's columns, a calendar's rows, a view as CSV and a
   # form's public link.
-  resource :demo, only: %i[ create destroy ]
+  resource :demo, only: %i[ show create destroy ]
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
       resources :tables, only: [] do

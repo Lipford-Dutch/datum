@@ -52,7 +52,9 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_equal Datum::VERSION, manifest["datum"]
     assert_equal %w[production.sqlite3 files/ab/cd/abcd1234 secret_key_base], manifest["files"].map { it["path"] }
     manifest["files"].each { assert_equal it["sha256"], Digest::SHA256.file(@scratch.join("backup", it["path"])).hexdigest }
-    assert_equal "600", format("%o", @scratch.join("backup/secret_key_base").stat.mode & 0o777)
+    modes = @scratch.join("backup").glob("**/*").to_h { [ it.relative_path_from(@scratch.join("backup")).to_s, format("%o", it.stat.mode & 0o777) ] }
+    assert_equal [ "700" ], ([ @scratch.join("backup") ] + @scratch.join("backup").glob("**/*").select(&:directory?)).map { format("%o", it.stat.mode & 0o777) }.uniq, "every folder is the owner's alone"
+    assert_equal [ "600" ], modes.reject { |path, _| @scratch.join("backup", path).directory? }.values.uniq, "every file is the owner's alone: #{modes.inspect}"
 
     restored = @scratch.join("restored")
     status, out, err = restore(@scratch.join("backup"), data: restored)
@@ -66,6 +68,11 @@ class BackupRestoreTest < ActiveSupport::TestCase
     SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (id INTEGER PRIMARY KEY)")
     backup(@scratch.join("backup"))
     assert_equal [ 1, "", "datum: #{@scratch.join("backup")} is not empty. Back up into a new or empty folder.\n" ], backup(@scratch.join("backup"))
+
+    fresh = @scratch.join("fresh volume")
+    fresh.mkpath
+    fresh.join("secret_key_base").write("made by the image's first start")
+    assert_equal 0, restore(@scratch.join("backup"), data: fresh).first, "a folder holding only a secret key is empty enough"
 
     status, _, err = restore(@scratch.join("backup"), data: @data)
     assert_equal 1, status

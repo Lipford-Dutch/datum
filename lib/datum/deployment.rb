@@ -8,12 +8,14 @@ module Datum
   # booting each environment. docs/INSTALL.md explains each variable.
   #
   # DATUM_TRUSTED_PROXIES: who may say, in X-Forwarded-For, which address a
-  # request came from. Comma separated: "loopback" (127.0.0.0/8 and ::1, the
-  # default: Thruster in the image, or a proxy on the same machine),
-  # "private" (loopback and the private ranges: a proxy in another container,
-  # a Cloudflare Tunnel, or a reverse proxy in front of the container),
-  # addresses or ranges such as 10.0.0.2 or 172.18.0.0/16, or "none" (trust
-  # nobody: every request's address is the one it came from).
+  # request came from. Unset, nobody: every request's address is the one it
+  # came from, which is right for datum used directly on a home network.
+  # Behind a proxy or a tunnel, name the address (or CIDR range) it reaches
+  # datum from, comma separated, such as 172.31.250.1 (on Linux, the gateway
+  # of datum's own compose network, which a proxy on the same computer
+  # connects from); "loopback" names 127.0.0.0/8 and ::1, a proxy on the
+  # same computer when datum runs without Docker. There is no preset for
+  # "every private address": that would trust every visitor on the network.
   #
   # DATUM_URL: the address members open, such as https://datum.example.com.
   # Its host is the only one served (DNS rebinding protection) and its origin
@@ -23,26 +25,15 @@ module Datum
   # home network.
   class Deployment
     LOOPBACK = %w[127.0.0.0/8 ::1/128].freeze
-    PRIVATE = (LOOPBACK + %w[10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 fc00::/7 fe80::/10]).freeze
 
     def initialize(env = ENV)
       @env = env
     end
 
-    # The proxies to trust, as IPAddr ranges (empty for "none").
+    # The proxies to trust, as IPAddr ranges (empty: nobody).
     def trusted_proxies
       words = @env["DATUM_TRUSTED_PROXIES"].to_s.split(",").map(&:strip).reject(&:empty?)
-      words = [ "loopback" ] if words.empty?
-      return [] if words == [ "none" ]
-
-      words.flat_map do |word|
-        case word.downcase
-        when "loopback" then LOOPBACK
-        when "private" then PRIVATE
-        when "none" then raise ArgumentError, "DATUM_TRUSTED_PROXIES is #{@env["DATUM_TRUSTED_PROXIES"].inspect}: \"none\" cannot be combined with other proxies."
-        else [ word ]
-        end
-      end.uniq.map { range(it) }
+      words.flat_map { it.casecmp?("loopback") ? LOOPBACK : [ it ] }.uniq.map { range(it) }
     end
 
     # The address members open, or nil when unset.
@@ -76,7 +67,7 @@ module Datum
       def range(text)
         IPAddr.new(text)
       rescue IPAddr::Error
-        raise ArgumentError, "DATUM_TRUSTED_PROXIES names #{text.inspect}, which is not an address, a range, loopback, private or none."
+        raise ArgumentError, "DATUM_TRUSTED_PROXIES names #{text.inspect}, which is not an address, a range such as 172.31.250.0/24, or loopback."
       end
   end
 end

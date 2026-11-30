@@ -2,7 +2,10 @@
 
 How to run datum from source, change it and prove the change. To run it for
 a team, use Docker instead: [INSTALL.md](INSTALL.md). Every command here is
-run by `scripts/accept.sh`.
+run by `scripts/accept.sh`: `bin/setup --skip-server` first; `bin/dev`, with
+`PORT` and a new `DATUM_DATA` folder, for each server it starts; then the
+gate below. `bin/datum demo` is run on a scratch database by
+`test/integration/bin_datum_demo_test.rb`.
 
 ## What you need
 
@@ -34,8 +37,9 @@ starting it. After that:
 bin/dev
 ```
 
-starts the server again (`PORT=3001 bin/dev` for another port). The first
-visit sets up the owner; `bin/datum demo` adds the sample workspace from the
+starts the server again, first preparing the databases of the data folder
+it is pointed at (`PORT=3001 bin/dev` for another port). The first visit
+sets up the owner; `bin/datum demo` adds the sample workspace from the
 command line.
 
 Data lives in `storage/` unless `DATUM_DATA` names another folder: every

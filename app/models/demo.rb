@@ -1,24 +1,34 @@
 # The sample workspace, Jobs tracker (docs/PLAN.md §8): a Welcome page with
 # the tables Customers, Jobs, Tasks and Materials under it, their links, a
 # lookup, two rollups, formulas, a board, a calendar, a request form, a rule
-# that tells the owner when a job is done, and an embedded view. Built for an owner by `bin/datum demo` or the button on a
-# fresh workspace's home page, through the objects a member's clicks use
-# (Page.add_table, Fields::Shape, Rows::Write, Views::Edit, Rules::Edit, the
-# body's save), so it is ordinary data: anything in it can be changed or trashed.
-# The pages it made are kept on the Workspace, and remove deletes them for
-# good in one step, with everything under them.
+# that tells the owner when a job is done, and an embedded view. Built for an
+# owner by `bin/datum demo` or the button on a fresh workspace's home page,
+# through the objects a member's clicks use (Page.add_table, Fields::Shape,
+# Rows::Write, Views::Edit, Rules::Edit, the body's save), so it is ordinary
+# data: anything in it can be changed or trashed.
+#
+# What it made is kept on the Workspace (Workspace#demo: the ids of its
+# pages, tables, rows, fields, views and rules), so removing it
+# (Demo::Removal) removes that and nothing a member added.
 class Demo
   class Refused < StandardError; end
 
   WELCOME = "Welcome".freeze
   RULE = "Tell the owner when a job is done".freeze
+  ALREADY = "The sample workspace is already here. Remove it first to build it again.".freeze
 
   attr_reader :owner
 
-  def self.present? = Workspace.current.demo_page_ids.any? { Page.exists?(id: it) }
+  # What the sample made, by kind ("pages", "tables", "rows", "fields",
+  # "views", "rules"), as lists of ids.
+  def self.made = Workspace.current.demo.to_h
+
+  def self.ids(kind) = Array(made[kind])
+
+  def self.present? = Page.where(id: ids("pages")).exists?
 
   # The Welcome page, while it is still there.
-  def self.welcome = Page.find_by(id: Workspace.current.demo_page_ids.first)
+  def self.welcome = Page.find_by(id: ids("pages").first)
 
   def initialize(owner)
     raise Refused, "Only an owner can add or remove the sample workspace." unless owner&.owner?
@@ -26,12 +36,14 @@ class Demo
     @owner = owner
   end
 
-  # Builds it all in one transaction, so a failure leaves nothing. Answers
-  # the Welcome page.
+  # Builds it all in one transaction, so a failure leaves nothing, and
+  # claims it inside that transaction, read uncached: SQLite begins it
+  # IMMEDIATE, so of two builds at once the second waits for the first and
+  # then finds it there. Answers the Welcome page.
   def build
-    raise Refused, "The sample workspace is already here. Remove it first to build it again." if self.class.present?
-
     Page.transaction do
+      Page.uncached { raise Refused, ALREADY if self.class.present? }
+
       welcome = Page.add(created_by: owner, title: WELCOME)
       tables = %w[Customers Jobs Tasks Materials].to_h { [ it, Page.add_table(created_by: owner, parent: welcome, title: it) ] }
       fields = Demo::Shape.new(owner, tables).build
@@ -39,18 +51,8 @@ class Demo
       views = Demo::Views.new(owner, tables, fields).build
       add_rule(tables.fetch("Jobs"), fields.fetch("Jobs").fetch("Status"))
       write_welcome(welcome, views)
-      Workspace.current.update!(demo_page_ids: [ welcome.id, *tables.values.map(&:id) ])
+      remember(welcome, tables.values)
       welcome
-    end
-  end
-
-  # Deletes every page it made, and everything under them, for good.
-  def remove
-    workspace = Workspace.current
-    Page.transaction do
-      pages = Page.where(id: workspace.demo_page_ids).index_by(&:id)
-      workspace.demo_page_ids.filter_map { pages[it] }.each { Page.find_by(id: it.id)&.destroy_for_good(by: owner) }
-      workspace.update!(demo_page_ids: [])
     end
   end
 
@@ -72,5 +74,16 @@ class Demo
       actor = Data.define(:member, :id).new(member: owner, id: nil)
       saved = welcome.update_body(Demo::Welcome.html(embed), version: welcome.body_version, session: actor)
       raise Refused, welcome.errors.full_messages.to_sentence unless saved
+    end
+
+    def remember(welcome, tables)
+      table_ids = tables.map(&:id)
+      Workspace.current.update!(demo: {
+        "pages" => [ welcome.id, *table_ids ], "tables" => table_ids,
+        "rows" => Page.rows.where(parent_id: table_ids).pluck(:id),
+        "fields" => Field.where(table_id: table_ids).pluck(:id),
+        "views" => View.where(table_id: table_ids).pluck(:id),
+        "rules" => Rule.where(table_id: table_ids).pluck(:id)
+      })
     end
 end

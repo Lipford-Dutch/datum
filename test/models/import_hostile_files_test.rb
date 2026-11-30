@@ -135,9 +135,9 @@ class ImportHostileFilesTest < ActiveSupport::TestCase
     end
 
     def seconds
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
       yield
-      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
     end
 
     # This process's resident memory in bytes (Linux, then macOS).

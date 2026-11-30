@@ -21,10 +21,11 @@ live_data="$scratch/live"
 live_env() { env RAILS_ENV=development DATUM_DATA="$live_data" "$@"; }
 
 # Boots the app (development: real CSRF, plain HTTP) on a free port with its
-# own scratch data, and waits for /up. Sets $base.
+# own scratch data, and waits for /up. Sets $base. bin/dev prepares the
+# databases in a new data folder itself (M15: DEVELOPMENT.md's scratch
+# workspace, DATUM_DATA=<new folder> bin/dev, is this).
 start_server() {
   mkdir -p "$live_data"
-  live_env bin/rails db:prepare >/dev/null
   port="$(ruby -rsocket -e 'puts TCPServer.new("127.0.0.1", 0).addr[1]')"
   base="http://127.0.0.1:$port"
   live_env PORT="$port" bin/dev -b 127.0.0.1 -P "$scratch/server-$port.pid" >"$scratch/server.log" 2>&1 &

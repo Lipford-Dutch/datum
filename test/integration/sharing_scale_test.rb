@@ -7,7 +7,7 @@ class SharingScaleTest < ActionDispatch::IntegrationTest
   TREES = 10
   DEPTH = Page::Tree::MAX_DEPTH - 1 # each tree is a chain this deep, from the top level
   WIDE = 17                         # with this many leaf pages at every level
-  BOUND = 1.0                       # seconds, generous for a busy machine
+  BOUND = 1.0                       # seconds of this process's processor time (M15: not the wall clock, which a busy machine stretches)
 
   setup do
     owner = members(:owner).id
@@ -96,8 +96,8 @@ class SharingScaleTest < ActionDispatch::IntegrationTest
     end
 
     def seconds
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
       yield
-      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
     end
 end

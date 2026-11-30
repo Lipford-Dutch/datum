@@ -1,21 +1,22 @@
 #!/bin/bash -e
-# The image's entrypoint (M15). With no SECRET_KEY_BASE (and no
-# RAILS_MASTER_KEY) given, the first start makes a secret key in the data
-# volume, which the app reads from then on (config/environments/production.rb),
-# so `docker compose up` needs no configuration. Sessions, links and webhook
-# secrets depend on it: it is in every backup (bin/datum backup), and losing
-# it signs everyone out.
+# The image's entrypoint (M15). Starting the server with no SECRET_KEY_BASE
+# (and no RAILS_MASTER_KEY) given, the first start makes a secret key in the
+# data volume, which the app reads from then on
+# (config/environments/production.rb), so `docker compose up` needs no
+# configuration. Other commands (bin/datum backup, restore) make nothing, so
+# a restore into a new volume finds it empty. Sessions, links and webhook
+# secrets depend on the key: it is in every backup, and losing it signs
+# everyone out.
 
-if [ -z "${SECRET_KEY_BASE:-}" ] && [ -z "${RAILS_MASTER_KEY:-}" ]; then
-  key_file="${DATUM_DATA:-/data}/secret_key_base"
-  if [ ! -s "$key_file" ]; then
-    (umask 077 && ruby -rsecurerandom -e 'print SecureRandom.hex(64)' >"$key_file.new" && mv "$key_file.new" "$key_file")
-    echo "datum: made a new secret key in $key_file"
-  fi
-fi
-
-# If running the rails server then create or migrate existing database
 if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
+  if [ -z "${SECRET_KEY_BASE:-}" ] && [ -z "${RAILS_MASTER_KEY:-}" ]; then
+    key_file="${DATUM_DATA:-/data}/secret_key_base"
+    if [ ! -s "$key_file" ]; then
+      (umask 077 && ruby -rsecurerandom -e 'print SecureRandom.hex(64)' >"$key_file.new" && mv "$key_file.new" "$key_file")
+      echo "datum: made a new secret key in $key_file"
+    fi
+  fi
+  # Create or migrate the databases.
   ./bin/rails db:prepare
 fi
 

@@ -14,6 +14,7 @@ require_relative "../lib/datum/api_limits"
 require_relative "../lib/datum/api_errors"
 require_relative "../lib/datum/deployment"
 require_relative "../lib/datum/remote_ip"
+require_relative "../lib/datum/https_redirect"
 
 module Datum
   class Application < Rails::Application
@@ -42,7 +43,16 @@ module Datum
     config.middleware.use Datum::ApiErrors
     # M15: the visitor's address believes X-Forwarded-For only from trusted
     # proxies (DATUM_TRUSTED_PROXIES; Datum::Deployment), in every environment.
-    config.middleware.swap ActionDispatch::RemoteIp, Datum::RemoteIp, Datum::Deployment.new.trusted_proxies
+    # Tests stand a documentation address, 192.0.2.10, in for a proxy, so both
+    # a proxied request and a direct one with a forged header can be sent.
+    proxies = Rails.env.test? ? { "DATUM_TRUSTED_PROXIES" => "192.0.2.10" }.merge(ENV.to_h.compact_blank) : ENV
+    config.middleware.swap ActionDispatch::RemoteIp, Datum::RemoteIp, Datum::Deployment.new(proxies).trusted_proxies
+
+    # M15: Rails 8 limits every regular expression to 1 second (against
+    # ReDoS). Decoding a large form or API body runs a regexp over all of
+    # it, and on a busy machine that took longer than a second, failing a
+    # request that was within its limits. 5 seconds still stops a runaway one.
+    Regexp.timeout = 5
 
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")

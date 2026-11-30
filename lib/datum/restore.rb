@@ -11,7 +11,8 @@ module Datum
   # `bin/datum backup` back into the data folder (Datum.data_path). It checks
   # every file against the manifest's checksums first and changes nothing if
   # one is missing or different. The data folder must be empty (or not yet
-  # made), unless --replace is given, which deletes what is there first. Then
+  # made, or hold only a secret key: a new Docker volume), unless --replace
+  # is given, which deletes what is there first. Then
   # it runs the migrations (bin/rails db:prepare), so a backup from an older
   # version of datum is brought up to this one. Stop the app before restoring.
   # Returns the exit status.
@@ -32,7 +33,7 @@ module Datum
       source = Pathname.new(@argv.first).expand_path
       manifest = read_manifest(source) or return 1
       problem = check(source, manifest) and return fail(problem)
-      if @data.exist? && !@data.empty?
+      if holds_data?
         return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first") unless replace
 
         @data.children.each { FileUtils.rm_rf(it) }
@@ -50,6 +51,11 @@ module Datum
     end
 
     private
+      # Anything but a secret key on its own (a new Docker volume's) is data.
+      def holds_data?
+        @data.exist? && (@data.children.map { it.basename.to_s } - [ Backup::SECRET ]).any?
+      end
+
       def read_manifest(source)
         file = source.join(Backup::MANIFEST)
         return fail("#{source} holds no #{Backup::MANIFEST}: it is not a datum backup") && nil unless file.file?

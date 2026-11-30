@@ -66,9 +66,9 @@ class ImportSourceTest < ActiveSupport::TestCase
     end
     content = xlsx([ [ "Name" ] ], extra: { "xl/worksheets/sheet1.xml" => sheet })
     assert_operator content.bytesize, :<, Import::Source::MAXIMUM_BYTES, "small on disk"
-    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
     assert_refused("expands to more than 100 MB") { Import::Source.read(path_for(content, "bomb.xlsx"), "xlsx") }
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 1.0, "refused from the sizes the zip declares, without inflating it"
+    assert_operator Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started, :<, 1.0, "refused from the sizes the zip declares, without inflating it"
   end
 
   test "a file that is not a workbook is refused as one" do

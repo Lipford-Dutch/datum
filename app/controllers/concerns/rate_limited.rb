@@ -12,8 +12,8 @@ module RateLimited
     # by: what the second limit counts per; returns a string from the request.
     def limit_tries(only:, by:, redirect:)
       refuse = -> { redirect_to instance_exec(&redirect), alert: "Too many attempts. Try again in a few minutes." }
-      rate_limit to: TRIES, within: WITHIN, only: only, with: refuse, name: "address"
-      rate_limit to: TRIES, within: WITHIN, only: only, with: refuse, name: "target", by: by
+      rate_limit to: TRIES, within: WITHIN, only: only, with: refuse, name: "address", store: DiskFull.cache
+      rate_limit to: TRIES, within: WITHIN, only: only, with: refuse, name: "target", by: by, store: DiskFull.cache
     end
   end
 end

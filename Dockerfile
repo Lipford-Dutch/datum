@@ -9,7 +9,9 @@
 #   docker run -d -p 3000:80 -v datum-data:/data --name datum datum
 # Every database and stored file is in /data (DATUM_DATA), one volume. The
 # first start makes a secret key there when none is given (bin/docker-entrypoint).
-# Nothing secret is built in: .dockerignore keeps keys, databases and logs out.
+# Nothing secret is built in: .dockerignore keeps keys, databases and logs out,
+# and the precompile step's own throwaway secret is removed in its layer.
+# Root owns the code; the app's user may write only tmp, log and /data.
 
 # Make sure RUBY_VERSION matches the Ruby version in .ruby-version
 ARG RUBY_VERSION=3.4.13
@@ -33,7 +35,8 @@ ENV RAILS_ENV="production" \
     BUNDLE_WITHOUT="development:test" \
     LD_PRELOAD="/usr/local/lib/libjemalloc.so" \
     DATUM_DATA="/data" \
-    SOLID_QUEUE_IN_PUMA="1"
+    SOLID_QUEUE_IN_PUMA="1" \
+    PORT="80"
 
 # Throw-away build stage to reduce size of final image
 FROM base AS build
@@ -60,21 +63,21 @@ COPY . .
 RUN bundle exec bootsnap precompile -j 1 app/ lib/
 
 # Precompiling assets for production without requiring secret RAILS_MASTER_KEY
-RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile && rm -rf tmp/cache log/*.log
+RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile && rm -rf tmp/cache tmp/local_secret.txt log/*.log
 
 # Final stage for app image
 FROM base
 
-# Run and own only the runtime files as a non-root user for security. The
-# data folder belongs to it, so a new named volume does too.
+# The gems and the code belong to root, so the app cannot change its own
+# code; its user owns only what it writes: tmp, log and the data folder (so
+# a new named volume belongs to it too).
+COPY --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
+COPY --from=build /rails /rails
 RUN groupadd --system --gid 1000 rails && \
     useradd rails --uid 1000 --gid 1000 --create-home --shell /bin/bash && \
-    mkdir -p /data && chown rails:rails /data
+    mkdir -p /data /rails/tmp /rails/log && \
+    chown -R rails:rails /data /rails/tmp /rails/log
 USER 1000:1000
-
-# Copy built artifacts: gems, application
-COPY --chown=rails:rails --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
-COPY --chown=rails:rails --from=build /rails /rails
 
 VOLUME /data
 
@@ -84,6 +87,9 @@ ENTRYPOINT ["/rails/bin/docker-entrypoint"]
 # Healthy once the app answers /up.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD curl -fsS -o /dev/null http://localhost:80/up || exit 1
 
-# Start server via Thruster by default, this can be overwritten at runtime
+# Puma serves directly on port 80 (PORT). Thruster, Rails' default, is left
+# out: it is a proxy of its own in front of Puma, which logged every query
+# string, link tokens and all, and would have to be trusted to name each
+# visitor's address.
 EXPOSE 80
-CMD ["./bin/thrust", "./bin/rails", "server"]
+CMD ["./bin/rails", "server"]
