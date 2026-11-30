@@ -1,0 +1,11 @@
+<%# An embedded view as the editor shows it: a small card naming it, for this member. Drawn live when the page is shown. %>
+<% state = Embeds.state(view, Access.new(Current.member)) %>
+<span class="embed-card">
+  <% if state == :shown %>
+    Embedded view: <strong><%= view.table.name %></strong> · <%= view.name %> (<%= View::Layouts::ALL[view.layout]&.label || view.layout %>)
+  <% elsif state == :hidden %>
+    Embedded view: a table you cannot see
+  <% else %>
+    Embedded view: no longer available
+  <% end %>
+</span>

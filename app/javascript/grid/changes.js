@@ -5,13 +5,18 @@
 // over: the value is held for when the member finishes. Rows added, removed
 // or moved are read again for the lines on screen. When a change could move
 // a row in or out of the view's filter or order, a quiet hint offers to
-// refresh rather than the grid jumping.
+// refresh rather than the grid jumping. Rows someone else added that land
+// outside the lines on screen (below a small embedded grid, say) are said
+// in the footer, "1 new row", with a button to go to them.
+import { ROW_HEIGHT } from "grid/constants"
+
 export default {
   heard(signal) {
     switch (signal.event) {
       case "changed": return signal.rows ? this.heardChanges(signal) : this.heardChange(signal)
       case "task": return this.heardTask(signal.task)
-      case "created": case "trashed": case "restored": case "moved": return this.soon(() => this.refreshVisible())
+      case "created": return this.soon(() => this.refreshVisible().then(() => this.heardNewRows(signal)))
+      case "trashed": case "restored": case "moved": return this.soon(() => this.refreshVisible())
       case "fields": return this.soon(() => this.reloadShape())
       case "view": if (signal.view === this.view.id && signal.by !== this.memberId) this.soon(() => this.reloadShape())
         return
@@ -71,6 +76,26 @@ export default {
       if (redraw) this.redrawRow(id, flash)
     }
     if (keys.some(key => this.queryKeys().has(key))) this.hint(true)
+  },
+
+  // Rows added by someone else that are not on screen, said once with a
+  // way to them. A row not loaded (sorted far away) is reached by its place
+  // when known, else the end, where an unsorted view adds rows.
+  heardNewRows({ row, rows, by }) {
+    if (by === this.memberId || this.closed || !this.display) return
+    const first = Math.floor(this.viewport.scrollTop / ROW_HEIGHT)
+    const last = first + Math.max(0, Math.floor((this.viewport.clientHeight - this.headHeight) / ROW_HEIGHT) - 1)
+    const unseen = (rows || [ row ]).filter(id => {
+      const line = this.lineOfRow(id)
+      return line === null || line < first || line > last
+    })
+    if (unseen.length === 0) return
+    const text = unseen.length === 1 ? "1 new row" : `${unseen.length.toLocaleString()} new rows`
+    this.say(text, { label: "Show", action: () => {
+      const line = this.lineOfRow(unseen[unseen.length - 1])
+      this.moveTo(line ?? this.display.count - 1, 0)
+      this.say("")
+    } })
   },
 
   // A change to many rows at once (a large clear): the same values in each.

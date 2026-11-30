@@ -20,12 +20,16 @@ class Views::Edit
   end
 
   # settings: any of View::SETTINGS, merged as View#apply says; a name is
-  # made up when none is given.
+  # made up when none is given. settings["layout"]: one of View::LAYOUTS
+  # (a grid when none is given), fixed for good.
   def create(settings = {})
+    settings = settings.to_h.stringify_keys
+    layout = settings.delete("layout").presence || "grid"
     in_transaction do
       next refused(nil, [ "A table can have at most #{MAXIMUM} views." ]) if table.views.count >= MAXIMUM
 
-      view = table.views.new(name: "Grid #{table.views.count + 1}", position: next_position)
+      label = View::Layouts::ALL[layout.to_s]&.label || "View"
+      view = table.views.new(name: "#{label} #{table.views.count + 1}", layout: layout.to_s, position: next_position)
       save(view, settings)
     end
   end
@@ -39,7 +43,8 @@ class Views::Edit
     in_transaction do
       next refused(view, [ "A table can have at most #{MAXIMUM} views." ]) if table.views.count >= MAXIMUM
 
-      copy = table.views.new(view.reload.settings.merge("name" => "Copy of #{view.name}".truncate(View::NAME_MAXIMUM)))
+      copy = table.views.new(view.reload.settings.merge("name" => "Copy of #{view.name}".truncate(View::NAME_MAXIMUM),
+        "layout" => view.layout, "form_settings" => view.form_settings)) # a copy of a form has no public link
       place(copy, after: view)
       save(copy, {})
     end
@@ -52,6 +57,29 @@ class Views::Edit
       others.insert(others.index { it.id == before&.id } || others.size, view)
       renumber(others)
       done(view.reload)
+    end
+  end
+
+  # Switches a form's public link on, or makes a new one in place of the old,
+  # which stops working. Answers the token, readable this once (nil when the
+  # view is not a form); only its digest is kept.
+  def switch_on_form_link(view)
+    in_transaction do
+      view.reload
+      next unless view.form?
+
+      token = SecureRandom.urlsafe_base64(32)
+      view.update!(form_token_digest: Share.digest(token))
+      done(view)
+      token
+    end
+  end
+
+  # Switches a form's public link off: it answers 404 from now on.
+  def switch_off_form_link(view)
+    in_transaction do
+      view.reload.update!(form_token_digest: nil)
+      done(view)
     end
   end
 

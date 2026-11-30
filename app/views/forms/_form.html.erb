@@ -1,0 +1,68 @@
+<%# A form that adds a row: its title, introduction, one input per field (the
+    row page's input for that type), and Send. Problems come back beside their
+    fields with what was typed. A member's form sits in a Turbo Frame, so it
+    works the same in a page body (an embed) as on its own tab.
+    locals: view, url (where it posts), again (the form, empty), public (no
+            session: no CSRF token, a honeypot), fillable (false: shown but not
+            sendable), sent, values, problems, base, preview (the public form as
+            a stranger sees it, on the settings: nothing to send, ids of its own). %>
+<% form = view.form %>
+<% entries = form.entries(public: public) %>
+<% preview = local_assigns[:preview] %>
+<% prefix = preview ? "form_preview_#{view.id}_" : "form_#{view.id}_" %>
+<% values ||= {} %>
+<% problems ||= {} %>
+<% base ||= [] %>
+<% blank_row = Page.new(kind: "row", parent: view.table) %>
+<%= content_tag(public ? :div : :"turbo-frame", id: prefix.delete_suffix("_"), class: "form-frame") do %>
+  <section class="form-card" aria-labelledby="<%= prefix %>title">
+    <h2 class="form-card__title" id="<%= prefix %>title"><%= form.title %></h2>
+    <% if form.intro.present? %><div class="form-card__intro"><%= simple_format(form.intro) %></div><% end %>
+
+    <% if sent %>
+      <div class="form-card__sent" role="status"><%= simple_format(form.message) %></div>
+      <%= link_to "Send another", again, class: "button" %>
+    <% else %>
+      <%= form_with url: url, method: :post, multipart: true, class: "form-card__form", authenticity_token: (public ? false : nil),
+            data: { turbo: (public ? false : nil) } do %>
+        <% if base.any? || problems.any? %>
+          <div class="flash flash--alert" role="alert">
+            <p><%= problems.any? ? "The form was not sent. #{pluralize(problems.size, "field")} need#{"s" if problems.size == 1} a change, shown below." : "The form was not sent." %></p>
+            <% if base.any? %><ul class="errors"><% base.each do |problem| %><li><%= problem %></li><% end %></ul><% end %>
+          </div>
+        <% end %>
+        <% if public && !preview %>
+          <%# A honeypot: hidden from people, filled in by robots. %>
+          <div class="form-card__honeypot" aria-hidden="true">
+            <%= label_tag "#{prefix}#{Forms::Submission::HONEYPOT}", "Leave this empty" %>
+            <%= text_field_tag Forms::Submission::HONEYPOT, "", id: "#{prefix}#{Forms::Submission::HONEYPOT}", tabindex: -1, autocomplete: "off" %>
+          </div>
+        <% end %>
+        <% if entries.empty? %>
+          <p class="muted">This form has no fields yet.</p>
+        <% end %>
+        <fieldset class="form-card__fields" <%= "disabled" unless fillable %>>
+          <legend class="visually-hidden"><%= form.title %></legend>
+          <% entries.each do |entry| %>
+            <% problem = problems[entry.key] %>
+            <% described = [ ("#{prefix}help_#{entry.key}" if entry.help.present?), ("#{prefix}problem_#{entry.key}" if problem) ].compact.join(" ").presence %>
+            <div class="form-card__field<%= " form-card__field--refused" if problem %>">
+              <%= render "rows/input", field: entry.field, row: blank_row, value: value_input(entry.field, blank_row, values),
+                    label: entry.label, required: entry.required, prefix: prefix, describedby: described, invalid: problem.present? %>
+              <% if entry.help.present? %><p class="hint" id="<%= prefix %>help_<%= entry.key %>"><%= entry.help %></p><% end %>
+              <% if problem %><p class="form-card__problem" id="<%= prefix %>problem_<%= entry.key %>"><%= problem %></p><% end %>
+              <% if problem.nil? && problems.any? && entry.field.type == "attachment" && values[entry.key].present? %>
+                <p class="hint">Files are not kept when a form is not sent: choose them again.</p>
+              <% end %>
+            </div>
+          <% end %>
+        </fieldset>
+        <% if fillable %>
+          <%= submit_tag "Send", class: "button button--primary", name: nil %>
+        <% elsif !public %>
+          <p class="muted">Only members who may edit <%= view.table.name %> can send this form.</p>
+        <% end %>
+      <% end %>
+    <% end %>
+  </section>
+<% end %>

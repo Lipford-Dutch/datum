@@ -10,7 +10,10 @@
 # refused with a sentence.
 #
 # A mention added to a body must name a member who may view the page (M10,
-# Mentions); a member newly mentioned is notified (Notifier).
+# Mentions); a member newly mentioned is notified (Notifier). An embedded
+# view added to a body must be of a table the member may view (M8, Embeds),
+# and is stored as its reference alone. What each attachment is, is read
+# from what it refers to, never from the tag (Page::Body::Attachments).
 module Page::Body
   extend ActiveSupport::Concern
 
@@ -44,17 +47,16 @@ module Page::Body
       errors.add(:base, too_long_message)
       return false
     end
-    unless files_usable?(html, session)
-      errors.add(:base, "This page refers to a file you cannot use here. Remove it, or upload the file again, and save.")
-      return false
-    end
-    # Only mentions added here are checked: one already in the body stays
-    # even if that member has lost access since.
-    added = Mentions.in(html) - Mentions.in(body)
-    if (refusal = Mentions.refusal(self, added))
+    # Every attachment is decided by what it refers to (Attachments). Only
+    # mentions and embeds added here are checked: one already in the body
+    # stays even if its member or table is out of reach since.
+    attachments = Attachments.new(self, html, session: session)
+    if (refusal = attachments.problem)
       errors.add(:base, refusal)
       return false
     end
+    added = attachments.mentions_added
+    html = attachments.to_html
 
     transaction do
       current = self.class.uncached { self.class.where(id: id).pick(:body_version) }
@@ -69,15 +71,6 @@ module Page::Body
   end
 
   private
-    def files_usable?(html, session)
-      access = Access.new(session&.member)
-      blobs = ActionText::Content.new(html.to_s).attachables.grep(ActiveStorage::Blob)
-      blobs.all? do |blob|
-        uploaded_here = session && blob.metadata[UPLOADED_IN] == session.id
-        uploaded_here || access.allow_file?(blob, held_only: true)
-      end
-    end
-
     def body_within_limit
       return unless rich_text_body&.changed?
       return unless rich_text_body.body.to_html.bytesize > MAXIMUM_BYTES

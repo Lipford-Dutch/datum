@@ -30,10 +30,14 @@ class Activity::Sentences
   end
 
   # Who made a change, by name: the one place a change's actor is named.
-  # A member reads by name (deactivated or not); a change with no member
-  # reads "Someone". M8 (a public form) and M12 (a rule) name theirs here.
+  # A member reads by name (deactivated or not); a public form as "Public
+  # form: Job requests" (by its view's name now, or "a deleted form"); a
+  # change with neither reads "Someone". M12's rules name theirs here.
   def self.actor_name(change)
-    change.member&.name || "Someone"
+    return change.member.name if change.member
+    return "Public form: #{change.form&.name || "a deleted form"}" if change.form_id
+
+    "Someone"
   end
 
   private

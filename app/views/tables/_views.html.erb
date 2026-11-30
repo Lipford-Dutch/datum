@@ -7,6 +7,11 @@
   </ul>
   <% if editable %>
     <%= button_to "Add a view", page_views_path(table), class: "button button--quiet", form_class: "view-tabs__form" %>
+    <%# One button per other layout in View::Layouts: "Add a form" (M8). %>
+    <% View::Layouts::ALL.values.drop(1).each do |layout| %>
+      <%= button_to "Add a #{layout.label.downcase}", page_views_path(table), params: { layout: layout.name },
+            class: "button button--quiet", form_class: "view-tabs__form" %>
+    <% end %>
     <details class="view-tabs__options">
       <summary class="button button--quiet">View options</summary>
       <div class="view-tabs__panel">

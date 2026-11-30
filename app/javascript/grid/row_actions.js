@@ -133,10 +133,11 @@ export default {
     document.addEventListener("pointerup", up)
   },
 
-  // The row's page in the side panel; the grid stays as it is.
+  // The row's page in the side panel; the grid stays as it is. A grid with
+  // no panel (embedded in a page) opens the row as its page.
   openRow(id) {
     const { panel, panelFrame, panelLink, panelTitle } = this.el
-    if (!panel) return
+    if (!panel) return window.Turbo ? window.Turbo.visit(`/pages/${id}`) : window.location.assign(`/pages/${id}`)
     const row = this.source.find(id)
     panelTitle.textContent = row?.title || "Untitled"
     panelLink.href = `/pages/${id}`

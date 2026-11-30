@@ -12,6 +12,11 @@
 # and everything under it, except what is restricted below the linked page.
 # It never edits.
 #
+# A public form (a form view whose link is switched on) adds rows to its own
+# table and does nothing else: it may edit that table only (adding a row is
+# editing it), never view anything, and only while neither the table nor any
+# page above it is restricted. Rows::Write lets it add rows and nothing more.
+#
 # A page in the trash, or under one, is visible only in the trash.
 class Access
   LEVELS = %i[view edit].freeze
@@ -55,13 +60,16 @@ class Access
     LIMIT 1
   SQL
 
-  attr_reader :member, :link
+  attr_reader :member, :link, :form
 
   # member: who is asking (nil: nobody signed in). link: a public link that
   # is switched on (Share.find_link), for a visitor holding its token.
-  def initialize(member, link: nil)
+  # form: a form view whose public link is on (View.find_form), for a row
+  # sent through it.
+  def initialize(member, link: nil, form: nil)
     @member = member
     @link = link
+    @form = form
     @checked = false
   end
 
@@ -200,7 +208,7 @@ class Access
     # path is the page and its ancestors, nearest first.
     # memo: share answers already read in this question, by page id.
     def grants?(level, path, memo = {})
-      member_grants?(level, path, memo) || link_grants?(level, path)
+      member_grants?(level, path, memo) || link_grants?(level, path) || form_grants?(level, path)
     end
 
     def member_grants?(level, path, memo)
@@ -218,6 +226,14 @@ class Access
 
       index = path.index { it.id == link.page_id }
       index.present? && path.first(index).none?(&:restricted?)
+    end
+
+    # A public form edits its own table (adds rows), while nothing on the way
+    # up is restricted; a row of it, or anything else, is never its to change.
+    def form_grants?(level, path)
+      return false unless level == :edit && form&.form? && form.public_link?
+
+      path.first&.id == form.table_id && path.none?(&:restricted?)
     end
 
     def role_allows?(level)

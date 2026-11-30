@@ -1,0 +1,21 @@
+<%# One embedded view in a page body, drawn for whoever is looking (Embeds.state).
+    Each layout's embed partial is in View::Layouts; one without shows a link. %>
+<% state = Embeds.state(view, embed_access) %>
+<% if state == :shown %>
+  <% layout = View::Layouts::ALL[view.layout] %>
+  <section class="embed embed--<%= view.layout %>" aria-label="<%= view.table.name %>, <%= view.name %>">
+    <p class="embed__head">
+      <%= link_to view.table.name, page_path(view.table), class: "embed__table" %>
+      <span class="muted"> · </span><%= link_to view.name, page_view_path(view.table, view) %>
+    </p>
+    <% if layout&.embed %>
+      <%= render layout.embed, view: view, table: view.table, index: index %>
+    <% else %>
+      <p><%= link_to "Open #{view.name}", page_view_path(view.table, view), class: "button" %></p>
+    <% end %>
+  </section>
+<% elsif state == :hidden %>
+  <p class="embed embed__placeholder">A table you cannot see</p>
+<% else %>
+  <p class="embed embed__placeholder">This view is no longer available.</p>
+<% end %>

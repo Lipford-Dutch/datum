@@ -2,6 +2,9 @@
 # Turbo Frame (the first batch, or the next after a cursor).
 class Pages::ActivitiesController < ApplicationController
   include PageAccess
+  include HtmlOnly
+
+  html_only
 
   def show
     @page = find_page(:view, params[:page_id])

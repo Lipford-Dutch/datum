@@ -362,6 +362,69 @@ expect "$(ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0]))["refused"]; puts "#
   "1 Price is not a number: write it like 1234.5 or 1,234.5." "the bad value is refused with a sentence"
 expect "$(rows)" "Roof 2,Fence 2,Gate 2 3" "the pasted names read back"
 
+# M8: forms and embedded views, as the owner. A form view is sent as a
+# member and as the public through its link, signed out; a bad value comes
+# back as a sentence; the link switched off answers 404. A grid view put in a
+# page body is drawn when the page is read.
+expect "$(json POST "/pages/$table_id/views" '{"view":{"layout":"form","name":"Requests"}}')" "201 " "the owner adds a form view"
+form_id="$(json_value view id)"
+expect "$(request GET "/pages/$table_id/views/$form_id")" "200 " "the form opens on its tab"
+grep -q "action=\"/pages/$table_id/views/$form_id/submission\"" "$scratch/body.html" || fail "the form tab has no form to send"
+expect "$(request POST "/pages/$table_id/views/$form_id/submission" -H "X-CSRF-Token: $csrf" \
+  --data-urlencode "values[$name]=Porch" --data-urlencode "values[$price]=300")" \
+  "303 $base/pages/$table_id/views/$form_id?sent=1" "the owner sends the form"
+expect "$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Porch\"}]")" "Porch 1" "the sent row reads back"
+porch_id="$(json_value rows 0 id)"
+request GET "/pages/$porch_id/activity" >/dev/null
+grep -q "Owner set Name to Porch" "$scratch/body.html" || fail "the sent row is not logged as the owner's"
+echo "ok: the sent row is logged as the owner's"
+
+sent="$(request POST "/pages/$table_id/views/$form_id/form_link" -H "X-CSRF-Token: $csrf")"
+case "$sent" in "302 $base/pages/$table_id/views/$form_id"*) echo "ok: the owner switches on the form's public link" ;; *) fail "switching on the form link: got \"$sent\"" ;; esac
+request GET "/pages/$table_id/views/$form_id" >/dev/null
+form_link="$(sed -n 's/.*readonly value="\([^"]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
+case "$form_link" in "$base/public/form?token="*) echo "ok: the form's link is shown once, to copy" ;; *) fail "no form link shown: got \"$form_link\"" ;; esac
+form_path="${form_link#"$base"}"
+owner_form_jar="$jar"
+jar="$scratch/form_visitor.txt"
+expect "$(request GET "$form_path")" "200 " "signed out, the form's link opens the form"
+grep -q 'name="robots" content="noindex' "$scratch/body.html" || fail "the public form is not marked noindex"
+! grep -q "Owner\|Viewer\|Editor" "$scratch/body.html" || fail "the public form names a member"
+echo "ok: the public form names no member"
+expect "$(request POST "$form_path" --data-urlencode "values[$name]=Leak" --data-urlencode "values[$price]=90")" \
+  "303 $base/public/form?sent=1&token=${form_path#/public/form?token=}" "signed out, the public sends the form without a session or CSRF token"
+expect "$(request POST "$form_path" --data-urlencode "values[$name]=Leak 2" --data-urlencode "values[$price]=lots")" \
+  "422 " "a bad value on the public form is refused"
+grep -q "Price is not a number: write it like 1234.5 or 1,234.5." "$scratch/body.html" || fail "the refusal is not a sentence beside the field"
+echo "ok: the refusal is a sentence beside the field"
+! grep -q "${form_path#/public/form?token=}" "$scratch/server.log" || fail "the form's raw token is in the server log"
+echo "ok: the form's raw token is not in the server log"
+jar="$owner_form_jar"
+expect "$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Leak\"}]")" "Leak 1" "the public's row reads back"
+leak_id="$(json_value rows 0 id)"
+request GET "/pages/$leak_id/activity" >/dev/null
+grep -q "Public form: Requests set Name to Leak" "$scratch/body.html" || fail "the public's row is not logged as the form"
+echo "ok: the public's row is logged as \"Public form: Requests\""
+switched="$(request DELETE "/pages/$table_id/views/$form_id/form_link" -H "X-CSRF-Token: $csrf")"
+case "$switched" in "302 $base/pages/$table_id/views/$form_id"*) echo "ok: the owner switches the form's link off" ;; *) fail "switching off the form link: got \"$switched\"" ;; esac
+jar="$scratch/form_visitor.txt"
+expect "$(request GET "$form_path")" "404 " "the switched-off form link answers 404"
+expect "$(request POST "$form_path" --data-urlencode "values[$name]=Late")" "404 " "and takes nothing"
+jar="$owner_form_jar"
+
+created="$(request POST /pages -H "X-CSRF-Token: $csrf")"
+embed_page="${created##*/}"
+request GET "/pages/$embed_page/embeds" -G --data-urlencode "table=$table_id" >/dev/null
+grid_sgid="$(sed -n 's/.*data-sgid="\([^"]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
+[ -n "$grid_sgid" ] || fail "the picker offers no view of the table"
+echo "ok: the picker offers the table's views"
+embed_html="<p>Our jobs</p><action-text-attachment sgid=\"$grid_sgid\" content-type=\"application/vnd.datum.view\"></action-text-attachment>"
+expect "$(request PATCH "/pages/$embed_page/body" -H "X-CSRF-Token: $csrf" -H "Accept: application/json" \
+  --data-urlencode "page[body]=$embed_html" --data-urlencode "page[body_version]=0")" "200 " "the owner puts a grid view in a page body"
+expect "$(request GET "/pages/$embed_page")" "200 " "the page with the embed opens"
+grep -q "data-grid-table-value=\"$table_id\"" "$scratch/body.html" || fail "the page does not draw the embedded grid"
+echo "ok: the page draws the embedded grid of the table"
+
 stop_server
 
 echo "accept: PASS"

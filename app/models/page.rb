@@ -9,7 +9,7 @@ class Page < ApplicationRecord
   include Tree, Trash, Body, Broadcasts, Table, Row
 
   belongs_to :parent, class_name: "Page", optional: true
-  belongs_to :created_by, class_name: "Member"
+  belongs_to :created_by, class_name: "Member", optional: true # a row sent through a public form has none
   has_many :children, -> { ordered }, class_name: "Page", foreign_key: :parent_id, inverse_of: :parent
   has_rich_text :body
   # M10: removed before the change log, since notifications point at changes.
@@ -24,6 +24,7 @@ class Page < ApplicationRecord
   normalizes :title, with: -> { it.strip }
 
   validates :kind, inclusion: { in: KINDS }
+  validates :created_by, presence: true, unless: :row?
   validates :title, length: { maximum: TITLE_MAXIMUM }
   validate :parent_fits_kind
 

@@ -8,19 +8,23 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     tables pages/fields pages/fields/retypes pages/fields/moves pages/rows pages/values
     pages/sharings pages/shares pages/public_links pages/shared_with_you
     pages/comments pages/activities pages/mentions
-    pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions ].freeze
+    pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
+    pages/embeds pages/views/submissions pages/views/form_links ].freeze
   # Signed out, through a public link's token; never a member's controls.
   PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
+  # Signed out, through a form's public link (M8): test/integration/public_form_test.rb.
+  PUBLIC_FORM_CONTROLLERS = %w[ public/forms ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
     members/reset_links accounts accounts/passwords rails/health
     notifications notifications/bells notifications/readings ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
   TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows
-    pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions ].freeze
+    pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
+    pages/views/submissions pages/views/form_links ].freeze
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.
-  EDIT_SCREENS = %w[ pages/moves#edit pages/fields#edit pages/fields/retypes#edit pages/sharings#show ].freeze
+  EDIT_SCREENS = %w[ pages/moves#edit pages/fields#edit pages/fields/retypes#edit pages/sharings#show pages/embeds#index ].freeze
   # A viewer may comment: commenting is not editing (M10).
   VIEWER_WRITES = %w[ pages/comments#create ].freeze
   # Name a comment, and the page's id names none: 404 for anyone.
@@ -44,7 +48,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   end
 
   test "every route belongs to a page controller or to a known other one" do
-    unknown = @route_list.map { it[2] }.uniq - PAGE_CONTROLLERS - PUBLIC_CONTROLLERS - OTHER_CONTROLLERS
+    unknown = @route_list.map { it[2] }.uniq - PAGE_CONTROLLERS - PUBLIC_CONTROLLERS - PUBLIC_FORM_CONTROLLERS - OTHER_CONTROLLERS
     assert_empty unknown, "classify these controllers in this test"
     assert_operator page_routes.size, :>=, 36
   end

@@ -1,0 +1,36 @@
+<%# The picker's content, in its frame: tables, then a table's views. %>
+<turbo-frame id="embed_picker">
+  <% if @table %>
+    <p><%= link_to "Back to the tables", page_embeds_path(@page) %></p>
+    <h3 class="section__title">Views of <%= @table.name %></h3>
+    <ul class="list embed-picker__list">
+      <% @views.each do |view| %>
+        <li class="list__item">
+          <button type="button" class="button" data-action="embed-picker#insert" data-sgid="<%= view.attachable_sgid %>"
+                  data-content-type="<%= Embeds::CONTENT_TYPE %>">
+            <%= view.name %> <span class="muted label"><%= View::Layouts::ALL[view.layout]&.label %></span>
+          </button>
+          <template><%= render "embeds/card", view: view %></template>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <%= form_with url: page_embeds_path(@page), method: :get, class: "inline-form", data: { turbo_frame: "embed_picker" } do %>
+      <%= label_tag "embed_filter", "Find a table", class: "visually-hidden" %>
+      <%= search_field_tag :filter, @filter, id: "embed_filter", class: "input", placeholder: "Find a table", autocomplete: "off" %>
+      <%= submit_tag "Find", class: "button", name: nil %>
+    <% end %>
+    <% if @tables.empty? %>
+      <p class="muted"><%= @filter.present? ? "No table you can see matches." : "There is no table you can see yet." %></p>
+    <% else %>
+      <ul class="list embed-picker__list">
+        <% @tables.first(Embeds::PICKER_SIZE).each do |table| %>
+          <li class="list__item"><%= link_to table.name, page_embeds_path(@page, table: table.id) %></li>
+        <% end %>
+      </ul>
+      <% if @tables.size > Embeds::PICKER_SIZE %>
+        <p class="muted label">Showing the first <%= Embeds::PICKER_SIZE %> tables. Type part of a name to find others.</p>
+      <% end %>
+    <% end %>
+  <% end %>
+</turbo-frame>

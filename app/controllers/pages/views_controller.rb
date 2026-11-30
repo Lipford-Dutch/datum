@@ -16,8 +16,9 @@ class Pages::ViewsController < ApplicationController
     end
   end
 
+  # layout (or view[layout]): one of View::LAYOUTS (a grid when none is given).
   def create
-    respond edit.create(settings), :created
+    respond edit.create(settings.reverse_merge("layout" => params[:layout].presence).compact), :created
   end
 
   def update
@@ -58,10 +59,11 @@ class Pages::ViewsController < ApplicationController
     def respond(result, status)
       respond_to do |format|
         format.html do
+          # settings: the form settings stay open after a change made there.
           if result.ok?
-            redirect_to page_view_path(@table, result.view)
+            redirect_to page_view_path(@table, result.view, settings: params[:settings].presence)
           else
-            redirect_to(@view ? page_view_path(@table, @view) : page_path(@table), alert: result.problems.to_sentence)
+            redirect_to(@view ? page_view_path(@table, @view, settings: params[:settings].presence) : page_path(@table), alert: result.problems.to_sentence)
           end
         end
         format.json do

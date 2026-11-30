@@ -1,0 +1,112 @@
+<%# A form's settings, for members who may edit the table. Each part saves on
+    its own, and each field's line changes that field only, so two members
+    changing different parts both keep their change. %>
+<% form = view.form %>
+<details class="section form-settings" id="form-settings" <%= "open" if flash[:link] || params[:settings] %>>
+  <summary class="section__title">Form settings</summary>
+
+  <%= form_with url: page_view_path(table, view, settings: 1), method: :patch, scope: :view, class: "form form-settings__texts" do |f| %>
+    <div class="field">
+      <%= label_tag "form_title", "Title" %>
+      <%= text_field_tag "view[form][title]", form.settings["title"], id: "form_title", class: "input", maxlength: View::Form::TITLE_MAXIMUM,
+            placeholder: table.name, autocomplete: "off" %>
+    </div>
+    <div class="field">
+      <%= label_tag "form_intro", "Introduction" %>
+      <%= text_area_tag "view[form][intro]", form.intro, id: "form_intro", class: "input", rows: 3, maxlength: View::Form::TEXT_MAXIMUM %>
+    </div>
+    <div class="field">
+      <%= label_tag "form_message", "Message after sending" %>
+      <%= text_area_tag "view[form][message]", form.settings["message"], id: "form_message", class: "input", rows: 2,
+            maxlength: View::Form::TEXT_MAXIMUM, placeholder: View::Form::DEFAULT_MESSAGE %>
+    </div>
+    <div class="field field--check">
+      <%= hidden_field_tag "view[form][public_files]", "false", id: nil %>
+      <%= check_box_tag "view[form][public_files]", "true", form.public_files?, id: "form_public_files" %>
+      <%= label_tag "form_public_files", "The public form takes files (at most #{Forms::Submission::MAXIMUM_FILES}, " \
+            "#{Forms::Submission::MAXIMUM_FILE_BYTES / 1.megabyte} MB each: images, PDFs and text)" %>
+    </div>
+    <%= f.submit "Save the form's texts", class: "button" %>
+  <% end %>
+
+  <h3 class="section__title section">Fields on the form</h3>
+  <% entries = form.entries %>
+  <% if entries.empty? %><p class="muted">No fields yet. Put one on the form below.</p><% end %>
+  <ol class="list form-settings__fields">
+    <% entries.each_with_index do |entry, index| %>
+      <li class="list__item form-settings__field">
+        <details>
+          <summary>
+            <span class="field-item__name"><%= entry.label %></span>
+            <span class="muted label"><%= entry.field.name if entry.label != entry.field.name %> <%= entry.field.value_type.label %><%= " · required" if entry.required %><%= " · not on the public form" unless form.public_type?(entry.field) %></span>
+          </summary>
+          <%= form_with url: page_view_path(table, view, settings: 1), method: :patch, class: "form" do %>
+            <%= hidden_field_tag "view[form][field][key]", entry.key, id: nil %>
+            <div class="field">
+              <%= label_tag "form_label_#{entry.key}", "Label" %>
+              <%= text_field_tag "view[form][field][label]", (entry.label if entry.label != entry.field.name), id: "form_label_#{entry.key}",
+                    class: "input", placeholder: entry.field.name, maxlength: View::Form::LABEL_MAXIMUM, autocomplete: "off" %>
+            </div>
+            <div class="field">
+              <%= label_tag "form_help_#{entry.key}", "Help text" %>
+              <%= text_field_tag "view[form][field][help]", entry.help, id: "form_help_#{entry.key}", class: "input",
+                    maxlength: View::Form::TEXT_MAXIMUM, autocomplete: "off" %>
+            </div>
+            <div class="field field--check">
+              <%= hidden_field_tag "view[form][field][required]", "false", id: nil %>
+              <%= check_box_tag "view[form][field][required]", "true", entry.required, id: "form_required_#{entry.key}" %>
+              <%= label_tag "form_required_#{entry.key}", "Required" %>
+            </div>
+            <%= submit_tag "Save", class: "button", name: nil, aria: { label: "Save #{entry.label}" } %>
+          <% end %>
+        </details>
+        <div class="inline-form">
+          <%= button_to "Move up", page_view_path(table, view, settings: 1), method: :patch, class: "button button--quiet", disabled: index.zero?,
+                params: { view: { form: { move: { field: entry.key, direction: "up" } } } }, aria: { label: "Move #{entry.label} up" } %>
+          <%= button_to "Move down", page_view_path(table, view, settings: 1), method: :patch, class: "button button--quiet", disabled: index == entries.size - 1,
+                params: { view: { form: { move: { field: entry.key, direction: "down" } } } }, aria: { label: "Move #{entry.label} down" } %>
+          <%= button_to "Take off", page_view_path(table, view, settings: 1), method: :patch, class: "button button--quiet",
+                params: { view: { form: { field: { key: entry.key, shown: false } } } }, aria: { label: "Take #{entry.label} off the form" } %>
+        </div>
+      </li>
+    <% end %>
+  </ol>
+
+  <% unlisted = form.unlisted %>
+  <% if unlisted.any? %>
+    <h3 class="section__title section">Not on the form</h3>
+    <ul class="list">
+      <% unlisted.each do |field| %>
+        <li class="list__item">
+          <span><%= field.name %> <span class="muted label"><%= field.value_type.label %></span></span>
+          <%= button_to "Put on the form", page_view_path(table, view, settings: 1), method: :patch, class: "button button--quiet",
+                params: { view: { form: { field: { key: field.key, shown: true } } } }, aria: { label: "Put #{field.name} on the form" } %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+  <p class="hint">Fields set by datum are never on a form. A public form leaves out person fields, which would list the members, and files unless it takes them.</p>
+
+  <h3 class="section__title section" id="form-link">Public link</h3>
+  <%= render "shared/copy_link" %>
+  <% if Access.decider(table) %>
+    <p class="flash flash--alert">This table is restricted, so its public form is off: the link opens nothing until the table is open to every member again.</p>
+  <% end %>
+  <section class="form-settings__preview" aria-labelledby="form-preview-title">
+    <h4 id="form-preview-title" class="section__title">What a stranger sees through the link</h4>
+    <p class="hint">Exactly this, and nothing else from the workspace.</p>
+    <%= render "forms/form", view: view, url: page_view_path(table, view), again: page_view_path(table, view),
+          public: true, fillable: false, sent: false, preview: true %>
+  </section>
+  <% if view.public_link? %>
+    <p>The public link is on: anyone holding it can send this form, signed out. Rows they send are logged as "Public form: <%= view.name %>".</p>
+    <div class="inline-form">
+      <%= button_to "Make a new link", page_view_form_link_path(table, view), class: "button",
+            form: { data: { turbo_confirm: "Make a new link? The current one stops working." } } %>
+      <%= button_to "Switch it off", page_view_form_link_path(table, view), method: :delete, class: "button button--danger" %>
+    </div>
+  <% else %>
+    <p class="muted">Off. Only members who may edit this table can send this form.</p>
+    <%= button_to "Switch on a public link", page_view_form_link_path(table, view), class: "button" %>
+  <% end %>
+</details>

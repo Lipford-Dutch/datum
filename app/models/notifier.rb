@@ -27,7 +27,7 @@ class Notifier
     page = comment.page
     mentioned = notify(mentioned, kind: "mention", page: page, comment: comment).map(&:member)
     earlier = Member.where(id: Comment.where(page_id: page.id).where.not(id: comment.id).select(:member_id)).to_a
-    notify((earlier + [ page.created_by ]) - mentioned, kind: "comment", page: page, comment: comment)
+    notify((earlier + [ page.created_by ]).compact - mentioned, kind: "comment", page: page, comment: comment)
   end
 
   BODY_MENTION_EVERY = 1.day

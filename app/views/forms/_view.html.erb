@@ -1,0 +1,7 @@
+<%# A form view on the table page (View::Layouts): the form, which members who
+    may edit the table can send, and for them its settings below. %>
+<div class="form-view">
+  <%= render "forms/form", view: view, url: page_view_submission_path(table, view), again: page_view_path(table, view),
+        public: false, fillable: editable, sent: params[:sent].present?, values: @form_values, problems: @form_problems, base: @form_base %>
+  <%= render "forms/settings", table: table, view: view if editable %>
+</div>

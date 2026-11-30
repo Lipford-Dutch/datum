@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_225654) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -71,10 +71,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_225654) do
     t.string "field_key", null: false
     t.text "old_value"
     t.text "new_value"
-    t.integer "member_id", null: false
+    t.integer "member_id"
     t.datetime "created_at", null: false
+    t.integer "form_id"
+    t.index ["form_id"], name: "index_changes_on_form_id"
     t.index ["member_id"], name: "index_changes_on_member_id"
     t.index ["page_id", "created_at"], name: "index_changes_on_page_id_and_created_at"
+    t.check_constraint "member_id IS NOT NULL OR form_id IS NOT NULL", name: "changes_have_an_actor"
   end
 
   create_table "comments", force: :cascade do |t|
@@ -155,7 +158,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_225654) do
     t.string "title", default: "", null: false
     t.integer "position", default: 0, null: false
     t.text "vals"
-    t.integer "created_by_id", null: false
+    t.integer "created_by_id"
     t.datetime "trashed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -222,6 +225,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_225654) do
     t.integer "frozen_fields", default: 1, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.text "form_settings", default: "{}", null: false
+    t.string "form_token_digest"
+    t.index ["form_token_digest"], name: "index_views_on_form_token_digest", unique: true
     t.index ["table_id", "position"], name: "index_views_on_table_id_and_position"
   end
 

@@ -1,0 +1,4 @@
+<% content_for :title, "#{@form.form.title} · datum" %>
+<% content_for :public_note, "A form · anyone with this link can send it" %>
+<%= render "forms/form", view: @form, url: public_form_path(token: params[:token]), again: public_form_path(token: params[:token]),
+      public: true, fillable: true, sent: @sent, values: @values, problems: @problems, base: @base %>

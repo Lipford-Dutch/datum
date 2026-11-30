@@ -1,9 +1,10 @@
 # Part of Rows::Write: the change log for rows. One change per field value
-# that changed: page, field key, old and new value (nil is blank), member,
-# time.
+# that changed: page, field key, old and new value (nil is blank), member
+# (or, for a public form, the form), time.
 class Rows::Write::Log
-  def initialize(member)
+  def initialize(member, form: nil)
     @member = member
+    @form = form
   end
 
   # One row's changes: { key => [old, new] }. Returns { key => change id }.
@@ -50,6 +51,6 @@ class Rows::Write::Log
 
   private
     def entry(page_id, key, old, new, now)
-      { page_id: page_id, field_key: key, old_value: old, new_value: new, member_id: @member.id, created_at: now }
+      { page_id: page_id, field_key: key, old_value: old, new_value: new, member_id: @member&.id, form_id: @form&.id, created_at: now }
     end
 end

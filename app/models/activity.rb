@@ -59,7 +59,7 @@ class Activity
     def changes
       return [] if comments_only? || page.page?
 
-      scope = Change.where(page_id: page.id).includes(:member).order(created_at: :desc, id: :desc)
+      scope = Change.where(page_id: page.id).includes(:member, :form).order(created_at: :desc, id: :desc)
       entries_from(after(scope, 0), 0)
     end
 

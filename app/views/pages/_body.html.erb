@@ -1,21 +1,41 @@
-<%# own_status: the body says how its saves went in a status of its own (no title form above it). %>
+<%# own_status: the body says how its saves went in a status of its own (no title form above it).
+    A body with embedded views (M8) opens shown, with them live, and "Edit the body" opens the
+    editor, where an embed is a card; any other body opens in the editor, as before. %>
 <% status_id = local_assigns[:own_status] ? "body-status" : "save-status" %>
-<% if editable %>
-  <%# The body saves on its own, from the version the editor started with. %>
-  <%= form_with model: page, url: page_body_path(page), method: :patch, class: "page-form",
-        data: { controller: "autosave", autosave_status_value: status_id,
-                action: "submit->autosave#submit lexxy:change->autosave#change lexxy:upload-end->autosave#change" } do |form| %>
-    <%= form.hidden_field :body_version, data: { autosave_target: "version" } %>
-    <div class="conflict" role="alert" hidden data-autosave-target="conflict">
-      <p class="conflict__message">Someone else changed this page while you were writing. Your text is still here and is not saved.</p>
-      <div class="conflict__actions">
-        <button type="button" class="button" data-action="autosave#loadTheirs">Load their version</button>
-        <button type="button" class="button button--primary" data-action="autosave#keepMine">Keep mine</button>
+<% embeds = Embeds.any?(page.body) %>
+<% if editable && embeds && params[:edit] != "body" %>
+  <div class="page-body">
+    <%= page.body %>
+  </div>
+  <p class="body-tools"><%= link_to "Edit the body", "#{request.path}?edit=body", class: "button button--quiet", data: { turbo_frame: "_top" } %></p>
+<% elsif editable %>
+  <div class="body-editor" data-controller="embed-picker">
+    <%# The body saves on its own, from the version the editor started with. %>
+    <%= form_with model: page, url: page_body_path(page), method: :patch, class: "page-form",
+          data: { controller: "autosave", autosave_status_value: status_id,
+                  action: "submit->autosave#submit lexxy:change->autosave#change lexxy:upload-end->autosave#change" } do |form| %>
+      <%= form.hidden_field :body_version, data: { autosave_target: "version" } %>
+      <div class="conflict" role="alert" hidden data-autosave-target="conflict">
+        <p class="conflict__message">Someone else changed this page while you were writing. Your text is still here and is not saved.</p>
+        <div class="conflict__actions">
+          <button type="button" class="button" data-action="autosave#loadTheirs">Load their version</button>
+          <button type="button" class="button button--primary" data-action="autosave#keepMine">Keep mine</button>
+        </div>
       </div>
+      <%= form.rich_text_area :body, class: "lexxy-content page-body", placeholder: "Write here…", aria: { label: "Body" },
+            data: { embed_picker_target: "editor" } %>
+    <% end %>
+    <% if local_assigns[:own_status] %><p class="save-status" id="body-status" role="status"></p><% end %>
+    <div class="body-tools">
+      <button type="button" class="button button--quiet" aria-haspopup="dialog" data-action="embed-picker#open">Insert a view</button>
+      <% if embeds %><%= link_to "Done editing", request.path, class: "button button--quiet", data: { turbo_frame: "_top" } %><% end %>
     </div>
-    <%= form.rich_text_area :body, class: "lexxy-content page-body", placeholder: "Write here…", aria: { label: "Body" } %>
-  <% end %>
-  <% if local_assigns[:own_status] %><p class="save-status" id="body-status" role="status"></p><% end %>
+    <dialog class="dialog" aria-labelledby="embed-picker-title-<%= page.id %>" data-embed-picker-target="dialog">
+      <h2 id="embed-picker-title-<%= page.id %>" class="dialog__title">Insert a view</h2>
+      <turbo-frame id="embed_picker" data-embed-picker-target="frame" data-src="<%= page_embeds_path(page) %>"></turbo-frame>
+      <button type="button" class="button button--quiet dialog__close" data-action="embed-picker#close">Cancel</button>
+    </dialog>
+  </div>
 <% else %>
   <div class="page-body">
     <% if page.body.blank? %>

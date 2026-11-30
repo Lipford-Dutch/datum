@@ -1,0 +1,3 @@
+<%# An embedded form: the form itself, sent as the member looking at it. %>
+<%= render "forms/form", view: view, url: page_view_submission_path(table, view), again: page_view_path(table, view),
+      public: false, fillable: embed_access.allow?(:edit, table), sent: false %>
