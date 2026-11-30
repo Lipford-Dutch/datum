@@ -1,0 +1,128 @@
+# The documentation site, built from docs/ with MkDocs and the Material theme.
+# Preview: pip install -r docs/requirements.txt && mkdocs serve
+# The check CI runs: mkdocs build --strict (.github/workflows/docs.yml).
+site_name: datum
+site_description: A self-hosted database for people who think in tables.
+site_url: https://datum.kodade.com/docs/
+repo_url: https://github.com/Lipford-Dutch/datum
+repo_name: Lipford-Dutch/datum
+edit_uri: edit/main/docs/
+docs_dir: docs
+copyright: datum is MIT licensed.
+
+theme:
+  name: material
+  logo: assets/datum-mark-white.svg
+  favicon: assets/favicon.svg
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.action.edit
+    - content.code.copy
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+
+# Fail --strict on broken anchors and odd links too, not only missing pages.
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+# Only for building the site, not a page of it.
+exclude_docs: |
+  requirements.txt
+
+# The planning documents stay in the repo and are built, but are not in the
+# navigation: they are for the people building datum, not for its users.
+not_in_nav: |
+  /PLAN.md
+  /RESEARCH.md
+  /SPEC.md
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Install: INSTALL.md
+      - First run: getting-started/first-run.md
+      - Updating: getting-started/updating.md
+      - Backup and restore: getting-started/backup.md
+  - User guide:
+      - guide/index.md
+      - Pages and the sidebar: guide/pages.md
+      - Writing in a page: guide/writing.md
+      - Tables and fields: guide/tables-and-fields.md
+      - Working in the grid: guide/grid.md
+      - Views: guide/views.md
+      - Formulas, lookups and rollups: guide/formulas.md
+      - Forms: guide/forms.md
+      - Comments, mentions and notifications: guide/comments.md
+      - Rules: guide/rules.md
+      - Import and export: guide/import-export.md
+      - Search: guide/search.md
+      - Trash: guide/trash.md
+      - On a phone: guide/phone.md
+  - Members and roles:
+      - members/index.md
+      - Restricted pages and sharing: members/sharing.md
+      - Roles reference: members/roles.md
+  - Agents and the API:
+      - agents/index.md
+      - MCP: agents/mcp.md
+      - REST API: API.md
+      - Webhooks: agents/webhooks.md
+  - Reference:
+      - Formulas: FORMULAS.md
+      - Settings: reference/settings.md
+      - Command line: reference/command-line.md
+      - Changelog: reference/changelog.md
+  - Project:
+      - Development: DEVELOPMENT.md
+      - Design: DESIGN.md
+      - Decisions: project/decisions.md
+      - "ADR 0001: Rows are pages": adr/0001-rows-are-pages-with-json-values.md
+      - "ADR 0002: Own formula engine": adr/0002-own-formula-engine.md
+      - License: project/license.md

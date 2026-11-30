@@ -83,6 +83,7 @@ bin/datum backup <dir>         # copy every database and stored file, safely whi
 bin/datum restore <dir>        # put a backup into an empty DATUM_DATA and migrate (--replace; - : a tar on stdin)
 bin/datum member password --email E   # a lost password; the new one on stdin
 bash scripts/docker-check.sh   # build the image and run docs/INSTALL.md's commands (slow; by hand)
+mkdocs build --strict          # the docs site from docs/ (pip install -r docs/requirements.txt in a venv first)
 ```
 `DATUM_DATA=<dir>` puts every SQLite database and stored file in `<dir>`;
 unset, development and test use `storage/`. `DATUM_TIME_ZONE=<zone>` (such as

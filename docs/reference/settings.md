@@ -1,0 +1,81 @@
+# Settings
+
+datum needs no settings to start. The few it has are set in two places:
+**environment variables**, read when datum starts, by whoever runs the
+computer; and **in the app**, by owners.
+
+## In the app
+
+Owners find these under **Members**, in the **Workspace** section. Each has
+its own **Save** button.
+
+| Setting | What it does |
+|---|---|
+| **Weeks in calendars start on** | The first day of the week in every [calendar view](../guide/views.md#calendar). Sunday unless changed. |
+| **Time zone, for today's date in formulas** | The time zone `TODAY()` and `NOW()` use in [formulas](../guide/formulas.md), and when the daily recalculation runs. A new workspace starts with `DATUM_TIME_ZONE`, or UTC. Changing it works out every formula that reads today's date again. |
+
+## Environment variables
+
+With Docker, put them in a file named `.env` beside `compose.yml`, one per
+line, and run `docker compose up -d` again (see
+[Install](../INSTALL.md#settings)). From source, set them in the shell that
+runs `bin/dev`.
+
+A setting datum cannot read (a time zone it does not know, a rate limit that
+is not a whole number) stops datum from starting, with a sentence that says
+which and why.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DATUM_URL` | unset | The address your team opens, such as `https://datum.example.com`. Set it when datum is behind HTTPS: datum then uses HTTPS only (it sends plain HTTP visitors to HTTPS, marks its cookies secure, and tells browsers to keep to HTTPS), serves only that host name, and takes live updates only from that address. Leave it out on a home network over plain HTTP. |
+| `DATUM_TRUSTED_PROXIES` | unset (trust nobody) | The address of the proxy or tunnel in front of datum, whose word datum then takes for each visitor's real address. Addresses and ranges, comma separated; `loopback` means this computer. With Docker behind a proxy on the same computer: `172.31.250.1`. See [Putting it behind HTTPS](../INSTALL.md#putting-it-behind-https). |
+| `DATUM_TIME_ZONE` | UTC | The time zone a **new** workspace starts with, such as `America/New_York`. After that, an owner changes it in the app. |
+| `DATUM_API_RATE_LIMIT` | 600 | Requests a minute one API token may make, through the REST API and MCP together. A whole number. |
+| `DATUM_DATA` | `storage/` (from source); `/data` in Docker | The folder that holds every SQLite database, every uploaded file and the secret key. |
+
+Docker Compose only (they are read by `compose.yml`, not by datum):
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DATUM_PORT` | `3000` | Where datum listens. `127.0.0.1:3000` takes visitors only from this computer: use it whenever a proxy or tunnel on this computer is in front. |
+| `DATUM_SUBNET` | `172.31.250.0/24` | The address range of datum's own Docker network. Change it only if it clashes with your network; then `DATUM_TRUSTED_PROXIES` is its `.1`. |
+
+!!! warning "Not yet: `DATUM_API_RATE_LIMIT` with Docker"
+    `compose.yml` passes `DATUM_URL`, `DATUM_TRUSTED_PROXIES` and
+    `DATUM_TIME_ZONE` into the container, but not `DATUM_API_RATE_LIMIT`.
+    Putting it in `.env` has no effect on a Docker install today; the limit
+    stays 600.
+
+From source, `PORT` picks the port `bin/dev` listens on (3000 unless set).
+
+## Limits that are not settings
+
+These are fixed in datum's code.
+
+| What | Limit |
+|---|---|
+| Trash | 30 days, then deleted for good |
+| Page title | 255 characters |
+| Field and view names | 100 characters |
+| Page body | 2 MB of text |
+| Pages nested inside pages | 30 deep |
+| Text field / long text field | 10,000 / 100,000 characters |
+| Choices in a select field | 200 |
+| Files in an attachment field | 20 per row |
+| Rows a table is built to stay quick with | 10,000 (more are not refused) |
+| Fields on a board card or calendar entry | 6 |
+| Filters / sorts in a view | 20 / 5 |
+| Rows pasted at once | 500 |
+| Import | 10 MB and 10,000 rows per file |
+| Comment | 100 KB |
+| Rules per table | 100 |
+| Password | at least 12 characters |
+| Invite link | once, within 7 days |
+| Password reset link | once, within 24 hours |
+| Sign-in | lasts until signed out, or 30 days unused |
+| Sign-in tries | 10 in 3 minutes, per address and per email |
+| Notifications | kept 90 days |
+| Workspace export link | once, within 24 hours |
+| Public form | 10 sends per address in 10 minutes; 100 rows per form in 10 minutes; files only if allowed, 3 of up to 10 MB each |
+| Public link | 300 requests a minute per address, 600 per link |
+| API | 600 requests a minute per token (`DATUM_API_RATE_LIMIT`); see [Limits](../API.md#limits) for the rest |

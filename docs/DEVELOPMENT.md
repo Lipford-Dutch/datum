@@ -73,3 +73,19 @@ CI's manually dispatched Docker job, not in the acceptance.
 `AGENTS.md` is the map: the commands, the conventions, and what each
 milestone added. `CONTEXT.md` holds the words to use, `docs/PLAN.md` the
 decisions and the architecture, `docs/API.md` the API.
+
+## Docs
+
+The documentation site is built from the Markdown in `docs/` with MkDocs
+and the Material theme (`mkdocs.yml`). To preview it while you write:
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r docs/requirements.txt && mkdocs serve
+```
+
+then open <http://127.0.0.1:8000/docs/>. `mkdocs build --strict` must pass,
+with no broken links or missing pages; the `docs` workflow runs it on every
+pull request that touches the docs. The site at
+<https://datum.kodade.com/docs/> is rebuilt from `main`. `PLAN.md`,
+`RESEARCH.md` and `SPEC.md` are built but left out of the navigation.
