@@ -18,7 +18,7 @@
                 data-sidebar-target="toggle" data-action="sidebar#toggle">
           <%= icon "menu" %>
         </button>
-        <%= link_to "datum", root_path, class: "wordmark", data: { sidebar_target: "outside" } %>
+        <%= link_to root_path, class: "wordmark", data: { sidebar_target: "outside" } do %><%= datum_mark %>datum<% end %>
         <%= render "searches/box" if Current.member %>
 
         <nav class="app-nav" aria-label="Account" data-sidebar-target="outside">

@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="app/assets/images/datum-logo-on-dark.svg">
+  <img src="app/assets/images/datum-logo.svg" alt="datum" width="262" height="64">
+</picture>
+
 # datum
 
 A self-hosted, open-source database for people who think in tables: typed
