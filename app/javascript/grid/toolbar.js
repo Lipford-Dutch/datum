@@ -7,10 +7,10 @@ import { sortChanges, filterChanges } from "grid/view_settings"
 // { ok, errors }); a viewer sees what the view does, with no controls.
 const OPERATORS = {
   contains: "contains", does_not_contain: "does not contain", is: "is", is_not: "is not",
-  is_empty: "is empty", is_not_empty: "is not empty", "=": "=", "!=": "≠", "<": "<", "<=": "≤", ">": ">", ">=": "≥",
+  is_empty: "is empty", is_not_empty: "is not empty", is_error: "is an error", "=": "=", "!=": "≠", "<": "<", "<=": "≤", ">": ">", ">=": "≥",
   is_any_of: "is any of", is_none_of: "is none of", has_any_of: "has any of", has_all_of: "has all of", has_none_of: "has none of"
 }
-const NO_VALUE = [ "is_empty", "is_not_empty" ]
+const NO_VALUE = [ "is_empty", "is_not_empty", "is_error" ]
 const MANY = [ "is_any_of", "is_none_of", "has_any_of", "has_all_of", "has_none_of" ]
 
 export class Toolbar {
@@ -159,7 +159,8 @@ export class Toolbar {
         changed(many ? chosen : chosen[0] || "")
       })
     } else {
-      const type = [ "date", "created_time", "updated_time" ].includes(field.type) ? "date" : "text"
+      // A formula giving a date filters like a date field (M6).
+      const type = [ "date", "created_time", "updated_time" ].includes(field.type) || [ "date", "datetime" ].includes(field.options?.result_type) ? "date" : "text"
       input = element("input", { className: "input", type, "aria-label": "Value", inputmode: field.cell === "number" || [ "number", "currency", "percent", "autonumber" ].includes(field.type) ? "decimal" : null })
       input.value = filter.value ?? ""
       let timer
@@ -174,6 +175,7 @@ export class Toolbar {
   // [label, value] for fields whose values are a list to pick from.
   listedOptions(field) {
     if (field.type === "checkbox") return [ [ "Ticked", "true" ], [ "Not ticked", "false" ] ]
+    if (field.options?.result_type === "boolean") return [ [ "TRUE", "true" ], [ "FALSE", "false" ] ] // M6: a formula giving TRUE or FALSE
     if (field.type === "person") return [ ...this.grid.members.values() ].map(member => [ member.name, String(member.id) ])
     if (field.options?.choices) return field.options.choices.map(choice => [ choice.name, choice.id ])
     return null

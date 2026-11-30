@@ -14,7 +14,10 @@
 #   - records one change per field that changed, and nothing when none did (Log);
 #   - sets the system fields (the title from the primary field, autonumbers,
 #     updated_at) and attaches or purges files (Files);
-#   - runs after_write, the one hook for what depends on a write.
+#   - runs after_write, the one hook for what depends on a write: from M6,
+#     the links table and the partner's side follow a link's value (Links),
+#     and the lookups, rollups and formulas that read what changed are worked
+#     out again, here and on linked rows (Recalc), unlogged.
 # After commit it sends a small JSON signal on the table's stream (Signal).
 # A paste writes partially (create_partial, update(..., partial: true)): a
 # value its field refuses is left out and reported, and the rest are written.
@@ -30,7 +33,13 @@ class Rows::Write
   # A write that changed nothing still succeeds. problems are sentences; a
   # conflict means a value changed since the member read it (expected:).
   # refused: { key => sentence } for the values a partial write left out.
-  Result = Data.define(:row, :changed, :problems, :conflict, :refused) do
+  # tasks: BulkTasks finishing what this write left for later (M6: a cell
+  # with more than LinkChanges::LIMIT links changed).
+  Result = Data.define(:row, :changed, :problems, :conflict, :refused, :tasks) do
+    def initialize(row:, changed:, problems:, conflict:, refused:, tasks: [])
+      super
+    end
+
     def ok? = problems.empty?
   end
 
@@ -47,6 +56,8 @@ class Rows::Write
 
   # Rows a create_rows or clear writes in one transaction.
   CHUNK = 200
+  # Tries at a write that meets a busy database.
+  BUSY_TRIES = 2
 
   # Adds a row to table with values ({ field key => submitted value }).
   def create(table, values = {}) = create_rows(table, [ values ]).first
@@ -80,12 +91,14 @@ class Rows::Write
     ids.each_slice(CHUNK).sum do |chunk|
       count = in_transaction(:edit, table) do
         fields = table.fields.reload.to_a
-        clearable = fields.reject { it.value_type.system? }.map(&:key) & keys
+        clearable = fields.select { clearable?(it) }.map(&:key) & keys
         rows, cleared = Bulk.new(table, log: log).clear(chunk, clearable, fields)
+        batch = Recalc.new(member, plans: plans, later: @later)
         rows.each do |row|
-          after_write(:changed, row, cleared.fetch(row.id))
+          after_write(:changed, row, cleared.fetch(row.id), batch: batch, table: table)
           Activity::Signal.new(row).send_after_commit
         end
+        finish_batch(batch)
         @signal = Signal.new(table, :changed, rows: rows, fields: fields, changed: clearable.to_h { [ it, nil ] }, by: member) if rows.any?
         cleared.values.sum(&:size)
       end
@@ -104,7 +117,7 @@ class Rows::Write
     in_transaction(:edit, row) do
       fields = table.fields.reload.to_a
       current = current_values(row)
-      cast, problems, @refused = Cast.new(fields, row: row).call(values, expected: expected, partial: partial)
+      cast, problems, @refused = Cast.new(fields, row: row, access: access).call(values, expected: expected, partial: partial)
       next refused(row, problems) if problems.any? && !partial
 
       if expected
@@ -114,12 +127,14 @@ class Rows::Write
       end
 
       changed = cast.reject { |key, value| same?(current[key], value) }
+      changed, later = LinkChanges.split(fields, changed, current)
+      tasks = later.map { |key, ops| link_task(row, key, ops) }
       if changed.any?
         write_values(row, fields, changed)
         logged(row, fields, changed.to_h { |key, value| [ key, [ current[key], value ] ] })
-        after_write(:changed, row, changed)
+        changed = changed.merge(after_write(:changed, row, changed))
       end
-      done(row, fields, changed, (:changed if changed.any?))
+      done(row, fields, changed, (:changed if changed.any?)).with(tasks: tasks)
     end
   end
 
@@ -169,10 +184,12 @@ class Rows::Write
 
   # For Fields::Shape, inside its transaction: a deleted field's values out
   # of every row of the table, each one logged.
-  def remove_field(table, field)
+  # check: false when datum itself removes it (a link to a table deleted
+  # for good); unlogged when no member does it.
+  def remove_field(table, field, check: true)
     only_adds!
-    allow! :edit, table
-    Bulk.new(table, log: log).remove(field)
+    allow! :edit, table if check
+    Bulk.new(table, log: (log if member)).remove(field)
   end
 
   # For Fields::Shape, inside its transaction: field's value in many rows at
@@ -184,6 +201,89 @@ class Rows::Write
     Bulk.new(table, log: log).replace(field, new_values.reject { |id, value| same?(old[id], value) }, old: old, files: files)
   end
 
+  # Rows that a recalculation (rows/write/recalc.rb) works out at once in
+  # Fields::Shape's transaction; a table with more gets a BulkTask.
+  RECALCULATE_INLINE = 500
+
+  # For Fields::Shape, inside its transaction, after the values of keys
+  # changed in every row of table (a computed field added or pointed
+  # elsewhere, a field deleted or retyped, a choice removed): every row's
+  # computed fields that read them, here and on the tables that look them
+  # up. Answers the BulkTasks started for tables too large to do at once.
+  def recalculate_fields(table, keys)
+    tasks = [ recalculate_table(table, keys) ]
+    Field.where(table_id: table.id, type: "link").find_each do |link|
+      partner = link.value_type.partner or next
+      readers = Field.where(table_id: partner.table_id, type: %w[lookup rollup]).select do
+        it.options["link"] == partner.key && keys.include?(it.options["field"])
+      end
+      tasks << recalculate_table(partner.table, readers.map(&:key)) if readers.any? && partner.table
+    end
+    tasks.compact
+  end
+
+  # Works out dirty (keys, or :all) again in every row of table outside the
+  # trash: at once up to RECALCULATE_INLINE rows, otherwise in a BulkTask,
+  # whose progress the grid shows. Answers the task, or nil.
+  def recalculate_table(table, dirty)
+    ids = table.live_rows.order(:position, :id).pluck(:id)
+    return if ids.empty?
+    if ids.size > RECALCULATE_INLINE && member
+      return BulkTask.start(kind: "recalculate", table: table, member: member, items: ids,
+        options: { "dirty" => dirty == :all ? "all" : Array(dirty) })
+    end
+
+    recalculate(table, ids, dirty)
+    nil
+  end
+
+  # Works out dirty again in the rows named, and what that reaches through
+  # links, in one transaction (joining one already open). Datum's own work:
+  # it asks no access (the values follow from edits already allowed), and is
+  # not logged. Answers how many rows changed.
+  def recalculate(table, ids, dirty)
+    Page.transaction do
+      Page.uncached do
+        recalc = Recalc.new(member, plans: plans, later: @later)
+        recalc.add(table, ids, dirty, here: true)
+        finish_batch(recalc).size
+      end
+    end
+  end
+
+  # For a paste (Rows::Batch): each row is still written in its own
+  # transaction, with its own computed values and its links' other side;
+  # what those rows reach through links on other tables (a job's rollup of
+  # its materials, a customer's of its jobs) is collected and worked out once
+  # at the end, in one transaction per table (a task past RECALCULATE_INLINE
+  # rows), rather than once per row. 500 rows pasted into a table whose rows
+  # feed two levels of rollups took 16.5 s worked out row by row.
+  def deferring_linked
+    @later = Computed::Later.new
+    yield
+  ensure
+    later, @later = @later, nil
+    later&.each do |table, keys, ids|
+      if ids.size > RECALCULATE_INLINE && member
+        BulkTask.start(kind: "recalculate", table: table, member: member, items: ids, options: { "dirty" => keys })
+      else
+        recalculate(table, ids, keys)
+      end
+    end
+  end
+
+  # For Page::Trash, deleting rows for good inside its transaction: the
+  # rows linked to them keep their lists in step with the links left (the
+  # deleted rows' lines go with them), unlogged, and what reads those lists
+  # is worked out again (past Recalc::FANOUT rows, in a task of the member
+  # deleting; by datum itself, here).
+  def deleting_rows(ids)
+    recalc = Recalc.new(member, plans: plans, later: @later)
+    recalc.links = Links.new(log: nil, recalc: recalc)
+    recalc.links.deleting(ids) { yield }
+    finish_batch(recalc)
+  end
+
 
   private
     attr_reader :access
@@ -192,15 +292,19 @@ class Rows::Write
     def add_rows(table, list, partial:)
       in_transaction(:edit, table) do
         fields = table.fields.reload.to_a
-        casts = list.map { Cast.new(fields, row: nil).call(it, partial: partial) }
+        casts = list.map { Cast.new(fields, row: nil, access: access).call(it, partial: partial) }
         taken = casts.each_index.select { |i| partial || casts[i][1].empty? }
         numbers = autonumbers(fields, taken.size)
         rows = Insert.new(table, fields, member).call(taken.each_with_index.map { |i, k| casts[i][0].compact.merge(numbers[k]) })
         change_ids = log.created(rows)
+        batch = Recalc.new(member, plans: plans, later: @later)
+        batch.links = Links.new(log: log, recalc: batch)
+        fields.select(&:link?).each { |link| batch.links.created(link, rows.to_h { [ it.id, it.values[link.key] ] }) }
         rows.each do |row|
           notifier.people_set(row, fields, row.values.transform_values { [ nil, it ] }, change_ids[row.id])
-          after_write(:created, row, row.values)
+          after_write(:created, row, row.values, batch: batch, table: table)
         end
+        rows.each(&:reload) if finish_batch(batch).any?
         @signal = Signal.new(table, :created, rows: rows, fields: fields, by: member) if rows.any?
         results = taken.zip(rows).to_h do |i, row|
           [ i, Result.new(row: row, changed: row.values, problems: [], conflict: false, refused: casts[i][2]) ]
@@ -210,6 +314,37 @@ class Rows::Write
     end
 
     def log = @log ||= Log.new(member, form: form)
+
+    # Whether clearing a selection may blank field: never a value datum sets
+    # or works out, and a link only for a member who may view its table
+    # (the same check a cell write makes, Field::Types::Link#writable_by?).
+    def clearable?(field)
+      return false if field.value_type.system?
+
+      !field.link? || field.value_type.writable_by?(access)
+    end
+
+    public
+
+    # The fields of keys that clearing would refuse, with why: { key => sentence }.
+    def clear_refusals(table, keys)
+      table.fields.select { it.key.in?(keys) && !clearable?(it) }.to_h do |field|
+        [ field.key, field.link? ? field.value_type.hidden_sentence : "#{field.name} is #{field.computed? ? "worked out" : "set"} by datum and cannot be changed." ]
+      end
+    end
+
+    private
+
+    # Each table's Computed::Plan, kept for the life of this writer (a paste
+    # writes up to 500 rows, one transaction each) and checked against the
+    # table's fields every time it is used (Computed::Plans).
+    def plans = @plans ||= Computed::Plans.new
+
+    # The rest of a large link change, in the background after commit.
+    def link_task(row, key, ops)
+      BulkTask.create!(kind: "link", table: row.parent, member: member, items: ops, total: ops.size,
+        options: { "row" => row.id, "key" => key }).tap { |task| ActiveRecord.after_all_transactions_commit { task.enqueue } }
+    end
 
     def notifier = @notifier ||= Notifier.new(member)
 
@@ -232,16 +367,27 @@ class Rows::Write
     # the page as it is now (a check before the transaction could be answered
     # from a cache or overtaken). The signal goes after it commits, or after
     # the outer transaction does when there is one.
+    #
+    # A write that meets a busy database (SQLite waits up to its timeout for
+    # another write) is tried once more, from the start; then the error goes
+    # up (503 in a request). Busy only happens when the outermost IMMEDIATE
+    # transaction begins, so nothing half done is ever tried again.
     def in_transaction(level, page, trashed: false)
-      @signal = nil
-      @refused = {}
-      result = Page.transaction do
-        Page.uncached do
-          page.reload
-          form&.reload # a link switched off a moment ago is off
-          allow! level, page, trashed: trashed
-          yield
+      tries = BUSY_TRIES
+      begin
+        @signal = nil
+        @refused = {}
+        result = Page.transaction do
+          Page.uncached do
+            page.reload
+            form&.reload # a link switched off a moment ago is off
+            allow! level, page, trashed: trashed
+            yield
+          end
         end
+      rescue ActiveRecord::StatementTimeout
+        retry if (tries -= 1).positive?
+        raise
       end
       @signal&.send_after_commit
       result
@@ -266,8 +412,43 @@ class Rows::Write
     # The hook for what follows a write, inside its transaction: M6
     # recalculates the formulas, lookups and rollups that depend on the
     # changed keys here, and M11 queues the webhooks for the event here.
-    # event: :created, :changed, :trashed, :restored or :moved.
-    def after_write(event, row, changed)
+    # event: :created, :changed, :trashed, :restored or :moved. Answers the
+    # computed values it changed in row ({ key => value }), so the row's own
+    # signal carries them. Writes of many rows at once share a batch (a
+    # Recalc), done once for all of them by finish_batch.
+    def after_write(event, row, changed, batch: nil, table: row.parent)
+      return {} if event == :moved
+
+      recalc = batch || Recalc.new(member, plans: plans, later: @later)
+      links = recalc.links ||= Links.new(log: log, recalc: recalc)
+      case event
+      when :created, :changed
+        recalc.add(table, [ row.id ], event == :created ? :all : changed.keys, edited: true)
+        # Rows added in a batch have their links written for all of them (Links#created).
+        recalc.plan(table).links.each { links.sync(row, it, changed[it.key]) if changed.key?(it.key) } unless batch && event == :created
+      when :trashed, :restored
+        recalc.add(table, [ row.id ], :all) if event == :restored
+        # The rows linked to it lose it from (or get it back into) what they show.
+        recalc.plan(table).links.each do |link|
+          partner = link.value_type.partner
+          recalc.add(partner.table, Array(row.values[link.key]), [ partner.key ]) if partner&.table
+        end
+      end
+      return {} if batch
+
+      computed = finish_batch(recalc, written: row.id).fetch(row.id, {})
+      row.reload if computed.any?
+      computed
+    end
+
+    # Writes the partners' lists, works out what the writes reach, and
+    # signals it after commit. written: the row whose own signal carries its
+    # values. Answers { row id => { key => value } }.
+    def finish_batch(recalc, written: nil)
+      recalc.links&.flush
+      changed = recalc.run
+      recalc.finish(written: written)
+      changed
     end
 
     # Logs a row's changes ({ key => [old, new] }); then (M10) notifies the

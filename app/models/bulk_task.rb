@@ -8,10 +8,11 @@
 #
 # Each kind is a class in KINDS, made with the task, that does one chunk of
 # items and answers how much it changed, and words its own messages
-# (Rows::Clear for "clear"; M13's import is another). Every change of state
+# (Rows::Clear for "clear", Rows::Recalculation for "recalculate";
+# M13's import is another). Every change of state
 # goes out as { event: "task", task } on the table's stream.
 class BulkTask < ApplicationRecord
-  KINDS = { "clear" => "Rows::Clear" }.freeze
+  KINDS = { "clear" => "Rows::Clear", "recalculate" => "Rows::Recalculation", "link" => "Rows::LinkChanges" }.freeze
   STATES = %w[queued running done stopped].freeze
   CHUNK = 200
   # A task left queued or running this long, with no progress, was lost

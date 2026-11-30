@@ -15,6 +15,7 @@ export default {
     switch (signal.event) {
       case "changed": return signal.rows ? this.heardChanges(signal) : this.heardChange(signal)
       case "task": return this.heardTask(signal.task)
+      case "recalculated": return this.heardRecalculated(signal)
       case "created": return this.soon(() => this.refreshVisible().then(() => this.heardNewRows(signal)))
       case "trashed": case "restored": case "moved": return this.soon(() => this.refreshVisible())
       case "fields": return this.soon(() => this.reloadShape())
@@ -55,9 +56,11 @@ export default {
     this.soonTimer = setTimeout(action, 150)
   },
 
-  heardChange({ row: id, changed, by }) {
+  heardChange({ row: id, changed, by, reread }) {
     const keys = Object.keys(changed)
     const row = this.source.find(id)
+    // Values from another table are not in the signal: read the row again (M6).
+    if (reread && row) this.soon(() => this.refreshVisible())
     if (row) {
       const flash = []
       let redraw = false
@@ -96,6 +99,14 @@ export default {
       this.moveTo(line ?? this.display.count - 1, 0)
       this.say("")
     } })
+  },
+
+  // Lookups, rollups and formulas worked out again after someone's write
+  // (M6): new values for rows on screen, and rows to read again when their
+  // values come from another table.
+  heardRecalculated({ values, reread, reread_all: all }) {
+    Object.entries(values || {}).forEach(([ id, changed ]) => this.heardChange({ row: Number(id), changed, by: null }))
+    if (all || (reread || []).some(id => this.source.find(id))) this.soon(() => this.refreshVisible())
   },
 
   // A change to many rows at once (a large clear): the same values in each.

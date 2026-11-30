@@ -12,6 +12,7 @@
     <summary>Options</summary>
     <div class="form">
       <%= render "tables/type_options", form: form, scope: "field[options]", choices_name: "field[choices_text]", options: {} %>
+      <%= render "tables/computed_options", table: table, field: nil, scope: "field[options]" %>
     </div>
   </details>
   <%= form.submit "Add field", class: "button button--primary" %>

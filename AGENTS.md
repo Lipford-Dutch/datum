@@ -26,7 +26,11 @@ every page (`Activity`), and in-app notifications (`Notifier`, the bell). M8 don
 (2026-11-29): the form layout (`View::Form`, `Forms::Submission`), public
 forms acting as themselves (`Access.new(nil, form:)`), views embedded in page
 bodies (`Embeds`, `EmbedsHelper`), and the layout registry
-(`View::Layouts`). The shape, stack, feature
+(`View::Layouts`). M6 done
+(2026-11-29): link fields with partners and the links table
+(`Rows::Write::Links`), lookups, rollups and formula fields worked out in the
+write path's hook (`Rows::Write::Recalc`, `app/models/computed`), and the
+formula editor. The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
 is every row marked v1 in `docs/PLAN.md` §3 passing `scripts/accept.sh` on
@@ -45,7 +49,9 @@ bin/datum version              # the datum command line
 bin/datum member add --name N --email E --role owner   # add a member; password on stdin
 ```
 `DATUM_DATA=<dir>` puts every SQLite database and stored file in `<dir>`;
-unset, development and test use `storage/`.
+unset, development and test use `storage/`. `DATUM_TIME_ZONE=<zone>` (such as
+`America/New_York`) is the workspace's time zone, for `TODAY()`, `NOW()` and
+the daily recalculation; unset, UTC (`Datum.time_zone`).
 
 ## Pointers
 - `CONTEXT.md` — the glossary. Use its words (table, row, field, view, rule) in code, UI and docs.

@@ -896,6 +896,223 @@ Rules that hold the design together:
   read no rows with the page, and one block each after
   (`test/integration/embeds_test.rb`); through a public link, 20 each.
 
+### Links, lookups, rollups and formulas (settled in M6)
+
+- **Four field types, registered.** `link`, `lookup`, `rollup` and
+  `formula` are classes in `app/models/field/types` named in `Field::TYPES`;
+  lookups, rollups and formulas are `Field::COMPUTED` (read only, shown with
+  `--accent` on their icon). The grid draws them through new entries in its
+  cell registry (`grid/cells/link.js`, `grid/cells/computed.js`) and edits a
+  link with a new editor (`grid/editors/link.js`). The grid's core changed in
+  four small, marked places: the header adds the accent class for a
+  computed field, `editing.js` has `saveLinks` beside `saveFiles` (and says
+  "worked out" rather than "set" for a computed field), `grid.js` passes
+  `saveLinks` and the table id in the editors' `ctx`, and `menu.js` exports
+  `reposition` for a panel that grows. Computed types cannot be retyped to or
+  from, nor can a link: a new field does it plainly.
+- **Links.** The `links` table (field, from row, to row, position) is the
+  source of truth, with one line per side: a link from a job to a customer
+  is a line for the job's link field and a line back for its partner. Every
+  link field has a partner on the other table (options `table`, `partner`,
+  `many`), made with it and named after this table (`Jobs`, or `Jobs 2`; a
+  link to the same table names its partner "… (from)"). Renaming one leaves
+  the other alone; deleting one deletes both, and needs edit on both tables.
+  A row's `vals` mirror its lines (a list of row ids in order), so a block
+  of rows reads without a join. `many: false` takes one row; when the
+  partner takes one row, linking a row there moves it (the row it left loses
+  it too). Changing to one row is refused while some row links to several.
+- **Writing a link** goes through `Rows::Write` like any value: a list of ids
+  (replacing it), `{ add: [ids] }` or `{ remove: [ids] }` (what the grid
+  sends, one at a time, so two members never overwrite each other's list), or
+  text (a paste: rows by title, then titles separated by commas). Its cast
+  takes the writer's `Access` (`Cast` passes it to a type that
+  `takes_access?`): only live rows of a table the member may view. In the
+  same transaction `Rows::Write::Links` writes the row's lines again, adds or
+  removes the lines back, sets each row on the other side from its lines
+  (read from the database, never from a list read earlier) and logs that
+  change too, since a link is an edit of both rows. The change log reads
+  "Sam linked Maple Street deck to Acme Builders" (and "unlinked … from …"),
+  titles read now, rows of a table the reader may not view counted. Rows
+  added in one chunk have their links written in a few statements for all
+  of them (`Links#created`), and the rows on the other side are mirrored
+  once per chunk: 2,000 jobs linked to one customer are added in about
+  2.6 s here, against 10.8 s one link at a time.
+- **The trash and deleting for good.** A row in the trash keeps its lines and
+  drops out of what links, lookups and rollups show; restored, it comes back
+  (the rows linked to it are worked out again either way). A row deleted for
+  good takes its lines with it (foreign keys cascade) and
+  `Rows::Write#deleting_rows`, called by `Page::Trash`, sets the lists of
+  the rows that linked to it, unlogged. A table deleted for good leaves its
+  partners' link fields on the other tables, linking to nothing; an editor
+  deletes them.
+- **Lookups and rollups** read one field of the linked rows through one link
+  field of their own table (options `link` and `field`; a rollup also
+  `function`: sum, average, min, max, count, count filled, and `decimals` and
+  `format`). A lookup shows plain values: not a link, another lookup or files
+  (two links in one field is not in v1; a formula can read a lookup). Sum and
+  average take numbers (a rollup or a number formula too), min and max also
+  dates. No linked rows gives blank, except the counts (0).
+- **Formulas.** The options hold `formula` in canonical form (field keys,
+  `Formula.compile(...).canonical`), `result_type` from the engine, and
+  `decimals` and `format` (number, currency or percent). A formula is
+  compiled from its display text (current names) by `Computed::Formulas`,
+  cached per process by formula and field list; names are unique in a table
+  ignoring capitals, so the display text always resolves to the same fields.
+  The result type decides the cell (`formula_number` lines up as a number),
+  the filter operators and sorting, through a stand-in field of that type
+  (`Field::Types::Computed#shown_as`). `Computed::Values` is the one place
+  datum's types meet the engine's value types: a checkbox is TRUE or FALSE,
+  never blank; a select gives its choice's name, a person their name, a
+  link its rows' titles, a lookup its list, a percent the number shown.
+  Results are stored as JSON: numbers to 15 significant digits, dates as
+  ISO text, FALSE as false, and an error as `{ error, kind, root }`, so a
+  formula reading it gets the same error, naming the field.
+- **Loops** are refused when saved, across tables: `Computed::Graph` puts
+  every lookup, rollup and formula of the workspace (keys are unique across
+  tables) into `Formula::Graph`, a lookup or rollup reading the linked
+  table's field, so a loop through a lookup and a rollup on two tables is
+  refused like one between two formulas, with the engine's sentence (fields
+  on another table are named "Total (in Customers)").
+- **Recalculation** is in `after_write`, the write path's hook, inside the
+  write's transaction (`Rows::Write::Recalc`): a queue of items, each some
+  rows of one table and the keys that changed. Each works out the lookups
+  and rollups reading through a changed link, then the formulas the change
+  reaches in the graph's order (with those that read the time, for rows a
+  member wrote), writes what changed in one statement per batch, and follows
+  the links: rows on the other side whose lookups or rollups read a changed
+  field (or whose formulas read the link's titles, when a title changed)
+  become the next items. Worked-out values are not logged. The written row's
+  own signal carries its new values; other rows' go in one
+  `{ event: "recalculated", values, reread }` signal per table. A value that
+  comes from another table (a link's titles, a lookup, a rollup, a formula
+  reading them) is never in a signal, since not every member who hears it may
+  see that table: the grid reads those rows again through Access.
+- **Bounded.** A write works out at most `Recalc::FANOUT` (300) rows beyond
+  the rows written; the rest of an item go to a `BulkTask` of kind
+  `recalculate` (`Rows::Recalculation`), done in chunks after commit. Until a
+  task reaches a row, its JSON carries `recalculating: true` and its computed
+  cells read "Recalculating…". Renaming a customer with 2,000 jobs returns in
+  well under a second and ends with every value right
+  (`test/integration/recalc_fanout_test.rb`). Adding a computed field,
+  changing what it reads, or deleting or retyping a field it reads works the
+  whole table out again: at once up to 500 rows, otherwise in a task whose
+  progress the grid that made the change shows.
+- **Deleting what a formula reads.** Deleting a field marks each reader
+  `broken` with a sentence naming it ("Qty was deleted, and this formula reads
+  it. Change the formula to take it out."), which every row then shows; the
+  delete warning names the readers first (`Fields::Shape#readers`, also in
+  the retype preview). Saving the formula again clears it. A broken formula
+  stays a node of the graph whose value is its error (`Computed::Plan::Broken`),
+  so what reads it, here and through lookups and rollups on other tables,
+  becomes an error naming it ("Margin has an error: …") and is worked out
+  again once it is fixed. A lookup or rollup reading an error is that error.
+  A formula reads another formula's value as stored and read back (an error
+  stays one, a number has its 15 digits), never the engine's raw result, so
+  a value is the same whether the row was worked out by a new field, a row
+  write or the whole table; the oracle test checks all three.
+- **Values that cannot be stored never stop a write.** A number is stored to
+  15 significant digits below 10^15; anything else a formula or rollup gives
+  (too large, not finite) is an error value, "The result is too large to
+  store"; text past 100,000 characters (a long text's limit) is "The result
+  is too long". Each row is worked out on its own: one that raises shows "datum
+  could not work this value out" in those fields, and the rest of the
+  write, the member's edit included, goes on.
+- **Errors in queries.** A computed field's SQL reads an error as blank and
+  its sort puts errors after the blanks, so errors sort last either way; a
+  comparison never matches an error; "is an error" (`is_error`) and "is not
+  empty" do. Grouped (`Field::Type#group_sql`), blanks are one group and
+  errors another, after it.
+- **A linked table deleted.** In the trash, its links show "Clients is in the
+  trash" (to a member who could restore it). Deleted for good, the link fields
+  on other tables that link to it go too (`Fields::Unlink`): their values are
+  removed and logged by the member deleting, the deletion is logged on each
+  table, and their readers show "The table Customer linked to was deleted." (naming the link, never the table, since the sentence is stored for every reader). The trash's
+  confirmation names those fields first. The 30-day purge does the same,
+  unlogged.
+- **Large link writes.** Link sync is set-based (a few statements however
+  many rows a list names). One write changes at most 500 links in a cell
+  (`Rows::Write::LinkChanges::LIMIT`); the rest go to a `BulkTask` of kind
+  `link` (`Rows::LinkChanges`) that makes them through the write path in
+  chunks with progress. A paste is at most 500 rows (`Rows::Batch`), each its
+  own short transaction. A write that meets a busy database is tried once
+  more, then answers 503 "The workspace is busy. Try again in a moment."
+  (`BusyWorkspace`), which the grid asks again after 1 s and 2 s.
+- **A paste's linked work, once.** `Rows::Batch` writes each row in its own
+  transaction with its own computed values and its links' other side, and
+  collects what those rows reach on other tables to work out once at the end
+  (`Rows::Write#deferring_linked`, `Computed::Later`). Plans are kept for the
+  writer's life, checked against each table's fields with one small query
+  (`Computed::Plans`). Profile of 500 updated rows in a table feeding two
+  levels of rollups (Materials -> Jobs -> Customers), on a loaded machine:
+  16.5 s before, 7.2 s after; the same paste into a plain table with no links
+  or formulas takes 6.25 s, so M6 adds about 1 s and the rest is M5's
+  per-row write (an IMMEDIATE transaction, the access walk, reloading the
+  fields, casting, logging and the signal). The cost before was rebuilding
+  three plans and looking partners up one query at a time per row, and
+  working out the job's and customer's rollups once per row.
+- **Restarts.** `ResumeTasksJob` starts again tasks whose process ended,
+  whatever started them: once when the app server boots (all unfinished
+  tasks where jobs run inside the app's process, as in development; the
+  stale ones where Solid Queue runs them) and every minute wherever Solid
+  Queue runs recurring tasks (`config/recurring.yml`, development and
+  production).
+- **A wrong time zone stops the boot.** `config/initializers/time_zone.rb`
+  refuses to start with a `DATUM_TIME_ZONE` that is not a zone, naming the
+  variable and its value.
+- **One way out.** A row's values and a table's definitions leave the
+  server for a member only through `Computed::Shown` and `Computed::Reading`,
+  which apply the rule below: the grid's rows, fields and views JSON, the
+  row page, its form's `expected` (only values the member may write: no
+  computed value, no link to a table they may not view) and the side panel;
+  the paste and clear answers; the live signal leaves out values from other
+  tables altogether. A saved view's filters, sorts and grouping on a field
+  hidden from the member are left out of the view sent to them.
+  `test/integration/hidden_values_test.rb` reads every page and answer an
+  editor can reach for such a row and finds none of the hidden values,
+  titles or the table's name.
+- **Who sees what: one rule.** A member may see or use a field's value only
+  if they may view every table it is derived from (`Computed::Sources`: a
+  link's table; a lookup's or rollup's table and whatever the field it reads
+  is derived from; for a formula, everything it reads, transitively across
+  tables), worked out once per field definition. For anyone else the cell
+  shows only a count (`Computed::Reading`: `{ hidden: n }`, "2 rows you cannot
+  see", or "Clients is in the trash" for a member who could restore it), and
+  the field cannot be filtered, sorted or grouped by (`Rows::Query`), shown in
+  the formula editor's preview (`Computed::Check`), nor read by a link,
+  lookup, rollup or formula they make or change (`Fields::Shape`). The
+  refusal names the field, never the other table: "You cannot filter by Cust
+  phone: it shows data you do not have access to." A saved view that
+  filters, sorts or groups by such a field answers that sentence in place of
+  rows for that member; `Views::Edit` refuses only what a change adds, so they
+  can still rename it. Titles are read in one query per block, at most 20
+  per cell with how many more. The link editor's search
+  (`GET …/fields/:id/link_rows`, 20 rows, recent first with nothing typed)
+  answers 404 to anyone else, and linking by title or id asks Access before
+  looking anything up, with one sentence either way ("Customer links to rows
+  you cannot see."). Every write to a link, by any path (a cell, a paste,
+  clearing a selection), makes the same check
+  (`Field::Types::Link#writable_by?`); clearing refuses such a link, and a
+  computed field, by name, as a paste refuses a cell. Deleting or trashing a
+  row is not a write to its links: the member may delete their row, and its
+  links go with it. A table is named to a member only if they may view it,
+  otherwise "a table you cannot see" (`Computed::Sources#table_name`): in
+  the field list, the field controls, the delete warnings and a link to a
+  table id that is hidden or missing ("Peek needs a table you can change to
+  link to.", the same either way).
+- **`TODAY()` and `NOW()`** are worked out when the row is written and by
+  `RecalculateTodayJob`, daily at 12:05am in the workspace's time zone
+  (`config/recurring.yml`), each table and each chunk of rows on its own.
+  The zone is `Datum.time_zone`, read from `DATUM_TIME_ZONE` (UTC when
+  unset): one method, so it can become a workspace setting (§9).
+- **The formula editor** (`grid/formula_editor.js`, in the grid's panels and,
+  through `formula_editor_controller.js`, in the field form) checks the text
+  on the server as the member types (`GET /pages/:table/formula`,
+  `Computed::Check`): the engine's sentence with its position marked, the
+  result type, the first five rows' results, and with `catalog=1` the
+  table's fields and the functions with their one-line help, read from
+  `docs/FORMULAS.md` (`Computed::Help`: the first sentence under each
+  function's heading), the file the engine's docs test checks.
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -1015,7 +1232,7 @@ A sketch; each milestone settles its own tables.
 | `tokens` | An agent's API tokens, stored hashed |
 | `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id` (null only for a row sent through a public form), `body_version`, `trashed_at`. The body is Action Text; a row's attachment fields hold files attached to it; an embedded view is an attachment naming the view |
 | `fields` | A table's fields: `table_id`, `key` (the key in `vals`), `name`, `type`, `position`, `primary`, `options` (select choices, decimals, symbol, include time; later link target, formula text) |
-| `links` | One row per link: field, from row, to row |
+| `links` | One line per side of a link: field, from row, to row, position (M6). A row's vals mirror its lines |
 | `views` | A table's views: name, layout, position, filters, sorts, group_by, hidden_fields, field_order, field_widths, frozen_fields (M5); a form's `form_settings` (JSON) and `form_token_digest` (its public link, null when off) (M8) |
 | `changes` | The change log: page, field key, old value, new value (JSON), member or form, time. On a table, field definitions |
 
@@ -1112,6 +1329,9 @@ is marked done.
 
 ## 9. Still open
 
+- The workspace's time zone is `DATUM_TIME_ZONE`, read only through
+  `Datum.time_zone` (M6). It becomes a workspace setting once M7's
+  `Workspace` record lands.
 - Select option colours, success and warning colours, the logo (`DESIGN.md` §8).
 - Date format in the change log for an office team (`DESIGN.md` §2 uses
   `2026-11-29 14:02`).

@@ -15,7 +15,13 @@ class Field < ApplicationRecord
   TYPES = %w[
     text long_text number currency percent checkbox date single_select multi_select
     person url email phone attachment autonumber created_time updated_time
+    link lookup rollup formula
   ].freeze
+
+  # M6: the types whose values datum works out from other values (shown with
+  # the accent colour, never typed into). A link is typed into, but its
+  # value is also the source of truth for the links table and its partner.
+  COMPUTED = %w[lookup rollup formula].freeze
 
   NAME_MAXIMUM = 100
   KEY_FORMAT = /\Af[0-9]+\z/
@@ -52,6 +58,10 @@ class Field < ApplicationRecord
     super
   end
 
+  def computed? = type.in?(COMPUTED)
+
+  def link? = type == "link"
+
   # The definition, as stored in the change log and sent to the grid.
   def definition
     { "name" => name, "type" => type, "options" => options }
@@ -62,7 +72,7 @@ class Field < ApplicationRecord
   def as_json(*)
     type = value_type
     { id: id, key: key, name: name, type: self.type, position: position, primary: primary?, options: type.public_options,
-      cell: type.cell, system: type.system?, operators: type.operators, sortable: type.sortable? }
+      cell: type.cell, system: type.system?, computed: computed?, operators: type.operators, sortable: type.sortable? }
   end
 
   private

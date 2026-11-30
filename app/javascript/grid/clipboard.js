@@ -158,7 +158,8 @@ export default {
       return this.refreshVisible()
     }
     if (answer.status === 202) return this.watchTask(answer.data.task)
-    this.say(`Cleared ${answer.data.cleared === 1 ? "1 value" : `${answer.data.cleared.toLocaleString()} values`}.`)
+    const refused = (answer.data.refused || []).map(cell => cell.message).join(" ") // M6: a link to rows you cannot see
+    this.say(`Cleared ${answer.data.cleared === 1 ? "1 value" : `${answer.data.cleared.toLocaleString()} values`}.${refused ? ` ${refused}` : ""}`)
     this.refreshVisible()
   },
 

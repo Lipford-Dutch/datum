@@ -1,7 +1,7 @@
 <%# The grid of one view (grid_controller.js, app/javascript/grid). Rows arrive as JSON; this is its frame.
     embedded: in a page body (M8), with no side panel: a row opens as its own page. %>
 <% embedded = local_assigns[:embedded] %>
-<%= tag.div class: class_names("grid", "grid--embedded": embedded), data: { controller: "grid", grid_table_value: table.id, grid_view_value: view.to_json,
+<%= tag.div class: class_names("grid", "grid--embedded": embedded), data: { controller: "grid", grid_table_value: table.id, grid_view_value: Computed::Shown.new(access).view(view).to_json,
       grid_members_value: members.to_json, grid_types_value: grid_types.to_json,
       grid_editable_value: editable, grid_member_value: Current.member.id } do %>
   <div class="grid-toolbar" data-grid-target="toolbar"></div>

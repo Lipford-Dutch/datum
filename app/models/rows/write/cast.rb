@@ -10,9 +10,12 @@
 # partial: true (pasting) casts every value on its own: the refused ones are
 # reported by key and the rest still go. Pasted text never holds a new file.
 class Rows::Write::Cast
-  def initialize(fields, row:)
+  # access: the writer's, for the types that ask it (a link names rows of a
+  # table the member must be able to see).
+  def initialize(fields, row:, access: nil)
     @by_key = fields.index_by(&:key)
     @row = row
+    @access = access
   end
 
   # [{ key => stored value }, problems, { key => problem }]
@@ -35,10 +38,11 @@ class Rows::Write::Cast
         field = @by_key[key]
         next if refused.any? && field&.type == "attachment" && !partial
         next refused[key] = "There is no field #{key.truncate(40)} in this table." unless field
-        next refused[key] = "#{field.name} is set by datum and cannot be changed." if field.value_type.system?
+        next refused[key] = "#{field.name} is #{field.computed? ? "worked out" : "set"} by datum and cannot be changed." if field.value_type.system?
         next refused[key] = "#{field.name} takes files, which cannot be pasted." if partial && field.type == "attachment" && !Array(raw).all? { it.is_a?(String) }
 
-        cast[key] = field.value_type.cast(raw, row: @row)
+        type = field.value_type
+        cast[key] = type.class.takes_access? ? type.cast(raw, row: @row, access: @access) : type.cast(raw, row: @row)
       rescue Field::Type::Invalid => invalid
         refused[key] = invalid.message
       end

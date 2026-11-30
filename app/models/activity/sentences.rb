@@ -11,14 +11,23 @@
 #
 # One batch reads the table's fields and the definitions of the fields it
 # mentions in two queries, however many changes it holds.
+#
+# A link reads as linking rows (M6): "Sam linked Maple Street deck to Acme
+# Builders", "unlinked ... from ...", each row by its title now, read in one
+# query for the batch; rows of a table the reader may not view are counted,
+# never named.
 class Activity::Sentences
   SHORT = 60 # characters of text shown before and after
   RETYPE_WINDOW = 5.seconds # a retype logs its values just before its definition
+  ROWS_NAMED = 3 # linked rows named in one sentence; the rest are counted
 
-  def initialize(page, changes)
+  # access: the reader's, for the titles of linked rows.
+  def initialize(page, changes, access: Access.new(Current.member))
     @page = page
+    @access = access
     @table = page.table? ? page : page.parent
     @fields = Field.where(table_id: @table.id).to_a.index_by(&:key)
+    @changes = changes
     keys = changes.map(&:field_key).uniq
     @history = keys.empty? ? {} : Change.where(page_id: @table.id, field_key: keys).order(:created_at, :id).to_a.group_by(&:field_key)
     @bound = {}
@@ -49,7 +58,9 @@ class Activity::Sentences
       name = name_of(change.field_key)
       old, new = change.old_value, change.new_value
 
-      if after.type == "checkbox" && before.type == "checkbox"
+      if after.type == "link" && before.type == "link"
+        link_sentence(actor, after, Array(old), Array(new))
+      elsif after.type == "checkbox" && before.type == "checkbox"
         new ? "#{actor} ticked #{name}" : "#{actor} unticked #{name}"
       elsif old.nil?
         "#{actor} set #{name} to #{describe(after, new)}"
@@ -57,6 +68,43 @@ class Activity::Sentences
         "#{actor} cleared #{name} (it was #{describe(before, old)})"
       else
         "#{actor} changed #{name} from #{describe(before, old)} to #{describe(after, new)}"
+      end
+    end
+
+    # "Sam linked Deck to Acme and unlinked it from Birch".
+    def link_sentence(actor, field, old, new)
+      added = new - old
+      removed = old - new
+      parts = []
+      parts << "linked #{@page.name.presence || "Untitled"} to #{rows_named(field, added)}" if added.any?
+      if removed.any?
+        parts << "#{added.any? ? "unlinked it" : "unlinked #{@page.name.presence || "Untitled"}"} from #{rows_named(field, removed)}"
+      end
+      parts.any? ? "#{actor} #{parts.join(" and ")}" : "#{actor} reordered #{field.name}"
+    end
+
+    def rows_named(field, ids)
+      target = field.options["table"]
+      return ActionController::Base.helpers.pluralize(ids.size, "row") + " you cannot see" unless linked_visible?(target)
+
+      titles = ids.first(ROWS_NAMED).map { linked_titles.fetch(it, "a row deleted since").presence || "Untitled" }
+      titles << ActionController::Base.helpers.pluralize(ids.size - ROWS_NAMED, "more row") if ids.size > ROWS_NAMED
+      titles.to_sentence
+    end
+
+    def linked_visible?(table_id)
+      @visible ||= {}
+      @visible.fetch(table_id) do
+        table = Page.find_by(id: table_id, kind: "table")
+        @visible[table_id] = table.present? && @access.allow?(:view, table)
+      end
+    end
+
+    # The titles of every row the batch's links name, in one query.
+    def linked_titles
+      @linked_titles ||= begin
+        ids = @changes.select { @fields[it.field_key]&.link? }.flat_map { Array(it.old_value) + Array(it.new_value) }.uniq
+        ids.empty? ? {} : Page.rows.where(id: ids).pluck(:id, :title).to_h
       end
     end
 

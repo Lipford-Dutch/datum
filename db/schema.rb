@@ -120,6 +120,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
     t.index ["token_digest"], name: "index_invites_on_token_digest", unique: true
   end
 
+  create_table "links", force: :cascade do |t|
+    t.integer "field_id", null: false
+    t.integer "from_id", null: false
+    t.integer "to_id", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.index ["field_id", "from_id", "position"], name: "index_links_on_field_id_and_from_id_and_position"
+    t.index ["field_id", "from_id", "to_id"], name: "index_links_on_field_id_and_from_id_and_to_id", unique: true
+    t.index ["to_id"], name: "index_links_on_to_id"
+  end
+
   create_table "members", force: :cascade do |t|
     t.string "name", null: false
     t.string "email", null: false
@@ -242,6 +253,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
   add_foreign_key "fields", "pages", column: "table_id"
   add_foreign_key "invites", "members"
   add_foreign_key "invites", "members", column: "created_by_id"
+  add_foreign_key "links", "fields", on_delete: :cascade
+  add_foreign_key "links", "pages", column: "from_id", on_delete: :cascade
+  add_foreign_key "links", "pages", column: "to_id", on_delete: :cascade
   add_foreign_key "notifications", "changes", on_delete: :cascade
   add_foreign_key "notifications", "comments", on_delete: :cascade
   add_foreign_key "notifications", "members"

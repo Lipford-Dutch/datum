@@ -21,7 +21,8 @@
         <ul class="errors"><% @problems.each do |problem| %><li><%= problem %></li><% end %></ul>
       </div>
     <% end %>
-    <%= hidden_field_tag :expected, params[:expected].presence || @page.values.to_json, id: nil %>
+    <%# Only values this member may write leave the server here (Computed::Shown). %>
+    <%= hidden_field_tag :expected, params[:expected].presence || Computed::Shown.new(access).form_values(@page, fields).to_json, id: nil %>
     <h1 class="page-title">
       <%= text_field_tag "values[#{primary.key}]", value_input(primary, @page, @submitted), id: "value_#{primary.key}",
             class: "page-title__input", placeholder: "Untitled", maxlength: Page::TITLE_MAXIMUM, autocomplete: "off",

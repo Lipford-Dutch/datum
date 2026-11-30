@@ -1,0 +1,55 @@
+<%# The options of a link, lookup, rollup or formula (M6). field: the field being changed, or nil when adding one; scope: the form's name for options. %>
+<% choices = Computed::Choices.new(table, access) %>
+<% options = field ? field.options : {} %>
+<% type = field&.type %>
+<% if type.nil? || type == "link" %>
+  <% if type.nil? %>
+    <div class="field">
+      <%= label_tag "#{scope}[table]", "Table to link to (link)" %>
+      <%= select_tag "#{scope}[table]", options_for_select(choices.tables.map { [ it.name.presence || "Untitled", it.id ] }),
+            include_blank: "Choose a table", class: "input" %>
+      <p class="hint">The other table gets a link field too, the same links seen from there.</p>
+    </div>
+  <% end %>
+  <div class="field field--check">
+    <%= hidden_field_tag "#{scope}[many]", "0", id: nil %>
+    <%= check_box_tag "#{scope}[many]", "1", options["many"] != false, id: "#{scope.parameterize}_many#{field&.id}" %>
+    <%= label_tag "#{scope.parameterize}_many#{field&.id}", "Allow more than one row (link)" %>
+  </div>
+<% end %>
+<% if type.nil? || type.in?(%w[lookup rollup]) %>
+  <div class="field">
+    <%= label_tag "#{scope}[through]", "Through a link, the field to read (lookup, rollup)" %>
+    <%= select_tag "#{scope}[through]", options_for_select(
+          choices.throughs.flat_map { |through| through[:fields].map { [ "#{through[:link].name}: #{it.name}", "#{through[:link].key}:#{it.key}" ] } },
+          options["link"] && "#{options["link"]}:#{options["field"]}"), include_blank: (choices.throughs.empty? ? "Add a link field first" : "Choose a field"), class: "input" %>
+  </div>
+<% end %>
+<% if type.nil? || type == "rollup" %>
+  <div class="field">
+    <%= label_tag "#{scope}[function]", "Function (rollup)" %>
+    <%= select_tag "#{scope}[function]", options_for_select(Field::Types::Rollup::FUNCTIONS.map { |key, label| [ label, key ] }, options["function"] || "sum"), class: "input" %>
+  </div>
+<% end %>
+<% if type.nil? || type == "formula" %>
+  <div class="field" data-controller="formula-editor" data-formula-editor-table-value="<%= table.id %>" data-formula-editor-field-value="<%= field&.id %>">
+    <%= label_tag "#{scope}[formula]#{field&.id}", "Formula (formula)" %>
+    <%= text_area_tag "#{scope}[formula]", field&.value_type&.display, id: "#{scope}[formula]#{field&.id}", rows: 3,
+          class: "input", spellcheck: false, data: { formula_editor_target: "input" } %>
+    <p class="hint">Field names in braces, such as {Qty} * {Price}. See the formula reference for every function.</p>
+  </div>
+<% end %>
+<% if type.nil? || type.in?(%w[rollup formula]) %>
+  <div class="field">
+    <%= label_tag "#{scope}[format]#{field&.id}", "Show numbers as (rollup, formula)" %>
+    <%= select_tag "#{scope}[format]", options_for_select([ %w[Number number], %w[Currency currency], %w[Percent percent] ], options["format"] || "number"),
+          id: "#{scope}[format]#{field&.id}", class: "input input--short" %>
+  </div>
+  <%# A new field takes its decimal places from the form's one input for them (tables/_type_options). %>
+  <% if field %>
+    <div class="field">
+      <%= label_tag "#{scope}[decimals]#{field.id}", "Decimal places" %>
+      <%= number_field_tag "#{scope}[decimals]", options["decimals"], in: 0..10, id: "#{scope}[decimals]#{field.id}", class: "input input--short" %>
+    </div>
+  <% end %>
+<% end %>

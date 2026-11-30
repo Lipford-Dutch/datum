@@ -1,6 +1,6 @@
 <%# The options a field type can take; each type keeps the ones it has and ignores the rest. %>
 <div class="field">
-  <%= label_tag "#{scope}[decimals]", "Decimal places (number, currency, percent)" %>
+  <%= label_tag "#{scope}[decimals]", "Decimal places (number, currency, percent, rollup, formula)" %>
   <%= number_field_tag "#{scope}[decimals]", options["decimals"], in: 0..10, class: "input input--short" %>
   <p class="hint">Values are rounded to these places when saved. Empty: kept as entered.</p>
 </div>

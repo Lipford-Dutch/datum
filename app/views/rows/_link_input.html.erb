@@ -1,0 +1,32 @@
+<%# A link field on the row form: untick a linked row to remove it, or name rows of the other table by title to add them. %>
+<% reading = reading_for(row.parent, [ row ]) %>
+<% value = reading.json(field, row) %>
+<% target = field.value_type.target %>
+<fieldset class="field row-value">
+  <legend class="label"><%= field.name %></legend>
+  <% if value && value["hidden"].to_i.positive? %>
+    <p class="muted"><%= value["trashed"] || reading.hidden_rows(value["hidden"]) %></p>
+  <% else %>
+    <%= hidden_field_tag "#{name}[]", "", id: nil %>
+    <% Array(value && value["rows"]).each do |linked| %>
+      <div class="field--check">
+        <%= check_box_tag "#{name}[]", linked["id"], true, id: "#{id}_#{linked["id"]}" %>
+        <%= label_tag "#{id}_#{linked["id"]}", linked["title"].presence || "Untitled" %>
+        <%= link_to "Open", page_path(linked["id"]), aria: { label: "Open #{linked["title"].presence || "Untitled"}" } %>
+      </div>
+    <% end %>
+    <% if value && value["more"].to_i.positive? %>
+      <p class="hint">And <%= pluralize(value["more"], "more row") %>, kept as they are. Open the grid to change them.</p>
+      <% Array(row.values[field.key]).drop(Computed::Reading::SHOWN).each do |kept| %>
+        <%= hidden_field_tag "#{name}[]", kept, id: nil %>
+      <% end %>
+    <% end %>
+    <% if target %>
+      <%= label_tag "#{id}_add", "Add rows of #{target.name} by title", class: "label" %>
+      <%# What the member typed comes back when the form is refused. %>
+      <% typed = Array(@submitted&.dig(field.key)).map(&:to_s).grep_v(/\A\d*\z/).join(", ") %>
+      <%= text_field_tag "#{name}[]", typed, id: "#{id}_add", class: "input", autocomplete: "off",
+            placeholder: field.value_type.many? ? "Titles, separated by commas" : "A title" %>
+    <% end %>
+  <% end %>
+</fieldset>

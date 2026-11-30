@@ -13,6 +13,12 @@
 # carries each group's value and count, at most MAXIMUM_GROUPS of them (the
 # rest are counted together as one more). Views are checked when saved with
 # #problems, which reads no row.
+#
+# M6: a member (or public link) may filter, sort or group by a field only
+# if they may see its value (Computed::Sources: every table it is derived
+# from); otherwise the request is refused with a sentence that does not
+# name the other table. Asked without a reader (a view's own validation),
+# only the fields and operators are checked.
 class Rows::Query
   # The problems with a request, as sentences.
   class Invalid < StandardError
@@ -119,6 +125,7 @@ class Rows::Query
 
       given = @group_by.transform_keys(&:to_s)
       field = field_for(given, by_key, problems) or return
+      return unless usable?(field, "group by", problems)
       direction = given.fetch("direction", "asc").to_s.downcase
       problems << "Rows cannot be grouped by #{field.name}." unless field.value_type.sortable?
       problems << "A grouping goes \"asc\" or \"desc\", not #{direction.truncate(40).inspect}." unless direction.in?(%w[asc desc])
@@ -136,7 +143,7 @@ class Rows::Query
     # values) and count, in the rows' order.
     def groups(rows, field, direction)
       type = field.value_type
-      counts = rows.reorder(Arel.sql(grouped_order(field, direction).join(", "))).group(Arel.sql(type.sql))
+      counts = rows.reorder(Arel.sql(grouped_order(field, direction).join(", "))).group(Arel.sql(type.group_sql))
         .limit(MAXIMUM_GROUPS + 1).pluck(Arel.sql("MIN(pages.id)"), Arel.sql("COUNT(*)"))
       shown = counts.first(MAXIMUM_GROUPS)
       samples = Page.where(id: shown.map(&:first)).select(:id, :kind, :vals, :created_at, :updated_at).index_by(&:id)
@@ -172,6 +179,18 @@ class Rows::Query
       given.first(maximum).map { it.transform_keys(&:to_s) }
     end
 
+    # Whether this reader may use field's value; if not, says so once.
+    def usable?(field, doing, problems)
+      return true if @member.nil? && @access.link.nil?
+
+      @sources ||= Computed::Sources.new(@access)
+      return true if @sources.allowed?(field)
+
+      sentence = Computed::Sources.refusal(doing, field)
+      problems << sentence unless problems.include?(sentence)
+      false
+    end
+
     def field_for(given, by_key, problems)
       field = by_key[given["field"].to_s]
       problems << "This table has no field #{given["field"].to_s.truncate(40).inspect}." unless field
@@ -180,6 +199,7 @@ class Rows::Query
 
     def filter(given, by_key, problems)
       field = field_for(given, by_key, problems) or return
+      return unless usable?(field, "filter by", problems)
       type = field.value_type
       op = given["op"].to_s
       unless type.operators.include?(op)
@@ -194,6 +214,7 @@ class Rows::Query
 
     def sort(given, by_key, problems)
       field = field_for(given, by_key, problems) or return
+      return unless usable?(field, "sort by", problems)
       direction = given.fetch("direction", "asc").to_s.downcase
       problems << "#{field.name} cannot be sorted." unless field.value_type.sortable?
       problems << "A sort goes \"asc\" or \"desc\", not #{direction.truncate(40).inspect}." unless direction.in?(%w[asc desc])

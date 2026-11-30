@@ -11,6 +11,11 @@ const WORDS = {
     doing: ({ done, total }) => (done ? `Clearing… ${done.toLocaleString()} of ${total.toLocaleString()} rows done.` : `Clearing ${total.toLocaleString()} rows…`),
     done: ({ count }) => `Cleared ${count === 1 ? "1 value" : `${count.toLocaleString()} values`}.`,
     rest: "Clear the rest"
+  },
+  recalculate: {
+    doing: ({ done, total }) => `Recalculating… ${done.toLocaleString()} of ${total.toLocaleString()} rows done.`,
+    done: ({ total }) => `Recalculated ${total === 1 ? "1 row" : `${total.toLocaleString()} rows`}.`,
+    rest: "Recalculate the rest"
   }
 }
 const FINAL = [ "done", "stopped" ]
@@ -23,7 +28,8 @@ export default {
 
   heardTask(task) {
     if (task.id === this.task?.id) this.showTask(task)
-    if (task.state === "done") this.soon(() => this.refreshVisible())
+    // A recalculation's progress changes the cells it marks as recalculating.
+    if (task.state === "done" || (task.kind === "recalculate" && task.done)) this.soon(() => this.refreshVisible())
   },
 
   // Shows where a task is, ignoring news older than what is shown.

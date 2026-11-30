@@ -26,10 +26,15 @@
   <% end %>
 </div>
 
+<% if @readers.any? %>
+  <p role="note"><%= @readers.to_sentence %> <%= @readers.one? ? "reads" : "read" %> <%= @field.name %>, and will be worked out again:
+    a value of the wrong kind shows an error in that row.</p>
+<% end %>
+
 <%= form_with url: edit_page_field_retype_path(@table, @field), method: :get, class: "form section" do |form| %>
   <div class="field">
     <%= label_tag :type, "New type" %>
-    <%= select_tag :type, options_for_select(field_type_options, @type), class: "input" %>
+    <%= select_tag :type, options_for_select(field_type_options(retype: true), @type), class: "input" %>
   </div>
   <%= render "tables/type_options", form: form, scope: "options", choices_name: "choices_text", options: target.field.options %>
   <%= form.submit "Check again", class: "button", name: nil %>

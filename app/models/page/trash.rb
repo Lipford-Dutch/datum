@@ -95,9 +95,10 @@ module Page::Trash
         orphans = self.class.trashed.not_rows.where(parent_id: ids).where.not(id: ids)
         orphans.each { Sharing.keep_restriction(it) }
         orphans.update_all(parent_id: nil)
-        destroy_rows_for_good(rows.map(&:first))
+        destroy_rows_for_good(rows.map(&:first), by: by)
         self.class.where(id: ids).in_order_of(:id, ids).each do |page|
           page.rich_text_body&.embeds&.each(&:purge)
+          Fields::Unlink.new(page, by: by).call if page.table? # M6: links to it from other tables go too
           page.destroy!
         end
       end
@@ -116,8 +117,8 @@ module Page::Trash
 
     # A table's rows go in a few statements, not one destroy each, so a table
     # of 10,000 rows is deleted for good in one request. Their files (field
-    # attachments and body embeds) are purged with them.
-    def destroy_rows_for_good(ids)
+    # attachments and body embeds) are purged with them, and their links.
+    def destroy_rows_for_good(ids, by: nil)
       return if ids.empty?
 
       ids.each_slice(500) do |slice|
@@ -125,12 +126,15 @@ module Page::Trash
         attachments = ActiveStorage::Attachment.where(record_type: "Page", record_id: slice)
           .or(ActiveStorage::Attachment.where(record_type: "ActionText::RichText", record_id: texts.select(:id)))
         blob_ids = attachments.pluck(:blob_id)
-        attachments.delete_all
-        texts.delete_all
-        Notification.where(page_id: slice).delete_all
-        Comment.delete_for_pages(slice)
-        Change.where(page_id: slice).delete_all
-        self.class.where(id: slice).delete_all
+        # Their links go with them (M6); the rows linked to them follow.
+        Rows::Write.new(by).deleting_rows(slice) do
+          attachments.delete_all
+          texts.delete_all
+          Notification.where(page_id: slice).delete_all
+          Comment.delete_for_pages(slice)
+          Change.where(page_id: slice).delete_all
+          self.class.where(id: slice).delete_all
+        end
         ActiveStorage::Blob.where(id: blob_ids).find_each(&:purge)
       end
     end

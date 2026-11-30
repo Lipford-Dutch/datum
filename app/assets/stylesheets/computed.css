@@ -1,0 +1,53 @@
+/*
+ * Links, lookups, rollups and formulas (M6). Computed looks computed: the
+ * field icon of a formula, lookup or rollup is in --accent (DESIGN.md §1).
+ * Tokens only.
+ */
+
+.grid-head__icon--computed { color: var(--accent); }
+
+/* A linked row's chip opens the row. */
+.chip--link { color: var(--ink); text-decoration: none; }
+.chip--link:hover { border-color: var(--brand); color: var(--brand); }
+.grid-cell__value .chip + .grid-cell__note { margin-left: var(--space-1); }
+.grid-cell__note { color: var(--ink-muted); font: var(--type-label); }
+.grid-cell__error { color: var(--danger); font-weight: 600; }
+
+/* The link editor */
+.grid-editor--link { width: 300px; }
+.grid-editor__status { margin: 0; padding: var(--space-1) var(--space-2); }
+.grid-editor__status:empty { display: none; }
+
+/* The grid's panels for adding a computed field */
+.popup__form--stacked { flex-direction: column; align-items: stretch; }
+.popup__form--stacked .input { max-width: none; }
+.popup__more:empty { display: none; }
+.popup__more { display: flex; flex-direction: column; gap: var(--space-2); width: min(520px, 80vw); }
+
+/* The formula editor */
+.formula-editor { display: flex; flex-direction: column; gap: var(--space-2); }
+.formula-editor__input { width: 100%; font: var(--type-formula); }
+.formula-editor__status { font: var(--type-label); }
+.formula-editor__status--error { color: var(--danger); }
+.formula-editor__marked {
+  display: block;
+  margin-top: var(--space-1);
+  overflow-x: auto;
+  color: var(--ink);
+  font: var(--type-formula);
+  white-space: pre;
+}
+.formula-editor__marked mark { outline: 2px solid var(--danger); background: var(--surface-200); color: var(--ink); }
+.formula-editor__lists { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.formula-editor__list { display: flex; flex-wrap: wrap; gap: var(--space-1); max-height: 120px; overflow: auto; }
+.formula-editor__insert { font: var(--type-formula); }
+.formula-editor__help { min-height: 20px; margin: 0; }
+.formula-editor__preview { border-collapse: collapse; font: var(--type-label); }
+.formula-editor__preview caption { text-align: start; }
+.formula-editor__preview th, .formula-editor__preview td { padding: var(--space-1) var(--space-2); border-top: 1px solid var(--line); text-align: start; }
+
+/* The row page */
+.row-value__error { color: var(--danger); }
+
+/* A panel holding the formula editor never runs off the screen. */
+.popup--panel:has(.formula-editor) { max-height: calc(100vh - 16px); overflow: auto; }

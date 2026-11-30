@@ -406,7 +406,10 @@ when the value is worked out inside the formula.
 A saved formula remembers its fields, not their names, so renaming a field
 never breaks a formula: the formula shows the new name. If a field the formula
 reads is deleted, the formula shows `{deleted field}` in its place, and cannot
-be saved again until that part is changed.
+be saved again until that part is changed. Until then every row shows an
+error that names the field: "Qty was deleted, and this formula reads it.
+Change the formula to take it out." datum says which formulas, lookups and
+rollups read a field before you delete or retype it.
 
 ## Formulas that read formulas
 
@@ -415,6 +418,63 @@ order, and when one changes, every formula that reads it, directly or through
 another formula, is worked out again. Formulas cannot read each other in a
 loop; datum refuses to save a formula that would close one, and names the
 fields in the loop.
+
+## Links, lookups and rollups in a formula
+
+- A **link** field gives the titles of the rows it links to, as a list.
+- A **lookup** gives the looked-up values, one per linked row, as a list.
+  Use `SUM`, `COUNT`, `CONCAT` and the like to turn it into one value.
+- A **rollup** gives one number, or a date when it takes the smallest or
+  largest of dates.
+- Rows in the trash do not count in any of them.
+- A percent field gives the number shown: 50 for 50%.
+
+A formula can read any field of its own table, including lookups, rollups
+and other formulas, so a formula can reach another table's values through
+a lookup or a rollup.
+
+## When a formula is worked out
+
+A formula is worked out again when the row is written and a field it reads
+changes, directly or through a lookup, a rollup or another formula, even
+when that change was made in another table. It is not worked out again
+every time the row is looked at.
+
+`TODAY()` and `NOW()` are the exception: a formula that uses them is worked
+out when its row is written, and once a day for every row, just after
+midnight. In between, it keeps the value it had then. "Today" and "midnight"
+are in the workspace's time zone, which whoever runs datum sets with the
+`DATUM_TIME_ZONE` setting (a name such as `America/New_York`); without it,
+datum uses UTC.
+
+When one change reaches more than a few hundred rows (renaming a customer
+with thousands of jobs), the first few hundred are worked out at once and
+the rest in the background; the grid marks those cells as recalculating
+until they are done. Changing a formula works out every row of its table
+again in the same way.
+
+## How a result is shown
+
+The kind of value a formula gives decides how its cell is drawn and how it
+can be filtered and sorted: a number lines up as a number, a date sorts as a
+date, TRUE and FALSE filter like a checkbox. For a number you can choose to
+show it as a plain number, as currency or as a percent, and how many decimal
+places to show; what is stored keeps its own digits, up to 15 of them. A
+result of 1,000,000,000,000,000 or more (either side of zero) cannot be
+stored: the cell shows Error, "The result is too large to store". Text a
+formula gives can be at most 100,000 characters, as much as a long text
+field holds; past that the cell shows Error, "The result is too long".
+
+A formula that reads another formula reads its value as it is stored: the
+same number, to the same 15 digits, however the row came to be worked out.
+
+A cell that shows Error is found by the filter "is an error" and by "is not
+empty", and by no other filter: it is never greater or less than anything.
+Sorted, errors come last either way, after the empty cells. Grouped, the
+empty cells are one group and the errors another, after it.
+
+A lookup or rollup that reads a value with an error, and a formula that
+reads one, show an error too, naming the field it came from.
 
 ## Limits
 

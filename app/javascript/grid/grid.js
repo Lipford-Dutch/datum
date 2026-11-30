@@ -37,6 +37,8 @@ export class Grid {
       editable: this.editable,
       addChoice: (field, name) => this.addChoice(field, name),
       saveFiles: (field, keep, added) => this.saveFiles(field, keep, added),
+      saveLinks: (field, ops) => this.saveLinks(field, ops), // M6: the link editor
+      tableId: this.tableId,
       rowOf: () => this.editing && (this.source.find(this.editing.rowId) || this.editing.row)
     }
     this.active = { r: 0, c: 0 }

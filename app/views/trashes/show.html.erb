@@ -25,7 +25,7 @@
                 aria: { label: "Restore #{page.name}" } %>
           <%= button_to "Delete for good", trash_page_path(page), method: :delete, class: "button button--danger",
                 aria: { label: "Delete #{page.name} for good" },
-                form: { data: { turbo_confirm: "Delete #{page.name} and everything under it for good? This cannot be undone." } } %>
+                form: { data: { turbo_confirm: trash_warning(page) } } %>
         </div>
       </li>
     <% end %>
