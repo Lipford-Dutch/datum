@@ -32,10 +32,29 @@ class Field::Types::Link < Field::Type
 
   # The table and partner are set when the field is made (Fields::Shape);
   # only "many" can change later.
+  # Each is checked for its shape (a table id is a whole number, many is
+  # true or false), so a list or an object sent through the API is refused
+  # with a sentence rather than read as something else.
   def clean_options(raw, current: {})
     raw = options_hash(raw)
-    many = raw.key?("many") ? ActiveModel::Type::Boolean.new.cast(raw["many"]) != false : current.fetch("many", true)
-    current.slice("table", "partner").merge("table" => (current["table"] || raw["table"].presence&.to_i), "many" => many)
+    many = raw.key?("many") ? flag(raw["many"]) : current.fetch("many", true)
+    current.slice("table", "partner").merge("table" => (current["table"] || table_id(raw["table"])), "many" => many)
+  end
+
+  # A table's id as sent: a whole number, or its digits as text; nil when blank.
+  def table_id(given)
+    return nil if given.nil? || given == ""
+    return given if given.is_a?(Integer) && given.positive?
+    return given.to_i if given.is_a?(String) && given.strip.match?(/\A\d{1,18}\z/)
+
+    raise Field::Type::Invalid, "#{field.name.presence || "A link"} needs the id of a table to link to, as a whole number."
+  end
+
+  def flag(given)
+    return given if given == true || given == false
+    return given.strip.downcase.in?(%w[true 1 yes on]) if given.is_a?(String) && given.strip.downcase.in?(%w[true 1 yes on false 0 no off])
+
+    raise Field::Type::Invalid, "Allow more than one row must be true or false."
   end
 
   # access: who is writing (Rows::Write's Access), so a member links only

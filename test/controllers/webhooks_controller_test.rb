@@ -40,7 +40,7 @@ class WebhooksControllerTest < ActionDispatch::IntegrationTest
     jobs = create_jobs_table
     webhook = create_webhook(@listener.url)
     @listener.status = 500
-    perform_enqueued_jobs { Rows::Write.new(members(:owner)).create(jobs.table, jobs.name.key => "Shed") }
+    perform_enqueued_jobs(at: Time.current) { Rows::Write.new(members(:owner)).create(jobs.table, jobs.name.key => "Shed") }
     sign_in_as members(:owner)
     get webhook_path(webhook)
     assert_select ".delivery", 1

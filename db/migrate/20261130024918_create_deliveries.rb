@@ -11,6 +11,7 @@ class CreateDeliveries < ActiveRecord::Migration[8.1]
       t.text :payload, null: false
       t.string :state, null: false, default: "pending"
       t.integer :attempts, null: false, default: 0
+      t.string :claim_token # the try that holds it while sending; a late finish of an abandoned try changes nothing
       t.datetime :next_attempt_at
       t.datetime :delivered_at
       t.integer :last_status

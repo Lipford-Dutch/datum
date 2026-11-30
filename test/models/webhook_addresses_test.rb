@@ -17,7 +17,8 @@ class WebhookAddressesTest < ActiveSupport::TestCase
   end
 
   test "loopback, private and shared addresses are refused unless allowed; link-local and reserved always" do
-    %w[127.0.0.1 10.1.2.3 172.16.5.4 192.168.1.10 100.64.0.1 [::1] [fd00::1] [::ffff:127.0.0.1]].each do |host|
+    %w[127.0.0.1 10.1.2.3 172.16.5.4 192.168.1.10 100.64.0.1 198.18.0.5 [::1] [fd00::1] [::ffff:127.0.0.1]
+      [64:ff9b::7f00:1] [64:ff9b:1::a00:1] [2002:7f00:1::1] [2001:0:4136:e378:8000:63bf:3fff:fdd2]].each do |host|
       refused = Webhook.new(created_by: members(:owner), url: "http://#{host}/hook", events: Webhook::EVENTS)
       assert_not refused.valid?, host
       assert_match "private address", refused.errors.full_messages.to_sentence, host

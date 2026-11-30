@@ -68,6 +68,14 @@ class McpTest < ActionDispatch::IntegrationTest
     assert bad["isError"]
     assert_equal "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50.", bad.dig("content", 0, "text")
     assert_equal 422, bad.dig("structuredContent", "error", "status")
+    blank = call("create_row", "table_id" => @jobs.table.id, "values" => nil)
+    assert blank["isError"], "values: null is refused, not a blank row"
+    assert_equal "values is needed.", blank.dig("content", 0, "text")
+    assert_equal 2, @jobs.table.live_rows.count
+    [ 5, "abc", "", { "v" => 1 }, [ "1" ] ].each do |version|
+      wrong = call("update_row", "id" => @jobs.roof.id, "values" => { "Price" => 1 }, "version" => version)
+      assert_equal 422, wrong.dig("structuredContent", "error", "status"), version.inspect
+    end
     assert_match "is not an argument of read_row", call("read_row", "id" => 1, "colour" => "red").dig("content", 0, "text")
     assert_match "id is needed", call("read_row").dig("content", 0, "text")
     assert_equal(-32_601, rpc("resources/list").dig("error", "code"))

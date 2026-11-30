@@ -31,6 +31,16 @@ class Api::Rows < Api::Base
     one(row)
   end
 
+  # Rows by id, all of one table, each as the member may read it now; 404
+  # if any is out of reach.
+  def read_many(ids)
+    rows = ids.map { find_row(:view, it) }
+    return { "data" => [], "fields" => [] } if rows.empty?
+
+    fields = rows.first.table.fields.to_a
+    { "data" => json.rows(rows, fields), "fields" => Api::FieldRefs.names(fields) }
+  end
+
   # { values } adds one row; { rows: [{ values }] } adds up to
   # MAXIMUM_CREATE in one go, all or none: a refused value refuses them all,
   # each problem naming its row's place in the list.
@@ -49,7 +59,8 @@ class Api::Rows < Api::Base
       fields = table.fields.reload.to_a
       { "data" => json.rows(results.map { it.row.reload }, fields), "fields" => Api::FieldRefs.names(fields) }
     else
-      result = Rows::Write.new(member).create(table, refs.values(params.object("values") || {}))
+      values = params.key?("values") ? params.object("values", required: true) : {} # null is refused, not a blank row
+      result = Rows::Write.new(member).create(table, refs.values(values))
       refuse!(problems_of(result)) unless result.ok?
       one(result.row.reload)
     end
@@ -58,8 +69,13 @@ class Api::Rows < Api::Base
   # { values, expected }: only the fields to change. version (If-Match) or
   # expected (the values read before) make a change someone else made
   # since a conflict (409), as in the grid.
+  VERSION_FORMAT = /\A\d{1,25}\z/
+
   def update(id, params, version: nil)
     params = input(params).only!(%w[values expected])
+    unless version.nil? || (version.is_a?(String) && version.match?(VERSION_FORMAT))
+      refuse!([ { "message" => "version must be the row's version as it was read (its digits, as read_row and the ETag give it).", "field" => "version" } ])
+    end
     row = find_row(:edit, id)
     refs = Api::FieldRefs.new(row.table.fields.to_a)
     values = refs.values(params.object("values", required: true))

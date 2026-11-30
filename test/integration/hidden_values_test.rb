@@ -196,6 +196,8 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
       HIDDEN.each { |hidden| assert_not_includes response.body, hidden, "#{what} sends #{hidden}" }
     end
     assert_equal [ @shop.acme.id ], @shop.value(deck, "Customer")
+    lookup = api(:get, "/api/v1/tables/#{jobs.id}", token: token)["data"]["fields"].find { it["key"] == @shop.key("Customer phone") }
+    assert_equal [ [], false ], lookup.values_at("operators", "sortable"), "a hidden field offers no operators the query would refuse"
     row = api(:get, "/api/v1/rows/#{deck.id}", token: token)
     assert_equal({ "hidden" => 1 }, row.dig("data", "values", @shop.key("Customer")), "a hidden link is only a count")
 
@@ -207,5 +209,29 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
     assert_not_includes payload, "Birch Homes"
   ensure
     listener&.close
+  end
+
+  test "an Idempotency-Key repeat (M11) reads what it made again, as the agent is now: no value it may no longer see" do
+    agent, token = create_agent(members(:editor))
+    Sharing.new(members(:owner), @shop.customers).add(agent, "view")
+    headers = { "Idempotency-Key" => "job-1" }
+    params = { values: { @shop.key("Job name") => "Shed", "Price" => 10, "Qty" => 2, "Customer" => [ @shop.acme.id ] } }
+    first = api(:post, "/api/v1/tables/#{@shop.jobs.id}/rows", token: token, params: params, headers: headers)
+    assert_response :created
+    assert_includes first.to_json, "555 0100", "shared, the agent sees the customer's phone"
+
+    Sharing.new(members(:owner), @shop.customers).remove(agent)
+    again = api(:post, "/api/v1/tables/#{@shop.jobs.id}/rows", token: token, params: params, headers: headers)
+    assert_response :created
+    assert_equal "true", response.headers["Idempotent-Replayed"]
+    assert_equal first.dig("data", "id"), again.dig("data", "id")
+    HIDDEN.each { |hidden| assert_not_includes response.body, hidden, "the replay sends #{hidden}" }
+    assert_equal({ "hidden" => 1 }, again.dig("data", "values", @shop.key("Customer")))
+    assert_equal 1, @shop.jobs.live_rows.where(title: "Shed").count
+    assert_not IdempotencyKey.where(member: agent).where("resource_ids LIKE '%555%'").exists?, "no value is kept with the key"
+
+    Sharing.new(members(:owner), @shop.jobs).restrict
+    api(:post, "/api/v1/tables/#{@shop.jobs.id}/rows", token: token, params: params, headers: headers)
+    assert_response :not_found, "a replay of a row the agent may no longer see is 404"
   end
 end

@@ -11,6 +11,7 @@ class Webhook < ApplicationRecord
   EVENTS = %w[row.created row.updated row.deleted].freeze
   FAILING_FOR = 1.day
   SENDS_PER_MINUTE = 60 # deliveries sent to one webhook in a minute; the rest wait
+  DRAIN_LEASE = 10.minutes # a drain job not heard from this long ended with its process
 
   belongs_to :created_by, class_name: "Member"
   has_many :deliveries, dependent: :delete_all
@@ -57,7 +58,21 @@ class Webhook < ApplicationRecord
     end
   end
 
-  def switch_on! = update!(disabled_at: nil, disabled_reason: nil, failing_since: nil)
+  def switch_on!
+    update!(disabled_at: nil, disabled_reason: nil, failing_since: nil)
+    drain_later
+  end
+
+  # Starts the one job that sends this webhook's deliveries, in order, at
+  # its rate (DeliverWebhooksJob), unless one is queued or running already
+  # (it holds drain_queued_at and picks up deliveries queued meanwhile). So
+  # a paste of 5,000 rows queues one job for the webhook, not 5,000.
+  def drain_later
+    taken = self.class.where(id: id).where("drain_queued_at IS NULL OR drain_queued_at < ?", DRAIN_LEASE.ago)
+      .update_all(drain_queued_at: Time.current) == 1
+    DeliverWebhooksJob.perform_later(webhook_id: id, leased: true) if taken
+    taken
+  end
 
   # After a delivery fails: once failing for FAILING_FOR, switched off.
   def failed!(error)
@@ -68,6 +83,9 @@ class Webhook < ApplicationRecord
   end
 
   def succeeded! = (update_columns(failing_since: nil) if failing_since)
+
+  # The next of its deliveries that is due, oldest first.
+  def next_due = deliveries.due.order(:id).first
 
   # Whether this webhook may send now, or has sent SENDS_PER_MINUTE this minute.
   def within_rate? = DeliveryAttempt.where(webhook_id: id, created_at: 1.minute.ago..).count < SENDS_PER_MINUTE

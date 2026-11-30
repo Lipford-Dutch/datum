@@ -143,7 +143,13 @@ class Field::Type
       list
     end
 
+    # Each option by its kind; a list or an object where a flag or text goes
+    # is refused, not turned into one.
     def clean_option(spec, given)
+      if spec[:kind].in?(%i[boolean integer text]) && (given.is_a?(Hash) || given.is_a?(Array))
+        raise Invalid, "#{spec[:label]} must be #{spec[:kind] == :boolean ? "true or false" : spec[:kind] == :integer ? "a whole number" : "text"}."
+      end
+
       case spec[:kind]
       when :boolean then ActiveModel::Type::Boolean.new.cast(given) || false
       when :integer then clean_integer_option(spec, given)

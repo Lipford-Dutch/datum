@@ -200,6 +200,9 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_equal "Someone else changed Price while you were editing. Reload to see their change.", clash.dig("error", "message")
     assert_equal [ 999, @jobs.open ], @jobs.roof.reload.values.values_at(@jobs.price.key, @jobs.status.key), "nothing of a conflicted change is written"
 
+    api(:patch, "/api/v1/rows/#{@jobs.roof.id}", token: @token, params: { values: { "Price" => 1 } }, headers: { "If-Match" => "yesterday" })
+    assert_response :unprocessable_entity, "a version of the wrong shape is refused, not a conflict"
+
     fresh = api(:get, "/api/v1/rows/#{@jobs.roof.id}", token: @token).dig("data", "version")
     api(:patch, "/api/v1/rows/#{@jobs.roof.id}", token: @token, params: { values: { "Price" => 1 } }, headers: { "If-Match" => fresh })
     assert_response :success
@@ -226,6 +229,21 @@ class ApiTest < ActionDispatch::IntegrationTest
       api(:post, "#{@table}/rows", token: @token, params: { values: { "Name" => "Deck" } }, headers: headers)
       assert_response :created
       assert_nil response.headers["Idempotent-Replayed"], "a key lasts 24 hours"
+    end
+  end
+
+  test "Idempotency-Key answers go after a day, and with their agent when it is deactivated" do
+    api(:post, "#{@table}/rows", token: @token, params: { values: { "Name" => "Deck" } }, headers: { "Idempotency-Key" => "a" })
+    _, other = create_agent(members(:owner), name: "Other bot")
+    api(:post, "#{@table}/rows", token: other, params: { values: { "Name" => "Shed" } }, headers: { "Idempotency-Key" => "b" })
+    assert_equal 2, IdempotencyKey.count
+    assert_equal [ { "ids" => [ @jobs.table.live_rows.find_by(title: "Deck").id ], "many" => false } ], IdempotencyKey.where(member: @agent).map(&:resource_ids), "what was made, never its values"
+
+    @agent.deactivate
+    assert_equal 1, IdempotencyKey.count
+    travel 25.hours do
+      RemoveOldIdempotencyKeysJob.perform_now
+      assert_equal 0, IdempotencyKey.count
     end
   end
 

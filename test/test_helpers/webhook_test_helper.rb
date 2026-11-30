@@ -5,7 +5,7 @@ class WebhookListener
   Received = Data.define(:verb, :path, :headers, :body)
 
   attr_reader :port, :received, :written
-  attr_accessor :status, :location, :pause, :body_bytes
+  attr_accessor :status, :location, :pause, :body_bytes, :trickle
 
   def initialize
     @server = TCPServer.new("127.0.0.1", 0)
@@ -27,6 +27,13 @@ class WebhookListener
   end
 
   private
+    # The status, then one header line a second for trickle seconds.
+    def trickle_answer(socket)
+      socket.write("HTTP/1.1 200 OK\r\n")
+      trickle.times { |i| sleep 1 && socket.write("X-Slow-#{i}: yes\r\n") }
+      socket.write("Content-Length: 2\r\n\r\nok")
+    end
+
     def serve(socket)
       line = socket.gets.to_s
       headers = {}
@@ -46,6 +53,8 @@ class WebhookListener
     end
 
     def answer(socket)
+      return trickle_answer(socket) if trickle
+
       extra = location ? "Location: #{location}\r\n" : ""
       length = body_bytes || 2
       socket.write("HTTP/1.1 #{status} X\r\n#{extra}Content-Length: #{length}\r\nConnection: close\r\n\r\n")

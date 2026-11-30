@@ -39,6 +39,10 @@ class Api::Tables < Api::Base
     field_result(result || Fields::Shape::Result.new(field: field.reload, problems: []))
   end
 
+  def read_field(id)
+    { "data" => json.field(find_field(:view, id)) }
+  end
+
   def delete_field(id)
     field = find_field(:edit, id)
     result = shape(field.table).delete(field)

@@ -12,6 +12,13 @@ class Api::Comments < Api::Base
     paging.list(paging.page(scope).map { json.comment(it) }, page.comments.count)
   end
 
+  def read(id)
+    comment = Comment.find_by(id: id) if id.is_a?(Integer)
+    raise Api::Error.not_found("There is no such comment, or you do not have access to it.") unless comment && access.allow?(:view, comment.page)
+
+    { "data" => json.comment(comment) }
+  end
+
   # { text }
   def create(page_id, params)
     params = input(params).only!(%w[text])

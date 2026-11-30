@@ -2,8 +2,11 @@ require "net/http"
 
 # One POST to a webhook's URL (M11), made safely: the address is checked
 # (Webhooks::Address) and the connection pinned to it; redirects are not
-# followed; it gives up after a few seconds; and at most MAXIMUM_READ bytes
-# of the answer are read. Answers a Result; never raises for the network.
+# followed; the whole request (connecting, sending, the answer's headers
+# and as much of its body as is read) has one deadline, so a receiver that
+# trickles its answer is cut off and the try is a failure; and at most
+# MAXIMUM_READ bytes of the answer are read. Answers a Result; never raises
+# for the network.
 class Webhooks::Request
   OPEN_TIMEOUT = 3
   READ_TIMEOUT = 5
@@ -17,7 +20,7 @@ class Webhooks::Request
   end
 
   class << self
-    # Seconds to wait for an answer (tests shorten it).
+    # Seconds the whole request may take (tests shorten it).
     attr_writer :read_timeout
     def read_timeout = @read_timeout || READ_TIMEOUT
   end
@@ -45,7 +48,7 @@ class Webhooks::Request
       http.ssl_timeout = OPEN_TIMEOUT
       request = Net::HTTP::Post.new(uri.request_uri.presence || "/", headers.merge("Content-Type" => "application/json", "User-Agent" => "datum-webhooks/#{Datum::VERSION}"))
       request.body = body
-      status = http.start { read(http, request) }
+      status = Timeout.timeout(self.class.read_timeout) { http.start { read(http, request) } }
       return [ status, "The URL answered with a redirect (#{status}), which datum does not follow." ] if status.between?(300, 399)
       return [ status, "The URL answered #{status}." ] unless status.between?(200, 299)
 

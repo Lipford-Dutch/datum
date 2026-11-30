@@ -20,6 +20,9 @@ class Api::V1::RowsController < Api::V1::BaseController
   private
     def rows = Api::Rows.new(current_agent)
 
+    # An Idempotency-Key repeat: the rows added, read again (Idempotent).
+    def replay(ids, many:) = many ? rows.read_many(ids) : rows.read(ids.first)
+
     # The version in If-Match, quoted or not ("*" means any version).
     def if_match
       given = request.headers["If-Match"].to_s.strip.delete_prefix("W/").delete('"')

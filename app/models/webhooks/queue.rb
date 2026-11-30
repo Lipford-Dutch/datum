@@ -1,8 +1,8 @@
 # Queues the deliveries for a row write (M11), called by Rows::Write inside
 # the write's transaction once its values (recalculated ones included) are
 # final: one Delivery per webhook listening to the table and the event, in
-# that transaction, so a write rolled back sends nothing. After commit
-# DeliverWebhooksJob sends them.
+# that transaction, so a write rolled back sends nothing. After commit each
+# webhook's one drain job (Webhook#drain_later) sends them.
 #
 # Each payload is frozen now: the event, the table, the row with its values
 # (each type's JSON form, as the API reads it, for the webhook's owner: a
@@ -26,8 +26,8 @@ class Webhooks::Queue
     hooks = Webhook.listening(table, name)
     return if hooks.empty?
 
-    ids = hooks.flat_map { |hook| queue(hook, name, event, table, rows, fields, changes) }
-    ActiveRecord.after_all_transactions_commit { DeliverWebhooksJob.perform_later(ids) } if ids.any?
+    queued = hooks.select { |hook| queue(hook, name, event, table, rows, fields, changes).any? }
+    ActiveRecord.after_all_transactions_commit { queued.each(&:drain_later) } if queued.any?
   end
 
   private

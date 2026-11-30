@@ -39,8 +39,11 @@ class Api::Json
 
   def fields(fields) = fields.map { field(it) }
 
+  # A field the reader may not see the values of (it reads a table they may
+  # not view) offers no operators and does not sort: the query refuses both.
   def field(field)
     json = @shown.field(field).as_json
+    json = json.merge("operators" => [], "sortable" => false) unless @shown.allowed?(field)
     json.slice("id", "key", "name", "type", "position", "primary", "options", "computed", "system", "operators", "sortable")
       .merge("table_id" => field.table_id)
   end

@@ -5,4 +5,7 @@ class Api::V1::CommentsController < Api::V1::BaseController
 
   private
     def comments = Api::Comments.new(current_agent)
+
+    # An Idempotency-Key repeat: the comment added, read again (Idempotent).
+    def replay(ids, many:) = comments.read(ids.first)
 end

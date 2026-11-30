@@ -40,7 +40,7 @@ module Mcp::Tools
       { "table_id" => ID, "values" => VALUES }, %w[table_id values],
       ->(member, args) { Api::Rows.new(member).create(args["table_id"], args.slice("values")) }),
     Tool.new("update_row", "Changes some values of a row; only the fields given change. Give version (from read_row) to refuse the change if someone edited the row since.",
-      { "id" => ID, "values" => VALUES, "version" => { "type" => "string", "description" => "The row's version when you read it." } }, %w[id values],
+      { "id" => ID, "values" => VALUES, "version" => { "type" => "string", "pattern" => "^[0-9]{1,25}$", "description" => "The row's version when you read it." } }, %w[id values],
       ->(member, args) { Api::Rows.new(member).update(args["id"], args.slice("values"), version: args["version"]) }),
     Tool.new("add_comment", "Adds a comment, in plain text, to a page, table or row by its id.",
       { "page_id" => ID, "text" => { "type" => "string", "minLength" => 1, "maxLength" => Api::Comments::MAXIMUM_TEXT } }, %w[page_id text],

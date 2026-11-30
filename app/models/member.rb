@@ -145,6 +145,7 @@ class Member < ApplicationRecord
       sessions.destroy_all
       password_resets.usable.update_all(revoked_at: Time.current)
       agents.active.find_each(&:deactivate) if person?
+      IdempotencyKey.where(member_id: id).delete_all if agent?
       true
     end || false
     ActionCable.server.remote_connections.where(current_member: self).disconnect(reconnect: false) if deactivated

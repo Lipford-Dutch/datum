@@ -1317,8 +1317,12 @@ Rules that hold the design together:
   (`Api::FieldRefs`; a key wins). 400 for a body that is not a JSON object
   or a null character, 404 for no access (never 403), 422 for shape or a
   refused value, one error shape `{ error: { status, message, problems } }`.
-  `test/integration/api_fuzz_test.rb` sends every route and tool wrong
-  types and finds no 500.
+  `test/integration/api_fuzz_test.rb` sends every route, tool and field
+  option wrong types and finds no 500 (each option checks its own shape in
+  its type's `clean_options`). What Rails refuses before a controller runs
+  (bad UTF-8, parameters it cannot parse) is answered in the same shapes by
+  `Datum::ApiErrors`, a middleware just above the router, for `/api` and
+  `/mcp` only. A field a reader may not see the values of lists no operators.
 - **Adding rows** is one row or up to 100, all or none:
   `Rows::Write#create_rows(strict: true)` refuses the whole chunk when any
   row of it is refused, before anything is written. A refused update now
@@ -1330,11 +1334,16 @@ Rules that hold the design together:
   never make a conflict; the other side of a link does, since a link is an
   edit of both rows.
 - **Idempotency** (`idempotency_keys`: member, key, fingerprint of method,
-  path and body, status, body; unique per member and key). The key is
-  claimed by inserting it before the work, so of two requests at once only
-  one does it (the other gets 409); the answer is kept for 24 hours, a
-  different request with the key is 422, and a refusal or a 5xx is not kept.
-  Expired keys of the member are removed when they claim a new one.
+  path and body, status, `resource_ids`; unique per member and key). The key
+  is claimed by inserting it before the work, so of two requests at once
+  only one does it (the other gets 409). What is kept for 24 hours is the
+  status and the ids of what was made, never the answer: a repeat reads
+  them again through Access and `Computed::Reading` as the agent is now
+  (each controller's `replay`), so a replay is not a second way out for a
+  value (a thing it may no longer see is 404; `hidden_values_test.rb`). A
+  different request with the key is 422; a refusal is not kept. Keys go
+  after a day (`RemoveOldIdempotencyKeysJob`, hourly) and with their agent
+  when it is deactivated.
 - **Webhooks** (`webhooks`: creator, URL, secret sealed with a key derived
   from `secret_key_base`, since it must be read back to sign; `table_ids`
   or null for all, `events`, `allow_private`, `failing_since`, `disabled_at`
@@ -1350,15 +1359,23 @@ Rules that hold the design together:
   `restored: true`.
 - **Sending.** Signed `X-Datum-Signature: sha256=<HMAC of the body>`; the
   body carries `delivery` and `sent_at` (= `X-Datum-Timestamp`), so the
-  timestamp is under the signature and a receiver can refuse a replay. Each
-  delivery is claimed with one conditional UPDATE; retried after 1, 5 and 30
-  minutes, 2, 6 and 12 hours, given up a day after it was queued; a webhook
-  failing for a day is switched off with a sentence. At most 60 sends a
-  minute per webhook (counted from the attempts); the rest wait. A minute's
-  sweep (`config/recurring.yml`) sends what is due, takes back tries left
-  "sending" by an ended process, and removes finished deliveries after 30
-  days; retries are also scheduled as delayed jobs, so development's
-  in-process queue retries too.
+  timestamp is under the signature and a receiver can refuse a replay.
+  **One job per webhook** drains its due deliveries oldest first: a write
+  starts it only if no drain holds the webhook's lease
+  (`webhooks.drain_queued_at`, taken in one conditional UPDATE; a lease not
+  touched for 10 minutes ended with its process), so a paste of 5,000 rows
+  queues one job per webhook, not one per row. It sends at most 60 a minute
+  (counted from the attempts) and comes back after a minute at the rate,
+  gives its thread back every 30 seconds, and once nothing is due lets the
+  lease go and comes back when the next retry is due. One-off deliveries
+  (M12) get a job each. **Each try is claimed** with its own token
+  (`deliveries.claim_token`) and finished only while it still holds it, so
+  a try the sweep took back (left "sending" 5 minutes) and then finishing
+  late changes nothing. Retried after 1, 5 and 30 minutes, 2, 6 and 12
+  hours, given up a day after it was queued; a webhook failing for a day is
+  switched off with a sentence. A minute's sweep (`config/recurring.yml`)
+  takes back stuck tries, starts the drain of each webhook with something
+  due, sends due one-offs, and removes finished deliveries after 30 days.
 - **Where a webhook may send** (`Webhooks::Address`, `Webhooks::Request`):
   http and https only, no user info; the host is resolved on save and again
   before each send, every address checked, and the connection made to the
@@ -1369,7 +1386,10 @@ Rules that hold the design together:
   default; chosen over a workspace setting so it needs no settings record
   and a self-hoster allows exactly the hook that needs it); link-local
   (cloud metadata), unspecified, multicast and reserved are always refused.
-  Redirects are not followed, 3 s to connect, 5 s to answer, 64 KB read.
+  The benchmarking range and the IPv6 ranges that reach IPv4 hosts through
+  translation (NAT64, 6to4, Teredo) count as private. Redirects are not
+  followed; one 5 s deadline covers the whole request (3 s of it to
+  connect), so an answer trickled in slowly fails; 64 KB is read.
 - **M12's "call a webhook"** reuses it: `Delivery.send_once(url:, secret:,
   event:, payload:, allow_private:)` queues a delivery with no webhook (its
   own sealed secret) in the caller's transaction, checked, signed, retried

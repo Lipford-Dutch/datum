@@ -31,64 +31,64 @@ class Delivery < ApplicationRecord
     create!(url: url, secret_ciphertext: Webhooks::Secrets.encrypt(secret), allow_private: allow_private, event: event, payload: payload).tap(&:enqueue_after_commit)
   end
 
+  # After the caller's transaction commits: its webhook's drain (one job per
+  # webhook), or for a one-off URL a job for this delivery.
   def enqueue_after_commit
-    id = self.id
-    ActiveRecord.after_all_transactions_commit { DeliverWebhooksJob.perform_later([ id ]) }
+    id, hook = self.id, webhook
+    ActiveRecord.after_all_transactions_commit { hook ? hook.drain_later : DeliverWebhooksJob.perform_later([ id ]) }
   end
 
   # Takes this delivery for one try, if it is due and no one else has: one
-  # conditional UPDATE, so two jobs never send it twice at once.
+  # conditional UPDATE that marks it with this try's own claim, so two jobs
+  # never send it at once. Answers the claim, or nil.
   def claim
-    self.class.due.where(id: id).update_all(state: "sending", updated_at: Time.current) == 1
+    token = SecureRandom.hex(8)
+    token if self.class.due.where(id: id).update_all(state: "sending", claim_token: token, updated_at: Time.current) == 1
   end
 
-  # Sends it once and records the try; schedules the next, gives up, or
-  # switches its webhook off, as the result calls for.
-  def attempt!
+  # Sends it once under claim and records the try; schedules the next try,
+  # gives up, or switches its webhook off, as the result calls for. If the
+  # claim was taken back meanwhile (the sweep found the try stuck), its late
+  # finish changes nothing.
+  def attempt!(claim)
     reload
-    return release unless webhook.nil? || (webhook.switched_on? && webhook.within_rate?)
-
     now = Time.current
     body = JSON.generate(payload.merge("delivery" => id, "sent_at" => now.utc.iso8601))
     headers = { "X-Datum-Event" => event, "X-Datum-Delivery" => id.to_s, "X-Datum-Timestamp" => now.to_i.to_s,
                 "X-Datum-Signature" => Webhooks::Secrets.signature(secret, body) }
     result = Webhooks::Request.new(url, allow_private: allow_private).post(body, headers)
+    finished = result.ok? ? delivered(claim, result) : failed(claim, result)
+    return false unless finished
+
     tries.create!(webhook_id: webhook_id, status: result.status, error: result.error&.truncate(250), duration_ms: result.duration_ms, created_at: now)
-    result.ok? ? delivered(result) : failed(result)
+    result.ok? ? webhook&.succeeded! : webhook&.failed!(result.error)
+    true
   end
 
   # Again, now (an owner's "Send again"), whatever came of it before.
   def send_again!
-    update!(state: "pending", next_attempt_at: nil)
+    update!(state: "pending", next_attempt_at: nil, claim_token: nil)
     enqueue_after_commit
   end
 
   def secret = webhook ? webhook.signing_secret : Webhooks::Secrets.decrypt(secret_ciphertext)
 
   private
-    def delivered(result)
-      update!(state: "delivered", attempts: attempts_count, delivered_at: Time.current, last_status: result.status, last_error: nil, next_attempt_at: nil)
-      webhook&.succeeded!
+    # Each answers whether this try still held the delivery.
+    def delivered(claim, result)
+      held(claim).update_all(state: "delivered", attempts: attempts + 1, delivered_at: Time.current, last_status: result.status,
+        last_error: nil, next_attempt_at: nil, claim_token: nil, updated_at: Time.current) == 1
     end
 
-    def failed(result)
-      wait = RETRY_AFTER[attempts_count - 1] || RETRY_AFTER.last
+    def failed(claim, result)
+      wait = RETRY_AFTER[attempts] || RETRY_AFTER.last
       give_up = created_at + GIVE_UP_AFTER < Time.current + wait
-      update!(state: give_up ? "failed" : "pending", attempts: attempts_count, last_status: result.status,
-        last_error: result.error&.truncate(250), next_attempt_at: (Time.current + wait unless give_up))
-      webhook&.failed!(result.error)
-      DeliverWebhooksJob.set(wait: wait).perform_later([ id ]) unless give_up
+      done = held(claim).update_all(state: give_up ? "failed" : "pending", attempts: attempts + 1, last_status: result.status,
+        last_error: result.error&.truncate(250), next_attempt_at: (Time.current + wait unless give_up), claim_token: nil, updated_at: Time.current) == 1
+      # A one-off delivery is tried again by its own job; a webhook's by its drain (DeliverWebhooksJob).
+      DeliverWebhooksJob.set(wait: wait).perform_later([ id ]) if done && !give_up && webhook.nil?
+      done
     end
 
-    # Not sent now (its webhook is off, or at its rate): back to waiting.
-    def release
-      if webhook&.switched_on?
-        update!(state: "pending", next_attempt_at: 1.minute.from_now)
-        DeliverWebhooksJob.set(wait: 1.minute).perform_later([ id ])
-      else
-        update!(state: "stopped", next_attempt_at: nil)
-      end
-    end
-
-    def attempts_count = tries.count
+    def held(claim) = self.class.where(id: id, state: "sending", claim_token: claim)
 end

@@ -131,7 +131,8 @@ Blank is `null` (or the key left out). A value that comes from a table the
 agent may not view (a link to it, a lookup or rollup through it, a formula
 reading one) answers only how many there are, `{ "hidden": 2 }`, and
 filtering or sorting by it is refused with a sentence that names the field,
-never the other table.
+never the other table (such a field lists no `operators` and is not
+`sortable`).
 
 ## Conflicts
 
@@ -154,8 +155,12 @@ editing. Reload to see their change."). Values datum works out again
 ## Retrying a POST: Idempotency-Key
 
 Send `Idempotency-Key: <any text up to 255 characters>` with a POST, and a
-repeat of it within 24 hours answers the first answer again, with
-`Idempotent-Replayed: true`, instead of adding a second row. Keys belong
+repeat of it within 24 hours answers with what the first made (the same
+status, the same page, field, comment or rows), with
+`Idempotent-Replayed: true`, instead of adding a second row. What was made
+is read again as the agent may see it now: datum keeps only the ids, never
+the first answer's values, so a value the agent has lost access to since is
+only a count, and a thing it may no longer see at all is 404. Keys belong
 to the agent. The same key with a different request is refused (422); a
 repeat while the first is still being answered gets 409. Refusals are not
 kept, so a corrected retry with the same key goes through.
@@ -969,19 +974,24 @@ X-Datum-Signature: sha256=5d0f…
        Time.iso8601(JSON.parse(request.raw_post)["sent_at"]) > 5.minutes.ago
   ```
 - **Retries.** Any answer but 2xx (a redirect too: redirects are not
-  followed), or none within 5 seconds, is a failure. A failed delivery is
+  followed), or none within 5 seconds, is a failure: the whole request
+  (connecting, sending, the answer's headers and the part of its body read)
+  has that one deadline, so an answer trickled in slowly is cut off. A failed delivery is
   tried again after 1 minute, 5, 30, 2 hours, 6 and 12, for up to a day
   after it was queued. The webhook's page lists each delivery with every
   attempt and its status, and **Send again**. A webhook whose deliveries
   have failed for a day is switched off and says so, until an owner
-  switches it on. At most 60 deliveries a minute go to one webhook; the rest
-  wait their turn. A write by the webhook's own consumer coming back through
+  switches it on. Each webhook's deliveries are sent by one job at a time,
+  oldest first, at most 60 a minute; the rest wait their turn, and a slow
+  receiver holds up only its own. A write by the webhook's own consumer coming back through
   the API fires as any other (loops are the consumer's to avoid).
 - **Where it may send.** Only `http` and `https`. The host is resolved when
   the webhook is saved and before every send, and the request goes to the
   address checked (so a DNS answer that changes in between cannot redirect
   it). Loopback, private and shared addresses (127.0.0.0/8, 10/8,
-  172.16/12, 192.168/16, 100.64/10, ::1, fc00::/7) are refused unless the
+  172.16/12, 192.168/16, 100.64/10, the benchmarking range 198.18/15, ::1,
+  fc00::/7, and the IPv6 ranges that reach IPv4 hosts through translation:
+  NAT64 64:ff9b::/96 and 64:ff9b:1::/48, 6to4 2002::/16, Teredo 2001::/32) are refused unless the
   owner ticks **Allow private addresses** for that webhook, off by default,
   for a service of their own on the same machine or network. Link-local
   (169.254/16, where cloud servers keep their metadata; fe80::/10),

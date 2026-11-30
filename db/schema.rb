@@ -100,6 +100,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_024920) do
     t.text "payload", null: false
     t.string "state", default: "pending", null: false
     t.integer "attempts", default: 0, null: false
+    t.string "claim_token"
     t.datetime "next_attempt_at"
     t.datetime "delivered_at"
     t.integer "last_status"
@@ -140,7 +141,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_024920) do
     t.string "key", null: false
     t.string "fingerprint", null: false
     t.integer "status"
-    t.text "body"
+    t.text "resource_ids"
     t.datetime "created_at", null: false
     t.index ["created_at"], name: "index_idempotency_keys_on_created_at"
     t.index ["member_id", "key"], name: "index_idempotency_keys_on_member_id_and_key", unique: true
@@ -312,6 +313,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_024920) do
     t.text "events", default: "[]", null: false
     t.boolean "allow_private", default: false, null: false
     t.datetime "failing_since"
+    t.datetime "drain_queued_at"
     t.datetime "disabled_at"
     t.string "disabled_reason"
     t.datetime "created_at", null: false

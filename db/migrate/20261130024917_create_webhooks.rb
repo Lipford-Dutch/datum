@@ -9,6 +9,7 @@ class CreateWebhooks < ActiveRecord::Migration[8.1]
       t.text :events, null: false, default: "[]"
       t.boolean :allow_private, null: false, default: false
       t.datetime :failing_since
+      t.datetime :drain_queued_at # a job draining its deliveries holds this lease
       t.datetime :disabled_at
       t.string :disabled_reason
       t.timestamps

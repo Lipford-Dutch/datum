@@ -1,7 +1,9 @@
 # Where a webhook may send (M11): only http and https, to a host whose
 # every address is on the public internet. Loopback, private and shared
-# addresses (127/8, 10/8, 172.16/12, 192.168/16, 100.64/10, ::1, fc00::/7)
-# are refused unless the webhook allows private addresses (an owner's
+# addresses (127/8, 10/8, 172.16/12, 192.168/16, 100.64/10, ::1, fc00::/7),
+# the benchmarking range 198.18/15, and the IPv6 ranges that reach IPv4
+# hosts through translation (NAT64 64:ff9b::/96 and 64:ff9b:1::/48, 6to4
+# 2002::/16, Teredo 2001::/32) are refused unless the webhook allows private addresses (an owner's
 # choice, off by default, for a self-hosted service on the same network or
 # machine). Link-local addresses (169.254/16, where cloud metadata lives,
 # and fe80::/10), unspecified, multicast, broadcast and reserved ones are
@@ -20,7 +22,8 @@ class Webhooks::Address
   RESOLVE_TIMEOUT = 3 # seconds
 
   ALWAYS_REFUSED = %w[0.0.0.0/8 169.254.0.0/16 224.0.0.0/4 240.0.0.0/4 255.255.255.255/32 :: fe80::/10 ff00::/8].map { IPAddr.new(it) }.freeze
-  PRIVATE = %w[127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 ::1 fc00::/7].map { IPAddr.new(it) }.freeze
+  PRIVATE = %w[127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 198.18.0.0/15 ::1 fc00::/7
+    64:ff9b::/96 64:ff9b:1::/48 2002::/16 2001::/32].map { IPAddr.new(it) }.freeze
 
   class << self
     # How hosts are resolved: a callable from a host to its addresses (text).

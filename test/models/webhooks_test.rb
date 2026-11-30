@@ -82,7 +82,7 @@ class WebhooksTest < ActiveSupport::TestCase
 
     travel 2.minutes do
       @listener.status = 200
-      DeliverWebhooksJob.perform_now
+      perform_enqueued_jobs(only: DeliverWebhooksJob, at: Time.current) { DeliverWebhooksJob.perform_now }
       assert_equal [ "delivered", 2 ], [ delivery.reload.state, delivery.tries.count ]
       assert_nil webhook.reload.failing_since
     end
@@ -91,12 +91,12 @@ class WebhooksTest < ActiveSupport::TestCase
     perform_enqueued_jobs(only: DeliverWebhooksJob, at: Time.current) { Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Barn") }
     failing = Delivery.last
     travel 23.hours do
-      DeliverWebhooksJob.perform_now([ failing.id ]) if failing.reload.update!(next_attempt_at: Time.current)
+      DeliverWebhooksJob.perform_now(webhook_id: webhook.id) if failing.reload.update!(next_attempt_at: Time.current)
       assert webhook.reload.switched_on?
     end
     travel 25.hours do
       failing.reload.update!(next_attempt_at: Time.current)
-      DeliverWebhooksJob.perform_now([ failing.id ])
+      DeliverWebhooksJob.perform_now(webhook_id: webhook.id)
       assert_equal "failed", failing.reload.state, "given up a day after it was queued"
       assert_not webhook.reload.switched_on?
       assert_match "every delivery failed for a day", webhook.disabled_reason
@@ -110,10 +110,59 @@ class WebhooksTest < ActiveSupport::TestCase
     Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Shed")
     delivery = Delivery.last
     Webhook::SENDS_PER_MINUTE.times { DeliveryAttempt.create!(delivery: delivery, webhook_id: webhook.id, status: 200, created_at: Time.current) }
-    DeliverWebhooksJob.perform_now([ delivery.id ])
+    clear_enqueued_jobs
+    DeliverWebhooksJob.perform_now(webhook_id: webhook.id, leased: true) # the job its write queued
     assert_equal [ "pending", 0 ], [ delivery.reload.state, delivery.attempts ]
     assert_nil @listener.next_request(timeout: 0.2)
-    assert_operator delivery.next_attempt_at, :>, Time.current
+    assert_enqueued_with(job: DeliverWebhooksJob, args: [ { webhook_id: webhook.id, leased: true } ], at: 1.minute.from_now)
+    assert webhook.reload.drain_queued_at, "it keeps its lease, so no other drain starts meanwhile"
+  end
+
+  test "a write of many rows, or many writes, queue one drain job per webhook, which sends them in order" do
+    first = create_webhook(@listener.url)
+    second = create_webhook(@listener.url("/other"))
+    assert_enqueued_jobs 2, only: DeliverWebhooksJob do
+      Rows::Write.new(members(:owner)).create_rows(@jobs.table, Array.new(300) { |i| { @jobs.name.key => "Row #{i}" } })
+      20.times { |i| Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "One #{i}") }
+    end
+    assert_equal [ first.id, second.id ].sort, enqueued_jobs.map { it[:args].first["webhook_id"] }.sort
+    assert_equal 640, Delivery.where(state: "pending").count
+
+    clear_enqueued_jobs
+    DeliverWebhooksJob.perform_now(webhook_id: first.id, leased: true)
+    sent = Array.new(Webhook::SENDS_PER_MINUTE) { JSON.parse(@listener.next_request.body).dig("row", "id") }
+    assert_equal first.deliveries.order(:id).limit(Webhook::SENDS_PER_MINUTE).map { it.payload.dig("row", "id") }, sent, "oldest first"
+    assert_nil @listener.next_request(timeout: 0.2), "the rest wait for the next minute"
+    assert_enqueued_jobs 1, only: DeliverWebhooksJob
+  end
+
+  test "a receiver that trickles its answer is cut off at the deadline and the try is a failure" do
+    Webhooks::Request.read_timeout = 1
+    webhook = create_webhook(@listener.url)
+    @listener.trickle = 10
+    perform_enqueued_jobs(only: DeliverWebhooksJob, at: Time.current) { Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Shed") }
+    delivery = Delivery.last
+    assert_equal [ "pending", 1, "The URL did not answer within 1 seconds." ], [ delivery.state, delivery.attempts, delivery.last_error ]
+    assert_operator delivery.tries.last.duration_ms, :<, 2_000
+    assert webhook.reload.failing_since
+  ensure
+    Webhooks::Request.read_timeout = nil
+  end
+
+  test "a try taken back by the sweep cannot be finished late by the try it abandoned" do
+    create_webhook(@listener.url)
+    Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Shed")
+    delivery = Delivery.last
+    first = delivery.claim
+    delivery.update_columns(state: "sending", updated_at: 10.minutes.ago)
+    DeliverWebhooksJob.new.send(:sweep) # takes it back
+    second = delivery.claim
+    assert second
+    assert_not delivery.attempt!(first), "the abandoned try's finish is ignored"
+    assert_equal [ "sending", second, 0, 0 ], [ delivery.reload.state, delivery.claim_token, delivery.attempts, delivery.tries.count ]
+    assert delivery.attempt!(second)
+    assert_equal [ "delivered", 1 ], [ delivery.reload.state, delivery.tries.count ]
+    assert_nil delivery.claim, "a delivered one is not claimed again"
   end
 
   test "send again sends a delivery once more" do
@@ -148,6 +197,7 @@ class WebhooksTest < ActiveSupport::TestCase
     stuck = Delivery.last
     stuck.update_columns(state: "sending", updated_at: 10.minutes.ago)
     DeliverWebhooksJob.perform_now
+    perform_enqueued_jobs(only: DeliverWebhooksJob)
     assert_equal "delivered", stuck.reload.state
     travel 31.days do
       DeliverWebhooksJob.perform_now

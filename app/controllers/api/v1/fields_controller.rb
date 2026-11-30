@@ -6,4 +6,7 @@ class Api::V1::FieldsController < Api::V1::BaseController
 
   private
     def tables = Api::Tables.new(current_agent)
+
+    # An Idempotency-Key repeat: the field added, read again (Idempotent).
+    def replay(ids, many:) = tables.read_field(ids.first)
 end

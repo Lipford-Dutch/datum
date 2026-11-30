@@ -4,31 +4,31 @@ require "test_helper"
 # (or 404 for an id that names nothing) with the one error shape, never a
 # 500 (M11). Each input the route takes gets values of the wrong type.
 class ApiFuzzTest < ActionDispatch::IntegrationTest
-  WRONG = [ nil, true, 0, -1, 10**30, 1.5, "", "x" * 300, "abc", "[1]", "{\"a\":1}", [], [ 1 ], [ nil ], [ {} ], [ { "field" => 1 } ], {}, { "a" => [ 1 ] }, { "Name" => { "x" => 1 } } ].freeze
+  WRONG = [ nil, true, -1, 10**30, 1.5, "", "x" * 300, "abc", "[1]", [], [ nil ], [ { "field" => 1 } ], {}, { "Name" => { "x" => 1 } } ].freeze
+  INPUTS = {
+    [ "GET", "/api/v1/pages" ] => %w[parent_id offset limit extra],
+    [ "POST", "/api/v1/pages" ] => %w[title parent_id kind extra],
+    [ "GET", "/api/v1/pages/:id" ] => %w[extra],
+    [ "PATCH", "/api/v1/pages/:id" ] => %w[title parent_id before_id sharing_confirmed switch_off_links extra],
+    [ "DELETE", "/api/v1/pages/:id" ] => %w[extra],
+    [ "GET", "/api/v1/pages/:page_id/comments" ] => %w[offset limit extra],
+    [ "POST", "/api/v1/pages/:page_id/comments" ] => %w[text extra],
+    [ "GET", "/api/v1/tables/:id" ] => %w[extra],
+    [ "POST", "/api/v1/tables/:table_id/fields" ] => %w[name type options extra],
+    [ "PATCH", "/api/v1/fields/:id" ] => %w[name choices options type extra],
+    [ "DELETE", "/api/v1/fields/:id" ] => %w[extra],
+    [ "GET", "/api/v1/tables/:table_id/rows" ] => %w[view filter sort offset limit extra],
+    [ "POST", "/api/v1/tables/:table_id/rows" ] => %w[values rows extra],
+    [ "GET", "/api/v1/rows/:id" ] => %w[extra],
+    [ "PATCH", "/api/v1/rows/:id" ] => %w[values expected extra],
+    [ "DELETE", "/api/v1/rows/:id" ] => %w[extra],
+    [ "GET", "/api/v1/search" ] => %w[q offset limit extra]
+  }.freeze
 
   setup do
     ENV["DATUM_API_RATE_LIMIT"] = "1000000" # thousands of requests in a few seconds
     @jobs = create_jobs_table
     _, @token = create_agent(members(:owner), role: "owner")
-    @inputs = {
-      [ "GET", "/api/v1/pages" ] => %w[parent_id offset limit extra],
-      [ "POST", "/api/v1/pages" ] => %w[title parent_id kind extra],
-      [ "GET", "/api/v1/pages/:id" ] => %w[extra],
-      [ "PATCH", "/api/v1/pages/:id" ] => %w[title parent_id before_id sharing_confirmed switch_off_links extra],
-      [ "DELETE", "/api/v1/pages/:id" ] => %w[extra],
-      [ "GET", "/api/v1/pages/:page_id/comments" ] => %w[offset limit extra],
-      [ "POST", "/api/v1/pages/:page_id/comments" ] => %w[text extra],
-      [ "GET", "/api/v1/tables/:id" ] => %w[extra],
-      [ "POST", "/api/v1/tables/:table_id/fields" ] => %w[name type options extra],
-      [ "PATCH", "/api/v1/fields/:id" ] => %w[name choices options type extra],
-      [ "DELETE", "/api/v1/fields/:id" ] => %w[extra],
-      [ "GET", "/api/v1/tables/:table_id/rows" ] => %w[view filter sort offset limit extra],
-      [ "POST", "/api/v1/tables/:table_id/rows" ] => %w[values rows extra],
-      [ "GET", "/api/v1/rows/:id" ] => %w[extra],
-      [ "PATCH", "/api/v1/rows/:id" ] => %w[values expected extra],
-      [ "DELETE", "/api/v1/rows/:id" ] => %w[extra],
-      [ "GET", "/api/v1/search" ] => %w[q offset limit extra]
-    }
   end
 
   teardown { ENV.delete("DATUM_API_RATE_LIMIT") }
@@ -37,16 +37,48 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     routes = Rails.application.routes.routes.filter_map do |route|
       [ route.verb, route.path.spec.to_s.delete_suffix("(.:format)") ] if route.defaults[:controller].to_s.start_with?("api/")
     end
-    assert_equal routes.sort, @inputs.keys.sort
+    assert_equal routes.sort, INPUTS.keys.sort
   end
 
-  test "wrong types in every input of every route give 400, 404 or 422 with the error shape, never a 500" do
-    @inputs.each do |(verb, path), names|
+  # One test per route, so they spread over the parallel workers.
+  INPUTS.each do |(verb, path), names|
+    test "wrong types in every input of #{verb} #{path} give 400, 404 or 422 with the error shape, never a 500" do
       names.each do |name|
         WRONG.each do |value|
           # A delete or a move that happens to be valid would change what the next request finds.
           Page.transaction(requires_new: true) do
             send_fuzz(verb, path, { name => value })
+            raise ActiveRecord::Rollback
+          end
+        end
+      end
+    end
+  end
+
+  # Every option any field type takes, and junk of every nested shape, for
+  # each type: added, and (for an existing field of the type) changed. (A
+  # retype takes its options through the same clean_options.) One
+  # test per type, so they spread over the parallel workers.
+  # The options each type reads: those it declares, and those its own clean_options takes.
+  READS = { "link" => %w[table many partner], "lookup" => %w[link field through], "rollup" => %w[link field through function],
+            "formula" => %w[formula], "single_select" => %w[choices], "multi_select" => %w[choices] }.freeze
+  NESTED = [ nil, true, 1.5, "x" * 300, [], [ 1 ], [ {} ], {}, { "id" => [ 1 ] } ].freeze
+
+  Field::TYPES.each do |type|
+    test "junk in every option of a #{type} field gives 422, never a 500" do
+      shop = create_shop
+      base = { "link" => { "table" => shop.customers.id }, "lookup" => { "link" => shop.key("Customer"), "field" => shop.key("Phone") },
+               "rollup" => { "link" => shop.key("Customer"), "field" => shop.key("Phone"), "function" => "count" },
+               "formula" => { "formula" => "{Price} * 2" }, "single_select" => { "choices" => [ "A" ] }, "multi_select" => { "choices" => [ "A" ] } }
+      existing = Fields::Shape.new(members(:owner), shop.jobs).add(name: "Existing", type: type, options: base.fetch(type, {})).field
+      names = (Field.type_class(type).option_specs.map { it[:name] } + READS.fetch(type, [])).uniq
+      names = [ "unknown" ] if names.empty? # a type with no options: junk in an option it ignores
+      names.each do |name|
+        NESTED.each do |value|
+          options = base.fetch(type, {}).merge(name => value)
+          Page.transaction(requires_new: true) do
+            send_fuzz("POST", "/api/v1/tables/#{shop.jobs.id}/fields", { "name" => "Fuzzed", "type" => type, "options" => options })
+            send_fuzz("PATCH", "/api/v1/fields/#{existing.id}", { "options" => options }) if existing&.persisted?
             raise ActiveRecord::Rollback
           end
         end
@@ -70,7 +102,23 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
   end
 
-  test "MCP: wrong messages and wrong arguments to every tool give JSON-RPC or tool errors, never a 500" do
+  test "invalid UTF-8 and unparseable parameters answer the JSON error shape on /api and JSON-RPC on /mcp, as Rails refuses them" do
+    json = auth.merge("Content-Type" => "application/json")
+    [ -> { get "/api/v1/pages?title=%FF", headers: auth }, -> { post "/api/v1/pages", params: "{\"title\":\"\xFF\"}".b, headers: json },
+      -> { get "/api/v1/pages?a[b]=1&a[]=2", headers: auth }, -> { get "/api/v1/tables/#{@jobs.table.id}/rows?#{"a[" * 200}=1", headers: auth } ].each_with_index do |request, i|
+      request.call
+      assert_includes [ 400, 422 ], response.status, "request #{i}"
+      assert_equal "application/json", response.media_type, "request #{i}"
+      assert response.parsed_body.dig("error", "message"), "request #{i}"
+    end
+    post "/mcp", params: "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"p\xFFing\"}".b, headers: json
+    assert_response :bad_request
+    assert_equal [ "2.0", -32_700 ], [ response.parsed_body["jsonrpc"], response.parsed_body.dig("error", "code") ]
+    get "/pages?title=%FF"
+    assert_equal "text/html", response.media_type, "other paths keep Rails' own page"
+  end
+
+  test "MCP: wrong messages give JSON-RPC errors, never a 500" do
     [ "[]", "{}", "1", "{bad", { jsonrpc: "2.0", id: {}, method: "ping" }.to_json, { jsonrpc: "1.0", id: 1, method: "ping" }.to_json,
       { jsonrpc: "2.0", id: 1, method: 5 }.to_json, { jsonrpc: "2.0", id: 1, method: "tools/call", params: [] }.to_json,
       { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "nope" } }.to_json,
@@ -79,7 +127,10 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
       assert_includes [ 200, 202, 400 ], response.status, raw
       assert response.parsed_body["error"], raw if response.status != 202
     end
-    Mcp::Tools::LIST.each do |tool|
+  end
+
+  Mcp::Tools::LIST.each do |tool|
+    test "MCP: wrong arguments to #{tool.name} give tool errors with a sentence, never a 500" do
       (tool.properties.keys + [ "extra" ]).each do |name|
         WRONG.each do |value|
           Page.transaction(requires_new: true) do

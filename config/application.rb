@@ -10,6 +10,7 @@ require_relative "../lib/datum/version"
 require_relative "../lib/datum/public_form_limit"
 require_relative "../lib/datum/time_zone"
 require_relative "../lib/datum/api_limits"
+require_relative "../lib/datum/api_errors"
 
 module Datum
   # The folder that holds every SQLite database and every stored file.
@@ -40,6 +41,8 @@ module Datum
 
     # M8: a public form's body over its limit is refused before Rails reads it.
     config.middleware.insert_before ActionDispatch::Cookies, Datum::PublicFormLimit
+    # M11: Rails' own refusals under /api and /mcp, in their JSON shapes.
+    config.middleware.use Datum::ApiErrors
 
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")

@@ -8,4 +8,7 @@ class Api::V1::PagesController < Api::V1::BaseController
 
   private
     def pages = Api::Pages.new(current_agent)
+
+    # An Idempotency-Key repeat: the page made, read again (Idempotent).
+    def replay(ids, many:) = pages.read(ids.first)
 end
