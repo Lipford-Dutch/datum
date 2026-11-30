@@ -90,4 +90,41 @@ class MembersControllerTest < ActionDispatch::IntegrationTest
     assert_match(/Reactivate/, flash[:alert])
     assert_empty PasswordReset.all
   end
+
+  test "an owner removes a member for good, after a confirmation that says so (#54)" do
+    Comments::Write.new(members(:editor)).create(pages(:handbook), "<p>Read me</p>")
+    sign_in_as members(:owner)
+    get members_path
+    confirm = css_select("form[action='#{member_removal_path(members(:editor))}']").first["data-turbo-confirm"]
+    assert_match "for good? This cannot be undone", confirm
+    assert_select "form[action='#{member_removal_path(members(:owner))}']", 0, "never oneself"
+
+    post member_removal_path(members(:editor))
+    assert_redirected_to members_path
+    assert_equal "Eddie Editor is removed. Their email can be invited again, as a new member.", flash[:notice]
+    assert members(:editor).reload.removed?
+
+    get members_path
+    assert_select "##{ActionView::RecordIdentifier.dom_id(members(:editor))}", 0, "removed members leave the list"
+    post member_removal_path(members(:editor))
+    assert_response :not_found
+    delete member_deactivation_path(members(:editor))
+    assert_response :not_found, "no coming back"
+
+    get page_activity_path(pages(:handbook))
+    assert_match "Eddie Editor", response.body, "what they wrote keeps their name"
+
+    post member_removal_path(members(:owner))
+    assert_redirected_to members_path
+    assert_equal "You cannot remove yourself", flash[:alert]
+  end
+
+  test "making a member a viewer deactivates their agents and says so (#54)" do
+    create_agent(members(:editor), role: "editor", name: "Sync bot")
+    create_agent(members(:editor), role: "viewer", name: "Read bot")
+    sign_in_as members(:owner)
+    patch member_path(members(:editor)), params: { member: { role: "viewer" } }
+    assert_equal "Eddie Editor now has the role viewer. Their 2 agents are deactivated and their tokens revoked: viewers cannot have agents.", flash[:notice]
+    assert_empty members(:editor).agents.active
+  end
 end

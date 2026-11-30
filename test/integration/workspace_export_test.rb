@@ -138,6 +138,61 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
     Export::Workspace.alias_method :write, :write_without_failure
   end
 
+  test "an owner downloads a backup of the whole install, the tar bin/datum backup - writes, once (#54)" do
+    sign_in_as members(:owner)
+    get exports_path
+    assert_select "button", "Download a backup"
+    assert_match "bin/datum restore", response.body
+    post exports_path, params: { kind: "backup" }
+    assert_match "download link for this backup", flash[:link_label]
+    path = flash[:link].delete_prefix("http://www.example.com")
+    get path
+    assert_includes response.body, "Your backup is being made"
+
+    perform_enqueued_jobs(only: WorkspaceExportJob)
+    export = WorkspaceExport.last
+    assert export.backup?
+    assert export.ready?
+    get path
+    assert_response :success
+    assert_equal "application/x-tar", response.headers["Content-Type"]
+    assert_match(/datum backup .*\.tar/, response.headers["Content-Disposition"])
+    assert_equal response.body.bytesize.to_s, response.headers["Content-Length"]
+    entries = {}
+    Gem::Package::TarReader.new(StringIO.new(response.body)).each { entries[it.full_name] = it.file? ? it.read : nil }
+    manifest = JSON.parse(entries.fetch("manifest.json"))
+    assert_equal Datum::VERSION, manifest["datum"]
+    databases = Datum.data_path.glob("*.sqlite3").map { it.basename.to_s }.sort
+    assert_equal databases, entries.keys.grep(/\.sqlite3\z/).sort, "every database, as bin/datum backup copies them"
+    assert_equal manifest["files"].map { it["path"] }.sort, (entries.keys - [ "manifest.json" ]).select { entries[it] }.sort
+    manifest["files"].each { |file| assert_equal file["sha256"], Digest::SHA256.hexdigest(entries.fetch(file["path"])), file["path"] }
+    assert_not export.reload.ready?, "removed once sent"
+
+    get path
+    assert_response :gone, "the link works once"
+    get exports_path
+    assert_match "Backup, ", response.body
+  end
+
+  test "editors and viewers get not found for a backup; an expired one is removed" do
+    backup = WorkspaceExport.start(members(:owner), kind: "backup")
+    perform_enqueued_jobs(only: WorkspaceExportJob)
+    %i[editor viewer].each do |role|
+      sign_in_as members(role)
+      post exports_path, params: { kind: "backup" }
+      assert_response :not_found
+      get export_download_path(token: backup.token)
+      assert_response :not_found
+      sign_out
+    end
+    assert_equal 1, WorkspaceExport.count
+    assert_raises(Access::Denied) { WorkspaceExport.start(create_agent(members(:owner), role: "owner").first, kind: "backup") }
+    assert backup.reload.ready?
+    backup.update_columns(expires_at: 1.minute.ago) # not travel: the clean up's sweep of half-written files would reach other test processes
+    WorkspaceExport.remove_old
+    assert_not backup.reload.ready?, "the clean up removes a backup that can no longer be downloaded"
+  end
+
   test "an expired link and a stranger's request get nothing" do
     export = WorkspaceExport.start(members(:owner))
     perform_enqueued_jobs(only: WorkspaceExportJob)

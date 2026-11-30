@@ -1,5 +1,5 @@
 <% content_for :title, "Export being made · datum" %>
 <% content_for :head do %><meta http-equiv="refresh" content="5"><% end %>
 
-<h1 class="page-title">Your export is being made</h1>
+<h1 class="page-title">Your <%= @export.backup? ? "backup" : "export" %> is being made</h1>
 <p role="status">This page looks again every few seconds and downloads the file once it is ready. The link is not used up until then.</p>

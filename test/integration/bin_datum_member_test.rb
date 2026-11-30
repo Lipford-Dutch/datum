@@ -100,8 +100,10 @@ class BinDatumAgentTest < ActiveSupport::TestCase
   test "an unknown owner, a role above theirs, or missing options are refused" do
     out, err = StringIO.new, StringIO.new
     assert_equal 1, Datum::AgentAdd.new(%w[--name Bot --owner nobody@example.com --role viewer], stdout: out, stderr: err).run
-    assert_equal 1, Datum::AgentAdd.new(%w[--name Bot --owner vera@example.com --role owner], stdout: out, stderr: err).run
-    assert_match "Role can be at most viewer", err.string
+    assert_equal 1, Datum::AgentAdd.new(%w[--name Bot --owner eddie@example.com --role owner], stdout: out, stderr: err).run
+    assert_match "Role can be at most editor", err.string
+    assert_equal 1, Datum::AgentAdd.new(%w[--name Bot --owner vera@example.com --role viewer], stdout: out, stderr: err).run
+    assert_match "A viewer cannot have agents", err.string, "#54"
     assert_equal 2, Datum::AgentAdd.new(%w[--name Bot], stdout: out, stderr: err).run
     assert_empty out.string
     assert_not Member.exists?(name: "Bot")

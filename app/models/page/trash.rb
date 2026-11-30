@@ -34,7 +34,29 @@ module Page::Trash
     scope :expired, -> { trashed.where(trashed_at: ...KEEP_FOR.ago) }
   end
 
+  # What emptying the trash did: pages deleted, pages kept because they hold
+  # pages the member may not change, and pages that failed.
+  Emptied = Data.define(:deleted, :kept, :failed)
+
   class_methods do
+    # #54: empties the trash as access's member may: an owner everything in
+    # it, an editor each page in it they may edit (Access#trashed), with
+    # everything under it. A page holding pages they may not change stays in
+    # the trash (kept), as it would if they deleted it on its own.
+    def empty_trash(access)
+      deleted = kept = failed = 0
+      access.trashed.to_a.each do |page|
+        page.destroy_for_good(by: access.member)
+        deleted += 1
+      rescue Page::Trash::Locked
+        kept += 1
+      rescue StandardError => error
+        Rails.logger.error("Could not delete page #{page.id} for good: #{error.class}: #{error.message}")
+        failed += 1
+      end
+      Emptied.new(deleted:, kept:, failed:)
+    end
+
     # The recurring purge: every page trashed more than KEEP_FOR ago, for good.
     # Returns how many could not be deleted.
     def purge_expired

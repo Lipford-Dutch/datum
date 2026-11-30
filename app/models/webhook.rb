@@ -2,7 +2,8 @@
 # shown once, kept encrypted to sign with), the tables it listens to (all,
 # or a list), the events (row.created, row.updated, row.deleted), and
 # whether it may reach private addresses (off by default; see
-# Webhooks::Address). Only owners add and change webhooks.
+# Webhooks::Address). Owners and editors add and change webhooks (#54); only
+# an owner may allow private addresses.
 #
 # Each matching row write queues a Delivery in the write's own transaction
 # (Webhooks::Queue). A webhook whose deliveries have failed for FAILING_FOR
@@ -24,6 +25,7 @@ class Webhook < ApplicationRecord
   validates :events, presence: { message: "needs at least one event" }
   validate :events_known
   validate :tables_known
+  validate :private_by_owner, if: -> { allow_private && (new_record? || will_save_change_to_allow_private?) }
   validate :url_usable, if: -> { new_record? || will_save_change_to_url? || will_save_change_to_allow_private? }
 
   before_validation(on: :create) { self.secret = Webhooks::Secrets.generate if secret_ciphertext.blank? }
@@ -103,6 +105,10 @@ class Webhook < ApplicationRecord
       return errors.add(:base, "Choose at least one table, or every table") unless table_ids.is_a?(Array) && table_ids.any? && table_ids.all?(Integer)
 
       errors.add(:base, "One of the tables chosen is not a table") if Page.where(id: table_ids, kind: "table").count != table_ids.uniq.size
+    end
+
+    def private_by_owner
+      errors.add(:base, "Only an owner can let a webhook reach a private address") unless created_by&.owner?
     end
 
     def url_usable

@@ -82,6 +82,13 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_equal(-32_602, rpc("tools/call", { name: "drop_tables" }).dig("error", "code"))
   end
 
+  test "an agent of a member made a viewer is refused at once (#54)" do
+    assert_equal({}, rpc("ping")["result"])
+    members(:editor).change_role("viewer")
+    api(:post, "/mcp", token: @token, params: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_pages" } })
+    assert_response :unauthorized
+  end
+
   test "without a token, a call is refused; GET and DELETE are not offered; another site's page is refused" do
     body = api(:post, "/mcp", token: nil, params: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_pages" } })
     assert_response :unauthorized

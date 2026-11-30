@@ -27,7 +27,9 @@ class Field::Types::Person < Field::Type
     member = value && members[value]
     return "" unless member
 
-    member.active? ? member.label : "#{member.label} (deactivated)"
+    return member.label if member.active?
+
+    "#{member.label} (#{member.removed? ? "removed" : "deactivated"})"
   end
 
   def text(value) = value.nil? ? "" : members[value]&.name.to_s

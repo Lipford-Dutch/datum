@@ -7,6 +7,12 @@
 # the owner is demoted or deactivated their agents' roles fall with them
 # (Member#change_role, #deactivate). Nothing may assume a member has an
 # email or a password: an agent has neither.
+#
+# #54: only owners and editors have agents. A viewer adds none, and a member
+# made a viewer loses theirs at once (deactivated, tokens revoked). An
+# owner may remove a member for good (#remove): the row stays as a
+# tombstone, so the change log, comments and pages they made keep their
+# name, but it has no email, password, access, list places or agents.
 class Member < ApplicationRecord
   ROLES = %w[owner editor viewer].freeze
   KINDS = %w[person agent].freeze
@@ -31,13 +37,13 @@ class Member < ApplicationRecord
 
   validates :name, presence: true, length: { maximum: 100 }
   validates :email, presence: true, uniqueness: true, length: { maximum: 254 },
-    format: { with: URI::MailTo::EMAIL_REGEXP, allow_blank: true }, if: :person?
-  validates :email, absence: true, unless: :person?
+    format: { with: URI::MailTo::EMAIL_REGEXP, allow_blank: true }, if: -> { person? && !removed? }
+  validates :email, absence: true, unless: -> { person? && !removed? }
   validates :password, length: { minimum: PASSWORD_MINIMUM }, allow_nil: true
   validates :password, presence: true, on: :password_change
   validates :role, inclusion: { in: ROLES, message: "must be owner, editor or viewer" }
   validates :kind, inclusion: { in: KINDS }
-  validate :password_as_has_secure_password, if: :person?
+  validate :password_as_has_secure_password, if: -> { person? && !removed? }
   validate :agent_fits_owner, if: :agent?
   validates_confirmation_of :password, allow_nil: true, if: :person?
   validate :keeps_an_active_owner, on: :update
@@ -48,6 +54,7 @@ class Member < ApplicationRecord
   after_update_commit :recheck_access, if: -> { saved_change_to_role? || saved_change_to_deactivated_at? }
 
   scope :active, -> { where(deactivated_at: nil) }
+  scope :present, -> { where(removed_at: nil) } # not removed (#54)
   scope :owners, -> { where(role: "owner") }
   scope :people, -> { where(kind: "person") }
   scope :agents_only, -> { where(kind: "agent") }
@@ -88,8 +95,15 @@ class Member < ApplicationRecord
   def editor? = active? && effective_role.in?(%w[owner editor])
   def viewer? = active? && effective_role.in?(ROLES)
 
-  # An agent is active only while its owner is.
-  def active? = deactivated_at.nil? && (!agent? || owner&.active? || false)
+  # An agent is active only while its owner is, and is an owner or editor
+  # (a viewer has no agents, #54).
+  def active? = deactivated_at.nil? && removed_at.nil? && (!agent? || owner&.editor? || false)
+
+  def removed? = removed_at.present?
+
+  # #54: whether this member may have agents and tokens: an active owner or
+  # editor who is a person.
+  def may_have_agents? = person? && editor?
 
   # The role this member acts with: an agent's, capped by its owner's.
   def effective_role
@@ -112,7 +126,7 @@ class Member < ApplicationRecord
   def visible_agents
     return Member.none unless person? && active?
 
-    (owner? ? Member.agents_only : agents).includes(:owner, :tokens).order(:name, :id)
+    (owner? ? Member.agents_only : agents).present.includes(:owner, :tokens).order(:name, :id)
   end
 
   # Whether role is no higher than this member's own (what an agent of theirs may have).
@@ -126,13 +140,50 @@ class Member < ApplicationRecord
   def attachable_content_type = Mentions::CONTENT_TYPE
   def attachable_plain_text_representation(_caption = nil) = "@#{name}"
 
+  # How many agents the last change_role deactivated (a member made a viewer).
+  attr_reader :agents_retired
+
   # A person's agents fall with them: none keeps a role above the new one.
+  # Made a viewer, they lose their agents and those agents' tokens (#54).
   def change_role(new_role)
+    @agents_retired = 0
     transaction do
+      raise ActiveRecord::Rollback if removed?
+
       update(role: new_role) or raise ActiveRecord::Rollback
       lower_agents
+      @agents_retired = retire_agents if person? && role == "viewer"
       true
     end || false
+  end
+
+  # #54: removes a person for good, by an owner (by). Deactivates them
+  # first (sessions, reset links, agents, rules, live connections), then
+  # keeps the row as a tombstone: the name stays for the history, the email
+  # is freed for a new invite, the password goes, they leave every page's
+  # list, their agents are removed and every token of theirs revoked, and
+  # invites they made are revoked. Their notifications go. Refused for
+  # oneself, an agent, and the last active owner.
+  def remove(by:)
+    return refuse("You cannot remove yourself") if by == self
+    return refuse("Only a person can be removed here") unless person?
+    return true if removed?
+
+    removed = transaction do
+      if active?
+        deactivate or raise ActiveRecord::Rollback
+      end
+      retire_agents
+      agent_ids = Member.where(owner_id: id).ids
+      Member.where(id: agent_ids).update_all(removed_at: Time.current, updated_at: Time.current)
+      Share.where(member_id: [ id, *agent_ids ]).delete_all
+      Notification.where(member_id: id).delete_all
+      Invite.usable.where(created_by_id: id).find_each(&:revoke)
+      update_columns(removed_at: Time.current, email: nil, password_digest: nil, updated_at: Time.current)
+      true
+    end || false
+    errors.add(:base, "The workspace needs at least one active owner") if !removed && errors.empty?
+    removed
   end
 
   # Keeps the record (the change log points at it), ends every session and
@@ -153,7 +204,11 @@ class Member < ApplicationRecord
     deactivated
   end
 
-  def reactivate = update(deactivated_at: nil)
+  def reactivate
+    return refuse("#{name} was removed and cannot come back. Invite them again") if removed?
+
+    update(deactivated_at: nil)
+  end
 
   # Needs the current password; ends every session but the one kept.
   def change_password(current_password: nil, password: nil, password_confirmation: nil, keeping: nil)
@@ -173,6 +228,20 @@ class Member < ApplicationRecord
   end
 
   private
+    def refuse(message)
+      errors.add(:base, message)
+      false
+    end
+
+    # Deactivates this person's active agents and revokes every usable
+    # token they hold; answers how many agents were active.
+    def retire_agents
+      retired = agents.active.to_a
+      retired.each(&:deactivate)
+      Token.usable.where(member_id: agents.select(:id)).update_all(revoked_at: Time.current, updated_at: Time.current)
+      retired.size
+    end
+
     def lower_agents
       return unless person?
 
@@ -199,6 +268,7 @@ class Member < ApplicationRecord
       errors.add(:base, "An agent has no password") if password_digest.present?
       return errors.add(:base, "An agent needs a person as its owner") unless owner&.person?
       return errors.add(:base, "#{owner.name} is deactivated and cannot add agents") if new_record? && !owner.active?
+      return errors.add(:base, "A viewer cannot have agents") if new_record? && !owner.may_have_agents?
       return unless will_save_change_to_role? || new_record?
 
       errors.add(:role, "can be at most #{owner.effective_role}, the role of #{owner.name}") unless owner.role_allows?(role)

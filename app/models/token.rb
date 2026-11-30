@@ -18,6 +18,8 @@ class Token < ApplicationRecord
 
   validates :name, presence: { message: "is needed" }, length: { maximum: NAME_MAXIMUM }
   validate { errors.add(:base, "Only an agent has API tokens") unless member&.agent? }
+  # #54: viewers have no agents, so no tokens either.
+  validate(on: :create) { errors.add(:base, "Only an owner's or an editor's agent can have tokens") if member&.agent? && !member.owner&.may_have_agents? }
 
   before_validation :generate_token, on: :create
 

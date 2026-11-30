@@ -7,12 +7,16 @@
 
 <section class="section" aria-labelledby="add-agent-heading">
   <h2 id="add-agent-heading" class="section__title">Add an agent</h2>
+  <% if !Current.member.may_have_agents? %>
+    <p class="muted">Viewers cannot have agents. An owner can make you an editor if a program needs to act for you.</p>
+  <% else %>
   <%= form_with scope: :agent, url: account_agents_path, class: "inline-form" do |form| %>
     <%= form.label :name, "Name" %>
     <%= form.text_field :name, required: true, maxlength: 100, class: "input" %>
     <%= form.label :role, "Role" %>
     <%= form.select :role, agent_roles_for(Current.member), { selected: "viewer" }, class: "input" %>
     <%= form.submit "Add agent", class: "button button--primary" %>
+  <% end %>
   <% end %>
 </section>
 

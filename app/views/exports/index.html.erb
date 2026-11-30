@@ -1,4 +1,4 @@
-<% content_for :title, "Export the workspace · datum" %>
+<% content_for :title, "Export and back up · datum" %>
 
 <h1 class="page-title">Export the workspace</h1>
 <p>
@@ -11,12 +11,23 @@
 <%= render "shared/copy_link" %>
 <%= button_to "Export the workspace", exports_path, class: "button button--primary" %>
 
+<section class="section" aria-labelledby="backup-heading">
+  <h2 id="backup-heading" class="section__title">Back up the workspace</h2>
+  <p>
+    A backup of the whole install: every database and stored file, as one tar file,
+    the same as <code>bin/datum backup -</code> on the server. It is made safely while datum runs.
+    Keep it somewhere safe: it holds everything, members and secret key included.
+  </p>
+  <p class="muted">Restoring is a command on the server, <code>bin/datum restore</code>, run by an owner with datum stopped: it replaces everything.</p>
+  <%= button_to "Download a backup", exports_path, params: { kind: "backup" }, class: "button" %>
+</section>
+
 <% if @exports.any? %>
-  <h2 class="section__title section">Your recent exports</h2>
+  <h2 class="section__title section">Your recent exports and backups</h2>
   <ul class="list">
     <% @exports.each do |export| %>
       <li class="list__item">
-        <span class="list__main"><%= export.created_at.utc.strftime("%Y-%m-%d %H:%M") %> UTC</span>
+        <span class="list__main"><%= export.backup? ? "Backup" : "Export" %>, <%= export.created_at.utc.strftime("%Y-%m-%d %H:%M") %> UTC</span>
         <span class="muted">
           <%= { "queued" => "Waiting to start", "running" => "Being made", "done" => (export.used_at ? "Downloaded" : export.usable? ? "Ready to download" : "Expired"), "failed" => export.message }.fetch(export.state) %>
         </span>

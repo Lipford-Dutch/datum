@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_064640) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_142813) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -209,6 +209,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_064640) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "owner_id"
+    t.datetime "removed_at"
     t.index ["email"], name: "index_members_on_email", unique: true
     t.index ["owner_id"], name: "index_members_on_owner_id"
   end
@@ -414,6 +415,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_064640) do
     t.string "message"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "kind", default: "files", null: false
     t.index ["member_id"], name: "index_workspace_exports_on_member_id"
     t.index ["token_digest"], name: "index_workspace_exports_on_token_digest", unique: true
   end

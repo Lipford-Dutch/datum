@@ -1,6 +1,6 @@
 require "test_helper"
 
-# The Webhooks screens (M11), for owners only: adding one (the secret shown
+# The Webhooks screens (M11), for owners and editors (#54): adding one (the secret shown
 # once), its deliveries with each attempt, switching it off and on, sending
 # a delivery again.
 class WebhooksControllerTest < ActionDispatch::IntegrationTest
@@ -61,14 +61,55 @@ class WebhooksControllerTest < ActionDispatch::IntegrationTest
     assert webhook.reload.switched_on?
   end
 
-  test "nobody but an owner reaches a webhook" do
+  test "viewers never reach a webhook" do
     webhook = create_webhook(@listener.url)
-    sign_in_as members(:editor)
+    sign_in_as members(:viewer)
     [ -> { get webhooks_path }, -> { get webhook_path(webhook) }, -> { patch webhook_path(webhook), params: { switch: "off" } },
-      -> { delete webhook_path(webhook) }, -> { post webhooks_path, params: { webhook: { url: "https://example.com" } } } ].each do |request|
+      -> { delete webhook_path(webhook) }, -> { post webhooks_path, params: { webhook: { url: "https://example.com" } } },
+      -> { post webhook_delivery_resend_path(webhook, 1) } ].each do |request|
       request.call
       assert_response :not_found
     end
     assert webhook.reload.switched_on?
+  end
+
+  test "editors manage webhooks, but only an owner allows private addresses (#54)" do
+    jobs = create_jobs_table
+    hidden = Page.add_table(created_by: members(:owner), title: "Payroll")
+    Sharing.new(members(:owner), hidden).restrict
+    owners = create_webhook(@listener.url, table_ids: [ jobs.table.id, hidden.id ])
+    sign_in_as members(:editor)
+
+    get webhooks_path
+    assert_response :success
+    assert_select "input[name='webhook[allow_private]']", 0
+    assert_match "Only an owner can allow them", response.body
+    assert_match "#{jobs.table.name} and 1 other table", response.body, "a table the editor may not see is not named"
+    assert_no_match "Payroll", response.body
+
+    perform_enqueued_jobs(at: Time.current) { Rows::Write.new(members(:owner)).create(jobs.table, jobs.name.key => "Shed") }
+    get webhook_path(owners)
+    assert_select ".delivery", 1
+    perform_enqueued_jobs { post webhook_delivery_resend_path(owners, Delivery.last) }
+    assert_redirected_to webhook_path(owners)
+    patch webhook_path(owners), params: { switch: "off" }
+    assert_not owners.reload.switched_on?
+    patch webhook_path(owners), params: { switch: "on" }
+    assert owners.reload.switched_on?, "an owner's private webhook keeps what the owner allowed"
+
+    resolving("hooks.example.com" => [ "93.184.216.34" ]) do
+      post webhooks_path, params: { webhook: { url: "https://hooks.example.com/a", events: Webhook::EVENTS, tables: "all", allow_private: "1" } }
+      assert_equal "Only an owner can let a webhook reach a private address", flash[:alert]
+      post webhooks_path, params: { webhook: { url: @listener.url, events: Webhook::EVENTS, tables: "all" } }
+      assert_match "private address", flash[:alert]
+      post webhooks_path, params: { webhook: { url: "https://hooks.example.com/a", events: Webhook::EVENTS, tables: "all" } }
+    end
+    mine = Webhook.last
+    assert_redirected_to webhook_path(mine)
+    assert_equal members(:editor), mine.created_by
+    assert_not mine.allow_private
+
+    delete webhook_path(owners)
+    assert_not Webhook.exists?(owners.id)
   end
 end

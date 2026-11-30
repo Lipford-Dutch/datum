@@ -18,7 +18,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   # Signed out, through a form's public link (M8): test/integration/public_form_test.rb.
   PUBLIC_FORM_CONTROLLERS = %w[ public/forms ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
-    members/reset_links accounts accounts/passwords rails/health
+    members/reset_links members/removals accounts accounts/passwords rails/health
     notifications notifications/bells notifications/readings workspaces
     accounts/agents accounts/agents/deactivations accounts/agents/tokens webhooks webhooks/resends
     pwa imports imports/starts imports/cancellations imports/reports exports exports/downloads searches demos ].freeze # M14: the manifest, service worker and offline page, the same for everyone (web_app_test.rb); M15: the sample workspace, owners only (demos_controller_test.rb)
@@ -99,13 +99,19 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
         elsif ROW_CONTROLLERS.include?(controller) then @jobs.roof
         else pages(:old_notes)
         end
+      if action == "trashes#destroy" # editors empty what they may (#54): done, then undone, so later routes keep their pages
+        Page.transaction(requires_new: true) do
+          request_route(verb, path, hidden, params: PARAMS.merge(parent_id: hidden.id))
+          assert_redirected_to trash_path
+          raise ActiveRecord::Rollback
+        end
+        next
+      end
       request_route(verb, path, hidden, params: PARAMS.merge(parent_id: hidden.id))
 
       if LISTINGS.include?(action) && !path.include?(":page_id")
         assert_response :success, "#{verb} #{path}"
         assert_no_match "Old notes", response.body.sub(/<title>.*<\/title>/, "") unless controller == "trashes"
-      elsif action == "trashes#destroy"
-        assert_response :not_found, "owners only"
       else
         assert_response :not_found, "#{verb} #{path}"
       end
