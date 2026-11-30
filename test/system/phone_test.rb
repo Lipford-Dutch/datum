@@ -26,6 +26,8 @@ class PhoneTest < ApplicationSystemTestCase
     Member.add_agent(owner: members(:owner), name: "Sync bot", role: "editor")
     webhook = create_webhook("http://127.0.0.1:9/hook")
     invite = Invite.create!(role: "editor", created_by: members(:owner), expires_at: 1.day.from_now)
+    rule = create_rule(@jobs.table, trigger: "created", action: "set_field", set_field: @jobs.status.key, set_value: "Done") # M12
+    Rules::Edit.new(members(:owner), @jobs.table).run_now(rule, @jobs.roof)
 
     visit new_session_path
     assert_phone_ready "sign in", ready: "h1"
@@ -49,6 +51,8 @@ class PhoneTest < ApplicationSystemTestCase
       "agents" => [ account_agents_path, "h1" ],
       "webhooks" => [ webhooks_path, "h1" ],
       "a webhook and its deliveries" => [ webhook_path(webhook), "h1" ],
+      "the rules" => [ page_rules_path(@jobs.table), "h1" ],
+      "a rule and its runs" => [ page_rule_path(@jobs.table, rule), ".rule-run" ],
       "the trash" => [ trash_path, "h1" ]
     }.each do |name, (path, ready)|
       desktop_size

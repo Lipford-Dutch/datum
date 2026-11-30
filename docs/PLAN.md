@@ -1841,7 +1841,8 @@ Rules that hold the design together:
   builder (`rule_builder_controller.js`) reads as "When … then …": it shows
   the parts for the trigger and action chosen and only the operators of the
   chosen field's type; without it every part shows and only the chosen ones
-  count. Viewers and anyone who may not edit the table get 404. A save
+  count. Both screens keep M14's phone rules (`test/system/phone_test.rb`).
+  Viewers and anyone who may not edit the table get 404. A save
   names the version its form was opened with (`Rule#version`, its
   `updated_at`, which runs and counters leave alone); an older one answers
   409 with the member's settings kept in the form, and saving again saves

@@ -28,3 +28,4 @@
 .rule__problem { color: var(--danger); }
 .rule-run--failed strong { color: var(--danger); }
 .rule-run--skipped strong, .rule-run--queued strong { color: var(--ink-muted); }
+.rule-run__line { margin: 0; }

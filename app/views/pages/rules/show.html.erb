@@ -50,11 +50,11 @@
       <% @runs.each do |run| %>
         <li class="list__item rule-run rule-run--<%= run.state %>" id="<%= dom_id(run) %>">
           <div class="list__main">
-            <span>
+            <p class="rule-run__line">
               <strong><%= rule_run_state(run) %></strong> ·
               <%= run.row ? link_to(run.row.name, page_path(run.row)) : "a row deleted since" %>
               <%= " · run now" if run.manual? %><%= " · #{run.depth} rules deep" if run.depth > 1 %>
-            </span>
+            </p>
             <% if run.message %><span class="label"><%= run.message %></span><% end %>
             <% if run.delivery %><span class="label">Delivery: <%= rule_delivery_state(run.delivery) %></span><% end %>
             <span class="muted label"><%= run.created_at.utc.strftime("%Y-%m-%d %H:%M:%S") %></span>
