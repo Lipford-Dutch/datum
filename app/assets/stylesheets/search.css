@@ -40,9 +40,12 @@
 .search-item__field { font-weight: 600; }
 .search-page__form { margin-top: var(--space-4); }
 
-/* A phone: the header has no room, so search is a link at the top of the sidebar. */
-.sidebar-search { display: none; }
-@media (max-width: 720px) {
+/* A phone (the 960px breakpoint, phone.css): the header has no room for the
+   box, so a button opens the search page; its results are tap sized. */
+.search-link { display: none; }
+@media (max-width: 960px) {
   .search-box { display: none; }
-  .sidebar-search { display: flex; }
+  .search-link { display: inline-flex; }
+  .search-item__link { min-height: 44px; align-items: center; }
+  .search-page__form .input { flex: 1 1 160px; max-width: none; }
 }

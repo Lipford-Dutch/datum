@@ -27,7 +27,7 @@
       <% end %>
     </div>
     <% if import.report.any? %>
-      <table class="import-report">
+      <div class="import-report__scroll"><table class="import-report">
         <caption class="label">Values not imported, left blank<% if import.refused_count > 20 %> (the first 20)<% end %></caption>
         <thead><tr><th scope="col">Line</th><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Why</th></tr></thead>
         <tbody>
@@ -35,7 +35,7 @@
             <tr><td><%= line %></td><td><%= field %></td><td><%= value.to_s.truncate(80) %></td><td><%= sentence %></td></tr>
           <% end %>
         </tbody>
-      </table>
+      </table></div>
     <% end %>
   </div>
 </turbo-frame>

@@ -17,11 +17,14 @@
   </div>
 <% end %>
 
-<%= form_with model: import, url: import_path(import), method: :patch, scope: :import, class: "import-preview section" do |form| %>
+<%# Text saves as it is typed (autosave), so a reload or a rotation keeps it;
+    a select or box submits the form, which draws the preview again. %>
+<%= form_with model: import, url: import_path(import), method: :patch, scope: :import, class: "import-preview section",
+      data: { controller: "autosave", autosave_status_value: "import-save-status", action: "change->autosave#redraw" } do |form| %>
   <div class="import-preview__settings">
     <div class="field">
       <%= form.label :name, "Name of the new table" %>
-      <%= form.text_field :name, value: import.name, class: "input", maxlength: Page::TITLE_MAXIMUM %>
+      <%= form.text_field :name, value: import.name, class: "input", maxlength: Page::TITLE_MAXIMUM, data: { action: "input->autosave#change" } %>
     </div>
     <div class="field">
       <%= form.label :header, "Header row" %>
@@ -44,7 +47,7 @@
             <th scope="col" class="import-preview__column">
               <div class="field">
                 <label for="<%= id %>_name">Field name</label>
-                <input type="text" id="<%= id %>_name" name="import[columns][<%= index %>][name]" value="<%= column["name"] %>" class="input" maxlength="<%= Field::NAME_MAXIMUM %>">
+                <input type="text" id="<%= id %>_name" name="import[columns][<%= index %>][name]" value="<%= column["name"] %>" class="input" maxlength="<%= Field::NAME_MAXIMUM %>" data-action="input->autosave#change">
               </div>
               <% if index == import.primary %>
                 <p class="hint">The primary field: text.</p>
@@ -65,11 +68,11 @@
                     <% if column["date_format"].blank? %><p class="hint">Every date here reads either way. Which is it?</p><% end %>
                   </div>
                 <% end %>
-                <div class="import-preview__skip">
-                  <input type="hidden" name="import[columns][<%= index %>][skip]" value="0">
+                <input type="hidden" name="import[columns][<%= index %>][skip]" value="0">
+                <label class="import-preview__skip checkbox-line" for="<%= id %>_skip">
                   <input type="checkbox" id="<%= id %>_skip" name="import[columns][<%= index %>][skip]" value="1" <%= "checked" if column["skip"] %>>
-                  <label for="<%= id %>_skip">Skip this column</label>
-                </div>
+                  Skip this column
+                </label>
               <% end %>
             </th>
           <% end %>
@@ -87,7 +90,10 @@
     </table>
   </div>
   <p class="hint">The first <%= pluralize(import.preview_rows.size, "row") %> below the header.</p>
-  <%= form.submit "Save choices", class: "button" %>
+  <div class="inline-form">
+    <%= form.submit "Save choices", class: "button" %>
+    <p id="import-save-status" class="hint" role="status"></p>
+  </div>
 <% end %>
 
 <div class="section inline-form">

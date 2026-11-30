@@ -34,12 +34,20 @@ class ImportsController < ApplicationController
     end
   end
 
+  # The preview's choices. Its text saves as it is typed (autosave, JSON),
+  # its selects and boxes submit the form and draw it again (HTML).
   def update
     @problems = @import.change(plain(params[:import]) || {})
-    redirect_to @import
+    respond_to do |format|
+      format.html { redirect_to @import }
+      format.json { render json: { problems: @problems } }
+    end
   rescue Import::Refused => refused
     @problems = [ refused.message ]
-    render :show, status: :unprocessable_entity
+    respond_to do |format|
+      format.html { render :show, status: :unprocessable_entity }
+      format.json { render json: { error: refused.message }, status: :unprocessable_entity }
+    end
   end
 
   private

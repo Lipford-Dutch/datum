@@ -10,3 +10,5 @@
   <% end %>
   <turbo-frame id="search_results" class="search-box__results" target="_top" data-action="keydown->search#keydown"></turbo-frame>
 </div>
+<%# A phone has no room in the header for the box: a button opens the search page. %>
+<%= link_to search_path, class: "icon-button search-link", aria: { label: "Search" }, title: "Search" do %><%= icon "search" %><% end %>

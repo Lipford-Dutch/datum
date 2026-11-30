@@ -1692,12 +1692,28 @@ Rules that hold the design together:
   for five of each group in a Turbo Frame; the arrow keys move from the box
   through the results, Escape closes them, `/` (when not typing elsewhere)
   and Ctrl/Cmd+K focus the box, Enter opens `/search`, which pages each group
-  ten at a time. On a phone (720px and under) the header has no room for it
-  (a second line pushed the page down), so a Search link heads the sidebar
-  and opens `/search`. `GET /api/v1/search` and the MCP `search` tool
+  ten at a time. On a phone (M14's 960px breakpoint) the header has no room
+  for the box (a second line pushed the page down), so a 44px Search button
+  there opens `/search`, whose input takes the focus. `GET /api/v1/search` and the MCP `search` tool
   (`Api::Search`, `docs/API.md`) call `Search#find` for the agent: one list
   in the API's shape, pages then rows, paged across both (`limit` at most
   50), or one group with `group`.
+- **M13 on a phone (M14's rules).** Every M13 screen keeps the phone rules
+  at 360 and 414 wide, portrait and landscape
+  (`test/system/import_export_search_phone_test.rb`): the search page and
+  its results, the import's upload, preview, progress and report, the
+  workspace export, and "Export this view to CSV" under a table's list of
+  rows, a board and a calendar. The preview works on a phone too, its
+  columns in a box that scrolls sideways on its own, so an import can be set
+  up anywhere; its text saves as it is typed (`autosave`) and its selects and
+  boxes send the form and draw it again, so nothing typed is lost to a
+  reload or a rotation. The report's table scrolls sideways in its own box.
+  M14's `Cache-Control: no-store` covers every M13 answer to a signed-in
+  member, downloads included (the view's CSV, the report, the workspace
+  archive and its waiting page): each downloads whole. A cut-off download is
+  fetched again from the start; the archive's link works once, and a
+  cut-off archive is removed (as above), so there is no resuming it: the
+  owner makes a new export.
 - **Agents and M13.** An agent searches through the API as its role and
   shares allow; the web's import, export and search read a session, never a
   token, so an agent reaches neither (a request with only a token is sent to

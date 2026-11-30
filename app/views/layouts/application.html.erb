@@ -37,7 +37,6 @@
           <%= turbo_stream_from Page::Broadcasts::TREE_STREAM %>
           <%= turbo_stream_from(*Page::Broadcasts.stream_for(Current.member)) %>
         <% end %>
-        <%= link_to "Search", search_path, class: "sidebar__link sidebar-search" if Current.member %>
         <turbo-frame id="sidebar_tree" src="<%= page_tree_path %>" target="_top">
           <p class="muted">Loading pages…</p>
         </turbo-frame>

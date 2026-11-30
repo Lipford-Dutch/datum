@@ -68,3 +68,30 @@ class ImportExportSearchShapesTest < ActionDispatch::IntegrationTest
     assert imports.all? { it.state == "queued" }
   end
 end
+
+# M14 meets M13: nothing a signed-in member is sent is kept by a browser or
+# a proxy, downloads included; each still downloads whole.
+class ImportExportSearchCachingTest < ActionDispatch::IntegrationTest
+  test "the view's CSV, the import report, the workspace archive and its waiting page are no-store, and download whole" do
+    jobs = create_jobs_table
+    sign_in_as members(:owner)
+    get page_view_export_path(jobs.table, jobs.table.default_view)
+    assert_includes response.headers["Cache-Control"], "no-store"
+    assert_equal 3, response.body.lines.size
+
+    import = import_now("Name,Price\nRoof,lots\n", choices: { "columns" => { "1" => { "type" => "number" } } })
+    get import_report_path(import, format: :csv)
+    assert_includes response.headers["Cache-Control"], "no-store"
+    assert_includes response.body, "Price is not a number"
+
+    post exports_path
+    path = flash[:link].delete_prefix("http://www.example.com")
+    get path
+    assert_includes response.headers["Cache-Control"], "no-store", "the waiting page"
+    perform_enqueued_jobs(only: WorkspaceExportJob)
+    get path
+    assert_includes response.headers["Cache-Control"], "no-store", "the one-time archive"
+    assert_equal response.headers["Content-Length"].to_i, response.body.bytesize
+    assert_nil response.headers["ETag"], "nothing to revalidate against"
+  end
+end
