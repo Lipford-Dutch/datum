@@ -87,6 +87,16 @@ class ChoiceColorsIntegrationTest < ActionDispatch::IntegrationTest
     assert_select ".search-item__snippet .chip.chip--option.chip--pink", text: "Rush"
   end
 
+  test "a row opened by a public link shows its select values as chips, styled" do
+    sign_in_as members(:editor)
+    post page_public_link_path(@jobs.table)
+    token = Rack::Utils.parse_query(URI(flash[:link]).query).fetch("token")
+    sign_out
+    get public_page_path(@jobs.fence, token: token)
+    assert_select ".row-value__chips .chip.chip--option.chip--red", text: "Done"
+    assert_select "link[rel=stylesheet][href*='/grid']"
+  end
+
   test "a CSV export holds choice names, never colors" do
     sign_in_as members(:viewer)
     get page_view_export_path(@jobs.table, @jobs.table.default_view)
