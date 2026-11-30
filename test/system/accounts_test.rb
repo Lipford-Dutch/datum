@@ -71,17 +71,4 @@ class AccountsTest < ApplicationSystemTestCase
     assert_text "Welcome to datum, Nina New"
     assert_no_link "Members"
   end
-
-  test "the members page works at 360px without sideways scroll" do
-    sign_in_as members(:owner)
-    page.current_window.resize_to(360, 740)
-    visit members_path
-
-    assert_selector "h1", text: "Members"
-    assert_no_sideways_scroll
-    visit account_path
-    assert_no_sideways_scroll
-  ensure
-    page.current_window.resize_to(1280, 800)
-  end
 end

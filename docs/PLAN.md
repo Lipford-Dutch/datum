@@ -1437,9 +1437,34 @@ Rules that hold the design together:
 - **A row opens full screen** on a phone, as its own page (the board's and
   calendar's side panel too), so the back gesture comes back to the view.
   The row page's form, its inputs and its save through `Rows::Write` are
-  M4's, unchanged; inputs say the keyboard they want (`inputmode`, `type`).
-  A form may autofill the sender's email, phone and URL (`autocomplete`);
-  a row page never does, since its values are about someone else.
+  M4's; inputs say the keyboard they want (`inputmode`, `type`). Numbers,
+  currencies and percents take the text keyboard (`inputmode="text"`):
+  iOS's decimal keypad has no minus key and these fields can be negative,
+  and `type="number"` would drop text it cannot read, silently. A form may
+  autofill the sender's email, phone and URL (`autocomplete`); a row page
+  never does, since its values are about someone else. A refused value is
+  said beside its field (`aria-invalid`, `aria-describedby`), which gets the
+  focus, every typed value is kept, and files are uploaded before the form
+  is sent (Active Storage's direct upload, editors only, as M2 set), so a
+  refusal elsewhere keeps them. A link field is searched and picked as in
+  the grid (`link_picker_controller.js`, the same `link_rows` endpoint and
+  access check; a sheet on a phone); a member who may not view the other
+  table gets M6's marker and no search.
+- **Nothing typed is lost across the breakpoint.** When the width crosses
+  it, an open cell edit is saved first (`Grid#settle`) and the switch waits
+  for the answer; refused, the grid stays and the cell says why. A row open
+  in the grid's, board's or calendar's side panel opens as its page, with
+  the text typed in it and not saved carried there (`carry.js`, this tab's
+  `sessionStorage`; chosen files cannot be carried, and the page says so).
+- **The list keeps its place.** Its scroll is kept per history entry
+  (Turbo's restoration id, `sessionStorage`), so a row opened and the back
+  gesture land where the member was; its first read is the block there.
+- **Signed out means gone, on a shared phone too.** Everything sent to a
+  signed-in member is `Cache-Control: no-store` (`Authentication`), Turbo
+  keeps no snapshot of a member's page (`turbo-cache-control: no-cache`;
+  going back always asks the server), and signing out is a whole page load,
+  so nothing of the document survives it. Public links, public forms and
+  the web app's files cache as before.
 - **Building is a desktop job.** On a phone the table's field list, adding,
   renaming and arranging views, a form's settings, and the board's and
   calendar's layout settings are hidden (`.desktop-only`, and the layout
@@ -1450,11 +1475,16 @@ Rules that hold the design together:
   and "Open · 1 of 3" between them, besides M7's swipe; a card moves by its
   "…" menu ("Move to" each column), shown without hover. **The calendar**
   below the breakpoint is M7's list by day, under the month as a strip:
-  each day with rows is a button that goes to it in the list.
+  each day with rows is a button that goes to it in the list. The list
+  reads one page (500 rows, earliest first) and the next as its end comes
+  into view ("Show later days"), drawing only days whose rows are all read;
+  a day shows 3 entries and "+N more", which opens the day, read from the
+  server 50 at a time (`calendar.json`'s `limit`, under its page of 500;
+  the desktop's day list reads the same way).
 - **The sidebar** on a phone holds the focus while open: the header's other
   controls and the page are `inert`, and Tab goes round the button and the
-  sidebar. It closes on Escape, the button, choosing a page and the back
-  gesture. Opening it pushes a history entry; the back gesture takes it away
+  sidebar. It closes on Escape, the button, a tap beside it, choosing a
+  page and the back gesture. Opening it pushes a history entry; the back gesture takes it away
   through `history_guard.js`, imported before Turbo so its `popstate`
   listener runs first and stops the event (Turbo 8.0 would otherwise render
   the page again from its cache), and a page chosen replaces it
@@ -1487,8 +1517,9 @@ Rules that hold the design together:
   and `prefers-reduced-motion` turns off transitions and smooth scrolling.
   A value worked out to an error says its sentence beside the cell on a
   second tap or on Enter, the tooltip's equivalent without a pointer.
-  `test/system/phone_test.rb` measures all of this on every main screen at
-  360×640, 640×360, 414×896 and 896×414.
+  `test/system/phone_test.rb` measures all of this (tap targets wide as
+  well as tall) on every main screen, M11's agents and webhooks included,
+  at 360×640, 640×360, 414×896 and 896×414.
 
 ### Formula language (v1)
 
