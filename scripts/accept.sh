@@ -761,8 +761,16 @@ jar="$owner_jar"
 # Status through the API, and the change log names the rule; a rule that
 # notifies the owner reaches their notifications; and two rules that set
 # each other off stop at the depth limit with an error on the rule.
+# Sign-ins are limited to 10 in 3 minutes from one address, which the checks
+# above use up: an owner's session from them is reused when there is one.
 jar="$scratch/m12-owner.txt"
-expect "$(sign_in "$email" "$password")" "302 $base/" "the owner signs in for rules"
+[ ! -f "$scratch/m11-owner.txt" ] || cp "$scratch/m11-owner.txt" "$jar"
+if [ "$(request GET /members)" = "200 " ]; then
+  echo "ok: the owner's session carries on for rules"
+else
+  signed="$(sign_in "$email" "$password")"
+  case "$signed" in "302 $base/session/new"*) fail "the owner could not sign in for rules" ;; "302 $base/"*) echo "ok: the owner signs in for rules" ;; *) fail "signing in for rules: got \"$signed\"" ;; esac
+fi
 request GET / >/dev/null
 csrf="$(meta_token)"
 created="$(request POST /tables -H "X-CSRF-Token: $csrf")"
