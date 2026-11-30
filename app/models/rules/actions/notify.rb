@@ -19,7 +19,7 @@ class Rules::Actions::Notify
     access = Access.new(member)
     return [ "skipped", "Not run: #{member.label} may not view this row." ] unless access.allow?(:view, @row)
 
-    Notifier.new(nil).rule_message(member, page: @row, message: Rules::Message.new(@rule).render(@row, access))
+    Notifier.new(nil).rule_message(member, page: @row, message: Rules::Message.new(@rule).render(@row, access), run: @run)
     [ "ran", "Notified #{member.label}." ]
   end
 

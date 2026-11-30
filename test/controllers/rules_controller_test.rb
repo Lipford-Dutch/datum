@@ -34,7 +34,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     get page_rule_path(@table, rule)
     assert_select ".rule-run--ran", text: /Ran · Roof.*Set Paid to Yes\./m
     get page_activity_path(@jobs.roof)
-    assert_includes response.body, "Rule: #{rule.name} ticked Paid"
+    assert_includes response.body, "Rule: #{rule.label} ticked Paid"
   end
 
   test "a refused rule shows the form again with what was typed and the sentence" do
@@ -146,5 +146,17 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     patch page_rule_path(@table, rule), params: { rule: paid_when_done.merge(version: css_select("input[name='rule[version]']").first["value"], name: "Mine") }
     assert_redirected_to page_rule_path(@table, rule)
     assert_equal [ "Mine", true ], [ rule.reload.name, rule.enabled? ]
+  end
+
+  test "settings of the wrong shape are 422 with a sentence, never a 500" do
+    rule = create_rule(@table, paid_when_done, member: members(:editor))
+    [ ->(body) { post page_rules_path(@table), params: body }, ->(body) { patch page_rule_path(@table, rule), params: body } ].each do |send_it|
+      [ "rule=abc", "rule[]=x", "rule[trigger][]=created&rule[action]=set_field" ].each do |body|
+        send_it.call(body)
+        assert_response :unprocessable_entity, body
+        assert_select ".flash--alert li"
+      end
+    end
+    assert_equal 1, Rule.count
   end
 end

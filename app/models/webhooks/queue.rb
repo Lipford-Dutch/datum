@@ -68,7 +68,7 @@ class Webhooks::Queue
     def actor(json)
       return json.member(@member) if @member
       return { "kind" => "form", "name" => @form.name } if @form
-      return { "kind" => "rule", "id" => @rule.id, "name" => @rule.name } if @rule
+      return { "kind" => "rule", "id" => @rule.id, "name" => @rule.label(access: json.access) } if @rule
 
       nil
     end

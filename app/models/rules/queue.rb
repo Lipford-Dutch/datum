@@ -45,7 +45,8 @@ class Rules::Queue
     end
 
     def too_deep(rule, row_ids, depth, by)
-      message = "Stopped: #{by ? "the rule #{by.name}" : "a rule"} set this rule off in a chain of rules " \
+      # Kept as written, so it names the other rule only by a name a member typed.
+      message = "Stopped: #{by&.name.present? ? "the rule #{by.name}" : "another rule"} set this rule off in a chain of rules " \
         "setting each other off, #{depth} deep. Rules stop at #{Rule::MAX_DEPTH} so they cannot run forever."
       insert(rule, row_ids, depth: depth, state: "failed", message: message)
       rule.failed!(message)

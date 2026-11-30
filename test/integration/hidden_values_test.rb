@@ -255,6 +255,12 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
     # The owner's rule watches Lead (it reads Customers) and puts hidden values in its message.
     rule = create_rule(@shop.jobs, name: "Lead found", trigger: "changed", watch_field: @lead.key, op: "contains", value: "555 0100",
       action: "notify", notify: "member:#{members(:editor).id}", message: "{Name}: {Lead} {Customer phone} {Customer}")
+    # Two with no name: each is named, wherever it is shown, by its sentence built for the reader.
+    note = add_field(@shop.jobs, "Note", "text")
+    unnamed = [ { action: "set_field", set_field: note.key, set_value: "vip" }, { action: "notify", notify: "member:#{members(:editor).id}", message: "" } ].map do
+      create_rule(@shop.jobs, trigger: "changed", watch_field: @lead.key, op: "contains", value: "555 0100", **it)
+    end
+    assert_equal [ "", "" ], unnamed.map { it.reload.name }, "no name is stored for a rule saved without one"
     resolving("hooks.example.test" => [ "93.184.216.34" ]) do
       post page_rules_path(@shop.jobs), params: { rule: { trigger: "created", action: "webhook", url: "http://hooks.example.test/x" } }
       assert_response :redirect, "the editor's webhook rule"
@@ -270,6 +276,7 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
       perform_enqueued_jobs(only: RunRulesJob)
       perform_enqueued_jobs(only: RunRulesJob)
       assert_equal "ran", RuleRun.where(rule_id: rule.id, row_id: shed.id).sole.state
+      @shed = shed
     end
     webhook_rule = Rule.find_by!(action: "webhook")
 
@@ -277,6 +284,9 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
       "the rules" => -> { get page_rules_path(@shop.jobs) },
       "the rule" => -> { get page_rule_path(@shop.jobs, rule) },
       "the webhook rule" => -> { get page_rule_path(@shop.jobs, webhook_rule) },
+      "an unnamed rule and its runs" => -> { get page_rule_path(@shop.jobs, unnamed.first) },
+      "the other unnamed rule" => -> { get page_rule_path(@shop.jobs, unnamed.last) },
+      "the row's activity, naming the rule that changed it" => -> { get page_activity_path(@shed) },
       "the notifications" => -> { get notifications_path },
       "run now" => -> { post page_rule_runs_path(@shop.jobs, rule), params: { row: "Deck" } },
       "the rule after run now" => -> { get page_rule_path(@shop.jobs, rule) }
@@ -290,6 +300,10 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
     assert_equal "Deck: 1 value you cannot see 1 value you cannot see 1 row you cannot see", note.message
     get page_rule_path(@shop.jobs, rule)
     assert_includes response.body, "When Lead comes to contain a value you cannot see, notify Eddie Editor"
+    get page_activity_path(@shed)
+    assert_includes response.body, "Rule: When Lead comes to contain a value you cannot see, set Note to vip set Note to vip"
+    assert_includes Notification.where(member: members(:editor), kind: "rule").pluck(:message),
+      "When Lead comes to contain a value you cannot see, notify Eddie Editor: Shed"
     payload = Delivery.where(url: "http://hooks.example.test/x").last.payload.to_json
     HIDDEN.each { |hidden| assert_not_includes payload, hidden, "the editor's webhook rule sends #{hidden}" }
   end

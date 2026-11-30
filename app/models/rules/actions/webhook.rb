@@ -21,9 +21,18 @@ class Rules::Actions::Webhook
     allow_private = settings["allow_private"] == true
     uri, = Webhooks::Address.check(url, allow_private: allow_private)
     access = Access.new(@rule.created_by)
-    raise Rules::Runner::Failed, "#{@rule.created_by.label}, who made this rule, may no longer view this row." unless access.allow?(:view, @row)
 
-    delivery = Delivery.send_once(url: url, secret: @rule.signing_secret, event: EVENT, payload: payload(access), allow_private: allow_private)
+    # Once per run: the delivery and the run's link to it are written together,
+    # so a run done again after a crash finds it and sends nothing more.
+    if (sent = RuleRun.where(id: @run.id).pick(:delivery_id))
+      @run.delivery_id = sent
+      return [ "ran", "Queued a delivery to #{uri.host}." ]
+    end
+
+    delivery = Delivery.transaction do
+      Delivery.send_once(url: url, secret: @rule.signing_secret, event: EVENT, payload: payload(access), allow_private: allow_private)
+        .tap { RuleRun.where(id: @run.id).update_all(delivery_id: it.id) }
+    end
     @run.delivery_id = delivery.id
     [ "ran", "Queued a delivery to #{uri.host}." ]
   rescue Webhooks::Address::Refused => refused
@@ -40,7 +49,7 @@ class Rules::Actions::Webhook
 
     def payload(access)
       table = @rule.table
-      { "event" => EVENT, "rule" => { "id" => @rule.id, "name" => @rule.name },
+      { "event" => EVENT, "rule" => { "id" => @rule.id, "name" => @rule.label(access: access) },
         "table" => { "id" => table.id, "title" => table.title },
         "row" => Api::Json.new(access).row(@row, table.fields.to_a) }
     end

@@ -18,13 +18,15 @@ class Pages::RulesController < ApplicationController
     @given = {}
   end
 
+  SHAPE = "A rule is sent as its settings: rule[trigger], rule[action] and the rest.".freeze
+
   def create
-    result = edit.create(given)
+    result = given ? edit.create(given) : Rules::Edit::Result.new(rule: nil, problems: [ SHAPE ])
     if result.ok?
       redirect_to page_rule_path(@table, result.rule), notice: "The rule is on.", flash: secret_flash(result)
     else
       @rules = Rule.where(table_id: @table.id).includes(:created_by).order(:id).limit(Rules::Edit::MAXIMUM).to_a
-      @given = given
+      @given = given || {}
       @problems = result.problems
       render :index, status: :unprocessable_entity
     end
@@ -36,12 +38,12 @@ class Pages::RulesController < ApplicationController
   end
 
   def update
-    result = edit.update(@rule, given)
+    result = given ? edit.update(@rule, given) : Rules::Edit::Result.new(rule: @rule, problems: [ SHAPE ])
     if result.ok?
       redirect_to page_rule_path(@table, @rule), notice: "The rule is saved and on.", flash: secret_flash(result)
     else
       @runs = @rule.runs.includes(:row, :delivery).order(id: :desc).limit(RuleRun::SHOWN).to_a
-      @given = given.merge("version" => @rule.reload.version) # saving again saves over theirs, knowingly
+      @given = (given || {}).merge("version" => @rule.reload.version) # saving again saves over theirs, knowingly
       @problems = result.problems
       render :show, status: result.conflict ? :conflict : :unprocessable_entity
     end
@@ -49,7 +51,7 @@ class Pages::RulesController < ApplicationController
 
   def destroy
     edit.destroy(@rule)
-    redirect_to page_rules_path(@table), notice: "The rule #{@rule.name} is deleted."
+    redirect_to page_rules_path(@table), notice: "The rule #{@rule.label(access: access)} is deleted."
   end
 
   private
@@ -63,7 +65,14 @@ class Pages::RulesController < ApplicationController
 
     def edit = Rules::Edit.new(Current.member, @table)
 
-    def given = params.fetch(:rule, {}).permit(*SETTINGS).to_h
+    # The rule's settings as text, or nil when rule is not a set of settings
+    # (rule=abc, rule[]=x); a setting sent as a list or an object is left out.
+    def given
+      return @given_settings if defined?(@given_settings)
+
+      rule = params[:rule]
+      @given_settings = rule.is_a?(ActionController::Parameters) ? rule.permit(*SETTINGS).to_h : nil
+    end
 
     # A webhook rule's secret, shown once.
     def secret_flash(result)

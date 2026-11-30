@@ -1,10 +1,11 @@
-<% content_for :title, "#{@rule.name} · Rules · datum" %>
+<% label = @rule.label(access: access) %>
+<% content_for :title, "#{label} · Rules · datum" %>
 <% content_for :head, stylesheet_link_tag("rules", "data-turbo-track": "reload") %>
 
 <p><%= link_to @table.name, page_path(@table) %> · <%= link_to "Rules", page_rules_path(@table) %></p>
-<h1 class="page-title"><%= @rule.name %></h1>
+<h1 class="page-title"><%= label %></h1>
 <% sentence = @rule.sentence(access: access) %>
-<% if sentence != @rule.name %><p class="rule__sentence"><%= sentence %>.</p><% end %>
+<% if @rule.name.present? %><p class="rule__sentence"><%= sentence %>.</p><% end %>
 <p class="muted label">Made by <%= @rule.created_by.label %> · <%= rule_counts(@rule) %></p>
 
 <%= render "shared/copy_link" %>
@@ -22,7 +23,7 @@
     <%= button_to "Switch on", page_rule_switch_path(@table, @rule), method: :patch, params: { switch: "on" }, class: "button button--primary" %>
   <% end %>
   <%= button_to "Delete", page_rule_path(@table, @rule), method: :delete, class: "button button--danger",
-        form: { data: { turbo_confirm: "Delete the rule #{@rule.name}? Its runs go with it." } } %>
+        form: { data: { turbo_confirm: "Delete the rule #{label}? Its runs go with it." } } %>
 </div>
 
 <section class="section" aria-labelledby="run-now-heading">

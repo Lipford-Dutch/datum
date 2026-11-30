@@ -13,6 +13,16 @@ class Rules::Fire
   def initialize(depth: 0, by: nil)
     @depth = depth
     @by = by
+    @batch = nil
+  end
+
+  # For a batch of writes (a paste, Rows::Write#deferring_linked): each
+  # table's rules are read once for all of them, not once a row.
+  def batch
+    @batch = {}
+    yield
+  ensure
+    @batch = nil
   end
 
   # event: :created or :changed. before: { row id => values before the write }
@@ -20,7 +30,7 @@ class Rules::Fire
   def rows(event, table, rows, before: {})
     return if rows.empty? || !event.in?(%i[created changed])
 
-    rules = Rule.uncached { Rule.switched_on.where(table_id: table.id).where.not(trigger: "date").order(:id).to_a }
+    rules = rules_of(table)
     return if rules.empty?
 
     after = rows.to_h { [ it.id, it.values ] }
@@ -33,6 +43,14 @@ class Rules::Fire
   end
 
   private
+    # The table's rules that a write can set off: read for each write (a
+    # chunk of added rows is one), or once for a batch, so a table with no
+    # rules costs one small query a write or a batch.
+    def rules_of(table)
+      read = -> { Rule.uncached { Rule.switched_on.where(table_id: table.id).where.not(trigger: "date").order(:id).to_a } }
+      @batch ? (@batch[table.id] ||= read.call) : read.call
+    end
+
     def fired(rule, event, after, before)
       case rule.trigger
       when "created" then event == :created ? after.keys : []

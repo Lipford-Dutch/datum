@@ -40,7 +40,7 @@ class Rule < ApplicationRecord
   attribute :trigger_settings, :json, default: -> { {} }
   attribute :action_settings, :json, default: -> { {} }
 
-  validates :name, presence: true, length: { maximum: NAME_MAXIMUM }
+  validates :name, length: { maximum: NAME_MAXIMUM }
   validates :trigger, inclusion: { in: TRIGGERS }
   validates :action, inclusion: { in: ACTIONS }
 
@@ -80,15 +80,33 @@ class Rule < ApplicationRecord
   # In plain words; for a reader (access), without values they may not see.
   def sentence(access: nil) = Rules::Sentence.new(self, access: access).to_s
 
+  # What the rule is called wherever it is named (its screens, the change
+  # log, a notification, a webhook's payload): the name a member typed, in
+  # their own words, or else the sentence built for the reader (access), so
+  # a value they may not see is never in it. A name is never made from the
+  # settings and stored.
+  def label(access: nil) = name.presence || sentence(access: access)
+
   # What stops it from running as it is, as sentences: what switching it on
   # again would refuse (the thing that broke it is still broken).
   def problems_now
     problems = []
     problems << "#{created_by.label}, who made this rule, is deactivated. Save the rule's settings to make it yours." unless created_by.active?
     problems << "A field this rule names was deleted. Change the rule to choose another." if (field_keys - fields_by_key.keys).any?
-    notified = action == "notify" && action_settings["member"] && Member.find_by(id: action_settings["member"])
-    problems << "#{notified.label}, whom it notifies, is deactivated. Choose another member." if notified && !notified.active?
+    Member.where(id: member_ids - [ created_by_id ]).reject(&:active?).each do |gone|
+      problems << "#{gone.label}, whom it names, is deactivated. Choose another member."
+    end
     problems + value_problems
+  end
+
+  # Every member it names: who made it, whom it notifies, and a person it
+  # sets a person field to or compares one with.
+  def member_ids
+    ids = [ created_by_id ]
+    ids << action_settings["member"] if action == "notify"
+    ids << action_settings["value"] if action == "set_field" && action_field&.type == "person"
+    ids += Array(trigger_settings["value"]) if trigger == "changed" && trigger_field&.type == "person"
+    ids.compact.select { it.is_a?(Integer) }.uniq
   end
 
   # The version of its settings, as the rule form names it: updated_at to the
@@ -110,15 +128,19 @@ class Rule < ApplicationRecord
 
   # After a chain stopped, or a condition that could not be checked: counted, the sentence kept, and
   # past FAILURES_TO_STOP in a row the rule is switched off, saying why.
-  def failed!(message)
+  # was_ran: a run counted as ran when its delivery was queued, now failed.
+  def failed!(message, was_ran: false)
     message = message.to_s.truncate(250)
     self.class.where(id: id).update_all([ "failures_count = failures_count + 1, failures_in_a_row = failures_in_a_row + 1, " \
-      "last_error = ?, last_run_at = ?", message, Time.current ])
+      "runs_count = runs_count - ?, last_error = ?, last_run_at = ?", was_ran ? 1 : 0, message, Time.current ])
     reload
     return unless enabled? && failures_in_a_row >= FAILURES_TO_STOP
 
     switch_off!("Switched off: it failed #{FAILURES_TO_STOP} times in a row. The last: #{message}")
   end
+
+  # A webhook run's delivery arrived: the failures in a row start again.
+  def delivered! = self.class.where(id: id).update_all(failures_in_a_row: 0, last_error: nil)
 
   def skipped!(count = 1)
     self.class.where(id: id).update_all([ "skipped_count = skipped_count + ?", count ])

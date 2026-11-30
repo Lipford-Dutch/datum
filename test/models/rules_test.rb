@@ -86,7 +86,7 @@ class RulesTest < ActiveSupport::TestCase
     change = Change.where(page_id: @jobs.roof.id, field_key: @paid.key).sole
     assert_nil change.member_id
     assert_equal rule.id, change.rule_id
-    assert_equal "Rule: #{rule.name} ticked Paid", Activity::Sentences.new(Page.find(@jobs.roof.id), [ change ]).for(change)
+    assert_equal "Rule: #{rule.label} ticked Paid", Activity::Sentences.new(Page.find(@jobs.roof.id), [ change ]).for(change)
     rule.destroy!
     assert_equal "Rule: a deleted rule ticked Paid", Activity::Sentences.new(Page.find(@jobs.roof.id), [ change.reload ]).for(change)
   end

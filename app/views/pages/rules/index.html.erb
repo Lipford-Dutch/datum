@@ -4,6 +4,7 @@
 <p><%= link_to @table.name, page_path(@table) %></p>
 <h1 class="page-title">Rules</h1>
 <p class="muted">A rule does one thing when a row is added, a field changes to a value, or a date arrives: it sets a field, notifies a member or calls a webhook. Anything larger can leave through a webhook.</p>
+<p class="hint">A rule acts with the access of the member who made it or last saved it. Its action runs at least once: after a crash a run may be done again, but each run notifies or sends its webhook only once. A date rule does not fire for dates already past when it is made, nor for dates that pass while its table is in the trash.</p>
 
 <section class="section" aria-labelledby="rules-heading">
   <h2 id="rules-heading" class="section__title"><%= pluralize(@rules.size, "rule") %></h2>

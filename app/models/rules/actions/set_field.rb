@@ -22,7 +22,7 @@ class Rules::Actions::SetField
     return [ "ran", "#{field.name} was already #{shown.presence || "empty"}, so nothing changed." ] unless result.changed.key?(field.key)
 
     [ "ran", value.nil? ? "Cleared #{field.name}." : "Set #{field.name} to #{shown}." ]
-  rescue Access::Denied
-    raise Rules::Runner::Failed, "#{@rule.created_by.label}, who made this rule, may no longer change #{@rule.table.name}."
+  rescue Access::Denied # the maker lost access since the batch began
+    raise Rules::Runner::Failed, Rules::Runner.maker_gone(@rule)
   end
 end

@@ -34,7 +34,7 @@ class Activity::Sentences
   end
 
   def for(change)
-    actor = self.class.actor_name(change)
+    actor = self.class.actor_name(change, access: @access)
     return import_sentence(actor, change) if change.import_id
 
     @page.table? ? definition_sentence(actor, change) : value_sentence(actor, change)
@@ -44,12 +44,13 @@ class Activity::Sentences
   # A member reads by name (deactivated or not), an agent marked as one with
   # its owner's name (M11: "Sync bot (agent of Sam)"); a public form as "Public
   # form: Job requests" (by its view's name now, or "a deleted form"); a
-  # rule as "Rule: Paid when done" (M12; by its name now, or "a deleted
-  # rule"); a change with none reads "Someone".
-  def self.actor_name(change)
+  # rule as "Rule: Paid when done" (M12; by its name now, or for a rule with
+  # none its sentence built for the reader, access; or "a deleted rule"); a
+  # change with none reads "Someone".
+  def self.actor_name(change, access: nil)
     return change.member.label if change.member
     return "Public form: #{change.form&.name || "a deleted form"}" if change.form_id
-    return "Rule: #{change.rule&.name || "a deleted rule"}" if change.rule_id
+    return "Rule: #{change.rule&.label(access: access) || "a deleted rule"}" if change.rule_id
 
     "Someone"
   end

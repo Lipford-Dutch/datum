@@ -569,9 +569,10 @@ Rules that hold the design together:
   `Notifier::Delivery.deliver` is the one marked hook every committed
   notification passes through, where a later milestone adds delivery.
 - **Rules (M12) reuse it**: the "notify a member" action calls
-  `Notifier.new(nil).rule_message(member, page: row, message: text)`, which
-  makes a `rule` notification with the message (500 characters at most)
-  under the same checks, so the member sees it in the bell and the list.
+  `Notifier.new(nil).rule_message(member, page: row, message: text, run:)`,
+  which makes a `rule` notification with the message (500 characters at
+  most) under the same checks, so the member sees it in the bell and the
+  list; once per run, collapsing only with the same rule's (see Rules).
 - **Phone.** The panel and the bell work at 360px; the header wraps onto a
   second line there when an owner's links and the bell do not fit on one.
 
@@ -1728,7 +1729,8 @@ Rules that hold the design together:
 
 ### Rules (settled in M12)
 
-- **A rule** (`Rule`, `rules`) belongs to a table: a name, `enabled` and
+- **A rule** (`Rule`, `rules`) belongs to a table: a name (only what a
+  member typed; none otherwise), `enabled` and
   `disabled_reason`, `created_by` (its maker), `trigger` and
   `trigger_settings`, `action` and `action_settings` (JSON), a sealed
   `secret_ciphertext` for a webhook, `runs_per_hour`, `watch_from` (dates),
@@ -1761,7 +1763,10 @@ Rules that hold the design together:
     After each check `watch_from` moves to the start of today, so the next
     check looks at today onward: a date set to a day already gone never
     fires, a rule made or switched on does not fire for every past date, and
-    days missed while datum was down are still checked. Days are in the
+    days missed while datum was down are still checked; a rule made today
+    does not fire for dates already past. A table in the trash fires
+    nothing, and a date that passes while it is there is not fired when it
+    is restored (the window has moved on). Days are in the
     workspace's zone, read from `Datum.time_zone`, the one place formulas
     read it, so a rule follows it when it becomes a workspace setting; a
     date with a time counts on its day there.
@@ -1775,13 +1780,25 @@ Rules that hold the design together:
     filled in for the recipient through `Computed::Reading` (a value from a
     table they may not view reads "1 value you cannot see"). A recipient
     who may not view the row, or is deactivated, is not notified: the run is
-    skipped and says why. With no message, the rule's name and the row's.
+    skipped and says why. With no message, the rule (as the recipient may
+    read it) and the row. A rule's notification names its rule and run
+    (`notifications.rule_id`, `rule_run_id`, unique): it collapses only with
+    an unread one from the same rule about the same row, so two rules about
+    one row stay two notifications, and a run notifies once however often it
+    is done.
   - *Call a webhook*: `Delivery.send_once` (M11) with event `rule.fired`,
     the rule, the table and the row read with the maker's access (as a
     webhook's with its owner's). The rule has its own secret, made by datum
     and shown once; the address is checked when saved, when it runs and
-    before each send; only an owner may allow private addresses for a rule.
-    The run names its delivery, and the rule screen shows its state.
+    before each send. Allowing private addresses is an owner's act for one
+    URL: anyone else may change the rule's other parts and keep it, but a
+    save by a non-owner that changes the URL drops it (so a private URL is
+    refused) and one that asks for it is refused. The run names its
+    delivery, written with it in one transaction, so a run done again sends
+    nothing more; the rule screen shows the delivery's state. A queued
+    delivery is not yet a success: once delivered, the rule's failures in a
+    row start again; once given up (a day of failed tries), the run fails
+    with the sentence and counts toward the switch-off.
 - **Running.** `Rules::Fire` is called by `Rows::Write` beside the
   webhooks, inside the write's transaction, once its values are final; it
   never stops the write (a condition that cannot be checked is a failure on
@@ -1789,7 +1806,8 @@ Rules that hold the design together:
   depth, state, message, delivery) in that transaction, 500 a statement,
   and after commit the rule's one drain job (`RunRulesJob`, holding
   `rules.drain_queued_at` like a webhook's drain) runs them oldest first,
-  100 claimed at a time with their own claim token, each on its own; it gives
+  100 claimed at a time with their own claim token, each on its own (the
+  maker's authority asked once a batch, below); it gives
   its thread back after 30 s and comes back. A minute's sweep takes back
   runs left running 5 minutes, starts drains with queued runs and removes
   finished runs after 30 days. 5,000 rows added with a rule on create queue
@@ -1799,20 +1817,39 @@ Rules that hold the design together:
   created" fires for imported rows like any other: a 10,000-row import with
   such a rule queues 10,000 runs (the default rate lets every one run) and
   one job, and the import's own time is unchanged in kind. A rule's write is
-  indexed for search like any write, by the write path.
+  indexed for search like any write, by the write path. A write reads its
+  table's rules once (`Rules::Fire`; a chunk of added rows is one write),
+  and a paste once for all its rows (`Rows::Write#deferring_linked`), so a
+  table with no rules costs one small query a write or a paste. Measured
+  here (medians of five, load about 4): 2,000 rows added through
+  `Rows::Batch` take 0.58 s and a 500-row paste 2.59 s, against 0.59 s and
+  2.55 s with the hook cut out.
+  - *At least once.* A run taken back after its process ended is done
+    again. Setting a field twice is the same; a notification and a webhook
+    delivery are made once per run (above); nothing else is sent.
 - **The rule actor.** A rule writes as itself: `Rows::Write.new(nil, rule:,
   depth:)`. The change log names it (`changes.rule_id`; the check
   constraint `changes_have_an_actor` takes it; no foreign key, so a deleted
   rule reads "Rule: a deleted rule"), `Activity::Sentences.actor_name` says
   "Rule: <name>", its live signal's `by` is null, a webhook's `by` is
   `{ kind: "rule", id, name }`, and its notifications have no actor.
+  - *Its name.* A rule is named wherever it appears (its screens, the change
+    log, a notification, a payload, a warning) by `Rule#label(access:)`: the
+    name a member typed, as their own words, or else its sentence built for
+    that reader, so a value they may not see is never in it. No name is ever
+    made from the settings and stored. What is stored about runs (the run
+    log's outcomes, `last_error`, `disabled_reason`) names fields, members,
+    choices and this table's own plain values, never a value from another
+    table; a chain's stop names the other rule only by a typed name.
   - *Whose access.* A rule is asked about with its maker's access
     (`created_by`, which becomes whoever last saves its settings), so it can
     do nothing on the table that member could not: a field datum sets, a bad
     value, a table restricted away from them or a demotion all fail the run
     with a sentence ("Sam, who made this rule, may no longer change Jobs.").
     Chosen over an access of its own because a rule needs a member's limits
-    to be bounded by, and the maker is the one who chose what it does.
+    to be bounded by, and the maker is the one who chose what it does. The
+    runner asks it once a batch, before any action (every action alike): the
+    maker active and allowed to edit the table, as they are now.
 - **It cannot run away.**
   - *Depth.* A member's write is depth 0 and the runs it sets off depth 1; a
     rule's write carries its run's depth, and the runs it sets off are one
@@ -1831,7 +1868,8 @@ Rules that hold the design together:
 - **What breaks a rule** (`Rules::Breaks`): deleting a field it names (a
   `before_destroy` on `Field`, so a link's partner and a linked table
   deleted for good count too), retyping one, removing a choice it compares
-  with or sets, and deactivating the member it notifies or its maker. Each
+  with or sets, and deactivating a member it names anywhere (whom it
+  notifies, its maker, a person it sets a field to or compares with). Each
   switches it off with a sentence, in the change's own transaction. The
   field delete warning (field form and grid) and the retype preview name
   the rules first; removing a choice and deactivating have no warning step
@@ -2008,7 +2046,7 @@ any of the three.
 | `workspace_exports` | M13: an owner's export of the whole workspace: state, the one-time link (`token_digest`, `expires_at`, `used_at`, `revoked_at`), the zip as an attachment |
 | `search_index` | M13: a contentless FTS5 virtual table, one entry per page keyed by its id: `title`, `body`. Holds no text, only the index |
 | `comments` | Comments on a page: member, rich text body (mentions are attachments naming members), `edited_at`, `deleted_at` |
-| `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; removed after 90 days |
+| `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; a rule's names its rule and run (M12); removed after 90 days |
 | `shares` | A page shared with a member at a level, or a public link (token digest, `revoked_at`); `pages.restricted` says which pages the member shares decide |
 | `rules` | A table's rules: trigger, action, their settings, maker, on or off and why, rate limit, last run and error, counters (M12) |
 | `rule_runs` | Each time a rule was set off: row, depth, state (queued, running, ran, skipped, failed), sentence, delivery; kept 30 days (M12) |

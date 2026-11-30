@@ -36,9 +36,9 @@ class Rules::Message
   end
 
   # The message for the member reading it (access): each value as they may
-  # read it. With no message, the rule's name.
+  # read it. With no message, the rule as they may read it and the row.
   def render(row, access)
-    return "#{@rule.name}: #{row.name}".truncate(MAXIMUM) if stored.blank?
+    return "#{@rule.label(access: access)}: #{row.name}".truncate(MAXIMUM) if stored.blank?
 
     fields = @rule.fields_by_key
     reading = Computed::Reading.new(@rule.table, fields.values, [ row ], access)

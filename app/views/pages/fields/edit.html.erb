@@ -39,7 +39,7 @@
       <%# Said first: a link's partner goes with it, and what reads it will show an error (M6). %>
       <% readers = Fields::Shape.new(Current.member, @table).readers(field) %>
       <% partner = field.link? ? field.value_type.partner : nil %>
-      <% rules = Rules::Breaks.names(field) # M12: the rules that name it switch off %>
+      <% rules = Rules::Breaks.names(field, access) # M12: the rules that name it switch off %>
       <% warning = [ "Delete #{field.name} and its value in every row?",
            ("This also deletes its partner in #{computed_names.table_name(partner.table)}." if partner),
            ("#{readers.to_sentence} #{readers.one? ? "reads" : "read"} it and will show an error." if readers.any?),

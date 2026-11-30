@@ -29,6 +29,21 @@ class RuleRun < ApplicationRecord
     where(id: ids, claim_token: token).order(:id).to_a
   end
 
+  # M12's "call a webhook": once the run's delivery is delivered, the rule's
+  # count of failures in a row starts again; once it is given up (a day of
+  # failed tries), the run fails with the sentence and counts toward the
+  # rule's switch-off, as any failure does.
+  def self.delivery_finished(delivery)
+    run = find_by(delivery_id: delivery.id) or return
+    rule = Rule.find_by(id: run.rule_id) or return
+    return rule.delivered! if delivery.state == "delivered"
+
+    message = "The webhook never took the delivery: #{delivery.last_error || "status #{delivery.last_status}"}. " \
+      "Tried #{delivery.attempts} times over a day."
+    where(id: run.id).update_all(state: "failed", message: message.truncate(250), updated_at: Time.current)
+    rule.failed!(message, was_ran: run.state == "ran")
+  end
+
   # Records what came of it, if this try still holds it (a run the sweep took
   # back and gave to another job is that job's to finish).
   def finish(state, message)

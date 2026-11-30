@@ -1,7 +1,7 @@
 <li class="list__item" id="<%= dom_id(rule) %>">
   <div class="list__main">
-    <%= link_to rule.name, page_rule_path(table, rule) %>
-    <span class="label"><%= rule.sentence(access: access) %></span>
+    <%= link_to rule.label(access: access), page_rule_path(table, rule) %>
+    <% if rule.name.present? %><span class="label"><%= rule.sentence(access: access) %></span><% end %>
     <span class="muted label">
       <%= rule.enabled? ? "On" : "Off" %> · <%= rule_counts(rule) %><%= " · last run #{rule.last_run_at.utc.strftime("%Y-%m-%d %H:%M")}" if rule.last_run_at %>
     </span>

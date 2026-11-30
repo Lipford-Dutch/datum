@@ -68,8 +68,11 @@ class NotifierTest < ActiveSupport::TestCase
 
   test "a rule notifies a member with a message through the same object" do
     jobs = create_jobs_table
-    notification = Notifier.new(nil).rule_message(members(:viewer), page: jobs.roof, message: "Roof is done").sole
+    rule = create_rule(jobs.table, trigger: "created", action: "notify", notify: "member:#{members(:viewer).id}", message: "x")
+    run = RuleRun.create!(rule: rule, row: jobs.roof, state: "running")
+    notification = Notifier.new(nil).rule_message(members(:viewer), page: jobs.roof, message: "Roof is done", run: run).sole
     assert_equal [ "rule", "Roof is done", nil ], [ notification.kind, notification.message, notification.actor ]
+    assert_empty Notifier.new(nil).rule_message(members(:viewer), page: jobs.roof, message: "Roof is done", run: run), "once per run"
   end
 
   test "the bell is signalled after the notification commits" do

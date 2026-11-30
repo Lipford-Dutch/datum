@@ -9,8 +9,10 @@
 #
 # After each check watch_from moves up to the start of today, so the next
 # check looks at today onward: a date set to a day already gone does not
-# fire, a day missed while datum was down is still checked, and a rule made
-# or switched on does not fire for every past date at once.
+# fire, a day missed while datum was down is still checked, a rule made
+# or switched on does not fire for every past date at once (one made today
+# fires only for dates from today on), and dates that pass while the table
+# is in the trash are not fired when it is restored.
 class Rules::Dates
   BATCH = 1_000
 
@@ -26,7 +28,8 @@ class Rules::Dates
 
     zone = Datum.time_zone
     today = @now.in_time_zone(zone).to_date
-    queued = candidates(field, today, zone).each_slice(BATCH).sum { queue(it) }
+    # A table in the trash fires nothing, and its dates that pass meanwhile are not fired once it is restored.
+    queued = @rule.table.in_trash? ? 0 : candidates(field, today, zone).each_slice(BATCH).sum { queue(it) }
     Rule.where(id: @rule.id).update_all(watch_from: today.in_time_zone(zone)) if (@rule.watch_from || @rule.created_at) < today.in_time_zone(zone)
     queued
   end

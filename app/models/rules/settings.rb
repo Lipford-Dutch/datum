@@ -208,17 +208,26 @@ class Rules::Settings
       end
     end
 
+    # Allowing private addresses is an owner's act for one URL. An owner
+    # chooses it; anyone else keeps what an owner allowed only while the URL
+    # stays the same, and cannot turn it on or carry it to another URL.
     def webhook
-      allow_private = @given["allow_private"].to_s.in?(%w[1 true on])
-      if allow_private && !@member&.owner? && @rule&.action_settings&.dig("allow_private") != true
+      url = @given["url"].to_s.strip
+      allow_private = @member&.owner? ? @given["allow_private"].to_s.in?(%w[1 true on]) : owner_allowed?(url)
+      if !@member&.owner? && @given["allow_private"].to_s.in?(%w[1 true on]) && !allow_private
         raise Field::Type::Invalid, "Only an owner can let a rule reach a private address."
       end
 
-      url = @given["url"].to_s.strip
       Webhooks::Address.check(url, allow_private: allow_private)
       { "url" => url, "allow_private" => allow_private }
     rescue Webhooks::Address::Refused => refused
       raise Field::Type::Invalid, Rules::Actions::Webhook.refusal(refused)
+    end
+
+    # Whether an owner allowed private addresses for this rule at this URL.
+    def owner_allowed?(url)
+      settings = @rule&.action == "webhook" ? @rule.action_settings : {}
+      settings["allow_private"] == true && settings["url"] == url
     end
 
     def runs_per_hour
@@ -234,11 +243,7 @@ class Rules::Settings
       nil
     end
 
-    # The name given, or the rule in plain words.
-    def name(attributes)
-      given = @given["name"].to_s.squish
-      return given.truncate(Rule::NAME_MAXIMUM) if given.present?
-
-      Rule.new(table: @table, **attributes.except(:runs_per_hour, :name)).sentence.truncate(Rule::NAME_MAXIMUM)
-    end
+    # The name the member typed, or none: an unnamed rule is shown by its
+    # sentence, built for each reader (Rule#label).
+    def name(_attributes) = @given["name"].to_s.squish.truncate(Rule::NAME_MAXIMUM)
 end

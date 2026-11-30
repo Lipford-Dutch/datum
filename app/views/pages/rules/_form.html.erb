@@ -63,6 +63,8 @@
       <%= form.url_field :url, value: v["url"], maxlength: Webhooks::Address::MAXIMUM, class: "input", placeholder: "https://example.com/hooks/datum" %>
       <% if Current.member.owner? %>
         <label class="checkbox-line"><%= form.check_box :allow_private, { checked: v["allow_private"] == "1" }, "1", "0" %> Allow private addresses</label>
+      <% elsif v["allow_private"] == "1" %>
+        <p class="hint">An owner allowed private addresses for this URL. Changing the URL takes that away.</p>
       <% end %>
       <p class="hint">Datum sends a signed POST (X-Datum-Signature) with the rule and the row, and tries again if it fails. Addresses on this machine or its private network are refused<%= Current.member.owner? ? " unless allowed here" : "; an owner can allow them" %>.</p>
     </div>
@@ -70,7 +72,7 @@
 
   <div class="field">
     <%= form.label :name, "Name" %>
-    <%= form.text_field :name, value: v["name"], maxlength: Rule::NAME_MAXIMUM, class: "input", placeholder: "The rule in words, if left empty" %>
+    <%= form.text_field :name, value: v["name"], maxlength: Rule::NAME_MAXIMUM, class: "input", placeholder: "Optional: the rule is shown in words without one" %>
   </div>
   <div class="field">
     <%= form.label :runs_per_hour, "Runs an hour, at most" %>

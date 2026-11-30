@@ -303,9 +303,9 @@ class Rows::Write
   # at the end, in one transaction per table (a task past RECALCULATE_INLINE
   # rows), rather than once per row. 500 rows pasted into a table whose rows
   # feed two levels of rollups took 16.5 s worked out row by row.
-  def deferring_linked
+  def deferring_linked(&)
     @later = Computed::Later.new
-    yield
+    rules.batch(&) # M12: the table's rules read once for the paste
   ensure
     later, @later = @later, nil
     later&.each do |table, keys, ids|

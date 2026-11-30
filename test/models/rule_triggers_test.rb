@@ -68,7 +68,7 @@ class RuleTriggersTest < ActiveSupport::TestCase
     rule = create_rule(@table, name: "Paid when done", trigger: "changed", watch_field: @jobs.status.key, op: "is", value: "Done",
       action: "set_field", set_field: paid.key, set_value: "true")
     shape = Fields::Shape.new(members(:owner), @table)
-    assert_equal [ "Paid when done" ], Rules::Breaks.names(paid), "the warning before the delete names it"
+    assert_equal [ "Paid when done" ], Rules::Breaks.names(paid, Access.new(members(:owner))), "the warning before the delete names it"
     assert shape.delete(paid).ok?
 
     rule.reload
@@ -117,7 +117,7 @@ class RuleTriggersTest < ActiveSupport::TestCase
     run_rules
     received = listener.next_request
     body = JSON.parse(received.body)
-    assert_equal [ "rule.fired", result.rule.name, "Shed" ], [ body["event"], body.dig("rule", "name"), body.dig("row", "title") ]
+    assert_equal [ "rule.fired", result.rule.label, "Shed" ], [ body["event"], body.dig("rule", "name"), body.dig("row", "title") ]
     assert_equal Webhooks::Secrets.signature(result.secret, received.body), received.headers["x-datum-signature"]
     run = runs_of(result.rule).sole
     assert_equal "delivered", run.delivery.state

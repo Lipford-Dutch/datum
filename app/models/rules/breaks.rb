@@ -13,8 +13,9 @@ module Rules::Breaks
     Rule.where(table_id: field.table_id).to_a.select { it.field_keys.include?(field.key) }
   end
 
-  # "Paid when done", for the warning before a delete or a retype.
-  def names(field) = naming(field).map(&:name)
+  # "Paid when done", for the warning before a delete or a retype, as the
+  # reader (access) may read each rule.
+  def names(field, access) = naming(field).map { it.label(access: access) }
 
   def field_deleted(field)
     switch_off(naming(field), "Switched off: the field #{field.name} was deleted, and this rule used it. Change the rule and it switches on again.")
@@ -39,11 +40,27 @@ module Rules::Breaks
     end
   end
 
+  # Every rule that names member anywhere: whom it notifies, who made it, a
+  # person it sets a field to or compares a field with.
   def member_deactivated(member)
-    notifying = Rule.where(action: "notify").to_a.select { it.action_settings["member"] == member.id }
-    switch_off(notifying, "Switched off: #{member.label}, whom it notifies, was deactivated. Choose another member and it switches on again.")
-    switch_off(Rule.where(created_by_id: member.id).to_a - notifying,
-      "Switched off: #{member.label}, who made it, was deactivated. Save its settings to make it yours and it switches on again.")
+    Rule.switched_on.find_each do |rule|
+      next unless rule.member_ids.include?(member.id)
+
+      rule.switch_off!("Switched off: #{member.label}, #{member_role(rule, member)}, was deactivated. #{member_remedy(rule, member)}")
+    end
+  end
+
+  def member_role(rule, member)
+    if rule.action == "notify" && rule.action_settings["member"] == member.id then "whom it notifies"
+    elsif rule.created_by_id == member.id then "who made it"
+    else "whom it names"
+    end
+  end
+
+  def member_remedy(rule, member)
+    return "Save its settings to make it yours and it switches on again." if member_role(rule, member) == "who made it"
+
+    "Choose another member and it switches on again."
   end
 
   def switch_off(rules, reason)
