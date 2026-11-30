@@ -81,6 +81,33 @@ class ViewExportsTest < ActionDispatch::IntegrationTest
     assert_operator queries, :>=, 10_000 / Export::View::BLOCK, "rows are read a block at a time"
   end
 
+  test "a board exports by its columns in the field's order, without its hidden columns, with its card fields" do
+    jobs = create_jobs_table
+    Rows::Write.new(members(:owner)).create(jobs.table, jobs.name.key => "Gate", jobs.price.key => "80")
+    board = Views::Edit.new(members(:owner), jobs.table).create("layout" => "board", "name" => "By status").view
+    assert Views::Edit.new(members(:owner), jobs.table).update(board, { "group_by" => { "field" => jobs.status.key }, "card_fields" => [ jobs.price.key ],
+      "sorts" => [ { "field" => jobs.price.key, "direction" => "desc" } ] }).ok?
+    sign_in_as members(:viewer)
+    get page_view_export_path(jobs.table, board)
+    assert_equal "\uFEFFName,Status,Price\nRoof,Open,1200.00\nFence,Done,450.50\nGate,,80.00\n", response.body.force_encoding("UTF-8")
+
+    assert Views::Edit.new(members(:owner), jobs.table).update(board.reload, { "hidden_columns" => [ jobs.done, View::NO_VALUE ] }).ok?
+    get page_view_export_path(jobs.table, board)
+    assert_equal "\uFEFFName,Status,Price\nRoof,Open,1200.00\n", response.body.force_encoding("UTF-8")
+  end
+
+  test "a calendar exports by its date, undated rows last, with its date and entry fields" do
+    jobs = create_jobs_table
+    due = add_field(jobs.table, "Due", "date")
+    Rows::Write.new(members(:owner)).update(Page.find(jobs.roof.id), { due.key => "2026-12-01" })
+    Rows::Write.new(members(:owner)).create(jobs.table, jobs.name.key => "Gate", due.key => "2026-11-10")
+    calendar = Views::Edit.new(members(:owner), jobs.table).create("layout" => "calendar", "date_field" => due.key, "name" => "Due").view
+    assert Views::Edit.new(members(:owner), jobs.table).update(calendar, { "card_fields" => [ jobs.status.key ] }).ok?
+    sign_in_as members(:viewer)
+    get page_view_export_path(jobs.table, calendar)
+    assert_equal "\uFEFFName,Due,Status\nGate,2026-11-10,\nRoof,2026-12-01,Open\nFence,,Done\n", response.body.force_encoding("UTF-8")
+  end
+
   test "the table page offers the export to a viewer" do
     sign_in_as members(:viewer)
     get page_view_path(@jobs, @view)

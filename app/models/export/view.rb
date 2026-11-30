@@ -14,8 +14,7 @@ class Export::View
     @view = view
     @table = view.table
     @access = Access.new(member)
-    @ids = Rows::Query.new(@table, member: member, access: @access, filters: view.filters, sorts: view.sorts, group_by: view.group_by)
-      .ids([ [ 0, Rows::Query::MAXIMUM_IDS - 1 ] ])
+    @ids = Rows::Query.new(@table, member: member, access: @access, **query).ids([ [ 0, Rows::Query::MAXIMUM_IDS - 1 ] ])
   end
 
   def filename
@@ -23,17 +22,42 @@ class Export::View
     "#{name.presence || "export"}.csv"
   end
 
-  # The view's visible fields, left to right: the primary field first, then
-  # the view's order, then any field the order does not name yet.
+  # The view's visible fields, left to right, the primary field first. A
+  # grid: the view's order, then any field it does not name yet, less the
+  # hidden ones. A board (M7): its column's field, then the fields shown on
+  # its cards. A calendar: its date fields, then the fields on its entries.
   def fields
     @fields ||= begin
       all = @table.fields.to_a
-      primary = all.find(&:primary?)
       by_key = all.index_by(&:key)
-      ordered = @view.field_order.filter_map { by_key[it] } + all.reject { it.key.in?(@view.field_order) }
-      [ primary, *ordered.reject { it.primary? || it.key.in?(@view.hidden_fields) } ].compact
+      shown =
+        if @view.board? then [ @view.group_field, *@view.card_fields.filter_map { by_key[it] } ]
+        elsif @view.calendar? then [ @view.start_field, @view.end_field, *@view.card_fields.filter_map { by_key[it] } ]
+        else (@view.field_order.filter_map { by_key[it] } + all.reject { it.key.in?(@view.field_order) }).reject { it.key.in?(@view.hidden_fields) }
+        end
+      [ all.find(&:primary?), *shown.compact.reject(&:primary?) ].uniq
     end
   end
+
+  private
+    # The rows as the view shows them. A board: by its column, in the field's
+    # order (no value last), then its sorts, without its hidden columns. A
+    # calendar: by its date, undated rows last, then its sorts.
+    def query
+      settings = { filters: @view.filters, sorts: @view.sorts, group_by: @view.group_by }
+      if @view.board? && (field = @view.group_field)
+        settings[:group_by] = { "field" => field.key, "direction" => "asc" }
+        hidden = @view.hidden_columns - [ View::NO_VALUE ]
+        settings[:filters] += [ { "field" => field.key, "op" => "is_none_of", "value" => hidden } ] if hidden.any?
+        settings[:filters] += [ { "field" => field.key, "op" => "is_not_empty" } ] if @view.hidden_columns.include?(View::NO_VALUE)
+      elsif @view.calendar? && (field = @view.start_field)
+        settings[:sorts] = ([ { "field" => field.key, "direction" => "asc" } ] + @view.sorts.reject { it["field"].to_s == field.key }).first(Rows::Query::MAXIMUM_SORTS)
+        settings[:group_by] = nil
+      end
+      settings
+    end
+
+  public
 
   # Yields the file's lines: the byte order mark and the field names, then a line per row.
   def each

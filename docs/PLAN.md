@@ -1588,7 +1588,10 @@ Rules that hold the design together:
 - **A view to CSV** (`GET /pages/:table/views/:view/export`, "Export this
   view to CSV" below the view, for anyone who may view the table;
   `Export::View`): the view's rows in its order with its filters and
-  grouping (`Rows::Query#ids`, so the member's access and the M6 rule
+  grouping (a board (M7): by its column in the field's order, no value last,
+  then its sorts, its hidden columns left out, with its column field and card
+  fields; a calendar: by its date, undated rows last, with its date fields and
+  entry fields; a form has no export) (`Rows::Query#ids`, so the member's access and the M6 rule
   apply: a view filtered by a field they may not use answers 422 with that
   sentence), its visible fields in its order, each value as text by its type
   (`Computed::Reading#export_text`: numbers in plain digits, currency
