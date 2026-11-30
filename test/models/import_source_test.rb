@@ -79,7 +79,10 @@ class ImportSourceTest < ActiveSupport::TestCase
   private
     def read(content, name = "jobs.csv") = Import::Source.read(path_for(content, name), Import::Source.format_for(name))
 
-    def path_for(content, name) = uploaded(content, name).path
+    # The file is kept for the test's lifetime: dropped, its Tempfile is
+    # deleted by the garbage collector, which a busy run can reach before
+    # the file is read (M15: ENOENT under load).
+    def path_for(content, name) = ((@files ||= []) << uploaded(content, name)).last.path
 
     def assert_refused(words, &)
       error = assert_raises(Import::Refused, &)
