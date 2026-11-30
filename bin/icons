@@ -1,10 +1,9 @@
 #!/usr/bin/env ruby
-# Makes the app's icons (M14) from a placeholder mark: the wordmark's first
-# letter, a lowercase "d" drawn as a ring and a stem, in on-brand on the
-# brand color from tokens.css. The logo is not chosen yet (docs/DESIGN.md
-# §8); to replace it, change MARK below (or the SVGs it writes) and run
-# bin/icons again. Needs rsvg-convert (librsvg) to write the PNGs; the
-# results are committed, so the app itself never needs it.
+# Makes the app's icons (M14) from the logo's mark: a lowercase "d" whose
+# counter is one cell, in on-brand on the brand color from tokens.css. To
+# change it, change MARK below and run bin/icons again. Needs rsvg-convert
+# (librsvg) to write the PNGs; the results are committed, so the app itself
+# never needs it.
 require_relative "../app/models/tokens"
 require "fileutils"
 require "tmpdir"
@@ -13,11 +12,11 @@ PUBLIC = File.expand_path("../public", __dir__)
 BRAND = Tokens.color("brand")
 ON_BRAND = Tokens.color("on-brand")
 
-# The "d" on a 512 grid, centred.
+# The logo's mark (app/assets/images/datum-mark.svg, on a 32 grid) scaled
+# onto the 512 grid and centred.
 MARK = <<~SVG.strip
-  <g transform="translate(24 -12)" fill="none" stroke="#{ON_BRAND}" stroke-width="52">
-    <circle cx="232" cy="304" r="94"/>
-    <path d="M326 112V424" stroke-linecap="square"/>
+  <g transform="translate(64 64) scale(12)">
+    <path fill="#{ON_BRAND}" fill-rule="evenodd" d="M22.5 4H25.5A1.5 1.5 0 0 1 27 5.5V26A2 2 0 0 1 25 28H11A6 6 0 0 1 5 22V16A6 6 0 0 1 11 10H21V5.5A1.5 1.5 0 0 1 22.5 4ZM12 15.5A1.5 1.5 0 0 0 10.5 17V21A1.5 1.5 0 0 0 12 22.5H19.5A1.5 1.5 0 0 0 21 21V17A1.5 1.5 0 0 0 19.5 15.5Z"/>
   </g>
 SVG
 

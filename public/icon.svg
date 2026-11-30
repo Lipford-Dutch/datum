@@ -1,7 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="112" fill="#1f6f5c"/>
-  <g transform="translate(0 0) scale(1)"><g transform="translate(24 -12)" fill="none" stroke="#ffffff" stroke-width="52">
-  <circle cx="232" cy="304" r="94"/>
-  <path d="M326 112V424" stroke-linecap="square"/>
+  <g transform="translate(0 0) scale(1)"><g transform="translate(64 64) scale(12)">
+  <path fill="#ffffff" fill-rule="evenodd" d="M22.5 4H25.5A1.5 1.5 0 0 1 27 5.5V26A2 2 0 0 1 25 28H11A6 6 0 0 1 5 22V16A6 6 0 0 1 11 10H21V5.5A1.5 1.5 0 0 1 22.5 4ZM12 15.5A1.5 1.5 0 0 0 10.5 17V21A1.5 1.5 0 0 0 12 22.5H19.5A1.5 1.5 0 0 0 21 21V17A1.5 1.5 0 0 0 19.5 15.5Z"/>
 </g></g>
 </svg>
