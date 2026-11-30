@@ -61,6 +61,9 @@ Rails.application.routes.draw do
           # M8: sending a form, and its public link.
           resource :submission, only: :create
           resource :form_link, only: %i[ create destroy ]
+          # M7: a board's columns and cards, a calendar's rows in a range.
+          resource :board, only: :show
+          resource :calendar, only: :show
         end
       end
       resource :cells, only: :update
@@ -80,6 +83,9 @@ Rails.application.routes.draw do
   resources :notifications, only: %i[ index show ] do
     resource :reading, only: :create, module: :notifications
   end
+  # M7: the workspace's settings (owners only): the first day of the week.
+  resource :workspace, only: :update
+
   resource :trash, only: %i[ show destroy ]
   namespace :trash do
     resources :pages, only: :destroy do

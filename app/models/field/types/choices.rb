@@ -30,7 +30,7 @@ module Field::Types::Choices
       raise Field::Type::Invalid, "A choice cannot be named like a choice id (#{name})." if name.match?(ID_FORMAT)
 
       id = given["id"].presence&.to_s
-      raise Field::Type::Invalid, "#{field.name} has no choice with the id #{id.truncate(40)}." if id && !known.key?(id)
+      raise Field::Type::Invalid, deleted_choice if id && !known.key?(id)
 
       { "id" => id || new_id(known), "name" => name }
     end
@@ -83,9 +83,13 @@ module Field::Types::Choices
       text = raw.to_s.strip
       return nil if text.empty?
       return text if text.match?(ID_FORMAT) && choices.any? { it["id"] == text }
+      # No name has an id's shape, so this was a choice someone deleted; never show the id.
+      raise Field::Type::Invalid, deleted_choice if text.match?(ID_FORMAT)
 
       choice_named(text) || invalid("has no choice called #{text.truncate(40)}")
     end
+
+    def deleted_choice = "That choice of #{field.name} was deleted. Choose another."
 
     def choice_named(text)
       choices.find { it["name"].casecmp?(text.strip) }&.fetch("id")

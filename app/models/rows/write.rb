@@ -160,11 +160,13 @@ class Rows::Write
 
   # Puts row just before the row before (nil: last) in its table. Only the
   # rows from there on shift, in one statement, so a table of 10,000 rows is
-  # not renumbered.
+  # not renumbered. A before row in the trash is refused: nothing can be
+  # placed by it.
   def move(row, before: nil)
     table = table_of(row)
     in_transaction(:edit, row) do
       before = nil if before && (before.parent_id != table.id || before.id == row.id || !before.row?)
+      next refused(row, [ "The row it was to go before is in the trash. Reload to see the rows as they are." ]) if before && Page.where(id: before.id).pick(:trashed_at)
       rows = Page.rows.where(parent_id: table.id).where.not(id: row.id)
       position =
         if before
@@ -180,6 +182,24 @@ class Rows::Write
       after_write(:moved, row, {})
       done(row, [], {}, :moved)
     end
+  end
+
+  # Changes some of row's values and puts it before the row before (nil:
+  # last), as one write: a card dropped at a place in another column. If
+  # either part is refused, neither is written.
+  def update_and_move(row, values, expected: nil, before: nil)
+    result = nil
+    Page.transaction do
+      result = update(row, values, expected: expected)
+      raise ActiveRecord::Rollback unless result.ok?
+
+      moved = move(row, before: before)
+      next if moved.ok?
+
+      result = moved
+      raise ActiveRecord::Rollback
+    end
+    result
   end
 
   # For Fields::Shape, inside its transaction: a deleted field's values out

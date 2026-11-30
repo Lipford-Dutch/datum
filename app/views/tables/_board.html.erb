@@ -1,0 +1,11 @@
+<%# A board view (board_controller.js, app/javascript/layouts): columns and cards arrive as JSON; this is its frame. %>
+<%= tag.div class: "board", data: { controller: "board", board_table_value: table.id, board_view_value: view.to_json,
+      board_members_value: members.to_json, board_editable_value: editable, board_member_value: Current.member.id } do %>
+  <div class="grid-toolbar" data-board-target="toolbar"></div>
+  <div class="layout-frame">
+    <div class="board-columns" data-board-target="columns" aria-label="Board of <%= table.name %>" role="region"
+         aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Enter Shift+F10"></div>
+    <%= render "tables/row_panel", table: table, name: "board" %>
+  </div>
+  <p class="label grid-footer__status" data-board-target="status" role="status"></p>
+<% end %>

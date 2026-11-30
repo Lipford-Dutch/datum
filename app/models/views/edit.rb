@@ -19,18 +19,26 @@ class Views::Edit
     @table = table
   end
 
-  # settings: any of View::SETTINGS, merged as View#apply says; a name is
-  # made up when none is given. settings["layout"]: one of View::LAYOUTS
-  # (a grid when none is given), fixed for good.
+  # settings: any of View::SETTINGS, merged as View#apply says, and the
+  # layout (grid unless given; fixed from then on). A name is made up when
+  # none is given. A board without a field named groups by the table's first
+  # single select; with new_field ({ name, choices }) it adds that single
+  # select first, for a table that has none. A calendar without a date field
+  # named takes the first.
   def create(settings = {})
     settings = settings.to_h.stringify_keys
     layout = settings.delete("layout").presence || "grid"
+    new_field = settings.delete("new_field")
     in_transaction do
       next refused(nil, [ "A table can have at most #{MAXIMUM} views." ]) if table.views.count >= MAXIMUM
+      next refused(nil, [ "#{layout.to_s.truncate(40).inspect} is not a view layout." ]) unless layout.in?(View::LAYOUTS)
+
+      problems = add_board_field(new_field, settings) if layout == "board" && new_field.present?
+      next refused(nil, problems) if problems&.any?
 
       label = View::Layouts::ALL[layout.to_s]&.label || "View"
       view = table.views.new(name: "#{label} #{table.views.count + 1}", layout: layout.to_s, position: next_position)
-      save(view, settings)
+      save(view, Views::Defaults.new(table, layout.to_s).merge(settings))
     end
   end
 
@@ -138,6 +146,19 @@ class Views::Edit
     def refused(view, problems)
       view&.restore_attributes if view&.persisted?
       Result.new(view: view, problems: problems)
+    end
+
+    # The single select a new board groups by, added through Fields::Shape.
+    # Answers its problems; on success, settings group by it.
+    def add_board_field(given, settings)
+      given = given.is_a?(Hash) ? given.stringify_keys : {}
+      choices = given["choices"].is_a?(String) ? given["choices"].split(",").map(&:strip).reject(&:empty?) : Array(given["choices"])
+      result = Fields::Shape.new(member, table).add(name: given["name"].to_s, type: "single_select", options: { "choices" => choices })
+      return result.problems unless result.ok?
+
+      table.fields.reload
+      settings["group_by"] = { "field" => result.field.key, "direction" => "asc" }
+      []
     end
 
     def next_position = (table.views.maximum(:position) || -1) + 1

@@ -1,0 +1,40 @@
+<%# M7: adding a board (choosing its single select field, or adding one) or a calendar (choosing its date fields). %>
+<% selects = table.fields.select { it.type == "single_select" } %>
+<% dates = table.fields.select { View.dated_by?(it) } %>
+<details class="view-tabs__options">
+  <summary class="button button--quiet">Add a board</summary>
+  <div class="view-tabs__panel">
+    <%= form_with url: page_views_path(table), method: :post, class: "stack-form" do |form| %>
+      <%= hidden_field_tag "view[layout]", "board", id: nil %>
+      <% if selects.any? %>
+        <%= label_tag "new_board_field", "Columns by" %>
+        <%= select_tag "view[group_by][field]", options_for_select(selects.map { [ it.name, it.key ] }), id: "new_board_field", class: "input" %>
+        <%= hidden_field_tag "view[group_by][direction]", "asc", id: nil %>
+      <% else %>
+        <p class="muted">A board has a column for each choice of a single select field, and this table has none. Add one:</p>
+        <%= label_tag "new_board_field_name", "Name of the new field" %>
+        <%= text_field_tag "view[new_field][name]", "Status", id: "new_board_field_name", class: "input", maxlength: Field::NAME_MAXIMUM, autocomplete: "off" %>
+        <%= label_tag "new_board_field_choices", "Its choices, separated by commas" %>
+        <%= text_field_tag "view[new_field][choices]", "To do, Doing, Done", id: "new_board_field_choices", class: "input", autocomplete: "off" %>
+      <% end %>
+      <%= submit_tag "Add the board", class: "button button--primary" %>
+    <% end %>
+  </div>
+</details>
+<details class="view-tabs__options">
+  <summary class="button button--quiet">Add a calendar</summary>
+  <div class="view-tabs__panel">
+    <% if dates.any? %>
+      <%= form_with url: page_views_path(table), method: :post, class: "stack-form" do |form| %>
+        <%= hidden_field_tag "view[layout]", "calendar", id: nil %>
+        <%= label_tag "new_calendar_field", "Rows on the day in" %>
+        <%= select_tag "view[date_field]", options_for_select(dates.map { [ it.name, it.key ] }), id: "new_calendar_field", class: "input" %>
+        <%= label_tag "new_calendar_end", "Until the day in (optional)" %>
+        <%= select_tag "view[end_date_field]", options_for_select([ [ "No end date", "" ] ] + dates.map { [ it.name, it.key ] }), id: "new_calendar_end", class: "input" %>
+        <%= submit_tag "Add the calendar", class: "button button--primary" %>
+      <% end %>
+    <% else %>
+      <p class="muted">A calendar places rows by a date field, and this table has none. <a href="#fields">Add a date field</a> first.</p>
+    <% end %>
+  </div>
+</details>

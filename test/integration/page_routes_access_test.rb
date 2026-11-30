@@ -10,19 +10,21 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     pages/comments pages/activities pages/mentions
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
     pages/embeds pages/views/submissions pages/views/form_links
-    pages/fields/link_rows pages/formulas ].freeze
+    pages/fields/link_rows pages/formulas
+    pages/views/boards pages/views/calendars ].freeze
   # Signed out, through a public link's token; never a member's controls.
   PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
   # Signed out, through a form's public link (M8): test/integration/public_form_test.rb.
   PUBLIC_FORM_CONTROLLERS = %w[ public/forms ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
     members/reset_links accounts accounts/passwords rails/health
-    notifications notifications/bells notifications/readings ].freeze
+    notifications notifications/bells notifications/readings workspaces ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
   TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
     pages/views/submissions pages/views/form_links
-    pages/fields/link_rows pages/formulas ].freeze
+    pages/fields/link_rows pages/formulas
+    pages/views/boards pages/views/calendars ].freeze
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.
@@ -40,6 +42,10 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
 
   setup do
     @jobs = create_jobs_table
+    # A board and a calendar for their own routes (M7); the calendar's date field makes a fourth field.
+    edit = Views::Edit.new(members(:owner), @jobs.table)
+    @views = { "pages/views/boards" => edit.create("layout" => "board").view,
+               "pages/views/calendars" => edit.create("layout" => "calendar", "date_field" => add_field(@jobs.table, "Due", "date").key).view }
     @task = BulkTask.create!(kind: "clear", table: @jobs.table, member: members(:owner), items: [], options: { "keys" => [] }, state: "done")
     @route_list = Rails.application.routes.routes.filter_map do |route|
       controller = route.defaults[:controller]
@@ -63,7 +69,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
       counter = ->(*) { checks += 1 }
       Page.transaction(requires_new: true) do
         ActiveSupport::Notifications.subscribed(counter, "check.access") do
-          request_route(verb, path, target_for(controller), params: PARAMS)
+          request_route(verb, path, target_for(controller), params: PARAMS, controller: controller)
         end
         raise ActiveRecord::Rollback
       end
@@ -103,7 +109,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   test "a viewer can read every page route and gets 404 on every write" do
     sign_in_as members(:viewer)
     page_routes.each do |verb, path, controller, action|
-      request_route(verb, path, target_for(controller), params: PARAMS)
+      request_route(verb, path, target_for(controller), params: PARAMS, controller: controller)
 
       if (verb == "GET" && REDIRECTS.include?(action)) || VIEWER_WRITES.include?(action)
         assert_response :redirect, "#{verb} #{path}"
@@ -116,7 +122,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     assert_equal "Handbook", pages(:handbook).reload.title
     assert Page.exists?(pages(:old_notes).id)
     assert_equal "Price", @jobs.price.reload.name
-    assert_equal 3, @jobs.table.fields.count
+    assert_equal 4, @jobs.table.fields.count
     assert_equal 2, @jobs.table.live_rows.count
   end
 
@@ -160,9 +166,9 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     end
 
     # A field, view or task route names one of the table's; any other id is the page's.
-    def request_route(verb, path, page, params: {})
+    def request_route(verb, path, page, params: {}, controller: nil)
       field = @jobs.price.id.to_s
-      view = @jobs.table.default_view.id.to_s
+      view = (@views[controller] || @jobs.table.default_view).id.to_s
       task = @task.id.to_s
       path = path.sub(":page_id", page.id.to_s).sub(":field_id", field).sub(":view_id", view).sub(":task_id", task)
       id = { "/fields/" => field, "/views/" => view, "/tasks/" => task }.find { |part, _| path.include?(part) }&.last

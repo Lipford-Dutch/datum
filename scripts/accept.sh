@@ -506,6 +506,49 @@ expect "$(json_value errors 0)" \
   "the refusal names both fields"
 expect "$(cell "$jobs_id" Deck "$total")" "75" "the refused formula changed nothing"
 
+# M7: a board and a calendar, as the owner, on a table of their own so no
+# earlier check's rows count: the board's columns and counts, a card moved to
+# another column through the endpoint the drag uses, and one month of a
+# calendar.
+created="$(request POST /tables -H "X-CSRF-Token: $csrf")"
+case "$created" in "302 $base/pages/"*) echo "ok: the owner creates a table for the board" ;; *) fail "creating the board's table: got \"$created\"" ;; esac
+plan_id="${created##*/}"
+expect "$(json POST "/pages/$plan_id/fields" '{"field":{"name":"Stage","type":"single_select","options":{"choices":["Open","Done"]}}}')" \
+  "201 " "the owner adds a select field, Stage"
+stage="$(json_value field key)"
+stage_open="$(json_value field options choices 0 id)"
+stage_done="$(json_value field options choices 1 id)"
+expect "$(json POST "/pages/$plan_id/fields" '{"field":{"name":"Due","type":"date"}}')" "201 " "the owner adds a date field, Due"
+due="$(json_value field key)"
+request GET "/pages/$plan_id/rows.json" >/dev/null
+plan_name="$(json_value fields 0 key)"
+for row in "Roof $stage_open 2026-11-10" "Fence $stage_done 2026-11-29" "Gate $stage_done"; do
+  set -- $row
+  values="\"$plan_name\":\"$1\",\"$stage\":\"$2\"${3:+,\"$due\":\"$3\"}"
+  expect "$(json POST "/pages/$plan_id/rows" "{\"values\":{$values}}")" "201 " "the owner adds $1"
+done
+plan_gate="$(json_value row id)"
+columns() {
+  request GET "/pages/$plan_id/views/$1/board.json" >/dev/null
+  ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["columns"].map { "#{_1["name"]} #{_1["count"]}" }.join(", ")' "$scratch/body.html"
+}
+expect "$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"board\",\"group_by\":{\"field\":\"$stage\",\"direction\":\"asc\"}}}")" \
+  "201 " "the owner adds a board grouped by Stage"
+board_id="$(json_value view id)"
+expect "$(columns "$board_id")" "Open 1, Done 2, No value 0" "the board's columns read back with their counts"
+expect "$(json PATCH "/pages/$plan_gate/values" "{\"values\":{\"$stage\":\"$stage_open\"},\"expected\":{\"$stage\":\"$stage_done\"}}")" \
+  "200 " "the owner moves Gate to Open through the endpoint the drag uses"
+expect "$(json_value row values "$stage")" "$stage_open" "the moved card's value reads back"
+expect "$(columns "$board_id")" "Open 2, Done 1, No value 0" "the counts follow the move"
+expect "$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"calendar\",\"date_field\":\"$due\"}}")" \
+  "201 " "the owner adds a calendar by Due"
+calendar_id="$(json_value view id)"
+request GET "/pages/$plan_id/views/$calendar_id/calendar.json" -G --data-urlencode "from=2026-11-01" --data-urlencode "to=2026-12-01" >/dev/null
+expect "$(ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0])); puts "#{b["rows"].map { _1["title"] }.join(",")} #{b["total"]}"' "$scratch/body.html")" \
+  "Roof,Fence 2" "November reads back Roof and Fence, in date order"
+request GET "/pages/$plan_id/views/$calendar_id/calendar.json" -G --data-urlencode "from=2026-12-01" --data-urlencode "to=2027-01-01" >/dev/null
+expect "$(json_value total)" "0" "December reads back no rows"
+
 stop_server
 
 echo "accept: PASS"

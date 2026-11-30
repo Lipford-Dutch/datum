@@ -1,0 +1,90 @@
+/*
+ * Board views (M7), and what boards and calendars share: the frame beside
+ * the row panel, cards and the copy that follows a drag. Tokens only.
+ */
+.board, .calendar { display: grid; gap: var(--space-2); margin-top: var(--space-2); min-width: 0; }
+.layout-frame { display: flex; gap: var(--space-4); align-items: flex-start; min-width: 0; }
+.layout-frame > :first-child { flex: 1; min-width: 0; }
+
+.stack-form { display: grid; gap: var(--space-2); justify-items: start; margin: 0; }
+
+/* A card: a row's title and a few of its fields */
+.card {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+  cursor: pointer;
+  user-select: none;
+}
+.card:hover { border-color: var(--line-strong); }
+.card__title { font-weight: 600; overflow-wrap: anywhere; }
+.card__field { display: block; min-width: 0; color: var(--ink-muted); font: var(--type-label); overflow-wrap: anywhere; }
+.card__value .chip + .chip { margin-left: var(--space-1); }
+.card__menu { position: absolute; top: var(--space-1); right: var(--space-1); min-height: 0; padding: 0 var(--space-1); opacity: 0; }
+.card:hover .card__menu, .card:focus-within .card__menu, .card__menu:focus { opacity: 1; }
+.is-dragged { opacity: 0.4; }
+.drag-ghost {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+  border-color: var(--brand);
+  background: var(--selection);
+  list-style: none;
+}
+
+/* Columns, side by side; the board scrolls sideways */
+.board-columns {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  min-height: 200px;
+  padding-bottom: var(--space-2);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+.board-empty { margin: var(--space-4) 0; }
+.board-column {
+  display: grid;
+  flex: none;
+  gap: var(--space-2);
+  width: 272px;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-200);
+  scroll-snap-align: start;
+}
+.board-column--collapsed { width: auto; max-width: 160px; justify-items: start; }
+.board-column__head { display: flex; align-items: center; gap: var(--space-2); }
+.board-column__name { display: flex; flex: 1; gap: var(--space-2); align-items: baseline; min-width: 0; margin: 0; font: var(--type-heading); overflow-wrap: anywhere; }
+.board-column__cards { display: grid; gap: var(--space-2); max-height: 65vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.board-column__more { display: flex; justify-content: center; }
+.board-column__add { justify-self: start; }
+.board-drop { height: 4px; border-radius: var(--radius-sm); background: var(--brand); list-style: none; }
+
+.layout--panel-open .board-columns { flex: 1; }
+
+/* A phone: one column across, swiped one at a time */
+@media (max-width: 600px) {
+  .board-columns { scroll-snap-type: x mandatory; }
+  .board-column { width: calc(100vw - 4 * var(--space-4)); }
+  .card__menu { opacity: 1; }
+}
+
+/* Touch. Over the board and the calendar the browser pans only up and down
+   (a column's cards, the page); a sideways finger is never the browser's, so
+   it can never become its back gesture, whatever the browser's version. The
+   board pans its columns sideways itself (Board#pan), one column at a time
+   on a phone. A press held still starts a drag (layouts/drag.js), which then
+   stops the page scrolling; no long-press callout on a card. The overscroll
+   rules are a second guard for browsers that honour them. */
+.board-columns, .calendar-body, .calendar-undated { touch-action: pan-y; }
+.card, .calendar-entry { -webkit-touch-callout: none; }
+.board-columns.is-panning { scroll-snap-type: none; }
+.board-columns, .calendar-body { overscroll-behavior-x: contain; }
+html.has-layout, html.has-layout body { overscroll-behavior-x: none; }
+html.is-dragging, html.is-dragging body { overscroll-behavior: none; touch-action: none; }
+.card__note { display: block; }

@@ -236,10 +236,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_233504) do
     t.integer "frozen_fields", default: 1, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.text "card_fields", default: "[]", null: false
+    t.text "hidden_columns", default: "[]", null: false
+    t.text "collapsed_columns", default: "[]", null: false
+    t.string "date_field"
+    t.string "end_date_field"
     t.text "form_settings", default: "{}", null: false
     t.string "form_token_digest"
     t.index ["form_token_digest"], name: "index_views_on_form_token_digest", unique: true
     t.index ["table_id", "position"], name: "index_views_on_table_id_and_position"
+  end
+
+  create_table "workspaces", force: :cascade do |t|
+    t.integer "week_start", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"

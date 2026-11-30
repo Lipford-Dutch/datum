@@ -7,7 +7,10 @@ module View::Layouts
 
   ALL = [
     Layout.new(name: "grid", label: "Grid", partial: "tables/grid", embed: "embeds/grid"),
-    Layout.new(name: "form", label: "Form", partial: "forms/view", embed: "embeds/form")
+    Layout.new(name: "form", label: "Form", partial: "forms/view", embed: "embeds/form"),
+    # M7. No embed partial yet: an embedded board or calendar is a link to it.
+    Layout.new(name: "board", label: "Board", partial: "tables/board", embed: nil),
+    Layout.new(name: "calendar", label: "Calendar", partial: "tables/calendar", embed: nil)
   ].index_by(&:name).freeze
 
   def self.names = ALL.keys

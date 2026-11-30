@@ -91,6 +91,56 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
     assert_not Page.rows.exists?(parent: @shop.jobs, title: "Shed"), "a form cannot link rows the member cannot see"
   end
 
+  test "boards and calendars (M7) carry no value from a table the reader may not view, and say the rule in place of rows" do
+    owner = Views::Edit.new(members(:owner), @shop.jobs)
+    stage = add_field(@shop.jobs, "Stage", "single_select", { choices: %w[Open Done] })
+    due = add_field(@shop.jobs, "Due", "date")
+    booked = add_field(@shop.jobs, "Booked", "formula", { "formula" => %(IF({Customer phone} = "", DATEADD({Due}, 1, "days"), DATEADD({Due}, 2, "days"))) })
+    assert Rows::Write.new(members(:owner)).update(Page.find(@shop.deck.id), { stage.key => "Open", due.key => "2026-11-10" }).ok?
+    shown = [ @shop.key("Customer"), @shop.key("Customer phone"), @lead.key ]
+    board = owner.create("layout" => "board", "group_by" => { "field" => stage.key, "direction" => "asc" }, "card_fields" => shown).view
+    calendar = owner.create("layout" => "calendar", "date_field" => due.key, "card_fields" => shown).view
+    by_booked = owner.create("layout" => "calendar", "date_field" => booked.key).view
+    filtered = owner.create("layout" => "board", "group_by" => { "field" => stage.key, "direction" => "asc" }, "filters" => @view.filters).view
+    open = stage.value_type.choices.first["id"]
+
+    reached = {
+      "the board's page" => -> { get page_view_path(@shop.jobs, board) },
+      "the board's JSON" => -> { get page_view_board_path(@shop.jobs, board, format: :json) },
+      "a board column's next cards" => -> { get page_view_board_path(@shop.jobs, board, format: :json), params: { column: open, offset: "0" } },
+      "a board filtered by a hidden field" => -> { get page_view_board_path(@shop.jobs, filtered, format: :json) },
+      "the calendar's page" => -> { get page_view_path(@shop.jobs, calendar) },
+      "the calendar's month (and a day's list)" => -> { get page_view_calendar_path(@shop.jobs, calendar, format: :json), params: { from: "2026-11-01", to: "2026-12-01" } },
+      "the calendar's rows with no date" => -> { get page_view_calendar_path(@shop.jobs, calendar, format: :json), params: { undated: "1" } },
+      "a calendar dated by a hidden formula" => -> { get page_view_calendar_path(@shop.jobs, by_booked, format: :json), params: { from: "2026-11-01", to: "2026-12-01" } },
+      "its rows with no date" => -> { get page_view_calendar_path(@shop.jobs, by_booked, format: :json), params: { undated: "1" } },
+      "a card dragged to a column and a place" => -> { patch page_values_path(@shop.deck), params: { values: { stage.key => "Done" }, expected: { stage.key => open }, before_id: @shop.fence.id.to_s }, as: :json },
+      "an entry dragged to a day" => -> { patch page_values_path(@shop.deck), params: { values: { due.key => "2026-11-12" } }, as: :json }
+    }
+    broadcasts = capture_broadcasts(Rows::Write.stream(@shop.jobs)) do
+      reached.each do |what, request|
+        request.call
+        assert_includes [ 200, 422 ], response.status, what
+        HIDDEN.each { |hidden| assert_not_includes response.body, hidden, "#{what} sends #{hidden}" }
+      end
+    end
+    HIDDEN.each { |hidden| assert_not_includes broadcasts.to_json, hidden, "a live signal sends #{hidden}" }
+
+    get page_view_board_path(@shop.jobs, board, format: :json)
+    card = response.parsed_body["columns"].flat_map { it["rows"] }.find { it["id"] == @shop.deck.id }
+    assert_equal [ { "hidden" => 1 } ] * 3, card["values"].values_at(*shown), "a card shows the hidden marker"
+    get page_view_calendar_path(@shop.jobs, calendar, format: :json), params: { from: "2026-11-01", to: "2026-12-01" }
+    entry = response.parsed_body["rows"].find { it["id"] == @shop.deck.id }
+    assert_equal({ "hidden" => 1 }, entry["values"][@lead.key], "an entry shows the hidden marker")
+    [ -> { get page_view_board_path(@shop.jobs, filtered, format: :json) },
+      -> { get page_view_calendar_path(@shop.jobs, by_booked, format: :json), params: { from: "2026-11-01", to: "2026-12-01" } } ].each do |request|
+      request.call
+      assert_response :unprocessable_entity
+      assert_match(/\AYou cannot .+: it shows data you do not have access to\.\z/, response.parsed_body["errors"].sole, response.parsed_body["errors"].inspect)
+      assert_nil response.parsed_body["columns"] || response.parsed_body["total"], "no counts in place of the rule"
+    end
+  end
+
   test "clearing refuses a link to rows the member cannot see, and a computed field, by name" do
     view = @shop.jobs.views.create!(name: "Plain")
     post page_clear_path(@shop.jobs, format: :json), params: { view: view.id, ranges: [ [ 0, 1 ] ], fields: [ @shop.key("Customer"), @lead.key, @shop.key("Qty") ] }, as: :json

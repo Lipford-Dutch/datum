@@ -30,7 +30,10 @@ bodies (`Embeds`, `EmbedsHelper`), and the layout registry
 (2026-11-29): link fields with partners and the links table
 (`Rows::Write::Links`), lookups, rollups and formula fields worked out in the
 write path's hook (`Rows::Write::Recalc`, `app/models/computed`), and the
-formula editor. The shape, stack, feature
+formula editor. M7 done (2026-11-29): board and calendar views
+(`Views::Board`, `Views::Calendar`, `app/javascript/layouts`), registered in
+`View::Layouts`, and the workspace's first day of the week (`Workspace`).
+The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
 is every row marked v1 in `docs/PLAN.md` §3 passing `scripts/accept.sh` on
