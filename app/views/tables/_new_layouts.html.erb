@@ -1,6 +1,6 @@
 <%# M7: adding a board (choosing its single select field, or adding one) or a calendar (choosing its date fields). %>
 <% selects = table.fields.select { it.type == "single_select" } %>
-<% dates = table.fields.select { it.type == "date" } %>
+<% dates = table.fields.select { View.dated_by?(it) } %>
 <details class="view-tabs__options">
   <summary class="button button--quiet">Add a board</summary>
   <div class="view-tabs__panel">

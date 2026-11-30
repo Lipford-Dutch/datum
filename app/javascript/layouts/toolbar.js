@@ -101,7 +101,7 @@ export class LayoutToolbar extends Toolbar {
   openDates(anchor) {
     openPanel({ anchor, title: "Dates", build: body => {
       const status = this.status()
-      const dates = this.fields.filter(field => field.type === "date")
+      const dates = this.fields.filter(field => field.type === "date" || (field.type === "formula" && [ "date", "datetime" ].includes(field.options?.result_type)))
       if (dates.length === 0) {
         body.append(element("p", { className: "muted", text: "This table has no date field. Add one under Fields below, then choose it here." }))
         return

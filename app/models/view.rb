@@ -92,6 +92,12 @@ class View < ApplicationRecord
       date_field: date_field, end_date_field: end_date_field }
   end
 
+  # A calendar places rows by a date field, or by a formula that works out a
+  # date (read only: its entries cannot be moved).
+  def self.dated_by?(field)
+    field.type == "date" || (field.type == "formula" && field.value_type.result_type.in?(%i[date datetime]))
+  end
+
   def board? = layout == "board"
   def calendar? = layout == "calendar"
 
@@ -232,12 +238,12 @@ class View < ApplicationRecord
         next if date_field_fits?(key)
 
         name = table.fields.find { it.key == key }&.name
-        errors.add(:base, name ? "A calendar places rows by a date field, and #{name} is not one" : "This table has no field #{key.truncate(40).inspect}")
+        errors.add(:base, name ? "A calendar places rows by a date field or a formula that works out a date, and #{name} is neither" : "This table has no field #{key.truncate(40).inspect}")
       end
       errors.add(:base, "The end date must be another field than the date") if end_date_field.present? && end_date_field == date_field
     end
 
-    def date_field_fits?(key) = key.nil? || table.fields.any? { it.key == key && it.type == "date" }
+    def date_field_fits?(key) = key.nil? || table.fields.any? { it.key == key && View.dated_by?(it) }
 
     # Field lists keep only this table's keys, once each; the primary field is
     # never hidden (its cell opens the row). Widths are whole pixels in range.

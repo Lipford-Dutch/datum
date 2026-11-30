@@ -1077,7 +1077,7 @@ Rules that hold the design together:
   same JSON; through a public link an embed's cells read through
   `Computed::Reading` with the link's access, and a view filtered or sorted
   by a field the link may not use shows its placeholder. M7's board and
-  calendar are to follow the same rule when they land.
+  calendar follow the same rule (their section says how).
 - **Who sees what: one rule.** A member may see or use a field's value only
   if they may view every table it is derived from (`Computed::Sources`: a
   link's table; a lookup's or rollup's table and whatever the field it reads
@@ -1230,6 +1230,25 @@ Rules that hold the design together:
   and the long-press menu, and `overscroll-behavior` keeps a sideways swipe
   from becoming the browser's back gesture. The "Move to" menu stays the
   other way to move a card.
+- **Values from tables the member may not view (M6's rule).** The board's
+  and calendar's JSON send rows through `Rows::Json` with the member's access
+  and the view and fields through `Computed::Shown`, so a card or entry draws
+  a hidden value as the grid does (the cell registry's marker: "From a table
+  you cannot see"), the day list and the "No date" list included (they are
+  the same rows). A board whose view filters or sorts by such a field, and a
+  calendar dated (or ended) by one, answer the rule's sentence ("You cannot
+  place rows by Booked: it shows data you do not have access to.") in place
+  of columns, counts or days. The live signal carries no such value; the
+  layouts read their rows again through the JSON. A board's columns come
+  from a single select, which is never derived, so grouping itself is never
+  hidden. Link fields on a card draw through the cell registry.
+- **A calendar dated by a formula** that works out a date (or a time:
+  `View.dated_by?`) shows its rows like any other, but its dates are worked
+  out, so entries cannot be dragged or moved, no row can be added on a day,
+  and the calendar says why ("Next visit is a formula, so its dates are
+  worked out from other fields. Change those to move a row to another
+  day."). A formula end date cannot be dragged either. The range compares the
+  formula's stored value through the date type it is shown as.
 - **Closing the row panel** swaps in a fresh, empty frame, so a row page
   still loading lands in the detached one rather than on the page.
 

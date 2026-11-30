@@ -50,7 +50,7 @@ export function dayOf(value) {
   return Number.isNaN(moment.getTime()) ? null : dayKey(moment)
 }
 
-const includesTime = field => field.options?.include_time === true
+const includesTime = field => field.options?.include_time === true || field.options?.result_type === "datetime" // a formula that works out a time
 
 // The value to write to put a field on day: a date-only field takes the
 // day; one with a time keeps the time of day it had (9:00 when it had none).

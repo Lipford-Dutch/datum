@@ -33,8 +33,14 @@ class Views::Calendar
   end
 
   private
+    # A date field this member may use (M6's rule), or the sentence in place of rows.
     def need_field!
       raise Rows::Query::Invalid, [ "This calendar has no date field to place rows by." ] unless field
+
+      sources = Computed::Sources.new(Access.new(@member))
+      [ field, view.end_field ].compact.each do |used|
+        raise Rows::Query::Invalid, [ Computed::Sources.refusal("place rows by", used) ] unless sources.allowed?(used)
+      end
     end
 
     def query(filters:, sorts: [ { "field" => field.key, "direction" => "asc" } ] + view.sorts.reject { it["field"].to_s == field.key }, within: nil, offset: 0, limit: PAGE)

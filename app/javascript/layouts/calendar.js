@@ -125,6 +125,12 @@ export class Calendar extends LayoutHost {
   // --- Reading ---
 
   get startField() { return this.field(this.view.date_field) }
+
+  // Dated by a formula: its dates are worked out, so entries do not move.
+  get fixedDates() { return this.startField?.type === "formula" }
+  get fixedNote() {
+    return `${this.startField.name} is a formula, so its dates are worked out from other fields. Change those to move a row to another day.`
+  }
   get endField() { return this.field(this.view.end_date_field) }
 
   get calendarUrl() {
@@ -148,9 +154,12 @@ export class Calendar extends LayoutHost {
       if (!this.readCurrent(token)) return
       if (!answer.ok) {
         if (answer.status === 404) return this.lost()
+        // In place of the days (M6: dated or filtered by a field that shows data this member may not see).
         this.rows = []
-        this.draw()
-        return this.say(answer.errors.join(" "))
+        this.undated = []
+        this.undatedTotal = 0
+        this.problem = answer.errors.join(" ")
+        return this.draw()
       }
       rows.push(...answer.data.rows)
       total = answer.data.total
@@ -158,6 +167,7 @@ export class Calendar extends LayoutHost {
     } while (rows.length < total)
     const undated = this.startField ? await get(`${this.calendarUrl}?undated=1&offset=0`) : null
     if (!this.readCurrent(token)) return
+    this.problem = null
     this.rows = rows
     if (undated?.ok) [ this.undated, this.undatedTotal ] = [ undated.data.rows, undated.data.total ]
     this.readDone(token)
@@ -217,10 +227,16 @@ export class Calendar extends LayoutHost {
       this.el.undated.replaceChildren()
       return
     }
+    if (this.problem) {
+      this.el.body.replaceChildren(element("p", { className: "muted", role: "status", text: this.problem }))
+      this.el.undated.replaceChildren()
+      return
+    }
     // Drawn again whole, then focus goes back to the day or entry that had it.
     const had = this.el.body.contains(document.activeElement) ? document.activeElement : null
     const day = had?.closest("[data-day]")?.dataset.day, entry = had?.dataset.row
     this.narrow.matches ? this.drawList() : this.drawGrid()
+    if (this.fixedDates && this.editable) this.el.body.prepend(element("p", { className: "muted label calendar-note", text: this.fixedNote }))
     this.drawUndated()
     if (entry && day) this.el.body.querySelector(`[data-day="${day}"] [data-row="${entry}"]`)?.focus()
     else if (day) this.focusOn(day)
@@ -277,12 +293,14 @@ export class Calendar extends LayoutHost {
       className: `calendar-entry${spans ? " calendar-entry--spans" : ""}${spans && !starts ? " calendar-entry--continues" : ""}${spans && !ends ? " calendar-entry--goes-on" : ""}`
     }, time ? element("span", { className: "calendar-entry__time", text: time }) : null, ...this.cardBody(row))
     entry.addEventListener("click", () => this.openRow(row))
-    if (this.editable) {
+    if (this.editable && !this.fixedDates) {
       entry.addEventListener("pointerdown", event => {
         if (event.target.closest("[data-end]")) return
         this.drag(event, entry, row, "start", day)
       })
-      if (spans && ends) {
+    }
+    if (this.editable) {
+      if (spans && ends && this.endField?.type !== "formula") {
         const handle = element("span", { className: "calendar-entry__end", "data-end": row.id, title: "Drag to change the end date", "aria-hidden": "true" })
         handle.addEventListener("pointerdown", event => this.drag(event, entry, row, "end", day))
         entry.append(handle)
@@ -313,7 +331,7 @@ export class Calendar extends LayoutHost {
       const entry = element("button", { type: "button", className: "calendar-entry", "data-row": row.id }, ...this.cardBody(row))
       entry.addEventListener("click", () => this.openRow(row))
       const line = element("li", { className: "calendar-undated__item" }, entry)
-      if (this.editable) {
+      if (this.editable && !this.fixedDates) {
         entry.addEventListener("pointerdown", event => this.drag(event, entry, row, "start", null))
         line.append(element("button", { type: "button", className: "button button--quiet", text: "Set a date", "aria-label": `Set a date for ${row.title || "Untitled"}`,
           onclick: event => this.openMoveTo(row, event.currentTarget) }))
@@ -387,7 +405,8 @@ export class Calendar extends LayoutHost {
       if (entries.length === 0) list.replaceChildren(element("li", { className: "muted", text: "No rows on this day." }))
       else showMore()
       body.append(list)
-      if (this.editable) {
+      if (this.editable && this.fixedDates) body.append(element("p", { className: "muted label", text: this.fixedNote }))
+      if (this.editable && !this.fixedDates) {
         body.append(element("button", { type: "button", className: "button", text: "Add a row on this day", onclick: () => {
           popup.close({ refocus: false })
           this.addOn(day)
@@ -402,7 +421,7 @@ export class Calendar extends LayoutHost {
       this.openRow(row)
     } })
     const line = element("li", { className: "popup__row", "data-row": row.id }, open)
-    if (this.editable) line.append(...this.moveToControls(row, day, popup))
+    if (this.editable && !this.fixedDates) line.append(...this.moveToControls(row, day, popup))
     return line
   }
 
@@ -497,6 +516,7 @@ export class Calendar extends LayoutHost {
   // A new row on day, opened beside the calendar to name it.
   async addOn(day) {
     if (!this.editable) return
+    if (this.fixedDates) return this.say(this.fixedNote)
     closePopup()
     this.startWrite()
     const row = await this.addRow({ [this.startField.key]: valueOn(this.startField, null, day) })

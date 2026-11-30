@@ -63,7 +63,7 @@ export class Board extends LayoutHost {
     const loaded = new Map(this.columns.map(column => [ column.id, column.rows?.length || 0 ]))
     const answer = await get(`/pages/${this.tableId}/views/${this.view.id}/board.json`)
     if (!this.readCurrent(token)) return
-    if (!answer.ok) return answer.status === 404 ? this.lost() : this.say(answer.errors.join(" "))
+    if (!answer.ok) return answer.status === 404 ? this.lost() : this.refused(answer.errors.join(" "))
     const columns = answer.data.columns.map(column => ({ ...column, rows: column.rows || null }))
     for (const column of columns) {
       const wanted = Math.min(loaded.get(column.id) || 0, 500)
@@ -115,6 +115,14 @@ export class Board extends LayoutHost {
     if (column.rows.some(row => row.id === this.pinnedIn(column)?.id)) this.unpin() // its place is loaded
     if (draw) this.drawColumn(column)
     return answer.data.column.rows.length > 0
+  }
+
+  // The board cannot be read as it is (M6: its view filters or sorts by a
+  // field that shows data this member may not see): the sentence, in place
+  // of columns and counts.
+  refused(sentence) {
+    this.clear()
+    this.el.columns.replaceChildren(element("p", { className: "muted board-empty", role: "status", text: sentence }))
   }
 
   clear() {

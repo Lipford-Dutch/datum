@@ -119,6 +119,32 @@ class CalendarTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1280, 800)
   end
 
+  test "a calendar dated by a formula shows its rows but never moves them, and says why" do
+    next_day = add_field(@jobs.table, "Next visit", "formula", { "formula" => %(DATEADD({Day}, 1, "days")) })
+    by_formula = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "calendar", "name" => "Next visits", "date_field" => next_day.key).view
+    sign_in_as members(:editor)
+    visit page_view_path(@jobs.table, by_formula, month: "2026-11")
+    assert_entries "2026-11-16" => %w[Gate]
+    assert_text "Next visit is a formula, so its dates are worked out from other fields."
+
+    page.execute_script("arguments[0].scrollIntoView({ block: 'center' })", day("2026-11-16"))
+    drag entry(@gate, "2026-11-16"), day("2026-11-17")
+    assert_entries "2026-11-16" => %w[Gate], "2026-11-17" => []
+    assert_equal "2026-11-15", Page.find(@gate.id).value(@day)
+
+    day("2026-11-16").send_keys(:enter)
+    within("[role=dialog]") do
+      assert_button "Gate"
+      assert_no_selector "input[type=date]"
+      assert_no_button "Add a row on this day"
+      assert_text "Next visit is a formula"
+    end
+    send_keys :escape
+    day("2026-11-03").send_keys(:enter) # an empty day: no row can be dated by a formula
+    assert_selector "[role=status]", text: "Next visit is a formula"
+    assert_equal 3, @jobs.table.live_rows.count
+  end
+
   private
     def in_time_zone(zone)
       page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: zone)

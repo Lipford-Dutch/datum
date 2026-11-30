@@ -17,7 +17,7 @@ class ViewsCalendarTest < ActiveSupport::TestCase
     assert_equal [ "calendar", @due.key, nil ], [ calendar.layout, calendar.date_field, calendar.end_date_field ]
 
     result = @edit.update(calendar, "date_field" => @jobs.price.key)
-    assert_equal [ "A calendar places rows by a date field, and Price is not one." ], result.problems
+    assert_equal [ "A calendar places rows by a date field or a formula that works out a date, and Price is neither." ], result.problems
     result = @edit.update(calendar, "end_date_field" => @due.key)
     assert_equal [ "The end date must be another field than the date." ], result.problems
 

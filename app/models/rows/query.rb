@@ -172,6 +172,8 @@ class Rows::Query
       given = @within.to_h.transform_keys(&:to_s)
       start = date_field(given["field"], by_key, problems) or return
       finish = date_field(given["end_field"], by_key, problems) if given["end_field"].present?
+      return unless usable?(start, "place rows by", problems) && (finish.nil? || usable?(finish, "place rows by", problems))
+
       from, to = range_ends(start, given, problems)
       end_from, = range_ends(finish, given, problems) if finish
       return if problems.any?
@@ -180,15 +182,18 @@ class Rows::Query
       [ "#{start.value_type.sql} < ? AND #{later}", to, from, *([ end_from ] if finish) ]
     end
 
+    # A date field, or a formula that works out a date (View.dated_by?).
     def date_field(key, by_key, problems)
       field = by_key[key.to_s]
-      problems << "A date range needs a date field of this table." unless field&.type == "date"
-      field if field&.type == "date"
+      problems << "A date range needs a date field of this table." unless field && View.dated_by?(field)
+      field if field && View.dated_by?(field)
     end
 
-    # The range's from and to as field stores its values.
+    # The range's from and to as field stores its values (a formula's as
+    # the date type it shows its values as).
     def range_ends(field, given, problems)
-      ends = given.values_at("from", "to").map { field.value_type.cast(it) }
+      type = field.computed? ? field.value_type.shown_as : field.value_type
+      ends = given.values_at("from", "to").map { type.cast(it) }
       problems << "A date range needs a from and a to." if ends.any?(&:nil?)
       ends
     rescue Field::Type::Invalid
