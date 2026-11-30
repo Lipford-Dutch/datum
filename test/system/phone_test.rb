@@ -294,7 +294,11 @@ class PhoneTest < ApplicationSystemTestCase
     strip_day.click
     assert_equal "calendar-day-2026-11-03", page.evaluate_script("document.activeElement.closest('h3').id")
 
-    find(".calendar-list__later").scroll_to(:center)
+    # Scrolling brings the later days. Going to the 3rd can already have
+    # scrolled the marker for them into view, and they may have come (and the
+    # marker gone) by now (M15: on macOS they had): scroll to it if it is
+    # still there; either way the 25th, absent above, must come.
+    page.execute_script("document.querySelector('.calendar-list__later')?.scrollIntoView({ block: 'center' })")
     assert_selector "#calendar-day-2026-11-25"
     within(:xpath, "//h3[@id='calendar-day-2026-11-10']/following-sibling::ul[1]") do
       assert_selector ".calendar-entry", count: 3
