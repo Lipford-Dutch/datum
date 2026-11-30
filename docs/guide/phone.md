@@ -8,6 +8,8 @@ A phone is for looking things up, changing fields, filling in forms and
 moving cards. Building tables, fields, formulas and views is left to a
 larger screen.
 
+![The sample workspace's deals board on a phone: one stage column at a time, with the cards stacked below its heading](../assets/screens/deals-board-phone.png){ width="320" }
+
 ## What changes on a phone
 
 - **The sidebar** sits behind the menu button at the top left ("Show

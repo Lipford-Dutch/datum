@@ -17,7 +17,7 @@ USAGE = <<~TEXT
     agent add        Add an agent for a person and make it an API token:
                      --name N --owner EMAIL --role owner|editor|viewer
                      [--token-name T]; prints the token
-    demo             Add the sample workspace, Jobs tracker [--owner EMAIL]
+    demo             Add the sample workspace, a small-business hub [--owner EMAIL]
     demo remove      Delete the sample workspace for good
     backup DIR       Copy every database and stored file into DIR (new or
                      empty), safely while datum runs; DIR - writes a tar

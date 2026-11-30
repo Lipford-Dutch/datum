@@ -126,6 +126,7 @@ datum answers 429 with how long to wait.
 ## Trying it
 
 Ask the assistant something like "List the tables in datum", "Show the open
-jobs", or "Add a job for Copperkettle Bakery starting next Monday". It
+deals", or "Add a deal for Copperkettle Bakery: a website refresh, closing
+next month". It
 should call `list_pages`, `read_table` and `list_rows` or `create_row`, and
 each change it makes shows in the row's change log as the agent.

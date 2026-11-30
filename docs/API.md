@@ -19,9 +19,9 @@ The examples use three shell variables: `DATUM` is the install's address
 `PAGE`, `TABLE`, `ROW`, `FIELD` ids, and `VIEW`, `BOARD`, `CALENDAR` and
 `FORM` the ids of a grid, a board, a calendar and a form. Each example is
 run by `test/integration/api_docs_test.rb` against a workspace like the one
-shown: a table Jobs with Name, Price (currency), Status (Open or Done) and
-Due (a date), and rows Roof (1200, Open, due 2026-11-10) and Fence (450.50,
-Done).
+shown: a table Orders with Name, Price (currency), Status (Open or Done)
+and Due (a date), and rows Website (1200, Open, due 2026-11-10) and Brochure
+(450.50, Done).
 
 ## Signing in: agents and tokens
 
@@ -211,7 +211,7 @@ curl -s "$DATUM/api/v1/pages?limit=2" -H "Authorization: Bearer $TOKEN"
 
 ### GET /api/v1/pages/:id
 
-One page (or table, or row) with its body as HTML and as text. A mention, a file and an embedded view each read as a short placeholder in brackets (`[@Sam]`, `[file: plan.pdf]`, `[view: Open jobs of Jobs]`, or `[a table you cannot see]`).
+One page (or table, or row) with its body as HTML and as text. A mention, a file and an embedded view each read as a short placeholder in brackets (`[@Sam]`, `[file: plan.pdf]`, `[view: Open orders of Orders]`, or `[a table you cannot see]`).
 
 ```sh
 curl -s "$DATUM/api/v1/pages/$PAGE" -H "Authorization: Bearer $TOKEN"
@@ -223,7 +223,7 @@ curl -s "$DATUM/api/v1/pages/$PAGE" -H "Authorization: Bearer $TOKEN"
   "data": {
     "id": 12,
     "kind": "page",
-    "title": "Site notes",
+    "title": "Shop notes",
     "parent_id": null,
     "position": 4,
     "restricted": false,
@@ -244,7 +244,7 @@ curl -s "$DATUM/api/v1/pages/$PAGE" -H "Authorization: Bearer $TOKEN"
 Adds a page, or a table with its primary field Name and its first view (`kind`: `page` or `table`), at the top level or under `parent_id`. Rows are added through [rows](#rows).
 
 ```sh
-curl -s "$DATUM/api/v1/pages" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"title":"Crews","kind":"table"}'
+curl -s "$DATUM/api/v1/pages" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"title":"Suppliers","kind":"table"}'
 ```
 
 `201`
@@ -253,7 +253,7 @@ curl -s "$DATUM/api/v1/pages" -H "Authorization: Bearer $TOKEN" -H "Content-Type
   "data": {
     "id": 13,
     "kind": "table",
-    "title": "Crews",
+    "title": "Suppliers",
     "parent_id": null,
     "position": 5,
     "restricted": false,
@@ -313,7 +313,7 @@ curl -s -X DELETE "$DATUM/api/v1/pages/$PAGE" -H "Authorization: Bearer $TOKEN"
   "data": {
     "id": 12,
     "kind": "page",
-    "title": "Site notes",
+    "title": "Shop notes",
     "parent_id": null,
     "position": 4,
     "restricted": false,
@@ -391,7 +391,7 @@ curl -s "$DATUM/api/v1/tables/$TABLE" -H "Authorization: Bearer $TOKEN"
   "data": {
     "id": 17,
     "kind": "table",
-    "title": "Jobs",
+    "title": "Orders",
     "parent_id": null,
     "position": 3,
     "restricted": false,
@@ -618,10 +618,10 @@ curl -s -G "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" 
   "data": [
     {
       "id": 14,
-      "title": "Roof",
+      "title": "Website",
       "position": 0,
       "values": {
-        "f1": "Roof",
+        "f1": "Website",
         "f2": 1200,
         "f3": "opt_2pgziz4nta"
       },
@@ -659,7 +659,7 @@ curl -s -G "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" 
 Adds a row (`values`), or up to 100 (`rows`: a list of `{ "values" }`), all or none: a refused value refuses them all, each problem naming its row's place in the list. Fields left out stay blank.
 
 ```sh
-curl -s "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Idempotency-Key: deck-2026-11-29" -d '{"values":{"Name":"Deck","Price":12.5,"Status":"Open"}}'
+curl -s "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Idempotency-Key: flyers-2026-11-29" -d '{"values":{"Name":"Flyers","Price":12.5,"Status":"Open"}}'
 ```
 
 `201`
@@ -667,10 +667,10 @@ curl -s "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" -H 
 {
   "data": {
     "id": 13,
-    "title": "Deck",
+    "title": "Flyers",
     "position": 2,
     "values": {
-      "f1": "Deck",
+      "f1": "Flyers",
       "f2": 12.5,
       "f3": "opt_2pgziz4nta"
     },
@@ -712,10 +712,10 @@ curl -s "$DATUM/api/v1/rows/$ROW" -H "Authorization: Bearer $TOKEN"
 {
   "data": {
     "id": 14,
-    "title": "Roof",
+    "title": "Website",
     "position": 0,
     "values": {
-      "f1": "Roof",
+      "f1": "Website",
       "f2": 1200,
       "f3": "opt_2pgziz4nta"
     },
@@ -757,10 +757,10 @@ curl -s -X PATCH "$DATUM/api/v1/rows/$ROW" -H "Authorization: Bearer $TOKEN" -H 
 {
   "data": {
     "id": 14,
-    "title": "Roof",
+    "title": "Website",
     "position": 0,
     "values": {
-      "f1": "Roof",
+      "f1": "Website",
       "f2": 1300,
       "f3": "opt_2pgziz4nta"
     },
@@ -827,7 +827,7 @@ rows by a date (`date_field`, its first when not given, and optionally
 
 ```sh
 curl -s -X POST "$DATUM/api/v1/tables/$TABLE/views" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"layout":"board","name":"Jobs by status","group_by":{"field":"Status"},"card_fields":["Price"]}'
+  -d '{"layout":"board","name":"Orders by status","group_by":{"field":"Status"},"card_fields":["Price"]}'
 ```
 
 `201`
@@ -835,7 +835,7 @@ curl -s -X POST "$DATUM/api/v1/tables/$TABLE/views" -H "Authorization: Bearer $T
 {
   "data": {
     "id": 21,
-    "name": "Jobs by status",
+    "name": "Orders by status",
     "layout": "board",
     "position": 1,
     "filters": [],
@@ -889,7 +889,7 @@ replace the view's own. A form takes `form`, one change at a time: `title`,
 
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"name":"Open jobs","filters":[{"field":"Status","op":"is","value":"Open"}],"sorts":[{"field":"Price","direction":"desc"}]}'
+  -d '{"name":"Open orders","filters":[{"field":"Status","op":"is","value":"Open"}],"sorts":[{"field":"Price","direction":"desc"}]}'
 ```
 
 `200`
@@ -897,7 +897,7 @@ curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -
 {
   "data": {
     "id": 20,
-    "name": "Open jobs",
+    "name": "Open orders",
     "layout": "grid",
     "filters": [{ "field": "f3", "op": "is", "value": "opt_open" }],
     "sorts": [{ "field": "f2", "direction": "desc" }],
@@ -938,11 +938,11 @@ curl -s "$DATUM/api/v1/views/$BOARD/board" -H "Authorization: Bearer $TOKEN"
 ```json
 {
   "data": {
-    "view": { "id": 21, "name": "Jobs by status", "layout": "board" },
+    "view": { "id": 21, "name": "Orders by status", "layout": "board" },
     "field": "f3",
     "columns": [
-      { "id": "opt_open", "name": "Open", "count": 1, "hidden": false, "collapsed": false, "rows": [{ "id": 14, "title": "Roof" }] },
-      { "id": "opt_done", "name": "Done", "count": 1, "hidden": false, "collapsed": false, "rows": [{ "id": 15, "title": "Fence" }] },
+      { "id": "opt_open", "name": "Open", "count": 1, "hidden": false, "collapsed": false, "rows": [{ "id": 14, "title": "Website" }] },
+      { "id": "opt_done", "name": "Done", "count": 1, "hidden": false, "collapsed": false, "rows": [{ "id": 15, "title": "Brochure" }] },
       { "id": "none", "name": "No value", "count": 0, "hidden": false, "collapsed": false, "rows": [] }
     ]
   }
@@ -961,7 +961,7 @@ curl -s -G "$DATUM/api/v1/views/$CALENDAR/calendar" -H "Authorization: Bearer $T
 `200`
 ```json
 {
-  "data": [{ "id": 14, "title": "Roof", "values": { "f4": "2026-11-10" } }],
+  "data": [{ "id": 14, "title": "Website", "values": { "f4": "2026-11-10" } }],
   "total": 1,
   "offset": 0,
   "limit": 100,
@@ -983,8 +983,8 @@ curl -s "$DATUM/api/v1/views/$VIEW/export" -H "Authorization: Bearer $TOKEN"
 `200`
 ```csv
 Name,Price,Status,Due
-Roof,1200.00,Open,2026-11-10
-Fence,450.50,Done,
+Website,1200.00,Open,2026-11-10
+Brochure,450.50,Done,
 ```
 
 ### POST /api/v1/views/:view_id/form_link
@@ -1043,7 +1043,7 @@ only the title matched. A row's linked, looked-up, rolled-up and formula
 values are not searched.
 
 ```sh
-curl -s -G "$DATUM/api/v1/search" -H "Authorization: Bearer $TOKEN" --data-urlencode "q=roof"
+curl -s -G "$DATUM/api/v1/search" -H "Authorization: Bearer $TOKEN" --data-urlencode "q=website"
 ```
 
 `200`
@@ -1053,8 +1053,8 @@ curl -s -G "$DATUM/api/v1/search" -H "Authorization: Bearer $TOKEN" --data-urlen
     {
       "kind": "row",
       "id": 21,
-      "title": "Roof",
-      "table": { "id": 20, "title": "Jobs" },
+      "title": "Website",
+      "table": { "id": 20, "title": "Orders" },
       "field": null,
       "snippet": null
     }
@@ -1119,16 +1119,16 @@ curl -s "$DATUM/mcp" -H "Authorization: Bearer $TOKEN" -H "Content-Type: applica
     "content": [
       {
         "type": "text",
-        "text": "{\"data\":{\"id\":14,\"title\":\"Roof\",\"position\":0,\"values\":{\"f1\":\"Roof\",\"f2\":1200,\"f3\":\"opt_2pgziz4nta\"},\"created_at\":\"2026-11-30T03:14:02Z\",\"updated_at\":\"2026-11-30T03:14:02Z\",\"table_id\":17,\"version\":\"1796008442242829\"},\"fields\":[{\"key\":\"f1\",\"name\":\"Name\",\"type\":\"text\"},{\"key\":\"f2\",\"name\":\"Price\",\"type\":\"currency\"},{\"key\":\"f3\",\"name\":\"Status\",\"type\":\"single_select\"}]}"
+        "text": "{\"data\":{\"id\":14,\"title\":\"Website\",\"position\":0,\"values\":{\"f1\":\"Website\",\"f2\":1200,\"f3\":\"opt_2pgziz4nta\"},\"created_at\":\"2026-11-30T03:14:02Z\",\"updated_at\":\"2026-11-30T03:14:02Z\",\"table_id\":17,\"version\":\"1796008442242829\"},\"fields\":[{\"key\":\"f1\",\"name\":\"Name\",\"type\":\"text\"},{\"key\":\"f2\",\"name\":\"Price\",\"type\":\"currency\"},{\"key\":\"f3\",\"name\":\"Status\",\"type\":\"single_select\"}]}"
       }
     ],
     "structuredContent": {
       "data": {
         "id": 14,
-        "title": "Roof",
+        "title": "Website",
         "position": 0,
         "values": {
-          "f1": "Roof",
+          "f1": "Website",
           "f2": 1200,
           "f3": "opt_2pgziz4nta"
         },
@@ -1181,8 +1181,8 @@ X-Datum-Signature: sha256=5d0f…
 ```json
 {
   "event": "row.updated",
-  "table": { "id": 17, "title": "Jobs" },
-  "row": { "id": 14, "title": "Roof", "values": { "f1": "Roof", "f2": 1300, "f3": "opt_2pgziz4nta" }, "table_id": 17, "version": "1796008442623599" },
+  "table": { "id": 17, "title": "Orders" },
+  "row": { "id": 14, "title": "Website", "values": { "f1": "Website", "f2": 1300, "f3": "opt_2pgziz4nta" }, "table_id": 17, "version": "1796008442623599" },
   "changes": { "f2": { "name": "Price", "old": 1200, "new": 1300 } },
   "by": { "id": 15, "name": "Sync bot", "kind": "agent", "owner": { "id": 16, "name": "Eddie Editor" } },
   "delivery": 41,

@@ -274,7 +274,7 @@ done_id="$(json_value field options choices 1 id)"
 request GET "/pages/$table_id/rows.json" >/dev/null
 name="$(json_value fields 0 key)"
 
-for row in "Roof 1200 $open" "Fence 450.5 $done_id" "Gate 80 $open"; do
+for row in "Poster 1200 $open" "Banner 450.5 $done_id" "Flyer 80 $open"; do
   set -- $row
   got=$(json POST "/pages/$table_id/rows" "{\"values\":{\"$name\":\"$1\",\"$price\":$2,\"$status\":\"$3\"}}")
   expect "$got" \
@@ -283,11 +283,11 @@ done
 gate_id="$(json_value row id)"
 
 got=$(rows --data-urlencode "sorts=[{\"field\":\"$price\",\"direction\":\"desc\"}]")
-expect "$got" "Roof,Fence,Gate 3" \
+expect "$got" "Poster,Banner,Flyer 3" \
   "the rows read back sorted by price, highest first"
 got=$(rows --data-urlencode "filters=[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}]" \
   --data-urlencode "sorts=[{\"field\":\"$price\"}]")
-expect "$got" "Gate,Roof 2" "the open rows read back sorted by price"
+expect "$got" "Flyer,Poster 2" "the open rows read back sorted by price"
 got=$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"95.5\"}}")
 expect "$got" "200 " "the owner changes one cell"
 expect "$(json_value row values "$price")" "95.5" "the changed cell reads back"
@@ -302,11 +302,11 @@ expect "$(request DELETE /session -H "X-CSRF-Token: $csrf")" "303 $base/session/
 expect "$(sign_in "$viewer_email" "$password")" "302 $base/" "the viewer signs in"
 request GET / >/dev/null
 csrf="$(meta_token)"
-expect "$(rows)" "Roof,Fence,Gate 3" "the viewer reads the rows"
+expect "$(rows)" "Poster,Banner,Flyer 3" "the viewer reads the rows"
 got=$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"1\"}}")
 expect "$got" "404 " "the viewer's write is refused"
 got=$(rows --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"=\",\"value\":95.5}]")
-expect "$got" "Gate 1" \
+expect "$got" "Flyer 1" \
   "the viewer's write changed nothing"
 
 # M9: sharing. The owner restricts a page to themselves; an editor gets 404
@@ -370,7 +370,7 @@ expect "$(request GET "$link_path")" "404 " "the switched-off link answers 404"
 jar="$scratch/cookies.txt"
 
 # M10: comments, mentions, the change log shown and notifications. The editor
-# comments on the Gate row mentioning the owner; the owner's bell counts 1 and
+# comments on the Flyer row mentioning the owner; the owner's bell counts 1 and
 # the notification links to the row. The editor changes a cell and the row's
 # activity says so in a sentence. The viewer comments, and cannot delete the
 # editor's comment.
@@ -426,7 +426,7 @@ got=$(json POST "/pages/$table_id/views" "{\"view\":{\"name\":\"Open by price\",
 expect "$got" \
   "201 " "the owner saves a view with a filter and a sort"
 view_id="$(json_value view id)"
-expect "$(rows --data-urlencode "view=$view_id")" "Roof,Gate 2" "the rows read back through the view, filtered and sorted"
+expect "$(rows --data-urlencode "view=$view_id")" "Poster,Flyer 2" "the rows read back through the view, filtered and sorted"
 got=$(json PATCH "/pages/$table_id/views/$view_id" "{\"view\":{\"filters\":[{\"field\":\"$price\",\"op\":\"contains\",\"value\":\"1\"}]}}")
 expect "$got" \
   "422 " "a view filter with an operator Price does not have is refused"
@@ -435,12 +435,12 @@ expect "$(request GET "/pages/$table_id/views/$view_id")" "200 " "the view has a
 request GET "/pages/$table_id/rows.json" >/dev/null
 set -- $(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["rows"].map { _1["id"] }.join(" ")' "$scratch/body.html")
 cells() { printf '{"id":%s,"values":{"%s":"%s","%s":"%s","%s":"%s"}}' "$1" "$name" "$2" "$price" "$3" "$status" "$4"; }
-batch="{\"rows\":[$(cells "$1" "Roof 2" 10 Done),$(cells "$2" "Fence 2" lots Open),$(cells "$3" "Gate 2" 30 Done)]}"
+batch="{\"rows\":[$(cells "$1" "Poster 2" 10 Done),$(cells "$2" "Banner 2" lots Open),$(cells "$3" "Flyer 2" 30 Done)]}"
 expect "$(json PATCH "/pages/$table_id/cells" "$batch")" "200 " "a 3 by 3 paste goes through the batch endpoint"
 expect "$(json_value saved)" "8" "8 of the pasted values are saved"
 expect "$(ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0]))["refused"]; puts "#{b.size} #{b[0]["message"]}"' "$scratch/body.html")" \
   "1 Price is not a number: write it like 1234.5 or 1,234.5." "the bad value is refused with a sentence"
-expect "$(rows)" "Roof 2,Fence 2,Gate 2 3" "the pasted names read back"
+expect "$(rows)" "Poster 2,Banner 2,Flyer 2 3" "the pasted names read back"
 
 # M8: forms and embedded views, as the owner. A form view is sent as a
 # member and as the public through its link, signed out; a bad value comes
@@ -608,7 +608,7 @@ expect "$(json POST "/pages/$plan_id/fields" '{"field":{"name":"Due","type":"dat
 due="$(json_value field key)"
 request GET "/pages/$plan_id/rows.json" >/dev/null
 plan_name="$(json_value fields 0 key)"
-for row in "Roof $stage_open 2026-11-10" "Fence $stage_done 2026-11-29" "Gate $stage_done"; do
+for row in "Poster $stage_open 2026-11-10" "Banner $stage_done 2026-11-29" "Flyer $stage_done"; do
   set -- $row
   values="\"$plan_name\":\"$1\",\"$stage\":\"$2\"${3:+,\"$due\":\"$3\"}"
   got=$(json POST "/pages/$plan_id/rows" "{\"values\":{$values}}")
@@ -626,7 +626,7 @@ board_id="$(json_value view id)"
 expect "$(columns "$board_id")" "Open 1, Done 2, No value 0" "the board's columns read back with their counts"
 got=$(json PATCH "/pages/$plan_gate/values" "{\"values\":{\"$stage\":\"$stage_open\"},\"expected\":{\"$stage\":\"$stage_done\"}}")
 expect "$got" \
-  "200 " "the owner moves Gate to Open through the endpoint the drag uses"
+  "200 " "the owner moves Flyer to Open through the endpoint the drag uses"
 expect "$(json_value row values "$stage")" "$stage_open" "the moved card's value reads back"
 expect "$(columns "$board_id")" "Open 2, Done 1, No value 0" "the counts follow the move"
 got=$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"calendar\",\"date_field\":\"$due\"}}")
@@ -635,7 +635,7 @@ expect "$got" \
 calendar_id="$(json_value view id)"
 request GET "/pages/$plan_id/views/$calendar_id/calendar.json" -G --data-urlencode "from=2026-11-01" --data-urlencode "to=2026-12-01" >/dev/null
 expect "$(ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0])); puts "#{b["rows"].map { _1["title"] }.join(",")} #{b["total"]}"' "$scratch/body.html")" \
-  "Roof,Fence 2" "November reads back Roof and Fence, in date order"
+  "Poster,Banner 2" "November reads back Poster and Banner, in date order"
 request GET "/pages/$plan_id/views/$calendar_id/calendar.json" -G --data-urlencode "from=2026-12-01" --data-urlencode "to=2027-01-01" >/dev/null
 expect "$(json_value total)" "0" "December reads back no rows"
 
@@ -662,10 +662,10 @@ api() {
 expect "$(curl -s -o "$scratch/body.html" -w '%{http_code}' "$base/api/v1/pages")" "401" "the API without a token answers 401"
 expect "$(json_value error message)" "Send an API token: Authorization: Bearer <token>." "the 401 is a sentence"
 expect "$(api GET "/api/v1/pages?limit=500")" "200" "the agent lists the pages"
-expect "$(api POST /api/v1/pages '{"title":"Agent crews","kind":"table"}')" "201" "the agent adds a table"
-crews_id="$(json_value data id)"
-expect "$(api POST "/api/v1/tables/$crews_id/fields" '{"name":"Rate","type":"number"}')" "201" "the agent adds a field"
-expect "$(api POST "/api/v1/tables/$crews_id/fields" '{"name":"Shift","type":"single_select","options":{"choices":["Day","Night"]}}')" "201" \
+expect "$(api POST /api/v1/pages '{"title":"Agent shifts","kind":"table"}')" "201" "the agent adds a table"
+shifts_id="$(json_value data id)"
+expect "$(api POST "/api/v1/tables/$shifts_id/fields" '{"name":"Rate","type":"number"}')" "201" "the agent adds a field"
+expect "$(api POST "/api/v1/tables/$shifts_id/fields" '{"name":"Shift","type":"single_select","options":{"choices":["Day","Night"]}}')" "201" \
   "the agent adds a select field"
 
 # A webhook on the agent's table, to a listener on a free port, before any row is added.
@@ -694,20 +694,20 @@ request GET /webhooks >/dev/null
 owner_csrf="$(meta_token)"
 added="$(request POST /webhooks -H "X-CSRF-Token: $owner_csrf" \
   --data-urlencode "webhook[url]=http://127.0.0.1:$hook_port/hook" --data-urlencode "webhook[events][]=row.created" \
-  --data-urlencode "webhook[tables]=some" --data-urlencode "webhook[table_ids][]=$crews_id" --data-urlencode "webhook[allow_private]=1")"
+  --data-urlencode "webhook[tables]=some" --data-urlencode "webhook[table_ids][]=$shifts_id" --data-urlencode "webhook[allow_private]=1")"
 case "$added" in "302 $base/webhooks/"*) echo "ok: the owner adds a webhook to a local listener, allowing a private address" ;; *) fail "adding a webhook: got \"$added\"" ;; esac
 request GET "${added#"302 $base"}" >/dev/null
 hook_secret="$(sed -n 's/.*readonly value="\(whsec_[^"]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
 [ -n "$hook_secret" ] || fail "the webhook's secret is not shown once"
 echo "ok: the webhook's secret is shown once"
 
-expect "$(api POST "/api/v1/tables/$crews_id/rows" '{"rows":[{"values":{"Name":"Ann","Rate":40,"Shift":"Day"}},{"values":{"Name":"Bo","Rate":55,"Shift":"Night"}},{"values":{"Name":"Cy","Rate":35,"Shift":"Day"}}]}')" \
+expect "$(api POST "/api/v1/tables/$shifts_id/rows" '{"rows":[{"values":{"Name":"Ann","Rate":40,"Shift":"Day"}},{"values":{"Name":"Bo","Rate":55,"Shift":"Night"}},{"values":{"Name":"Cy","Rate":35,"Shift":"Day"}}]}')" \
   "201" "the agent adds three rows"
 ann_id="$(json_value data 0 id)"
 expect "$(api PATCH "/api/v1/rows/$ann_id" '{"values":{"Rate":45},"expected":{"Rate":40}}')" "200" "the agent changes Ann's rate"
 expect "$(json_value data values "$(json_value fields 1 key)")" "45" "the change reads back"
 expect "$(api PATCH "/api/v1/rows/$ann_id" '{"values":{"Rate":50},"expected":{"Rate":40}}')" "409" "a change from a stale read answers 409"
-api GET "/api/v1/tables/$crews_id/rows?sort=-Rate&filter=%5B%7B%22field%22%3A%22Shift%22%2C%22op%22%3A%22is%22%2C%22value%22%3A%22Day%22%7D%5D" >/dev/null
+api GET "/api/v1/tables/$shifts_id/rows?sort=-Rate&filter=%5B%7B%22field%22%3A%22Shift%22%2C%22op%22%3A%22is%22%2C%22value%22%3A%22Day%22%7D%5D" >/dev/null
 expect "$(ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0])); puts "#{b["data"].map { _1["title"] }.join(",")} #{b["total"]}"' "$scratch/body.html")" \
   "Ann,Cy 2" "the agent reads the day shift sorted by rate, highest first"
 
@@ -786,7 +786,7 @@ echo "ok: the offline page holds nothing of a member's"
 jar="$owner_jar"
 request GET / >/dev/null
 csrf="$(meta_token)"
-printf 'Name,Price,Note\nRoof,1200,=SUM(1+1)\nGate,lots,@all\nDeck,12.5,plain\n' >"$scratch/m13 jobs.csv"
+printf 'Name,Price,Note\nPoster,1200,=SUM(1+1)\nFlyer,lots,@all\nDeck,12.5,plain\n' >"$scratch/m13 jobs.csv"
 uploaded="$(request POST /imports -H "X-CSRF-Token: $csrf" -F "file=@$scratch/m13 jobs.csv;type=text/csv")"
 case "$uploaded" in "302 $base/imports/"*) echo "ok: the owner uploads a CSV" ;; *) fail "uploading the CSV: got \"$uploaded\"" ;; esac
 import_path="${uploaded#"302 $base"}"
@@ -812,7 +812,7 @@ imported_id="$(sed -n 's/.*href="\/pages\/\([0-9]*\)".*/\1/p' "$scratch/body.htm
 request GET "/pages/$imported_id/rows.json" >/dev/null
 expect "$(ruby -rjson -e 'body = JSON.parse(File.read(ARGV[0])); keys = body["fields"].map { _1["key"] }
   puts body["rows"].map { |row| keys.map { row["values"][_1] }.join(":") }.join(" ")' "$scratch/body.html")" \
-  "Roof:1200:=SUM(1+1) Gate::@all Deck:12.5:plain" "the table holds the good values, the bad cell blank, the formula as text"
+  "Poster:1200:=SUM(1+1) Flyer::@all Deck:12.5:plain" "the table holds the good values, the bad cell blank, the formula as text"
 request GET "$import_path/report.csv" >/dev/null
 expect "$(ruby -e 'print File.read(ARGV[0]).dump' "$scratch/body.html")" \
   '"\uFEFFLine,Field,Value,Problem\n3,Price,lots,\"Price is not a number: write it like 1234.5 or 1,234.5.\"\n"' \
@@ -822,7 +822,7 @@ export_path="$(sed -n "s/.*href=\"\(\/pages\/$imported_id\/views\/[0-9]*\/export
 [ -n "$export_path" ] || fail "the table page offers no export"
 expect "$(request GET "$export_path")" "200 " "the owner exports the view"
 expect "$(ruby -e 'print File.read(ARGV[0]).dump' "$scratch/body.html")" \
-  '"\uFEFFName,Price,Note\nRoof,1200,'"'"'=SUM(1+1)\nGate,,'"'"'@all\nDeck,12.5,plain\n"' \
+  '"\uFEFFName,Price,Note\nPoster,1200,'"'"'=SUM(1+1)\nFlyer,,'"'"'@all\nDeck,12.5,plain\n"' \
   "the CSV matches the view, with = and @ neutralised"
 
 created="$(request POST /pages -H "X-CSRF-Token: $csrf")"
@@ -926,13 +926,14 @@ rules_api GET "/api/v1/rows/$porch" >/dev/null
 expect "$(json_value data values "$rule_count")" "2" "Count holds the last write before the stop"
 jar="$scratch/cookies.txt"
 
-# M15: the v1 walk-through. The Jobs tracker (docs/PLAN.md §8) built through
-# the API with the agent's token: four tables, their links, a lookup, two
-# rollups, two formulas, a board, a calendar and a public request form, then
-# rows, and a rule that tells the owner when a job is done; the computed
-# values, the board's columns, the calendar's month, a form sent by the
-# public, the rule's notification, a search hit and a CSV export are read
-# back; a viewer agent and a stranger are refused. Then a backup taken while rows
+# M15: the v1 walk-through. The small-business hub (docs/PLAN.md §8) built
+# through the API with the agent's token: three tables, their links, a
+# lookup, three rollups, formulas, a board, a calendar and a public lead
+# form, then rows, and two rules: an enquiry starts at Lead, and a deal's
+# owner is told when it is won; the computed values, the board's columns,
+# the calendar's month, an enquiry sent by the public and put at Lead, the
+# won rule's notification, a search hit and a CSV export are read back; a
+# viewer agent and a stranger are refused. Then a backup taken while rows
 # are written restores into a new folder, and a second server started on it
 # reads every row there when the backup began.
 
@@ -966,91 +967,105 @@ value() {
 # titles: the titles and the total of the last list answered.
 titles() { ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0])); puts "#{b["data"].map { _1["title"] }.join(",")} #{b["total"]}"' "$scratch/body.html"; }
 
-w_customers="$(api_table Customers)" w_jobs="$(api_table Jobs)" w_tasks="$(api_table Tasks)" w_materials="$(api_table Materials)"
-echo "ok: the agent adds the tables Customers, Jobs, Tasks and Materials"
-w_phone="$(api_field "$w_customers" '{"name":"Phone","type":"phone"}')"
-api_field "$w_jobs" '{"name":"Status","type":"single_select","options":{"choices":["Requested","Scheduled","In progress","Done"]}}' >/dev/null
-api_field "$w_jobs" '{"name":"Start","type":"date"}' >/dev/null
-w_price="$(api_field "$w_jobs" '{"name":"Price","type":"currency"}')"
-w_customer="$(api_field "$w_jobs" "{\"name\":\"Customer\",\"type\":\"link\",\"options\":{\"table\":$w_customers,\"many\":false}}")"
-api_field "$w_tasks" "{\"name\":\"Job\",\"type\":\"link\",\"options\":{\"table\":$w_jobs,\"many\":false}}" >/dev/null
+w_customers="$(api_table Customers)" w_deals="$(api_table Deals)" w_tasks="$(api_table Tasks)"
+echo "ok: the agent adds the tables Customers, Deals and Tasks"
+w_industry="$(api_field "$w_customers" '{"name":"Industry","type":"single_select","options":{"choices":["Software","Retail","Auto","Home services","Professional services","Health","Hospitality","Other"]}}')"
+api_field "$w_customers" '{"name":"Phone","type":"phone"}' >/dev/null
+w_customer="$(api_field "$w_deals" "{\"name\":\"Customer\",\"type\":\"link\",\"options\":{\"table\":$w_customers,\"many\":false}}")"
+api_field "$w_deals" '{"name":"Stage","type":"single_select","options":{"choices":["Lead","Qualified","Proposal","Negotiation","Won","Lost"]}}' >/dev/null
+api_field "$w_deals" '{"name":"Value","type":"currency"}' >/dev/null
+api_field "$w_deals" '{"name":"Probability","type":"percent"}' >/dev/null
+api_field "$w_deals" '{"name":"Expected close","type":"date"}' >/dev/null
+api_field "$w_deals" '{"name":"Owner","type":"person"}' >/dev/null
+api_field "$w_deals" '{"name":"Enquiry","type":"long_text"}' >/dev/null
+api_field "$w_tasks" "{\"name\":\"Deal\",\"type\":\"link\",\"options\":{\"table\":$w_deals,\"many\":false}}" >/dev/null
+api_field "$w_tasks" '{"name":"Due","type":"date"}' >/dev/null
 api_field "$w_tasks" '{"name":"Done","type":"checkbox"}' >/dev/null
-api_field "$w_materials" "{\"name\":\"Job\",\"type\":\"link\",\"options\":{\"table\":$w_jobs,\"many\":false}}" >/dev/null
-api_field "$w_materials" '{"name":"Qty","type":"number"}' >/dev/null
-api_field "$w_materials" '{"name":"Unit cost","type":"currency"}' >/dev/null
-w_cost="$(api_field "$w_materials" '{"name":"Cost","type":"formula","options":{"formula":"{Qty} * {Unit cost}"}}')"
-echo "ok: the agent adds the typed fields, three links and the formula Cost = {Qty} * {Unit cost}"
-api_field "$w_jobs" "{\"name\":\"Customer phone\",\"type\":\"lookup\",\"options\":{\"link\":\"$w_customer\",\"field\":\"$w_phone\"}}" >/dev/null
-api_field "$w_jobs" "{\"name\":\"Material cost\",\"type\":\"rollup\",\"options\":{\"link\":\"$(field_key "$w_jobs" Materials)\",\"field\":\"$w_cost\",\"function\":\"sum\"}}" >/dev/null
-api_field "$w_jobs" '{"name":"Margin","type":"formula","options":{"formula":"{Price} - {Material cost}"}}' >/dev/null
-api_field "$w_customers" "{\"name\":\"Job total\",\"type\":\"rollup\",\"options\":{\"link\":\"$(field_key "$w_customers" Jobs)\",\"field\":\"$w_price\",\"function\":\"sum\"}}" >/dev/null
-echo "ok: the agent adds the customer's phone looked up on Jobs, material cost and job totals rolled up, and Margin = {Price} - {Material cost}"
+echo "ok: the agent adds the typed fields and two links"
+api_field "$w_deals" '{"name":"Weighted value","type":"formula","options":{"formula":"{Value} * {Probability} / 100"}}' >/dev/null
+api_field "$w_deals" "{\"name\":\"Industry\",\"type\":\"lookup\",\"options\":{\"link\":\"$w_customer\",\"field\":\"$w_industry\"}}" >/dev/null
+w_won="$(api_field "$w_deals" '{"name":"Won value","type":"formula","options":{"formula":"IF({Stage} = \"Won\", {Value}, 0)"}}')"
+w_open="$(api_field "$w_deals" '{"name":"Open","type":"formula","options":{"formula":"IF(OR({Stage} = \"Won\", {Stage} = \"Lost\"), 0, 1)"}}')"
+w_task_open="$(api_field "$w_tasks" '{"name":"Open","type":"formula","options":{"formula":"IF({Done}, 0, 1)"}}')"
+api_field "$w_deals" "{\"name\":\"Open tasks\",\"type\":\"rollup\",\"options\":{\"link\":\"$(field_key "$w_deals" Tasks)\",\"field\":\"$w_task_open\",\"function\":\"sum\"}}" >/dev/null
+api_field "$w_customers" "{\"name\":\"Won value\",\"type\":\"rollup\",\"options\":{\"link\":\"$(field_key "$w_customers" Deals)\",\"field\":\"$w_won\",\"function\":\"sum\"}}" >/dev/null
+api_field "$w_customers" "{\"name\":\"Open deals\",\"type\":\"rollup\",\"options\":{\"link\":\"$(field_key "$w_customers" Deals)\",\"field\":\"$w_open\",\"function\":\"sum\"}}" >/dev/null
+echo "ok: the agent adds Weighted value = {Value} * {Probability} / 100, the customer's industry looked up on Deals, won value and open deals rolled up onto Customers, and open tasks onto Deals"
 
-expect "$(api POST "/api/v1/tables/$w_jobs/views" '{"layout":"board","name":"Jobs by status","group_by":{"field":"Status"}}')" "201" "the agent adds a board of Jobs by status"
+expect "$(api POST "/api/v1/tables/$w_deals/views" '{"layout":"board","name":"Pipeline","group_by":{"field":"Stage"}}')" "201" "the agent adds a board of Deals by stage"
 w_board="$(json_value data id)"
-expect "$(api POST "/api/v1/tables/$w_jobs/views" '{"layout":"calendar","name":"Calendar","date_field":"Start"}')" "201" "the agent adds a calendar of Jobs by start"
+expect "$(api POST "/api/v1/tables/$w_tasks/views" '{"layout":"calendar","name":"Calendar","date_field":"Due"}')" "201" "the agent adds a calendar of Tasks by due date"
 w_calendar="$(json_value data id)"
-expect "$(api POST "/api/v1/tables/$w_jobs/views" '{"layout":"form","name":"Job request"}')" "201" "the agent adds a request form"
+expect "$(api POST "/api/v1/tables/$w_deals/views" '{"layout":"form","name":"New lead"}')" "201" "the agent adds a lead form"
 w_form="$(json_value data id)"
-expect "$(api PATCH "/api/v1/views/$w_form" '{"form":{"field":{"key":"Name","label":"What needs doing?","required":true}}}')" "200" "the agent words the form's first question"
+expect "$(api PATCH "/api/v1/views/$w_form" '{"form":{"field":{"key":"Name","label":"What can we help with?","required":true}}}')" "200" "the agent words the form's first question"
 expect "$(api POST "/api/v1/views/$w_form/form_link")" "201" "the agent switches on the form's public link"
 w_form_path="$(json_value data url)"
 w_form_path="${w_form_path#"$base"}"
-# The rule: rules have no API in v1, so the owner adds it on the rule screen
-# (the M12 checks' add_rule, with the owner's session from them).
+# The rules: rules have no API in v1, so the owner adds them on the rule
+# screen (the M12 checks' add_rule, with the owner's session from them).
 jar="$scratch/m12-owner.txt"
-rules_table="$w_jobs"
-add_rule "Tell the owner when a job is done" trigger=changed "watch_field=$(field_key "$w_jobs" Status)" op=is value=Done \
-  action=notify "notify=$owner_choice" "message={Name} is done, says the walk-through" >/dev/null
+rules_table="$w_deals"
+add_rule "Enquiries start as leads" trigger=changed "watch_field=$(field_key "$w_deals" Enquiry)" op=is_not_empty \
+  action=set_field "set_field=$(field_key "$w_deals" Stage)" set_value=Lead >/dev/null
+add_rule "Tell the owner when a deal is won" trigger=changed "watch_field=$(field_key "$w_deals" Stage)" op=is value=Won \
+  action=notify "notify=field:$(field_key "$w_deals" Owner)" "message={Name} is won, says the walk-through" >/dev/null
 jar="$scratch/cookies.txt"
 
-set -- $(api_rows "$w_customers" "[{\"values\":{\"Name\":\"Ada Quillfeather\",\"Phone\":\"555-0100\"}},{\"values\":{\"Name\":\"Bram Bramblewick\",\"Phone\":\"555-0101\"}}]")
-w_ada="$1" w_bram="$2"
-set -- $(api_rows "$w_jobs" "[{\"values\":{\"Name\":\"Deck repair\",\"Status\":\"Scheduled\",\"Start\":\"2026-11-10\",\"Price\":2400,\"Customer\":[$w_ada]}},
-  {\"values\":{\"Name\":\"Fence install\",\"Status\":\"In progress\",\"Start\":\"2026-11-20\",\"Price\":3000,\"Customer\":[$w_ada]}},
-  {\"values\":{\"Name\":\"Gutter cleaning\",\"Status\":\"Requested\",\"Start\":\"2026-12-05\",\"Price\":300,\"Customer\":[$w_bram]}}]")
-w_deck="$1" w_fence="$2"
-set -- $(api_rows "$w_materials" "[{\"values\":{\"Name\":\"Boards\",\"Job\":[$w_deck],\"Qty\":20,\"Unit cost\":14.5}},
-  {\"values\":{\"Name\":\"Screws\",\"Job\":[$w_deck],\"Qty\":2,\"Unit cost\":32}},{\"values\":{\"Name\":\"Pickets\",\"Job\":[$w_fence],\"Qty\":100,\"Unit cost\":4.8}}]")
-w_boards="$1"
-api_rows "$w_tasks" "[{\"values\":{\"Name\":\"Measure the deck\",\"Job\":[$w_deck]}},{\"values\":{\"Name\":\"Set the posts\",\"Job\":[$w_fence],\"Done\":true}}]" >/dev/null
-echo "ok: the agent adds 2 customers, 3 jobs, 3 materials and 2 tasks"
+set -- $(api_rows "$w_customers" "[{\"values\":{\"Name\":\"Quillfeather Apps\",\"Industry\":\"Software\",\"Phone\":\"555-0100\"}},{\"values\":{\"Name\":\"Copperkettle Bakery\",\"Industry\":\"Retail\",\"Phone\":\"555-0101\"}}]")
+w_quill="$1" w_bakery="$2"
+set -- $(api_rows "$w_deals" "[{\"values\":{\"Name\":\"Website refresh\",\"Stage\":\"Proposal\",\"Value\":6000,\"Probability\":50,\"Expected close\":\"2026-12-10\",\"Owner\":\"$email\",\"Customer\":[$w_quill]}},
+  {\"values\":{\"Name\":\"IT support plan\",\"Stage\":\"Won\",\"Value\":2400,\"Probability\":100,\"Expected close\":\"2026-11-20\",\"Owner\":\"$email\",\"Customer\":[$w_quill]}},
+  {\"values\":{\"Name\":\"Point-of-sale setup\",\"Stage\":\"Lead\",\"Value\":3500,\"Probability\":10,\"Expected close\":\"2027-01-15\",\"Owner\":\"$email\",\"Customer\":[$w_bakery]}}]")
+w_website="$1" w_support="$2" w_till="$3"
+set -- $(api_rows "$w_tasks" "[{\"values\":{\"Name\":\"Send the proposal\",\"Deal\":[$w_website],\"Due\":\"2026-11-25\",\"Done\":true}},
+  {\"values\":{\"Name\":\"Follow up on the proposal\",\"Deal\":[$w_website],\"Due\":\"2026-12-03\"}},{\"values\":{\"Name\":\"Kickoff meeting\",\"Deal\":[$w_support],\"Due\":\"2026-11-27\"}}]")
+w_follow_up="$2"
+echo "ok: the agent adds 2 customers, 3 deals and 3 tasks"
 
-expect "$(value "$w_boards" Cost)" "290" "Boards cost 20 × 14.50 = 290"
-expect "$(value "$w_deck" "Material cost")" "354" "Deck repair's material cost rolls up to 354"
-expect "$(value "$w_deck" Margin)" "2046" "Deck repair's margin is 2400 - 354 = 2046"
-expect "$(value "$w_fence" Margin)" "2520" "Fence install's margin is 3000 - 480 = 2520"
-expect "$(value "$w_deck" "Customer phone")" '["555-0100"]' "Deck repair looks up its customer's phone"
-expect "$(value "$w_ada" "Job total")" "5400" "Ada's job total rolls up to 5400"
-expect "$(api PATCH "/api/v1/rows/$w_boards" '{"values":{"Qty":30}}')" "200" "the agent changes the boards to 30"
-expect "$(value "$w_deck" Margin)" "1901" "and Deck repair's margin follows: 2400 - 499 = 1901"
+expect "$(value "$w_website" "Weighted value")" "3000" "Website refresh is weighted 6000 × 50% = 3000"
+expect "$(value "$w_website" Industry)" "[$(value "$w_quill" Industry)]" "Website refresh looks up its customer's industry"
+expect "$(value "$w_website" "Open tasks")" "1" "Website refresh has 1 open task"
+expect "$(value "$w_quill" "Won value")" "2400" "Quillfeather Apps' won value rolls up to 2400"
+expect "$(value "$w_quill" "Open deals")" "1" "and it has 1 open deal"
+expect "$(api PATCH "/api/v1/rows/$w_website" '{"values":{"Probability":75}}')" "200" "the agent raises Website refresh to 75%"
+expect "$(value "$w_website" "Weighted value")" "4500" "and its weighted value follows: 6000 × 75% = 4500"
+expect "$(api PATCH "/api/v1/rows/$w_follow_up" '{"values":{"Done":true}}')" "200" "the agent ticks the follow-up done"
+expect "$(value "$w_website" "Open tasks")" "0" "and Website refresh has no open tasks"
 
 api GET "/api/v1/views/$w_board/board" >/dev/null
 expect "$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["data"]["columns"].map { "#{_1["name"]} #{_1["count"]}" }.join(", ")' "$scratch/body.html")" \
-  "Requested 1, Scheduled 1, In progress 1, Done 0, No value 0" "the board's columns read back with their counts"
+  "Lead 1, Qualified 0, Proposal 1, Negotiation 0, Won 1, Lost 0, No value 0" "the board's columns read back with their counts"
 api GET "/api/v1/views/$w_calendar/calendar?from=2026-11-01&to=2026-12-01" >/dev/null
-expect "$(titles)" "Deck repair,Fence install 2" "the calendar's November holds Deck repair and Fence install"
+expect "$(titles)" "Send the proposal,Kickoff meeting 2" "the calendar's November holds Send the proposal and Kickoff meeting"
 
 jar="$scratch/public.txt"
-expect "$(request POST "$w_form_path" --data-urlencode "values[$(field_key "$w_jobs" Name)]=Leaky gutter")" \
-  "303 $base/public/form?sent=1&token=${w_form_path#/public/form?token=}" "signed out, the public sends a job request"
+expect "$(request POST "$w_form_path" --data-urlencode "values[$(field_key "$w_deals" Name)]=Online booking for a salon" \
+  --data-urlencode "values[$(field_key "$w_deals" Enquiry)]=Rhea, 555-0150: we want clients to book online.")" \
+  "303 $base/public/form?sent=1&token=${w_form_path#/public/form?token=}" "signed out, the public sends an enquiry"
 jar="$scratch/cookies.txt"
-api GET "/api/v1/tables/$w_jobs/rows?filter=%5B%7B%22field%22%3A%22Name%22%2C%22op%22%3A%22is%22%2C%22value%22%3A%22Leaky%20gutter%22%7D%5D" >/dev/null
-expect "$(titles)" "Leaky gutter 1" "the request is a new job"
-expect "$(api PATCH "/api/v1/rows/$w_deck" '{"values":{"Status":"Done"}}')" "200" "the agent marks Deck repair Done"
+api GET "/api/v1/tables/$w_deals/rows?filter=%5B%7B%22field%22%3A%22Name%22%2C%22op%22%3A%22is%22%2C%22value%22%3A%22Online%20booking%20for%20a%20salon%22%7D%5D" >/dev/null
+expect "$(titles)" "Online booking for a salon 1" "the enquiry is a new deal"
+w_enquiry="$(json_value data 0 id)"
+w_lead="$(value "$w_till" Stage)"
+is_lead() { [ "$(value "$w_enquiry" Stage)" = "$w_lead" ]; }
+eventually "the rule puts the enquiry at the stage Lead" is_lead
+expect "$(api PATCH "/api/v1/rows/$w_website" '{"values":{"Stage":"Won"}}')" "200" "the agent marks Website refresh Won"
+expect "$(value "$w_quill" "Won value")" "8400" "Quillfeather Apps' won value follows: 2400 + 6000 = 8400"
+expect "$(value "$w_quill" "Open deals")" "0" "and it has no open deals"
 jar="$scratch/m12-owner.txt"
-eventually "the rule tells the owner: Deck repair is done" \
-  sh -c 'curl -s -b "$1" "$2/notifications" | grep -q "Deck repair is done, says the walk-through"' sh "$jar" "$base"
+eventually "the rule tells the deal's owner: Website refresh is won" \
+  sh -c 'curl -s -b "$1" "$2/notifications" | grep -q "Website refresh is won, says the walk-through"' sh "$jar" "$base"
 jar="$scratch/cookies.txt"
 
 expect "$(api GET "/api/v1/search?q=quillfeath")" "200" "the agent searches for quillfeath"
-expect "$(titles)" "Ada Quillfeather 1" "the search finds Ada"
-api GET "/api/v1/tables/$w_materials" >/dev/null
-w_materials_view="$(json_value data views 0 id)"
-expect "$(api GET "/api/v1/views/$w_materials_view/export")" "200" "the agent exports Materials as CSV"
+expect "$(titles)" "Quillfeather Apps 1" "the search finds Quillfeather Apps"
+api GET "/api/v1/tables/$w_tasks" >/dev/null
+w_tasks_view="$(json_value data views 0 id)"
+expect "$(api GET "/api/v1/views/$w_tasks_view/export")" "200" "the agent exports Tasks as CSV"
 expect "$(ruby -e 'print File.read(ARGV[0]).dump' "$scratch/body.html")" \
-  '"\uFEFFName,Job,Qty,Unit cost,Cost\nBoards,Deck repair,30,14.50,435\nScrews,Deck repair,2,32.00,64\nPickets,Fence install,100,4.80,480\n"' \
-  "the CSV holds the materials with their jobs and costs"
+  '"\uFEFFName,Deal,Due,Done,Open\nSend the proposal,Website refresh,2026-11-25,Yes,0\nFollow up on the proposal,Website refresh,2026-12-03,Yes,0\nKickoff meeting,IT support plan,2026-11-27,,1\n"' \
+  "the CSV holds the tasks with their deals and due dates"
 
 reader_token="$(live_env bin/datum agent add --name "Reader bot" --owner "$email" --role viewer 2>/dev/null)" || fail "bin/datum agent add did not add the viewer agent"
 # as_reader METHOD PATH [JSON]: api, with the viewer agent's token.
@@ -1059,14 +1074,14 @@ as_reader() {
   api "$@"
   agent_token="$own_token"
 }
-expect "$(as_reader GET "/api/v1/rows/$w_deck")" "200" "a viewer agent reads a job"
-expect "$(as_reader PATCH "/api/v1/rows/$w_deck" '{"values":{"Price":1}}')" "404" "but cannot change it"
-expect "$(as_reader POST "/api/v1/tables/$w_jobs/views" '{"layout":"grid"}')" "404" "nor add a view"
-expect "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/v1/tables/$w_jobs")" "401" "a stranger without a token gets 401"
-expect "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer datum_not_a_token" "$base/api/v1/tables/$w_jobs")" "401" "and with a made-up token"
+expect "$(as_reader GET "/api/v1/rows/$w_website")" "200" "a viewer agent reads a deal"
+expect "$(as_reader PATCH "/api/v1/rows/$w_website" '{"values":{"Value":1}}')" "404" "but cannot change it"
+expect "$(as_reader POST "/api/v1/tables/$w_deals/views" '{"layout":"grid"}')" "404" "nor add a view"
+expect "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/v1/tables/$w_deals")" "401" "a stranger without a token gets 401"
+expect "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer datum_not_a_token" "$base/api/v1/tables/$w_deals")" "401" "and with a made-up token"
 expect "$(api DELETE "/api/v1/views/$w_form/form_link")" "200" "the agent switches the form's link off"
 expect "$(curl -s -o /dev/null -w '%{http_code}' "$base$w_form_path")" "404" "and a stranger holding it gets 404"
-expect "$(value "$w_deck" Price)" "2400" "nothing the refused requests sent was written"
+expect "$(value "$w_website" Value)" "6000" "nothing the refused requests sent was written"
 
 # Backup and restore: rows written in a loop while bin/datum backup runs.
 w_log="$(api_table "Backup log")"
@@ -1102,7 +1117,7 @@ api GET "/api/v1/tables/$w_log/rows?limit=1" >/dev/null
 [ "$(json_value total)" -ge "$at_start" ] || fail "the restored table has $(json_value total) rows, fewer than the $at_start there when the backup began"
 api GET "/api/v1/tables/$w_log/rows?filter=%5B%7B%22field%22%3A%22Name%22%2C%22op%22%3A%22is%22%2C%22value%22%3A%22Entry%20$((at_start - 1))%22%7D%5D" >/dev/null
 expect "$(titles)" "Entry $((at_start - 1)) 1" "the restored data holds every row there when the backup began"
-expect "$(value "$w_deck" Margin)" "1901" "and the walk-through's jobs, with their computed values"
+expect "$(value "$w_website" "Weighted value")" "4500" "and the walk-through's deals, with their computed values"
 
 stop_server
 

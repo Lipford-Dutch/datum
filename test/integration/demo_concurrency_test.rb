@@ -27,10 +27,10 @@ class DemoConcurrencyTest < ActionDispatch::IntegrationTest
     end
 
     assert_equal 1, Page.where(title: "Welcome", parent_id: nil).count, "statuses: #{statuses.inspect}"
-    assert_equal 4, Page.where(kind: "table", title: %w[Customers Jobs Tasks Materials]).count
+    assert_equal 3, Page.where(kind: "table", title: %w[Customers Deals Tasks]).count
     assert_includes statuses.map(&:last), Demo::ALREADY
     assert Demo::Removal.new(members(:owner)).remove.ok?
-    assert_equal 0, Page.where(title: %w[Welcome Customers Jobs Tasks Materials]).count
+    assert_equal 0, Page.where(title: %w[Welcome Customers Deals Tasks]).count
   end
 
   private

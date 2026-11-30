@@ -270,6 +270,18 @@ class PhoneTest < ApplicationSystemTestCase
     assert_current_path page_path(@jobs.roof)
   end
 
+  test "a board column with more cards than fit scrolls, and each card stays as tall as what it shows" do
+    write = Rows::Write.new(members(:owner))
+    12.times { |i| write.create(@jobs.table, { @jobs.name.key => "Order #{i}", @jobs.price.key => "#{i}00", @jobs.status.key => "Open" }) }
+    Views::Edit.new(members(:owner), @jobs.table).update(@board, "card_fields" => [ @jobs.price.key, @jobs.status.key ])
+    sign_in_as members(:editor)
+    phone_size
+    visit page_view_path(@jobs.table, @board)
+    assert_selector ".board-column[data-column='#{@jobs.open}'] .card", count: 13
+    cards = evaluate_script("[...document.querySelectorAll('.board-column__cards')[0].children].map(c => [c.getBoundingClientRect().height, c.scrollHeight])")
+    assert cards.all? { |height, content| height >= content }, "cards shorter than their content: #{cards.inspect}"
+  end
+
   test "the calendar on a phone is a list by day under the month as a strip; a busy day shows a few rows, and later days load as it scrolls" do
     due = add_field(@jobs.table, "Due", "date")
     Rows::Write.new(members(:owner)).update(@jobs.roof, { due.key => "2026-11-03" })

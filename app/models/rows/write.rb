@@ -298,8 +298,8 @@ class Rows::Write
 
   # For a paste (Rows::Batch): each row is still written in its own
   # transaction, with its own computed values and its links' other side;
-  # what those rows reach through links on other tables (a job's rollup of
-  # its materials, a customer's of its jobs) is collected and worked out once
+  # what those rows reach through links on other tables (a deal's rollup of
+  # its tasks, a customer's of its deals) is collected and worked out once
   # at the end, in one transaction per table (a task past RECALCULATE_INLINE
   # rows), rather than once per row. 500 rows pasted into a table whose rows
   # feed two levels of rollups took 16.5 s worked out row by row.

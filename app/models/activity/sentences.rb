@@ -12,8 +12,8 @@
 # One batch reads the table's fields and the definitions of the fields it
 # mentions in two queries, however many changes it holds.
 #
-# A link reads as linking rows (M6): "Sam linked Maple Street deck to Acme
-# Builders", "unlinked ... from ...", each row by its title now, read in one
+# A link reads as linking rows (M6): "Sam linked Website refresh to Brindlewood
+# Software", "unlinked ... from ...", each row by its title now, read in one
 # query for the batch; rows of a table the reader may not view are counted,
 # never named.
 class Activity::Sentences
@@ -43,7 +43,7 @@ class Activity::Sentences
   # Who made a change, by name: the one place a change's actor is named.
   # A member reads by name (deactivated or not), an agent marked as one with
   # its owner's name (M11: "Sync bot (agent of Sam)"); a public form as "Public
-  # form: Job requests" (by its view's name now, or "a deleted form"); a
+  # form: New lead" (by its view's name now, or "a deleted form"); a
   # rule as "Rule: Paid when done" (M12; by its name now, or for a rule with
   # none its sentence built for the reader, access; or "a deleted rule"); a
   # change with none reads "Someone".
@@ -94,7 +94,7 @@ class Activity::Sentences
       end
     end
 
-    # "Sam linked Deck to Acme and unlinked it from Birch".
+    # "Sam linked Website to Brindlewood and unlinked it from Ashgrove".
     def link_sentence(actor, field, old, new)
       added = new - old
       removed = old - new
@@ -144,7 +144,7 @@ class Activity::Sentences
       text.presence || "blank"
     end
 
-    # "Quoted", or "Quoted (now Estimate)" when the choice was renamed since.
+    # "Proposal", or "Proposal (now Quote)" when the choice was renamed since.
     def choices_then_and_now(field, value)
       then_names = field.value_type.format(value)
       current = @fields[field.key]

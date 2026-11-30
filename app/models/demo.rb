@@ -1,7 +1,8 @@
-# The sample workspace, Jobs tracker (docs/PLAN.md §8): a Welcome page with
-# the tables Customers, Jobs, Tasks and Materials under it, their links, a
-# lookup, two rollups, formulas, a board, a calendar, a request form, a rule
-# that tells the owner when a job is done, and an embedded view. Built for an
+# The sample workspace, a small-business hub (docs/PLAN.md §8): a Welcome
+# page with the tables Customers, Deals and Tasks under it, their links, a
+# lookup, rollups, formulas, a board, a calendar, a grouped grid, a lead
+# form, two rules (enquiries start as leads; the owner hears when a deal is
+# won) and embedded views. Built for an
 # owner by `bin/datum demo` or the button on a fresh workspace's home page,
 # through the objects a member's clicks use (Page.add_table, Fields::Shape,
 # Rows::Write, Views::Edit, Rules::Edit, the body's save), so it is ordinary
@@ -14,7 +15,8 @@ class Demo
   class Refused < StandardError; end
 
   WELCOME = "Welcome".freeze
-  RULE = "Tell the owner when a job is done".freeze
+  LEADS_RULE = "Enquiries start as leads".freeze
+  WON_RULE = "Tell the owner when a deal is won".freeze
   ALREADY = "The sample workspace is already here. Remove it first to build it again.".freeze
 
   attr_reader :owner
@@ -45,11 +47,11 @@ class Demo
       Page.uncached { raise Refused, ALREADY if self.class.present? }
 
       welcome = Page.add(created_by: owner, title: WELCOME)
-      tables = %w[Customers Jobs Tasks Materials].to_h { [ it, Page.add_table(created_by: owner, parent: welcome, title: it) ] }
+      tables = %w[Customers Deals Tasks].to_h { [ it, Page.add_table(created_by: owner, parent: welcome, title: it) ] }
       fields = Demo::Shape.new(owner, tables).build
       Demo::Rows.new(owner, tables, fields, today: Datum.now.to_date).build
       views = Demo::Views.new(owner, tables, fields).build
-      add_rule(tables.fetch("Jobs"), fields.fetch("Jobs").fetch("Status"))
+      add_rules(tables.fetch("Deals"), fields.fetch("Deals"))
       write_welcome(welcome, views)
       remember(welcome, tables.values)
       welcome
@@ -57,22 +59,29 @@ class Demo
   end
 
   private
-    # When a job's Status becomes Done, the owner is told (M12), through the
-    # object the rule screen uses. Added after the rows, so building the
-    # sample does not notify for every job already done. It has a name of
-    # its own, so it reads the same to everyone who sees it.
-    def add_rule(jobs, status)
-      result = Rules::Edit.new(owner, jobs).create(
-        "name" => RULE, "trigger" => "changed", "watch_field" => status.key, "op" => "is", "value" => "Done",
-        "action" => "notify", "notify" => "member:#{owner.id}", "message" => "{Name} is done.")
-      raise Refused, "#{RULE}: #{result.problems.to_sentence}" unless result.ok?
+    # Two rules on Deals (M12), through the object the rule screen uses:
+    # what the New lead form sends (an enquiry, no stage) starts at Lead,
+    # and a deal's owner is told when it is won. Added after the rows, so
+    # building the sample sets off neither. Each has a name of its own, so
+    # it reads the same to everyone who sees it.
+    def add_rules(deals, fields)
+      add_rule(deals, "name" => LEADS_RULE, "trigger" => "changed", "watch_field" => fields.fetch("Enquiry").key, "op" => "is_not_empty",
+        "action" => "set_field", "set_field" => fields.fetch("Stage").key, "set_value" => "Lead")
+      add_rule(deals, "name" => WON_RULE, "trigger" => "changed", "watch_field" => fields.fetch("Stage").key, "op" => "is", "value" => "Won",
+        "action" => "notify", "notify" => "field:#{fields.fetch("Owner").key}", "message" => "{Name} is won. Time to send the welcome pack.")
     end
 
-    # The body says what the workspace is, in plain words, and shows the open jobs.
+    def add_rule(deals, settings)
+      result = Rules::Edit.new(owner, deals).create(settings)
+      raise Refused, "#{settings["name"]}: #{result.problems.to_sentence}" unless result.ok?
+    end
+
+    # The body says what the workspace is, in plain words, and shows the
+    # deals board and the open tasks.
     def write_welcome(welcome, views)
-      embed = %(<action-text-attachment sgid="#{views.fetch(:open).attachable_sgid}" content-type="#{Embeds::CONTENT_TYPE}"></action-text-attachment>)
+      embed = ->(view) { %(<action-text-attachment sgid="#{view.attachable_sgid}" content-type="#{Embeds::CONTENT_TYPE}"></action-text-attachment>) }
       actor = Data.define(:member, :id).new(member: owner, id: nil)
-      saved = welcome.update_body(Demo::Welcome.html(embed), version: welcome.body_version, session: actor)
+      saved = welcome.update_body(Demo::Welcome.html(pipeline: embed.(views.fetch(:pipeline)), tasks: embed.(views.fetch(:open_tasks))), version: welcome.body_version, session: actor)
       raise Refused, welcome.errors.full_messages.to_sentence unless saved
     end
 

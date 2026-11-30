@@ -13,9 +13,9 @@ yourself, on your own computer, with no per-seat fees and nobody else
 holding your data. Other programs and agents reach the same data through a
 REST API, webhooks and an MCP server.
 
-![The open jobs of the sample workspace in the grid: each job's status, start date, price and customer, the customer's phone looked up, and the material cost rolled up from its materials](docs/screenshots/grid.png)
+![The sample workspace's deals as a board: one column per stage, from Lead to Lost, each card showing the customer, value, expected close date and owner](docs/assets/screens/deals-board.png)
 
-![The Welcome page of the sample workspace: plain words on what is in it, and an embedded view of the open jobs](docs/screenshots/page.png)
+![The sample workspace's open tasks in the grid, soonest due first: each task's deal, due date, assignee and priority](docs/assets/screens/open-tasks.png)
 
 ## What it does
 
@@ -36,8 +36,9 @@ REST API, webhooks and an MCP server.
 - **For other programs:** agents with their own tokens, a [REST API](docs/API.md),
   signed webhooks and MCP.
 
-A new install offers a sample workspace, a small jobs tracker, to look
-around in and remove in one step.
+A new install offers a sample workspace to look around in and remove in one
+step: the hub of a made-up small firm, with its customers, deals on a board
+by stage, tasks on a calendar and a form for new leads.
 
 ## Install
 

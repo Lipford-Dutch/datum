@@ -1,8 +1,8 @@
 # Views
 
 A **view** is a saved way of showing one table. A table can have many: an
-"Open jobs" grid that hides finished work, a "Jobs by status" board, a
-calendar of start dates, and a request form. Every view shows the same rows;
+"Open tasks" grid that hides finished work, a board of deals by stage, a
+calendar of due dates, and a form for new leads. Every view shows the same rows;
 changing a row in one view changes it everywhere.
 
 A table's views are the tabs above its rows. Each view has its own address,
@@ -10,7 +10,7 @@ so you can bookmark it or send it to a colleague.
 
 Views are shared: a view's filters, sorts and hidden fields are the same for
 everyone who opens it. Editors and owners change them; viewers see a line
-saying what the view does ("This view: 1 filter · sorted by Start.").
+saying what the view does ("This view: 1 filter · sorted by Due.").
 
 ## Layouts
 
@@ -85,11 +85,15 @@ the table's own order, which you set by dragging rows.
 field, with a count. Click a heading, or press ++enter++ on it, to fold or
 unfold its group.
 
+![The customers of the sample workspace in a grid grouped by industry, each group headed by its industry and a count](../assets/screens/customers-by-industry.png)
+
 ## Board
 
 A board has a column for each choice of its single select field, in the
 field's order, and a **No value** column for rows with no choice. Each card
 shows the row's title and up to 6 more fields.
+
+![The deals of the sample workspace as a board, one column per stage from Lead to Lost, each card showing the customer, value, expected close date and owner](../assets/screens/deals-board.png)
 
 - **Drag a card** to another column to change the row's choice. Dragging
   within a column changes the order, when the view has no sort.
@@ -112,6 +116,8 @@ are hidden), **Card fields** (which fields show on cards), **Filter** and
 
 A calendar places each row on the day in its date field. With an end date
 field, a row spans from its date to its end date.
+
+![The tasks of the sample workspace on a month calendar, each on its due day with its assignee](../assets/screens/tasks-calendar.png)
 
 - **Previous**, **Today** and **Next** move through time; **Month** and
   **Week** change how much shows. Weeks start on the workspace's first day

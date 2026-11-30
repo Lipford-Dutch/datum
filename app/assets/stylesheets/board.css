@@ -60,7 +60,9 @@
 .board-column--collapsed { width: auto; max-width: 160px; justify-items: start; }
 .board-column__head { display: flex; align-items: center; gap: var(--space-2); }
 .board-column__name { display: flex; flex: 1; gap: var(--space-2); align-items: baseline; min-width: 0; margin: 0; font: var(--type-heading); overflow-wrap: anywhere; }
-.board-column__cards { display: grid; gap: var(--space-2); max-height: 65vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+/* Rows as tall as their cards: a card's min-height (44px on a phone) would
+   otherwise let a column with more cards than fit squeeze them. */
+.board-column__cards { display: grid; grid-auto-rows: max-content; gap: var(--space-2); max-height: 65vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .board-column__more { display: flex; justify-content: center; }
 .board-column__add { justify-self: start; }
 .board-drop { height: 4px; border-radius: var(--radius-sm); background: var(--brand); list-style: none; }

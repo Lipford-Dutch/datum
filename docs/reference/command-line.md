@@ -63,7 +63,7 @@ bin/datum demo remove [--owner EMAIL] [--delete-added-rows] [--delete-links]
 ```
 
 `demo` adds the [sample workspace](../getting-started/first-run.md#the-sample-workspace),
-Jobs tracker, as the owner given (or the first owner). `demo remove`
+a small-business hub, as the owner given (or the first owner). `demo remove`
 deletes it for good. If members added rows to the sample's tables, or link
 fields that point into it, it stays until you add `--delete-added-rows` or
 `--delete-links`, the same ticks the app asks for.

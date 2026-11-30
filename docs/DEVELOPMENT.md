@@ -89,3 +89,19 @@ with no broken links or missing pages; the `docs` workflow runs it on every
 pull request that touches the docs. The site at
 <https://datum.kodade.com/docs/> is rebuilt from `main`. `PLAN.md`,
 `RESEARCH.md` and `SPEC.md` are built but left out of the navigation.
+
+The screenshots in `docs/assets/screens/` are made by a script, from the
+sample workspace:
+
+```sh
+script/screenshots               # all of them
+script/screenshots deals-board   # only the ones named
+```
+
+It starts datum on a free port with a throwaway data folder, adds an owner,
+two editors and the sample workspace, signs in with headless Chrome (the
+Selenium the system tests use) and saves each page at 1440x900, and the
+board at a phone's 390x844, in the light theme. It makes each PNG smaller
+with `pngquant` or `oxipng` when one is installed, else with libvips's
+palette PNG. Run it again after a change to how a page looks, look at every
+picture before committing, and keep each under about 250 KB.

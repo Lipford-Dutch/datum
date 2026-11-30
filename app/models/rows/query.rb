@@ -143,7 +143,7 @@ class Rows::Query
     end
 
     # Rows in group order, blanks last; the value itself breaks ties so that
-    # values sorting alike (Roof and roof) still form groups of their own.
+    # values sorting alike (Lead and lead) still form groups of their own.
     def grouped_order(field, direction)
       type = field.value_type
       [ "(#{type.sql}) IS NULL", "#{type.sort_sql} #{direction}", "#{type.sql} #{direction}" ]

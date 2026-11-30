@@ -7,9 +7,9 @@ typed fields, and their cells cannot be typed into.
 
 | Type | Answers | Example |
 |---|---|---|
-| **Lookup** | "What is that field, on the row this links to?" | A job shows its customer's phone |
-| **Rollup** | "What do the linked rows add up to?" | A job shows the total cost of its materials |
-| **Formula** | "What do this row's own fields work out to?" | A job shows its margin: `{Price} - {Material cost}` |
+| **Lookup** | "What is that field, on the row this links to?" | A deal shows its customer's industry |
+| **Rollup** | "What do the linked rows add up to?" | A customer shows the value of the deals it has won |
+| **Formula** | "What do this row's own fields work out to?" | A deal shows its weighted value: `{Value} * {Probability} / 100` |
 
 Lookups and rollups read **through a link field**, so add the link first
 (see [Links between tables](tables-and-fields.md#links-between-tables)).
@@ -22,8 +22,8 @@ A lookup shows a field's values from the rows a link points at.
 2. Under **Options**, choose the **Link field** to read through, then the
    **Field to show** from the linked table.
 
-If a job links to one customer, its lookup shows that customer's phone. If
-it links to several rows, the lookup lists each of their values.
+If a deal links to one customer, its lookup shows that customer's industry.
+If it links to several rows, the lookup lists each of their values.
 
 A lookup cannot show a link, another lookup, or attachments.
 
@@ -55,7 +55,7 @@ a spreadsheet cell does. Field names go in braces:
 
 ```
 {Qty} * {Price}
-IF({Status} = "Done", 0, {Price} - {Paid})
+IF({Stage} = "Won", {Value}, 0)
 DATEADD({Start}, 14, "days")
 ```
 

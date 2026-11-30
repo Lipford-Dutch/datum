@@ -4,7 +4,7 @@ A **page** is a titled place for writing. Pages sit in a tree in the
 sidebar, and a page can hold other pages inside it. A **table** is a page
 too, so tables sit in the same tree, inside pages or at the top level.
 
-![The Welcome page of the sample workspace](../screenshots/page.png)
+![The Welcome page of the sample workspace: plain words on what is in it, and what to try first](../assets/screens/welcome.png)
 
 ## The sidebar
 
