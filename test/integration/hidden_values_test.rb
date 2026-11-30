@@ -166,4 +166,46 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Customers"
     assert_includes response.body, "The table Customer linked to was deleted."
   end
+
+  test "the API, MCP and webhooks (M11) carry no value from a table the agent may not view" do
+    _, token = create_agent(members(:editor))
+    deck = @shop.deck
+    jobs = @shop.jobs
+    mcp = ->(name, arguments) { api(:post, "/mcp", token: token, params: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: name, arguments: arguments } }) }
+    reached = {
+      "the tree" => -> { api(:get, "/api/v1/pages", token: token, params: { limit: 500 }) },
+      "the table" => -> { api(:get, "/api/v1/tables/#{jobs.id}", token: token) },
+      "the rows" => -> { api(:get, "/api/v1/tables/#{jobs.id}/rows", token: token) },
+      "the rows through the filtered view" => -> { api(:get, "/api/v1/tables/#{jobs.id}/rows", token: token, params: { view: @view.id }) },
+      "a filter on the hidden field" => -> { api(:get, "/api/v1/tables/#{jobs.id}/rows", token: token, params: { filter: [ { field: "Lead", op: "contains", value: "555" } ].to_json }) },
+      "the row" => -> { api(:get, "/api/v1/rows/#{deck.id}", token: token) },
+      "the row's page" => -> { api(:get, "/api/v1/pages/#{deck.id}", token: token) },
+      "a change" => -> { api(:patch, "/api/v1/rows/#{deck.id}", token: token, params: { values: { "Qty" => 5 } }) },
+      "a new row" => -> { api(:post, "/api/v1/tables/#{jobs.id}/rows", token: token, params: { values: { "Job name" => "Shed" } }) },
+      "linking a hidden row" => -> { api(:post, "/api/v1/tables/#{jobs.id}/rows", token: token, params: { values: { "Customer" => [ @shop.acme.id ] } }) },
+      "a new field reading the hidden one" => -> { api(:post, "/api/v1/tables/#{jobs.id}/fields", token: token, params: { name: "Peek", type: "formula", options: { formula: "{Customer phone}" } }) },
+      "MCP read_table" => -> { mcp.call("read_table", { "id" => jobs.id }) },
+      "MCP list_rows" => -> { mcp.call("list_rows", { "table_id" => jobs.id }) },
+      "MCP read_row" => -> { mcp.call("read_row", { "id" => deck.id }) },
+      "MCP list_pages" => -> { mcp.call("list_pages", {}) },
+      "MCP update_row" => -> { mcp.call("update_row", { "id" => deck.id, "values" => { "Qty" => 6 } }) }
+    }
+    reached.each do |what, request|
+      request.call
+      assert_includes [ 200, 201, 422 ], response.status, what
+      HIDDEN.each { |hidden| assert_not_includes response.body, hidden, "#{what} sends #{hidden}" }
+    end
+    assert_equal [ @shop.acme.id ], @shop.value(deck, "Customer")
+    row = api(:get, "/api/v1/rows/#{deck.id}", token: token)
+    assert_equal({ "hidden" => 1 }, row.dig("data", "values", @shop.key("Customer")), "a hidden link is only a count")
+
+    listener = WebhookListener.new
+    create_webhook(listener.url, owner: members(:editor))
+    write_values(@shop, deck, { "Qty" => "7", "Customer" => [ @shop.birch.id ] })
+    payload = Delivery.last.payload.to_json
+    HIDDEN.each { |hidden| assert_not_includes payload, hidden, "a webhook of the editor's sends #{hidden}" }
+    assert_not_includes payload, "Birch Homes"
+  ensure
+    listener&.close
+  end
 end

@@ -1,0 +1,53 @@
+<% content_for :title, "Webhooks · datum" %>
+
+<h1 class="page-title">Webhooks</h1>
+<p class="muted">A webhook sends a signed POST to a URL when rows are added, changed or deleted, so another program can act without asking.</p>
+
+<%= render "shared/copy_link" %>
+
+<section class="section" aria-labelledby="add-webhook-heading">
+  <h2 id="add-webhook-heading" class="section__title">Add a webhook</h2>
+  <%= form_with scope: :webhook, url: webhooks_path, class: "form" do |form| %>
+    <div class="field">
+      <%= form.label :url, "URL" %>
+      <%= form.url_field :url, required: true, maxlength: Webhooks::Address::MAXIMUM, placeholder: "https://example.com/hooks/datum", class: "input" %>
+    </div>
+    <fieldset class="field">
+      <legend class="label">Events</legend>
+      <% Webhook::EVENTS.each do |event| %>
+        <label class="checkbox-line"><%= check_box_tag "webhook[events][]", event, true, id: "event_#{event.parameterize}" %> <%= event %></label>
+      <% end %>
+    </fieldset>
+    <fieldset class="field">
+      <legend class="label">Tables</legend>
+      <label class="checkbox-line"><%= radio_button_tag "webhook[tables]", "all", true %> Every table</label>
+      <label class="checkbox-line"><%= radio_button_tag "webhook[tables]", "some", false %> Only these:</label>
+      <% @tables.each do |table| %>
+        <label class="checkbox-line checkbox-line--inset"><%= check_box_tag "webhook[table_ids][]", table.id, false, id: "table_#{table.id}" %> <%= table.name %></label>
+      <% end %>
+    </fieldset>
+    <div class="field">
+      <label class="checkbox-line"><%= form.check_box :allow_private %> Allow private addresses</label>
+      <p class="hint">Off by default. Datum refuses URLs on this machine or its private network (such as 127.0.0.1 or 192.168.1.10), so a webhook cannot reach the install's own services by surprise. Switch this on only for a service of yours on that network.</p>
+    </div>
+    <%= form.submit "Add webhook", class: "button button--primary" %>
+  <% end %>
+</section>
+
+<section class="section" aria-labelledby="webhooks-heading">
+  <h2 id="webhooks-heading" class="section__title"><%= pluralize(@webhooks.size, "webhook") %></h2>
+  <% if @webhooks.empty? %>
+    <p class="muted">No webhooks yet.</p>
+  <% else %>
+    <ul class="list">
+      <% @webhooks.each do |webhook| %>
+        <li class="list__item">
+          <div class="list__main">
+            <%= link_to webhook.url, webhook_path(webhook) %>
+            <span class="muted label"><%= webhook_summary(webhook) %></span>
+          </div>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+</section>

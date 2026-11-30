@@ -9,6 +9,7 @@ Bundler.require(*Rails.groups)
 require_relative "../lib/datum/version"
 require_relative "../lib/datum/public_form_limit"
 require_relative "../lib/datum/time_zone"
+require_relative "../lib/datum/api_limits"
 
 module Datum
   # The folder that holds every SQLite database and every stored file.

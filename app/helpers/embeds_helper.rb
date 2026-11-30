@@ -43,6 +43,6 @@ module EmbedsHelper
 
   # The members a person field can name, for every grid on the page.
   def embed_members
-    @embed_members ||= Member.order(:name).map { { id: it.id, name: it.name, active: it.active? } }
+    @embed_members ||= Member.includes(:owner).order(:name).map { { id: it.id, name: it.label, active: it.active? } }
   end
 end

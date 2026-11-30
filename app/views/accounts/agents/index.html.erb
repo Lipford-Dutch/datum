@@ -1,0 +1,30 @@
+<% content_for :title, "Agents · datum" %>
+
+<h1 class="page-title">Agents</h1>
+<p class="muted">An agent is a member a program acts as, through the API or MCP, with its own name, role and tokens. Its changes are logged as the agent's, marked with your name. Its role is at most yours.</p>
+
+<%= render "shared/copy_link" %>
+
+<section class="section" aria-labelledby="add-agent-heading">
+  <h2 id="add-agent-heading" class="section__title">Add an agent</h2>
+  <%= form_with scope: :agent, url: account_agents_path, class: "inline-form" do |form| %>
+    <%= form.label :name, "Name" %>
+    <%= form.text_field :name, required: true, maxlength: 100, class: "input" %>
+    <%= form.label :role, "Role" %>
+    <%= form.select :role, agent_roles_for(Current.member), { selected: "viewer" }, class: "input" %>
+    <%= form.submit "Add agent", class: "button button--primary" %>
+  <% end %>
+</section>
+
+<section class="section" aria-labelledby="agents-heading">
+  <h2 id="agents-heading" class="section__title"><%= pluralize(@agents.size, "agent") %></h2>
+  <% if @agents.empty? %>
+    <p class="muted">No agents yet.</p>
+  <% else %>
+    <ul class="list">
+      <% @agents.each do |agent| %>
+        <%= render "accounts/agents/agent", agent: agent %>
+      <% end %>
+    </ul>
+  <% end %>
+</section>

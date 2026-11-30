@@ -20,6 +20,21 @@ Rails.application.routes.draw do
 
   resource :account, only: %i[ show update ] do
     resource :password, only: :update, module: :accounts
+    # M11: a person's agents, their roles and tokens.
+    scope module: :accounts do
+      resources :agents, only: %i[ index create update ] do
+        scope module: :agents do
+          resource :deactivation, only: :create
+          resources :tokens, only: %i[ create destroy ]
+        end
+      end
+    end
+  end
+  # M11: webhooks, owners only; each delivery can be sent again.
+  resources :webhooks, only: %i[ index create show update destroy ] do
+    resources :deliveries, only: [] do
+      resource :resend, only: :create, module: :webhooks
+    end
   end
 
   # Pages. Every controller here asks Access and answers 404 when it says no.
@@ -102,6 +117,27 @@ Rails.application.routes.draw do
     # M8: a form's public link, signed out: the form, and sending it.
     resource :form, only: %i[ show create ]
   end
+
+  # M11: the REST API, version 1, for agents with a token (docs/API.md), and
+  # the MCP server. Neither reads a session cookie; the web never reads a token.
+  namespace :api, defaults: { format: :json } do
+    namespace :v1 do
+      resources :pages, only: %i[ index show create destroy ] do
+        resources :comments, only: %i[ index create ]
+      end
+      patch "pages/:id" => "pages#update", as: nil
+      resources :tables, only: :show do
+        resources :fields, only: :create
+        resources :rows, only: %i[ index create ]
+      end
+      resources :fields, only: :destroy
+      patch "fields/:id" => "fields#update", as: nil
+      resources :rows, only: %i[ show destroy ]
+      patch "rows/:id" => "rows#update", as: nil
+      resource :search, only: :show
+    end
+  end
+  match "mcp" => "mcp#handle", via: %i[ get post delete ], format: false
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.

@@ -28,10 +28,17 @@ production:
   resume_tasks:
     class: ResumeTasksJob
     schedule: every minute
+  # M11: webhook deliveries that are due (retries, and any left by a process that ended).
+  deliver_webhooks:
+    class: DeliverWebhooksJob
+    schedule: every minute
 
 # M6: wherever Solid Queue runs recurring tasks (bin/jobs in development too),
 # background tasks whose process ended are started again every minute.
 development:
   resume_tasks:
     class: ResumeTasksJob
+    schedule: every minute
+  deliver_webhooks:
+    class: DeliverWebhooksJob
     schedule: every minute

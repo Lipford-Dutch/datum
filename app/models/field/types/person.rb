@@ -27,7 +27,7 @@ class Field::Types::Person < Field::Type
     member = value && members[value]
     return "" unless member
 
-    member.active? ? member.name : "#{member.name} (deactivated)"
+    member.active? ? member.label : "#{member.label} (deactivated)"
   end
 
   def text(value) = value.nil? ? "" : members[value]&.name.to_s
@@ -37,11 +37,11 @@ class Field::Types::Person < Field::Type
   def sort_sql = "(SELECT lower(members.name) FROM members WHERE members.id = #{sql})"
 
   # Members are few; read once for this field.
-  def members = @members ||= Member.order(:name).index_by(&:id)
+  def members = @members ||= Member.includes(:owner).order(:name).index_by(&:id)
 
   private
     def member_by_text(text)
-      found = members.values.find { it.email.casecmp?(text) } || members.values.find { it.name.casecmp?(text) }
+      found = members.values.find { it.email&.casecmp?(text) } || members.values.find { it.name.casecmp?(text) }
       found ? found.id : not_a_member
     end
 

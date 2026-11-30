@@ -1,0 +1,79 @@
+# Where a webhook may send (M11): only http and https, to a host whose
+# every address is on the public internet. Loopback, private and shared
+# addresses (127/8, 10/8, 172.16/12, 192.168/16, 100.64/10, ::1, fc00::/7)
+# are refused unless the webhook allows private addresses (an owner's
+# choice, off by default, for a self-hosted service on the same network or
+# machine). Link-local addresses (169.254/16, where cloud metadata lives,
+# and fe80::/10), unspecified, multicast, broadcast and reserved ones are
+# always refused.
+#
+# The host is resolved when the webhook is saved and again before every
+# send, and the request is made to the address that was checked (pinned),
+# so a DNS answer that changes between the check and the send cannot point
+# it at the install's own network.
+class Webhooks::Address
+  # A refused URL or address. The message is a sentence for the owner.
+  class Refused < StandardError; end
+
+  SCHEMES = %w[http https].freeze
+  MAXIMUM = 2_000
+  RESOLVE_TIMEOUT = 3 # seconds
+
+  ALWAYS_REFUSED = %w[0.0.0.0/8 169.254.0.0/16 224.0.0.0/4 240.0.0.0/4 255.255.255.255/32 :: fe80::/10 ff00::/8].map { IPAddr.new(it) }.freeze
+  PRIVATE = %w[127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 ::1 fc00::/7].map { IPAddr.new(it) }.freeze
+
+  class << self
+    # How hosts are resolved: a callable from a host to its addresses (text).
+    # Tests replace it; datum resolves with the system resolver.
+    attr_writer :resolver
+
+    def resolver
+      @resolver ||= ->(host) { Addrinfo.getaddrinfo(host, nil, nil, :STREAM, timeout: RESOLVE_TIMEOUT).map(&:ip_address).uniq }
+    end
+  end
+
+  # The URL, parsed, if it may be used at all (scheme, host, length). Raises Refused.
+  def self.parse(url)
+    text = url.to_s.strip
+    raise Refused, "A webhook needs a URL." if text.empty?
+    raise Refused, "The URL is longer than #{MAXIMUM} characters." if text.length > MAXIMUM
+
+    uri = URI.parse(text)
+    raise Refused, "The URL must start with http:// or https://." unless uri.scheme&.downcase.in?(SCHEMES) && uri.is_a?(URI::HTTP)
+    raise Refused, "The URL needs a host, like https://example.com/hook." if uri.host.blank?
+    raise Refused, "The URL may not hold a user name or password." if uri.userinfo.present?
+
+    uri
+  rescue URI::InvalidURIError
+    raise Refused, "The URL is not a web address."
+  end
+
+  # [uri, the address to connect to] once every address of the host may be
+  # used. Raises Refused with a sentence.
+  def self.check(url, allow_private: false)
+    uri = parse(url)
+    host = uri.hostname
+    addresses = begin
+      Array(resolver.call(host))
+    rescue SocketError, Socket::ResolutionError, IOError, SystemCallError
+      []
+    end
+    raise Refused, "#{host} cannot be found." if addresses.empty?
+
+    addresses.each { refuse!(host, it, allow_private) }
+    [ uri, addresses.first ]
+  end
+
+  def self.refuse!(host, address, allow_private)
+    ip = IPAddr.new(address.to_s.sub(/%.*\z/, ""))
+    ip = ip.native if ip.ipv4_mapped? || ip.ipv4_compat?
+    if ALWAYS_REFUSED.any? { it.include?(ip) }
+      raise Refused, "#{host} is at #{ip}, a link-local or reserved address, which webhooks may not reach."
+    end
+    if !allow_private && PRIVATE.any? { it.include?(ip) }
+      raise Refused, "#{host} is at #{ip}, a private address on this machine's network. An owner can allow private addresses for this webhook."
+    end
+  rescue IPAddr::InvalidAddressError
+    raise Refused, "#{host} has an address datum cannot read."
+  end
+end

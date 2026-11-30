@@ -33,7 +33,10 @@ write path's hook (`Rows::Write::Recalc`, `app/models/computed`), and the
 formula editor. M7 done (2026-11-29): board and calendar views
 (`Views::Board`, `Views::Calendar`, `app/javascript/layouts`), registered in
 `View::Layouts`, and the workspace's first day of the week (`Workspace`).
-The shape, stack, feature
+M11 done (2026-11-29): agents as members with tokens
+(`Member#agent?`, `Token`), the REST API at `/api/v1` (`app/models/api`,
+`docs/API.md`), webhooks (`Webhook`, `Delivery`, `Webhooks::Queue`) and the
+MCP server at `/mcp` (`Mcp::Server`). The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
 is every row marked v1 in `docs/PLAN.md` §3 passing `scripts/accept.sh` on
@@ -50,16 +53,20 @@ bin/brakeman --no-pager        # security scan
 bash scripts/accept.sh         # the acceptance: the whole gate, ends "accept: PASS"
 bin/datum version              # the datum command line
 bin/datum member add --name N --email E --role owner   # add a member; password on stdin
+bin/datum agent add --name N --owner E --role editor   # add an agent for a person; prints its API token
 ```
 `DATUM_DATA=<dir>` puts every SQLite database and stored file in `<dir>`;
 unset, development and test use `storage/`. `DATUM_TIME_ZONE=<zone>` (such as
 `America/New_York`) is the workspace's time zone, for `TODAY()`, `NOW()` and
 the daily recalculation; unset, UTC (`Datum.time_zone`).
+`DATUM_API_RATE_LIMIT=<n>` is the requests a minute one API token may make;
+unset, 600 (`Datum.api_rate_limit`).
 
 ## Pointers
 - `CONTEXT.md` — the glossary. Use its words (table, row, field, view, rule) in code, UI and docs.
 - `docs/SPEC.md` — what v1 must do: user stories and how each kind of behaviour is tested.
 - `docs/PLAN.md` — goal, decisions, feature matrix, architecture, data model, API contract, milestones.
+- `docs/API.md` — the REST API, MCP and webhooks reference; a test runs its examples.
 - `docs/RESEARCH.md` — the editor, grid and storage findings with measurements, and what was not checked.
 - `docs/DESIGN.md` — colors, type, spacing and wording rules. A starter until `tokens.css` exists.
 - `docs/adr/` — decisions that are hard to reverse.

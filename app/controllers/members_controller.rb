@@ -4,7 +4,7 @@ class MembersController < ApplicationController
   before_action :set_member, only: :update
 
   def index
-    @members = Member.order(:name)
+    @members = Member.people.order(:name) # agents are on the Agents screen (M11)
     @invites = Invite.pending.includes(:created_by)
   end
 
@@ -18,6 +18,6 @@ class MembersController < ApplicationController
 
   private
     def set_member
-      @member = Member.find(params[:id])
+      @member = Member.people.find(params[:id])
     end
 end

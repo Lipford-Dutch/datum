@@ -68,16 +68,22 @@ class Rows::Write
 
   # Adds rows to the end of table, in the order given, and answers a Result
   # for each. A row with a refused value is refused on its own (partial:
-  # true writes it without that value) and the others are added. One
+  # true writes it without that value) and the others are added; strict:
+  # true (the API, M11) adds none of a chunk when any row of it is refused. One
   # transaction per CHUNK rows: Access is asked, the fields read and the
   # positions counted once, the rows inserted in one statement and their
   # changes in another, and one signal goes out, so a paste or an import is
   # not a transaction and a dozen queries per row.
-  def create_rows(table, list, partial: false)
+  def create_rows(table, list, partial: false, strict: false)
     raise ArgumentError, "not a table" unless table&.table?
 
-    list.each_slice(CHUNK).flat_map { add_rows(table, it, partial: partial) }
+    list.each_slice(CHUNK).flat_map { add_rows(table, it, partial: partial, strict: strict) }
   end
+
+  # A row's version (M11): its updated_at to the microsecond, as text. Any
+  # edit of a value, the title or the body changes it; values datum works
+  # out again (Recalc) do not. The API sends it as the row's ETag.
+  def self.version(row) = (row.updated_at.to_r * 1_000_000).to_i.to_s
 
   # Blanks the fields named by keys in the rows named by ids (rows of table
   # outside the trash; others are skipped), CHUNK rows per transaction, each
@@ -92,13 +98,14 @@ class Rows::Write
       count = in_transaction(:edit, table) do
         fields = table.fields.reload.to_a
         clearable = fields.select { clearable?(it) }.map(&:key) & keys
-        rows, cleared = Bulk.new(table, log: log).clear(chunk, clearable, fields)
+        rows, cleared, olds = Bulk.new(table, log: log).clear(chunk, clearable, fields)
         batch = Recalc.new(member, plans: plans, later: @later)
         rows.each do |row|
           after_write(:changed, row, cleared.fetch(row.id), batch: batch, table: table)
           Activity::Signal.new(row).send_after_commit
         end
-        finish_batch(batch)
+        rows.each(&:reload) if finish_batch(batch).any?
+        webhooks.rows(:changed, table, rows, fields, changes: olds.transform_values { |values| values.transform_values { [ it, nil ] } })
         @signal = Signal.new(table, :changed, rows: rows, fields: fields, changed: clearable.to_h { [ it, nil ] }, by: member) if rows.any?
         cleared.values.sum(&:size)
       end
@@ -111,14 +118,17 @@ class Rows::Write
   # Changes some of row's values. With expected (the stored values the
   # member saw, as a form was rendered with them), a field they did not
   # change is left alone, and one they changed that someone else changed
-  # first is a conflict.
-  def update(row, values, expected: nil, partial: false)
+  # first is a conflict. With version (M11: the API's If-Match), any edit
+  # of the row since that version is a conflict.
+  def update(row, values, expected: nil, partial: false, version: nil)
     table = table_of(row)
     in_transaction(:edit, row) do
+      next stale(row) if version && version.to_s != self.class.version(row)
+
       fields = table.fields.reload.to_a
       current = current_values(row)
       cast, problems, @refused = Cast.new(fields, row: row, access: access).call(values, expected: expected, partial: partial)
-      next refused(row, problems) if problems.any? && !partial
+      next refused(row, problems).with(refused: @refused) if problems.any? && !partial
 
       if expected
         cast = cast.reject { |key, value| same?(expected[key], value) }
@@ -131,8 +141,10 @@ class Rows::Write
       tasks = later.map { |key, ops| link_task(row, key, ops) }
       if changed.any?
         write_values(row, fields, changed)
-        logged(row, fields, changed.to_h { |key, value| [ key, [ current[key], value ] ] })
+        edits = changed.to_h { |key, value| [ key, [ current[key], value ] ] }
+        logged(row, fields, edits)
         changed = changed.merge(after_write(:changed, row, changed))
+        webhooks.rows(:changed, table, [ row ], fields, changes: { row.id => edits })
       end
       done(row, fields, changed, (:changed if changed.any?)).with(tasks: tasks)
     end
@@ -143,6 +155,7 @@ class Rows::Write
     in_transaction(:edit, row) do
       row.trash
       after_write(:trashed, row, {})
+      webhooks.rows(:trashed, row.parent, [ row ], row.parent.fields.to_a)
       done(row, [], {}, :trashed)
     end
   end
@@ -152,6 +165,7 @@ class Rows::Write
     in_transaction(:edit, row, trashed: true) do
       row.restore
       after_write(:restored, row, {})
+      webhooks.rows(:restored, row.parent, [ row.reload ], row.parent.fields.to_a)
       done(row, [], {}, :restored)
     rescue Page::Tree::InvalidMove => error
       refused(row, [ "#{error.message}." ])
@@ -309,10 +323,12 @@ class Rows::Write
     attr_reader :access
 
     # One chunk of create_rows, in one transaction.
-    def add_rows(table, list, partial:)
+    def add_rows(table, list, partial:, strict: false)
       in_transaction(:edit, table) do
         fields = table.fields.reload.to_a
         casts = list.map { Cast.new(fields, row: nil, access: access).call(it, partial: partial) }
+        next casts.map { refused(nil, it[1]).with(refused: it[2]) } if strict && casts.any? { it[1].any? }
+
         taken = casts.each_index.select { |i| partial || casts[i][1].empty? }
         numbers = autonumbers(fields, taken.size)
         rows = Insert.new(table, fields, member).call(taken.each_with_index.map { |i, k| casts[i][0].compact.merge(numbers[k]) })
@@ -325,6 +341,7 @@ class Rows::Write
           after_write(:created, row, row.values, batch: batch, table: table)
         end
         rows.each(&:reload) if finish_batch(batch).any?
+        webhooks.rows(:created, table, rows, fields)
         @signal = Signal.new(table, :created, rows: rows, fields: fields, by: member) if rows.any?
         results = taken.zip(rows).to_h do |i, row|
           [ i, Result.new(row: row, changed: row.values, problems: [], conflict: false, refused: casts[i][2]) ]
@@ -334,6 +351,12 @@ class Rows::Write
     end
 
     def log = @log ||= Log.new(member, form: form)
+
+    # M11: the deliveries a write queues, in its transaction, once its
+    # values (recalculated ones too) are final. Only the rows written fire
+    # events: rows recalculated after it, the other side of a link, and a
+    # table's shape changing (Fields::Shape) do not.
+    def webhooks = @webhooks ||= Webhooks::Queue.new(member, form: form)
 
     # Whether clearing a selection may blank field: never a value datum sets
     # or works out, and a link only for a member who may view its table
@@ -423,6 +446,10 @@ class Rows::Write
       Result.new(row: row, changed: {}, problems: problems, conflict: false, refused: {})
     end
 
+    def stale(row)
+      refused(row, [ "Someone else changed this row since you read it. Read it again to see their change." ]).with(conflict: true)
+    end
+
     def conflicted(row, fields, keys)
       names = fields.select { it.key.in?(keys) }.map(&:name).to_sentence
       refused(row, [ "Someone else changed #{names} while you were editing. Reload to see their change." ])
@@ -431,7 +458,8 @@ class Rows::Write
 
     # The hook for what follows a write, inside its transaction: M6
     # recalculates the formulas, lookups and rollups that depend on the
-    # changed keys here, and M11 queues the webhooks for the event here.
+    # changed keys here. M11's webhooks are queued just after it, by each
+    # write, once the recalculated values are in (webhooks, above).
     # event: :created, :changed, :trashed, :restored or :moved. Answers the
     # computed values it changed in row ({ key => value }), so the row's own
     # signal carries them. Writes of many rows at once share a batch (a

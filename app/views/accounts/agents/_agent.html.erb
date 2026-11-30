@@ -1,0 +1,52 @@
+<%# An agent: its role and tokens for its own person; deactivating for them and for owners. %>
+<% mine = Current.member.manages?(agent) %>
+<li class="list__item agent" id="<%= dom_id(agent) %>">
+  <div class="list__main">
+    <span><%= agent.name %></span>
+    <span class="muted label">
+      <%= agent.effective_role.capitalize %> · added by <%= agent.owner&.name %><%= " · deactivated" unless agent.active? %>
+    </span>
+  </div>
+  <% if agent.active? %>
+    <div class="list__actions">
+      <% if mine %>
+        <%= form_with model: agent, scope: :agent, url: account_agent_path(agent), method: :patch, class: "inline-form" do |form| %>
+          <%= form.label :role, "Role for #{agent.name}", class: "visually-hidden", for: "agent_role_#{agent.id}" %>
+          <%= form.select :role, agent_roles_for(Current.member), { selected: agent.role }, class: "input", id: "agent_role_#{agent.id}" %>
+          <%= form.submit "Change role", class: "button" %>
+        <% end %>
+      <% end %>
+      <%= button_to "Deactivate", account_agent_deactivation_path(agent), class: "button button--danger",
+            form: { data: { turbo_confirm: "Deactivate #{agent.name}? Its tokens stop working at once." } } if Current.member.oversees?(agent) %>
+    </div>
+  <% end %>
+</li>
+<% if mine && agent.active? %>
+  <li class="list__item agent__tokens">
+    <div class="list__main">
+      <span class="label">Tokens of <%= agent.name %></span>
+      <% tokens = agent.tokens.sort_by(&:created_at).reverse %>
+      <% if tokens.empty? %>
+        <span class="muted">No tokens yet.</span>
+      <% end %>
+      <ul class="list">
+        <% tokens.each do |token| %>
+          <li class="list__item">
+            <div class="list__main">
+              <span><%= token.name %></span>
+              <span class="muted label"><%= token_state(token) %></span>
+            </div>
+            <%= button_to "Revoke", account_agent_token_path(agent, token), method: :delete, class: "button button--danger" if token.usable? %>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+    <%= form_with scope: :token, url: account_agent_tokens_path(agent), class: "inline-form" do |form| %>
+      <%= form.label :name, "Token name", for: "token_name_#{agent.id}" %>
+      <%= form.text_field :name, required: true, maxlength: 100, class: "input", id: "token_name_#{agent.id}" %>
+      <%= form.label :expires_in_days, "Expires after (days, blank for never)", for: "token_days_#{agent.id}" %>
+      <%= form.number_field :expires_in_days, min: 1, max: 3650, class: "input", id: "token_days_#{agent.id}" %>
+      <%= form.submit "Make a token", class: "button" %>
+    <% end %>
+  </li>
+<% end %>

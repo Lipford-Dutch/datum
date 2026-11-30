@@ -83,6 +83,7 @@ expect() {
 }
 
 cleanup() {
+  [ -z "${hook_pid:-}" ] || kill "$hook_pid" 2>/dev/null || true
   stop_server
   rm -r "$scratch"
 }
@@ -548,6 +549,117 @@ expect "$(ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0])); puts "#{b["rows"].
   "Roof,Fence 2" "November reads back Roof and Fence, in date order"
 request GET "/pages/$plan_id/views/$calendar_id/calendar.json" -G --data-urlencode "from=2026-12-01" --data-urlencode "to=2027-01-01" >/dev/null
 expect "$(json_value total)" "0" "December reads back no rows"
+
+# M11: agents, the API, MCP and webhooks. An agent and its token from the
+# command line; with the token, a table of its own through the API: rows
+# added, changed, read filtered and sorted; 401 without a token; a page
+# restricted by the owner is 404 to the agent until shared with it; MCP's
+# initialize, tools/list and a tools/call; and a webhook to a listener this
+# script starts receives a signed row.created, whose signature is checked.
+agent_token="$(live_env bin/datum agent add --name "Live bot" --owner "$email" --role editor 2>/dev/null)" \
+  || fail "bin/datum agent add did not add the agent"
+case "$agent_token" in datum_*) echo "ok: bin/datum agent add prints a token" ;; *) fail "no token printed: got \"$agent_token\"" ;; esac
+
+# api METHOD PATH [JSON]: a request with the agent's token; prints the status.
+api() {
+  if [ $# -ge 3 ]; then
+    curl -s -o "$scratch/body.html" -w '%{http_code}' -X "$1" -H "Authorization: Bearer $agent_token" \
+      -H "Content-Type: application/json" --data "$3" "$base$2"
+  else
+    curl -s -o "$scratch/body.html" -w '%{http_code}' -X "$1" -H "Authorization: Bearer $agent_token" "$base$2"
+  fi
+}
+
+expect "$(curl -s -o "$scratch/body.html" -w '%{http_code}' "$base/api/v1/pages")" "401" "the API without a token answers 401"
+expect "$(json_value error message)" "Send an API token: Authorization: Bearer <token>." "the 401 is a sentence"
+expect "$(api GET "/api/v1/pages?limit=500")" "200" "the agent lists the pages"
+expect "$(api POST /api/v1/pages '{"title":"Agent crews","kind":"table"}')" "201" "the agent adds a table"
+crews_id="$(json_value data id)"
+expect "$(api POST "/api/v1/tables/$crews_id/fields" '{"name":"Rate","type":"number"}')" "201" "the agent adds a field"
+expect "$(api POST "/api/v1/tables/$crews_id/fields" '{"name":"Shift","type":"single_select","options":{"choices":["Day","Night"]}}')" "201" \
+  "the agent adds a select field"
+
+# A webhook on the agent's table, to a listener on a free port, before any row is added.
+hook_port="$(ruby -rsocket -e 'puts TCPServer.new("127.0.0.1", 0).addr[1]')"
+ruby -rsocket -e '
+  server = TCPServer.new("127.0.0.1", Integer(ARGV[0]))
+  File.write(ARGV[1] + ".ready", "")
+  socket = server.accept
+  head = []
+  while (line = socket.gets) && line != "\r\n" do head << line end
+  length = head.find { _1 =~ /\Acontent-length:/i }.split(":", 2).last.to_i
+  body = socket.read(length)
+  socket.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+  socket.close
+  File.write(ARGV[1] + ".headers", head.join)
+  File.write(ARGV[1], body)
+' "$hook_port" "$scratch/hook" &
+hook_pid=$!
+tries=0
+until [ -f "$scratch/hook.ready" ]; do
+  tries=$((tries + 1)); [ "$tries" -lt 100 ] || fail "the webhook listener did not start"; sleep 0.1
+done
+jar="$scratch/m11-owner.txt"
+expect "$(sign_in "$email" "$password")" "302 $base/" "the owner signs in for webhooks"
+request GET /webhooks >/dev/null
+owner_csrf="$(meta_token)"
+added="$(request POST /webhooks -H "X-CSRF-Token: $owner_csrf" \
+  --data-urlencode "webhook[url]=http://127.0.0.1:$hook_port/hook" --data-urlencode "webhook[events][]=row.created" \
+  --data-urlencode "webhook[tables]=some" --data-urlencode "webhook[table_ids][]=$crews_id" --data-urlencode "webhook[allow_private]=1")"
+case "$added" in "302 $base/webhooks/"*) echo "ok: the owner adds a webhook to a local listener, allowing a private address" ;; *) fail "adding a webhook: got \"$added\"" ;; esac
+request GET "${added#"302 $base"}" >/dev/null
+hook_secret="$(sed -n 's/.*readonly value="\(whsec_[^"]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
+[ -n "$hook_secret" ] || fail "the webhook's secret is not shown once"
+echo "ok: the webhook's secret is shown once"
+
+expect "$(api POST "/api/v1/tables/$crews_id/rows" '{"rows":[{"values":{"Name":"Ann","Rate":40,"Shift":"Day"}},{"values":{"Name":"Bo","Rate":55,"Shift":"Night"}},{"values":{"Name":"Cy","Rate":35,"Shift":"Day"}}]}')" \
+  "201" "the agent adds three rows"
+ann_id="$(json_value data 0 id)"
+expect "$(api PATCH "/api/v1/rows/$ann_id" '{"values":{"Rate":45},"expected":{"Rate":40}}')" "200" "the agent changes Ann's rate"
+expect "$(json_value data values "$(json_value fields 1 key)")" "45" "the change reads back"
+expect "$(api PATCH "/api/v1/rows/$ann_id" '{"values":{"Rate":50},"expected":{"Rate":40}}')" "409" "a change from a stale read answers 409"
+api GET "/api/v1/tables/$crews_id/rows?sort=-Rate&filter=%5B%7B%22field%22%3A%22Shift%22%2C%22op%22%3A%22is%22%2C%22value%22%3A%22Day%22%7D%5D" >/dev/null
+expect "$(ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0])); puts "#{b["data"].map { _1["title"] }.join(",")} #{b["total"]}"' "$scratch/body.html")" \
+  "Ann,Cy 2" "the agent reads the day shift sorted by rate, highest first"
+
+tries=0
+until [ -s "$scratch/hook" ]; do
+  tries=$((tries + 1)); [ "$tries" -lt 100 ] || fail "the webhook listener got nothing"; sleep 0.1
+done
+wait "$hook_pid" 2>/dev/null || true
+expect "$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["event"]' "$scratch/hook")" "row.created" "the listener receives row.created"
+signature="$(sed -n 's/^[Xx]-[Dd]atum-[Ss]ignature: *\([^[:space:]]*\).*/\1/p' "$scratch/hook.headers")"
+expect "$(ruby -ropenssl -e 'puts "sha256=" + OpenSSL::HMAC.hexdigest("SHA256", ARGV[0], File.binread(ARGV[1]))' "$hook_secret" "$scratch/hook")" \
+  "$signature" "the delivery's signature is the HMAC of its body with the secret"
+
+created="$(request POST /pages -H "X-CSRF-Token: $owner_csrf")"
+secret_id="${created##*/}"
+expect "$(request PATCH "/pages/$secret_id/sharing" -H "X-CSRF-Token: $owner_csrf" --data-urlencode "restricted=1" | cut -d' ' -f1)" "302" \
+  "the owner restricts a page to themselves"
+expect "$(api GET "/api/v1/pages/$secret_id")" "404" "the restricted page is 404 to the agent"
+request GET "/pages/$secret_id/sharing" >/dev/null
+bot_id="$(sed -n 's/.*<option value="\([0-9]*\)">Live bot (agent of Owner)<\/option>.*/\1/p' "$scratch/body.html" | head -n 1)"
+[ -n "$bot_id" ] || fail "the share page does not offer the agent, marked with its owner"
+echo "ok: the share page offers the agent, marked with its owner"
+expect "$(request POST "/pages/$secret_id/shares" -H "X-CSRF-Token: $owner_csrf" --data-urlencode "member_id=$bot_id" --data-urlencode "level=view" | cut -d' ' -f1)" \
+  "302" "the owner shares it with the agent"
+expect "$(api GET "/api/v1/pages/$secret_id")" "200" "now the agent reads it"
+jar="$scratch/cookies.txt"
+
+expect "$(api POST /mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"accept","version":"1"}}}')" \
+  "200" "MCP initialize"
+expect "$(json_value result serverInfo name)" "datum" "MCP names the server"
+expect "$(api POST /mcp '{"jsonrpc":"2.0","method":"notifications/initialized"}')" "202" "MCP takes the initialized notification"
+expect "$(api POST /mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')" "200" "MCP tools/list"
+expect "$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["result"]["tools"].map { _1["name"] }.join(",")' "$scratch/body.html")" \
+  "list_pages,read_page,read_table,list_rows,read_row,create_row,update_row,add_comment,search" "MCP lists the nine tools"
+expect "$(api POST /mcp "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"read_row\",\"arguments\":{\"id\":$ann_id}}}")" \
+  "200" "MCP calls read_row"
+expect "$(json_value result structuredContent data title)" "Ann" "the tool reads the row"
+expect "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Content-Type: application/json" --data '{"jsonrpc":"2.0","id":4,"method":"tools/list"}' "$base/mcp")" \
+  "401" "MCP without a token answers 401"
+! grep -q "$agent_token" "$scratch/server.log" || fail "the agent's token is in the server log"
+echo "ok: the agent's token is not in the server log"
 
 stop_server
 

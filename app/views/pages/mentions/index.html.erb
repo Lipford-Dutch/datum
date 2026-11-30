@@ -1,7 +1,7 @@
 <%# Lexxy prompt items: each member who may view the page, inserted as a mention. %>
 <% @members.each do |member| %>
   <lexxy-prompt-item search="<%= member.name %>" sgid="<%= member.attachable_sgid %>">
-    <template type="menu"><%= member.name %></template>
+    <template type="menu"><%= member.label %></template>
     <template type="editor"><%= render "members/mention", member: member %></template>
   </lexxy-prompt-item>
 <% end %>

@@ -1,0 +1,989 @@
+# datum API
+
+The REST API (version 1) and the MCP server let other programs and agents
+read and change the workspace. Every action goes through the same checks
+as the web: the one access check for pages, the one write path for rows,
+the same sentences when something is refused. Settled in M11; the contract
+is `PLAN.md` §6. Terms are from `../CONTEXT.md`.
+
+- [Signing in: agents and tokens](#signing-in-agents-and-tokens)
+- [Requests and answers](#requests-and-answers): JSON, the version, errors, paging, limits
+- [Fields and values](#fields-and-values): naming fields, the value form of each type
+- [Conflicts](#conflicts) and [retries](#retrying-a-post-idempotency-key)
+- Endpoints: [pages](#pages), [comments](#comments), [tables and fields](#tables-and-fields), [rows](#rows), [search](#search)
+- [MCP](#mcp)
+- [Webhooks](#webhooks)
+
+The examples use three shell variables: `DATUM` is the install's address
+(such as `https://datum.example.com`), `TOKEN` an agent's token, and
+`PAGE`, `TABLE`, `ROW`, `FIELD` ids. Each example is run by
+`test/integration/api_docs_test.rb` against a workspace like the one
+shown: a table Jobs with Name, Price (currency) and Status (Open or Done),
+and rows Roof (1200, Open) and Fence (450.50, Done).
+
+## Signing in: agents and tokens
+
+A program acts as an **agent**: a member with a name and a role, added by a
+person under **Agents** (on their Account page), or headless:
+
+```sh
+bin/datum agent add --name "Sync bot" --owner sam@example.com --role editor
+```
+
+which prints the new token. An agent's role is at most its owner's, and
+falls with it: when the owner is demoted the agent's role is lowered, and
+when the owner is deactivated so is the agent. Shares apply to an agent as
+to a person: it sees a restricted page only if the page is shared with the
+agent itself. Its changes and comments are logged as the agent's, marked
+with its owner's name ("Sync bot (agent of Sam)").
+
+An agent has one or more **tokens**. A token is shown once, when it is
+made; datum keeps only a digest. Each has a name, an optional expiry, and
+records when and from which address it was last used. Send it on every
+request:
+
+```
+Authorization: Bearer datum_…
+```
+
+A token works only for `/api` and `/mcp`; a browser's session never works
+there, and a token never signs in to the web. No token, an unknown one, a
+revoked or expired one, or one whose agent (or the agent's owner) is
+deactivated answers `401`:
+
+```json
+{ "error": { "status": 401, "message": "This API token does not work: it is unknown, revoked or expired, or its agent is deactivated.", "problems": [ … ] } }
+```
+
+Revoking a token, or deactivating its agent, stops it at once. Tokens never
+appear in the log.
+
+## Requests and answers
+
+- **JSON in and out.** A body is a JSON object (`Content-Type:
+  application/json`); a read takes its options in the query string.
+- **The version** is in the path, `/api/v1`, and in every answer's
+  `Datum-Api-Version: 1` header. A change that breaks a client will be
+  `/api/v2`; v1 only gains fields.
+- **One error shape**, with the sentences the web shows; each problem names
+  the field (by key) or the row (by its place in the request) when it is
+  about one:
+
+  ```json
+  { "error": { "status": 422, "message": "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50.",
+               "problems": [ { "message": "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50.", "field": "f2" } ] } }
+  ```
+
+  | Status | When |
+  |---|---|
+  | 400 | The body is not JSON, or the request holds a null character |
+  | 401 | No working token |
+  | 404 | The page, table, row or field does not exist **or the agent may not see it** (never 403, so nothing reveals that a page exists), and any write a viewer agent may not make |
+  | 409 | A conflict: the row changed since it was read ([Conflicts](#conflicts)), or an Idempotency-Key still being answered |
+  | 422 | Input of the wrong shape (a name the request does not take, text where a number goes, a list where an object goes), or a value or change refused |
+  | 429 | Past the token's rate limit; `Retry-After` says how many seconds to wait |
+  | 501 | Search, until it is built |
+  | 503 | The workspace is busy; `Retry-After: 1` |
+
+  Bad input never answers 500 (`test/integration/api_fuzz_test.rb` sends
+  every route wrong types).
+- **Paging.** Every list answers `{ "data": [ … ], "total": n, "offset": n,
+  "limit": n }` and takes `offset` (from 0) and `limit` (1 to 500, 100 when
+  not given).
+
+### Limits
+
+| What | Limit |
+|---|---|
+| Requests per token | 600 a minute (`DATUM_API_RATE_LIMIT`, a whole number, sets it for the install) |
+| Items in a list | 500 (`limit`); `offset` up to 10,000,000 |
+| Rows added in one request | 100 |
+| Filters, sorts | 20 filters, 5 sorts |
+| Page title | 255 characters; a field name 100 |
+| Comment | 20,000 characters (100 KB) |
+| Idempotency-Key | 255 characters, kept 24 hours |
+
+## Fields and values
+
+**Fields are named by key or by name** in every request: in `values`,
+`expected`, `filter` and `sort`, `"f2"` and `"Price"` (any capitals) are the
+same field. A key wins when a name looks like one. Answers give values by
+key, with the table's fields (key, name and type) beside them, so both are
+always there. A name that is no field of the table is refused (422).
+
+**Values** in and out are each field type's JSON form:
+
+| Type | Sent | Answered |
+|---|---|---|
+| text, long text, URL, email, phone | a string | a string |
+| number, currency, percent | a number, or text as typed (`"1,234.50"`, `"$12"`, `"50%"`) | a number (percent: 50 means 50%) |
+| checkbox | `true` or `false` | `true` or `false` |
+| date | `"2026-11-29"`; with a time, ISO 8601 (`"2026-11-29T14:02:00Z"`) | the same |
+| single select | a choice's name (or its id) | the choice's id (`"opt_…"`; the table's fields list the names) |
+| multi select | a list of names or ids | a list of ids |
+| person | a member's id, or their name or email | a member's id |
+| link | a list of row ids (replacing the list), `{ "add": [ids] }`, `{ "remove": [ids] }`, or titles as text | `{ "rows": [ { "id", "title" } ], "hidden": 0, "more": 0 }` (at most 20 rows, `more` counts the rest) |
+| attachment | not sent through the API in v1 | a list of signed file ids |
+| autonumber, created time, updated time | set by datum, refused | a number; ISO 8601 times |
+| lookup, rollup, formula | worked out by datum, refused | the value (a lookup: a list), or `{ "error", "kind", "root" }` |
+
+Blank is `null` (or the key left out). A value that comes from a table the
+agent may not view (a link to it, a lookup or rollup through it, a formula
+reading one) answers only how many there are, `{ "hidden": 2 }`, and
+filtering or sorting by it is refused with a sentence that names the field,
+never the other table.
+
+## Conflicts
+
+An update sends only the fields to change, so two programs changing
+different fields of a row both keep theirs. To refuse a change if someone
+changed the row since you read it, send its version as `If-Match` (every row
+answers its `version`, and a row's own read and write send it as the
+`ETag`); any edit of the row since then answers 409:
+
+```json
+{ "error": { "status": 409, "message": "Someone else changed this row since you read it. Read it again to see their change.", "problems": [ … ] } }
+```
+
+Or send `expected`, the values you read: a field you send with its value
+unchanged is left alone, and one someone else changed first is a 409,
+naming it, as in the grid ("Someone else changed Price while you were
+editing. Reload to see their change."). Values datum works out again
+(formulas, lookups, rollups) never change a row's version.
+
+## Retrying a POST: Idempotency-Key
+
+Send `Idempotency-Key: <any text up to 255 characters>` with a POST, and a
+repeat of it within 24 hours answers the first answer again, with
+`Idempotent-Replayed: true`, instead of adding a second row. Keys belong
+to the agent. The same key with a different request is refused (422); a
+repeat while the first is still being answered gets 409. Refusals are not
+kept, so a corrected retry with the same key goes through.
+
+## Pages
+
+### GET /api/v1/pages
+
+The pages and tables the agent may see (never rows), ordered by parent and then position, with their parents. `parent_id` lists one page's children instead (`top` for the top level). A page shared with the agent under a page it may not see comes with `parent_id: null`.
+
+```sh
+curl -s "$DATUM/api/v1/pages?limit=2" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": [
+    {
+      "id": 10,
+      "kind": "page",
+      "title": "Projects",
+      "parent_id": null,
+      "position": 0,
+      "restricted": false,
+      "trashed": false,
+      "created_at": "2026-11-30T03:14:02Z",
+      "updated_at": "2026-11-30T03:14:02Z"
+    },
+    {
+      "id": 11,
+      "kind": "page",
+      "title": "Handbook",
+      "parent_id": null,
+      "position": 1,
+      "restricted": false,
+      "trashed": false,
+      "created_at": "2026-11-30T03:14:02Z",
+      "updated_at": "2026-11-30T03:14:02Z"
+    }
+  ],
+  "total": 6,
+  "offset": 0,
+  "limit": 2
+}
+```
+
+### GET /api/v1/pages/:id
+
+One page (or table, or row) with its body as HTML and as text. A mention, a file and an embedded view each read as a short placeholder in brackets (`[@Sam]`, `[file: plan.pdf]`, `[view: Open jobs of Jobs]`, or `[a table you cannot see]`).
+
+```sh
+curl -s "$DATUM/api/v1/pages/$PAGE" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 12,
+    "kind": "page",
+    "title": "Site notes",
+    "parent_id": null,
+    "position": 4,
+    "restricted": false,
+    "trashed": false,
+    "created_at": "2026-11-30T03:14:02Z",
+    "updated_at": "2026-11-30T03:14:02Z",
+    "body": {
+      "html": "",
+      "text": ""
+    },
+    "body_version": 0
+  }
+}
+```
+
+### POST /api/v1/pages
+
+Adds a page, or a table with its primary field Name and its first view (`kind`: `page` or `table`), at the top level or under `parent_id`. Rows are added through [rows](#rows).
+
+```sh
+curl -s "$DATUM/api/v1/pages" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"title":"Crews","kind":"table"}'
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 13,
+    "kind": "table",
+    "title": "Crews",
+    "parent_id": null,
+    "position": 5,
+    "restricted": false,
+    "trashed": false,
+    "created_at": "2026-11-30T03:14:02Z",
+    "updated_at": "2026-11-30T03:14:02Z",
+    "body": {
+      "html": "",
+      "text": ""
+    },
+    "body_version": 0
+  }
+}
+```
+
+### PATCH /api/v1/pages/:id
+
+Renames (`title`) or moves (`parent_id`, `null` for the top level, and `before_id`: a sibling to land before, `"first"`, or none for last). A move that changes who can see the page is refused with the sentence that says how, until it is sent again with `"sharing_confirmed": true` (and `"switch_off_links": true` to switch off public links it would carry). A row's title is its Name; a row moves only within its table.
+
+```sh
+curl -s -X PATCH "$DATUM/api/v1/pages/$PAGE" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"title":"Site visits"}'
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 12,
+    "kind": "page",
+    "title": "Site visits",
+    "parent_id": null,
+    "position": 4,
+    "restricted": false,
+    "trashed": false,
+    "created_at": "2026-11-30T03:14:02Z",
+    "updated_at": "2026-11-30T03:14:02Z",
+    "body": {
+      "html": "",
+      "text": ""
+    },
+    "body_version": 0
+  }
+}
+```
+
+### DELETE /api/v1/pages/:id
+
+Moves a page, table or row to the trash, where it can be restored for 30 days. A page holding pages the agent may not change is refused.
+
+```sh
+curl -s -X DELETE "$DATUM/api/v1/pages/$PAGE" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 12,
+    "kind": "page",
+    "title": "Site notes",
+    "parent_id": null,
+    "position": 4,
+    "restricted": false,
+    "trashed": true,
+    "created_at": "2026-11-30T03:14:02Z",
+    "updated_at": "2026-11-30T03:14:02Z"
+  }
+}
+```
+
+## Comments
+
+### GET /api/v1/pages/:page_id/comments
+
+A page's, table's or row's comments, oldest first. A deleted comment keeps its place with `"deleted": true` and no text.
+
+```sh
+curl -s "$DATUM/api/v1/pages/$ROW/comments" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": [],
+  "total": 0,
+  "offset": 0,
+  "limit": 100
+}
+```
+
+### POST /api/v1/pages/:page_id/comments
+
+Adds a comment in plain text (`text`; each line a paragraph). Any agent that may view the page may comment, a viewer too.
+
+```sh
+curl -s "$DATUM/api/v1/pages/$ROW/comments" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"text":"Booked for Monday."}'
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 1,
+    "page_id": 14,
+    "author": {
+      "id": 15,
+      "name": "Sync bot",
+      "kind": "agent",
+      "owner": {
+        "id": 16,
+        "name": "Eddie Editor"
+      }
+    },
+    "text": "Booked for Monday.",
+    "deleted": false,
+    "created_at": "2026-11-30T03:14:02Z",
+    "edited_at": null
+  }
+}
+```
+
+## Tables and fields
+
+### GET /api/v1/tables/:id
+
+A table with its fields (key, name, type, options, and the filter `operators` each takes) and its views.
+
+```sh
+curl -s "$DATUM/api/v1/tables/$TABLE" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 17,
+    "kind": "table",
+    "title": "Jobs",
+    "parent_id": null,
+    "position": 3,
+    "restricted": false,
+    "trashed": false,
+    "created_at": "2026-11-30T03:14:02Z",
+    "updated_at": "2026-11-30T03:14:02Z",
+    "fields": [
+      {
+        "id": 1,
+        "key": "f1",
+        "name": "Name",
+        "type": "text",
+        "position": 0,
+        "primary": true,
+        "options": {},
+        "computed": false,
+        "system": false,
+        "operators": [
+          "contains",
+          "does_not_contain",
+          "is",
+          "is_not",
+          "is_empty",
+          "is_not_empty"
+        ],
+        "sortable": true,
+        "table_id": 17
+      },
+      {
+        "id": 2,
+        "key": "f2",
+        "name": "Price",
+        "type": "currency",
+        "position": 1,
+        "primary": false,
+        "options": {
+          "decimals": 2,
+          "symbol": "$"
+        },
+        "computed": false,
+        "system": false,
+        "operators": [
+          "=",
+          "!=",
+          "<",
+          "<=",
+          ">",
+          ">=",
+          "is_empty",
+          "is_not_empty"
+        ],
+        "sortable": true,
+        "table_id": 17
+      },
+      {
+        "id": 3,
+        "key": "f3",
+        "name": "Status",
+        "type": "single_select",
+        "position": 2,
+        "primary": false,
+        "options": {
+          "choices": [
+            {
+              "id": "opt_2pgziz4nta",
+              "name": "Open"
+            },
+            {
+              "id": "opt_b5pagccadi",
+              "name": "Done"
+            }
+          ]
+        },
+        "computed": false,
+        "system": false,
+        "operators": [
+          "is",
+          "is_not",
+          "is_any_of",
+          "is_none_of",
+          "is_empty",
+          "is_not_empty"
+        ],
+        "sortable": true,
+        "table_id": 17
+      }
+    ],
+    "views": [
+      {
+        "id": 1,
+        "name": "All rows",
+        "layout": "grid",
+        "position": 0,
+        "filters": [],
+        "sorts": [],
+        "group_by": null,
+        "hidden_fields": [],
+        "field_order": []
+      }
+    ]
+  }
+}
+```
+
+### POST /api/v1/tables/:table_id/fields
+
+Adds a field: `name`, `type` (one of `text long_text number currency percent checkbox date single_select multi_select person url email phone attachment autonumber created_time updated_time link lookup rollup formula`) and `options` as the type takes them: `decimals`; `symbol` (currency); `include_time` (date); `choices` (a list of names, for a select); `table` and `many` (a link); `link`, `field` and, for a rollup, `function` (sum, average, min, max, count, count_filled); `formula` (a formula field, with field names in braces: `{Price} * 2`).
+
+```sh
+curl -s "$DATUM/api/v1/tables/$TABLE/fields" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Due","type":"date"}'
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 4,
+    "key": "f4",
+    "name": "Due",
+    "type": "date",
+    "position": 3,
+    "primary": false,
+    "options": {
+      "include_time": false
+    },
+    "computed": false,
+    "system": false,
+    "operators": [
+      "=",
+      "!=",
+      "<",
+      "<=",
+      ">",
+      ">=",
+      "is_empty",
+      "is_not_empty"
+    ],
+    "sortable": true,
+    "table_id": 17
+  }
+}
+```
+
+### PATCH /api/v1/fields/:id
+
+Changes a field: any of `name`; `choices` (a select's whole list, names to add, `{ "id", "name" }` to keep or rename one; a choice left out is removed from every row); `options` (a link, lookup, rollup or formula); `type` (retyped, converting every value, blanking those that will not convert).
+
+```sh
+curl -s -X PATCH "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Stage"}'
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 3,
+    "key": "f3",
+    "name": "Stage",
+    "type": "single_select",
+    "position": 2,
+    "primary": false,
+    "options": {
+      "choices": [
+        {
+          "id": "opt_2pgziz4nta",
+          "name": "Open"
+        },
+        {
+          "id": "opt_b5pagccadi",
+          "name": "Done"
+        }
+      ]
+    },
+    "computed": false,
+    "system": false,
+    "operators": [
+      "is",
+      "is_not",
+      "is_any_of",
+      "is_none_of",
+      "is_empty",
+      "is_not_empty"
+    ],
+    "sortable": true,
+    "table_id": 17
+  }
+}
+```
+
+### DELETE /api/v1/fields/:id
+
+Deletes a field and its values in every row (logged). The primary field is never deleted.
+
+```sh
+curl -s -X DELETE "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 3,
+    "key": "f3",
+    "deleted": true
+  }
+}
+```
+
+## Rows
+
+### GET /api/v1/tables/:table_id/rows
+
+A table's rows. `filter` is a list of `{ "field", "op", "value" }` (an operator the field takes; JSON text in a query string); `sort` is a list of `{ "field", "direction" }`, or `Price,-Name` (a minus for highest first). `view` uses a saved view's filters and sorts: given filters are added to its own, a given sort replaces its own. Ties keep the table's order; blanks sort last.
+
+```sh
+curl -s -G "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" --data-urlencode 'filter=[{"field":"Status","op":"is","value":"Open"}]' --data-urlencode 'sort=-Price' --data-urlencode 'limit=50'
+```
+
+`200`
+```json
+{
+  "data": [
+    {
+      "id": 14,
+      "title": "Roof",
+      "position": 0,
+      "values": {
+        "f1": "Roof",
+        "f2": 1200,
+        "f3": "opt_2pgziz4nta"
+      },
+      "created_at": "2026-11-30T03:14:02Z",
+      "updated_at": "2026-11-30T03:14:02Z",
+      "table_id": 17,
+      "version": "1796008442242829"
+    }
+  ],
+  "total": 1,
+  "offset": 0,
+  "limit": 50,
+  "fields": [
+    {
+      "key": "f1",
+      "name": "Name",
+      "type": "text"
+    },
+    {
+      "key": "f2",
+      "name": "Price",
+      "type": "currency"
+    },
+    {
+      "key": "f3",
+      "name": "Status",
+      "type": "single_select"
+    }
+  ]
+}
+```
+
+### POST /api/v1/tables/:table_id/rows
+
+Adds a row (`values`), or up to 100 (`rows`: a list of `{ "values" }`), all or none: a refused value refuses them all, each problem naming its row's place in the list. Fields left out stay blank.
+
+```sh
+curl -s "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Idempotency-Key: deck-2026-11-29" -d '{"values":{"Name":"Deck","Price":12.5,"Status":"Open"}}'
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 13,
+    "title": "Deck",
+    "position": 2,
+    "values": {
+      "f1": "Deck",
+      "f2": 12.5,
+      "f3": "opt_2pgziz4nta"
+    },
+    "created_at": "2026-11-30T03:14:02Z",
+    "updated_at": "2026-11-30T03:14:02Z",
+    "table_id": 17,
+    "version": "1796008442600692"
+  },
+  "fields": [
+    {
+      "key": "f1",
+      "name": "Name",
+      "type": "text"
+    },
+    {
+      "key": "f2",
+      "name": "Price",
+      "type": "currency"
+    },
+    {
+      "key": "f3",
+      "name": "Status",
+      "type": "single_select"
+    }
+  ]
+}
+```
+
+### GET /api/v1/rows/:id
+
+One row, with its version.
+
+```sh
+curl -s "$DATUM/api/v1/rows/$ROW" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 14,
+    "title": "Roof",
+    "position": 0,
+    "values": {
+      "f1": "Roof",
+      "f2": 1200,
+      "f3": "opt_2pgziz4nta"
+    },
+    "created_at": "2026-11-30T03:14:02Z",
+    "updated_at": "2026-11-30T03:14:02Z",
+    "table_id": 17,
+    "version": "1796008442242829"
+  },
+  "fields": [
+    {
+      "key": "f1",
+      "name": "Name",
+      "type": "text"
+    },
+    {
+      "key": "f2",
+      "name": "Price",
+      "type": "currency"
+    },
+    {
+      "key": "f3",
+      "name": "Status",
+      "type": "single_select"
+    }
+  ]
+}
+```
+
+### PATCH /api/v1/rows/:id
+
+Changes the values sent and nothing else. `expected` or `If-Match` make a change someone else made first a 409 ([Conflicts](#conflicts)).
+
+```sh
+curl -s -X PATCH "$DATUM/api/v1/rows/$ROW" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"values":{"Price":1300},"expected":{"Price":1200}}'
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 14,
+    "title": "Roof",
+    "position": 0,
+    "values": {
+      "f1": "Roof",
+      "f2": 1300,
+      "f3": "opt_2pgziz4nta"
+    },
+    "created_at": "2026-11-30T03:14:02Z",
+    "updated_at": "2026-11-30T03:14:02Z",
+    "table_id": 17,
+    "version": "1796008442623599"
+  },
+  "fields": [
+    {
+      "key": "f1",
+      "name": "Name",
+      "type": "text"
+    },
+    {
+      "key": "f2",
+      "name": "Price",
+      "type": "currency"
+    },
+    {
+      "key": "f3",
+      "name": "Status",
+      "type": "single_select"
+    }
+  ]
+}
+```
+
+### DELETE /api/v1/rows/:id
+
+Moves a row to the trash.
+
+```sh
+curl -s -X DELETE "$DATUM/api/v1/rows/$ROW" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 14,
+    "trashed": true
+  }
+}
+```
+
+## Search
+
+### GET /api/v1/search
+
+Searches page titles, bodies and row values the agent may see, for `q`. Not built yet: it answers 501 until import, export and search (M13) arrive.
+
+```sh
+curl -s -G "$DATUM/api/v1/search" -H "Authorization: Bearer $TOKEN" --data-urlencode "q=roof"
+```
+
+`501`
+```json
+{
+  "error": {
+    "status": 501,
+    "message": "Search is not available yet. It arrives with import and export (M13).",
+    "problems": [
+      {
+        "message": "Search is not available yet. It arrives with import and export (M13)."
+      }
+    ]
+  }
+}
+```
+
+## MCP
+
+datum is an MCP server at `POST /mcp`: the Model Context Protocol's
+streamable HTTP transport, one JSON-RPC 2.0 message per request, answered
+as `application/json` (protocol versions 2025-06-18, 2025-03-26 and
+2024-11-05). It keeps no session and sends nothing unasked, so `GET` and
+`DELETE` answer 405. It signs in with the same agent tokens as the API, and
+counts against the same rate limit; a request carrying an `Origin` of
+another site is refused (403). An MCP client is set up with the URL and
+the header:
+
+```json
+{ "url": "https://datum.example.com/mcp", "headers": { "Authorization": "Bearer datum_…" } }
+```
+
+`initialize`, `notifications/initialized` (202, no body), `ping`,
+`tools/list` and `tools/call` are answered. The tools call the same objects
+as the API, so each does what its endpoint does, with the same access and
+the same sentences:
+
+| Tool | Does | Arguments |
+|---|---|---|
+| `list_pages` | the pages and tables the agent may see, or one page's children | `parent_id`, `offset`, `limit` |
+| `read_page` | one page with its body | `id` |
+| `read_table` | a table's fields (with their operators) and views | `id` |
+| `list_rows` | a table's rows, filtered, sorted and paged, with the total | `table_id`, `view`, `filter`, `sort`, `offset`, `limit` |
+| `read_row` | one row with its version | `id` |
+| `create_row` | adds a row | `table_id`, `values` |
+| `update_row` | changes some values; with `version`, refused if the row changed since | `id`, `values`, `version` |
+| `add_comment` | a plain text comment on a page, table or row | `page_id`, `text` |
+| `search` | search (501 until M13) | `q`, `offset`, `limit` |
+
+`tools/list` gives each tool's input schema. A tool's answer is its
+endpoint's JSON, as text and as `structuredContent`; a refusal is a tool
+result with `"isError": true` and the sentence, so the model can correct
+itself. An unknown method or tool is a JSON-RPC error.
+
+### POST /mcp
+
+Calls a tool: here, read_row. The answer is the same JSON as GET /api/v1/rows/:id.
+
+```sh
+curl -s "$DATUM/mcp" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_row","arguments":{"id":'"$ROW"'}}}'
+```
+
+`200`
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"data\":{\"id\":14,\"title\":\"Roof\",\"position\":0,\"values\":{\"f1\":\"Roof\",\"f2\":1200,\"f3\":\"opt_2pgziz4nta\"},\"created_at\":\"2026-11-30T03:14:02Z\",\"updated_at\":\"2026-11-30T03:14:02Z\",\"table_id\":17,\"version\":\"1796008442242829\"},\"fields\":[{\"key\":\"f1\",\"name\":\"Name\",\"type\":\"text\"},{\"key\":\"f2\",\"name\":\"Price\",\"type\":\"currency\"},{\"key\":\"f3\",\"name\":\"Status\",\"type\":\"single_select\"}]}"
+      }
+    ],
+    "structuredContent": {
+      "data": {
+        "id": 14,
+        "title": "Roof",
+        "position": 0,
+        "values": {
+          "f1": "Roof",
+          "f2": 1200,
+          "f3": "opt_2pgziz4nta"
+        },
+        "created_at": "2026-11-30T03:14:02Z",
+        "updated_at": "2026-11-30T03:14:02Z",
+        "table_id": 17,
+        "version": "1796008442242829"
+      },
+      "fields": [
+        {
+          "key": "f1",
+          "name": "Name",
+          "type": "text"
+        },
+        {
+          "key": "f2",
+          "name": "Price",
+          "type": "currency"
+        },
+        {
+          "key": "f3",
+          "name": "Status",
+          "type": "single_select"
+        }
+      ]
+    },
+    "isError": false
+  }
+}
+```
+
+
+## Webhooks
+
+An owner adds a webhook under **Webhooks**: a URL, which tables (all, or a
+list), and which events: `row.created`, `row.updated`, `row.deleted`.
+datum makes its secret and shows it once. Each row written that matches
+queues a delivery in the write's own transaction (a write rolled back sends
+nothing), sent just after it commits:
+
+```
+POST https://example.com/hooks/datum
+Content-Type: application/json
+X-Datum-Event: row.updated
+X-Datum-Delivery: 41
+X-Datum-Timestamp: 1764425000
+X-Datum-Signature: sha256=5d0f…
+```
+
+```json
+{
+  "event": "row.updated",
+  "table": { "id": 17, "title": "Jobs" },
+  "row": { "id": 14, "title": "Roof", "values": { "f1": "Roof", "f2": 1300, "f3": "opt_2pgziz4nta" }, "table_id": 17, "version": "1796008442623599" },
+  "changes": { "f2": { "name": "Price", "old": 1200, "new": 1300 } },
+  "by": { "id": 15, "name": "Sync bot", "kind": "agent", "owner": { "id": 16, "name": "Eddie Editor" } },
+  "delivery": 41,
+  "sent_at": "2026-11-29T14:03:20Z"
+}
+```
+
+- `row` is the row as the API reads it, for the owner who added the
+  webhook (a value from a table they may not view is only a count; a table
+  they may no longer view sends nothing), recalculated values included.
+  `changes` are the fields the write changed, old and new. `by` is the
+  member, an agent with its owner, or `{ "kind": "form", "name" }` for a
+  public form. A restored row is `row.created` with `"restored": true`.
+- Only rows written fire events: a recalculation on its own (a rollup
+  changing because a linked row changed), the other side of a link, and
+  a table's shape changing (a field deleted or retyped) do not.
+- **Checking it.** `X-Datum-Signature` is `sha256=` and the hex HMAC-SHA256
+  of the body with the secret. The body carries `sent_at` (the same moment
+  as `X-Datum-Timestamp`), so refuse one more than a few minutes old, and
+  `delivery`, to refuse one seen before:
+
+  ```ruby
+  expected = "sha256=" + OpenSSL::HMAC.hexdigest("SHA256", secret, request.raw_post)
+  ok = Rack::Utils.secure_compare(expected, request.headers["X-Datum-Signature"]) &&
+       Time.iso8601(JSON.parse(request.raw_post)["sent_at"]) > 5.minutes.ago
+  ```
+- **Retries.** Any answer but 2xx (a redirect too: redirects are not
+  followed), or none within 5 seconds, is a failure. A failed delivery is
+  tried again after 1 minute, 5, 30, 2 hours, 6 and 12, for up to a day
+  after it was queued. The webhook's page lists each delivery with every
+  attempt and its status, and **Send again**. A webhook whose deliveries
+  have failed for a day is switched off and says so, until an owner
+  switches it on. At most 60 deliveries a minute go to one webhook; the rest
+  wait their turn. A write by the webhook's own consumer coming back through
+  the API fires as any other (loops are the consumer's to avoid).
+- **Where it may send.** Only `http` and `https`. The host is resolved when
+  the webhook is saved and before every send, and the request goes to the
+  address checked (so a DNS answer that changes in between cannot redirect
+  it). Loopback, private and shared addresses (127.0.0.0/8, 10/8,
+  172.16/12, 192.168/16, 100.64/10, ::1, fc00::/7) are refused unless the
+  owner ticks **Allow private addresses** for that webhook, off by default,
+  for a service of their own on the same machine or network. Link-local
+  (169.254/16, where cloud servers keep their metadata; fe80::/10),
+  unspecified, multicast and reserved addresses are always refused. At most
+  64 KB of an answer is read.
