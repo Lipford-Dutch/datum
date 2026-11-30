@@ -3,9 +3,11 @@
     plain list of its first rows, read only, without person fields. A form is
     not offered here: public pages have no forms. %>
 <% state = Embeds.state(view, embed_access) %>
-<% if state == :shown && !view.form? %>
+<%# M6: a view filtered or sorted by a field the link may not use shows the placeholder;
+    links, lookups, rollups and formulas read through the link's access (Computed::Reading). %>
+<% rows = public_embed_rows(view) if state == :shown && !view.form? %>
+<% if rows %>
   <% fields = view.table.fields.reject { it.type == "person" } %>
-  <% rows = Rows::Query.new(view.table, member: nil, access: embed_access, filters: view.filters, sorts: view.sorts, limit: EmbedsHelper::PUBLIC_ROWS).result %>
   <section class="embed" aria-label="<%= view.table.name %>, <%= view.name %>">
     <p class="embed__head"><%= link_to view.table.name, public_path_for(view.table) %> <span class="muted">· <%= view.name %></span></p>
     <div class="rows-scroll" tabindex="0" role="region" aria-label="Rows of <%= view.table.name %>">
@@ -20,6 +22,8 @@
                   <th scope="row"><%= link_to row.name, public_path_for(row) %></th>
                 <% elsif field.type == "attachment" %>
                   <td><%= pluralize(Array(type.read(row)).size, "file") if type.read(row).present? %></td>
+                <% elsif field.link? || field.computed? %>
+                  <td><%= shown_value(field, row, rows: rows.rows, table: view.table) %></td>
                 <% else %>
                   <td><%= type.format(type.read(row)) %></td>
                 <% end %>

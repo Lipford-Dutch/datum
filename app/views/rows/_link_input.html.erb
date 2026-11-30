@@ -4,8 +4,9 @@
 <% target = field.value_type.target %>
 <fieldset class="field row-value">
   <legend class="label"><%= field.name %></legend>
-  <% if value && value["hidden"].to_i.positive? %>
-    <p class="muted"><%= value["trashed"] || reading.hidden_rows(value["hidden"]) %></p>
+  <% if !reading.sources.allowed?(field) %>
+    <%# The linked table is hidden from this member: no rows to name, nothing to send (a form too, M8). %>
+    <p class="muted"><%= value && value["trashed"] || (value ? reading.hidden_rows(value["hidden"]) : "Links to rows you cannot see.") %></p>
   <% else %>
     <%= hidden_field_tag "#{name}[]", "", id: nil %>
     <% Array(value && value["rows"]).each do |linked| %>

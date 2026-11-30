@@ -1069,7 +1069,15 @@ Rules that hold the design together:
   hidden from the member are left out of the view sent to them.
   `test/integration/hidden_values_test.rb` reads every page and answer an
   editor can reach for such a row and finds none of the hidden values,
-  titles or the table's name.
+  titles or the table's name. With M8: forms never take a lookup, rollup or
+  formula (`View::Form` leaves out every field datum sets), a public form
+  never offers a link (it would show another table's rows; the form settings
+  say so), and a member's form offers no rows of a linked table they may not
+  view ("Links to rows you cannot see."); an embedded grid reads through the
+  same JSON; through a public link an embed's cells read through
+  `Computed::Reading` with the link's access, and a view filtered or sorted
+  by a field the link may not use shows its placeholder. M7's board and
+  calendar are to follow the same rule when they land.
 - **Who sees what: one rule.** A member may see or use a field's value only
   if they may view every table it is derived from (`Computed::Sources`: a
   link's table; a lookup's or rollup's table and whatever the field it reads
