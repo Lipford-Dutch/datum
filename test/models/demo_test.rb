@@ -1,0 +1,124 @@
+require "test_helper"
+
+# M15: the sample workspace, Jobs tracker. Built for an owner through the
+# objects a member's clicks use, every computed value in it is what its
+# inputs say; it is ordinary data the owner can change; and removing it
+# leaves nothing behind.
+class DemoTest < ActiveSupport::TestCase
+  setup do
+    @owner = members(:owner)
+    travel_to Time.utc(2026, 11, 30, 15)
+  end
+
+  test "it builds the four tables under a Welcome page, linked both ways, with a few dozen made-up rows each" do
+    welcome = Demo.new(@owner).build
+    assert_equal [ "Welcome", nil ], [ welcome.title, welcome.parent_id ]
+    assert_equal %w[Customers Jobs Tasks Materials], welcome.children.map(&:title)
+    counts = welcome.children.to_h { [ it.title, it.live_rows.count ] }
+    assert counts.values.all? { it.between?(30, 130) }, counts.inspect
+
+    customers = rows("Customers")
+    assert customers.all? { it["Phone"].match?(/\A555-01\d\d\z/) && it["Email"].end_with?("@example.com") && it["Address"].end_with?(", Sampleton") }
+    jobs = rows("Jobs")
+    assert jobs.all? { it["Customer"].size == 1 }
+    jobs.each do |job|
+      customer = customers.find { it["id"] == job["Customer"].first }
+      assert_includes customer["Jobs"], job["id"], "the customer shows the job: the link from the other side"
+    end
+    assert_equal [ @owner ], %w[Welcome Jobs].map { Page.find_by(title: it).created_by }.uniq
+    assert Change.where(page_id: jobs.first["id"], member: @owner).exists?, "the rows are logged as the owner's, like any edit"
+  end
+
+  test "every lookup, rollup and formula in it is right" do
+    Demo.new(@owner).build
+    customers = rows("Customers").index_by { it["id"] }
+    jobs = rows("Jobs").index_by { it["id"] }
+    materials = rows("Materials")
+
+    materials.each { assert_equal (it["Qty"] * it["Unit cost"]).round(2), it["Cost"], it["Name"] }
+    jobs.each_value do |job|
+      cost = materials.select { it["Job"] == [ job["id"] ] }.sum { (it["Qty"] * it["Unit cost"]).round(2) }.round(2)
+      assert_equal cost, job["Material cost"], job["Name"]
+      assert_equal (job["Price"] - cost).round(2), job["Margin"], job["Name"]
+      assert_equal [ customers.fetch(job["Customer"].first)["Phone"] ], job["Customer phone"], job["Name"]
+    end
+    customers.each_value do |customer|
+      theirs = jobs.values.select { it["Customer"] == [ customer["id"] ] }
+      # A sum of no jobs is blank, not 0.
+      assert_equal [ theirs.any? ? theirs.sum { it["Price"] } : "blank" ], [ customer["Job total"] || "blank" ], customer["Name"]
+    end
+  end
+
+  test "its views: open jobs, a board by status, a calendar by start, a request form, and the Welcome page embeds the open jobs" do
+    welcome = Demo.new(@owner).build
+    table = Page.find_by(title: "Jobs", kind: "table")
+    views = table.views.index_by(&:name)
+    assert_equal [ "All rows", "Open jobs", "Jobs by status", "Calendar", "Job request" ], views.keys
+
+    board = Views::Board.new(views["Jobs by status"], @owner)
+    columns = board.columns.to_h { [ it.name, it.count ] }
+    assert_equal [ "Requested", "Scheduled", "In progress", "Done", "No value" ], columns.keys
+    assert_equal 40, columns.values.sum
+    assert columns.except("No value").values.all?(&:positive?), columns.inspect
+
+    november = Views::Calendar.new(views["Calendar"], @owner).rows(from: "2026-11-01", to: "2026-12-01")
+    assert november.total.positive?
+    open = Rows::Query.new(table, member: @owner, filters: views["Open jobs"].filters, sorts: views["Open jobs"].sorts).result
+    assert_equal 40 - columns["Done"], open.total
+
+    form = View::Form.new(views["Job request"])
+    assert_equal [ "What needs doing?", "When would you like it started?" ], form.entries(public: true).map(&:label)
+    assert_nil views["Job request"].form_token_digest, "its public link is off until someone switches it on"
+
+    assert_equal [ views["Open jobs"] ], welcome.body.body.attachables.grep(View)
+    assert_includes welcome.body.to_plain_text, "Everything here is sample data"
+  end
+
+  test "it is ordinary data: the owner changes a row and the computed values follow" do
+    Demo.new(@owner).build
+    material = Page.find(rows("Materials").first["id"])
+    job = Page.find(material.values.fetch(key("Materials", "Job")).first)
+    before = job.values[key("Jobs", "Material cost")]
+    assert Rows::Write.new(@owner).update(material, { key("Materials", "Qty") => material.values[key("Materials", "Qty")] + 10 }).ok?
+    unit = material.reload.values[key("Materials", "Unit cost")]
+    assert_equal before + 10 * unit, job.reload.values[key("Jobs", "Material cost")]
+  end
+
+  test "only an owner builds it, and only once" do
+    assert_raises(Demo::Refused) { Demo.new(members(:editor)) }
+    Demo.new(@owner).build
+    error = assert_raises(Demo::Refused) { Demo.new(@owner).build }
+    assert_equal "The sample workspace is already here. Remove it first to build it again.", error.message
+  end
+
+  test "removing it deletes everything it made in one step and leaves nothing behind" do
+    counted = [ Page, Field, View, Link, Change, Notification, BulkTask, ActionText::RichText, Comment ]
+    before = counted.to_h { [ it.name, it.count ] }
+    index_before = search_entries
+
+    Demo.new(@owner).build
+    jobs = Page.find_by(title: "Jobs", kind: "table")
+    Rows::Write.new(members(:editor)).create(jobs, { jobs.primary_field.key => "A row a member added" })
+    Page.find_by(title: "Tasks", kind: "table").trash(by: @owner) # a table already in the trash goes too
+    Page.find_by(title: "Materials", kind: "table").update!(parent: nil) # and one moved out from under Welcome
+    assert Demo.present?
+
+    Demo.new(@owner).remove
+    assert_not Demo.present?
+    assert_equal before, counted.to_h { [ it.name, it.count ] }
+    assert_equal index_before, search_entries
+    assert_equal [], Workspace.current.demo_page_ids
+  end
+
+  private
+    # A table's rows as { "id", field name => stored value }.
+    def rows(title)
+      table = Page.find_by(title: title, kind: "table")
+      fields = table.fields.to_a
+      table.live_rows.order(:position).map { |row| fields.to_h { [ it.name, row.values[it.key] ] }.merge("id" => row.id) }
+    end
+
+    def key(table, name) = Page.find_by(title: table, kind: "table").fields.find { it.name == name }.key
+
+    def search_entries = ActiveRecord::Base.connection.select_value("SELECT count(*) FROM search_index")
+end

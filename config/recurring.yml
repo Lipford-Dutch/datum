@@ -19,11 +19,13 @@ production:
   remove_old_notifications:
     class: RemoveOldNotificationsJob
     schedule: every day at 3:30am
-  # M6: formulas that read TODAY() or NOW(), worked out again just after
-  # midnight in the workspace's time zone (DATUM_TIME_ZONE, UTC when unset).
+  # M6: formulas that read TODAY() or NOW(), worked out again once the date
+  # moves on in the workspace's time zone. M15: the zone is a workspace
+  # setting an owner can change, so the job looks every 15 minutes and works
+  # only when the workspace's date is new.
   recalculate_today:
     class: RecalculateTodayJob
-    schedule: every day at 12:05am <%= ENV.fetch("DATUM_TIME_ZONE", "").strip.presence || "UTC" %>
+    schedule: every 15 minutes
   # M6: background tasks whose process ended are started again.
   resume_tasks:
     class: ResumeTasksJob

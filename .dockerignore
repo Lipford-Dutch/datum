@@ -24,6 +24,12 @@
 /tmp/pids/*
 !/tmp/pids/.keep
 
+# M15: backups made beside compose.yml hold databases and the secret key, and
+# the tests and scripts are not needed to run datum.
+/backups
+/test
+/scripts
+
 # Ignore storage (uploaded files in development and any SQLite databases).
 /storage/*
 !/storage/.keep

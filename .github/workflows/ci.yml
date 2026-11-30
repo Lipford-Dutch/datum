@@ -45,3 +45,13 @@ jobs:
           bundler-cache: true
       - name: Acceptance
         run: bash scripts/accept.sh
+
+  # M15: the Docker image and the install guide's commands, by hand only
+  # (a few minutes): scripts/docker-check.sh.
+  docker:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Docker check
+        run: bash scripts/docker-check.sh

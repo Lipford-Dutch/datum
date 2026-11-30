@@ -1,11 +1,60 @@
 # datum
 
 A self-hosted, open-source database for people who think in tables: typed
-columns, linked records, views and formulas. An alternative to Airtable, Notion
-databases and Microsoft Access that you run yourself, and a shared data layer
-other apps can build on.
+fields, rows linked to rows in other tables, lookups, rollups and formulas,
+and the same rows seen as a grid, a board, a calendar or a form. In the
+family of Airtable, Notion databases and Microsoft Access, but you run it
+yourself, on your own computer, with no per-seat fees and nobody else
+holding your data. Other programs and agents reach the same data through a
+REST API, webhooks and an MCP server.
 
-**Status:** planned, no code yet. The build plan is [docs/PLAN.md](docs/PLAN.md).
+![The open jobs of the sample workspace in the grid: each job's status, start date, price and customer, the customer's phone looked up, and the material cost rolled up from its materials](docs/screenshots/grid.png)
+
+![The Welcome page of the sample workspace: plain words on what is in it, and an embedded view of the open jobs](docs/screenshots/page.png)
+
+## What it does
+
+- **Pages and tables in one tree.** A page holds writing; a table is a page
+  that holds rows; every row opens as a page of its own, with its notes.
+- **Typed fields** with an editor for each type, a change log of who
+  changed what, and a trash that keeps anything deleted for 30 days.
+- **Links, lookups, rollups and formulas**, in a spreadsheet-style
+  [formula language](docs/FORMULAS.md) whose mistakes are explained in a
+  sentence.
+- **Views:** a fast grid with copy and paste, boards and calendars you drag
+  on, and forms for members or the public.
+- **For a team:** roles, restricted pages and public links, comments with
+  mentions, live updates, search, a phone layout, CSV and Excel import, and
+  export of everything as plain files.
+- **For other programs:** agents with their own tokens, a [REST API](docs/API.md),
+  signed webhooks and MCP.
+
+A new install offers a sample workspace, a small jobs tracker, to look
+around in and remove in one step.
+
+## Install
+
+With Docker:
+
+```sh
+git clone https://github.com/Lipford-Dutch/datum.git
+cd datum
+docker compose up -d --build
+```
+
+then open <http://localhost:3000>. The [install guide](docs/INSTALL.md)
+covers HTTPS, backups, updates and a lost password, for someone who is not a
+developer. To run it from source and work on it, see
+[DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Status
+
+Version 0.1.0, not yet released. Every feature planned for v1
+([docs/PLAN.md](docs/PLAN.md) §3) is built and passes the acceptance,
+`scripts/accept.sh`, on Linux; the macOS run and a sceptical review come
+before the first release is tagged. It has not been used by a real team
+yet, so expect rough edges, and keep backups. What is planned for later is in
+the same table.
 
 ## License
 

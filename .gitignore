@@ -27,3 +27,7 @@
 
 # Ignore key files for decrypting credentials and more.
 /config/*.key
+
+# M15: backups made beside compose.yml (docs/INSTALL.md) hold the workspace
+# and its secret key; never commit them.
+/backups/

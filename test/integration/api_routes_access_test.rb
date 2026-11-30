@@ -11,6 +11,9 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
     @private = Page.add(created_by: members(:owner), title: SECRET)
     @jobs = create_jobs_table(parent: @private)
     @inner = Page.add(created_by: members(:owner), parent: @private, title: "Inner notes")
+    add_field(@jobs.table, "Due", "date")
+    edit = Views::Edit.new(members(:owner), @jobs.table)
+    @views = { "grid" => @jobs.table.default_view }.merge(%w[board calendar form].to_h { [ it, edit.create("layout" => it).view ] }) # M15
     Sharing.new(members(:owner), @private).restrict
     Sharing.new(members(:owner), @private).add(members(:editor), "edit") # the agent's person may see it; the agent may not
     @api_routes = Rails.application.routes.routes.filter_map do |route|
@@ -32,7 +35,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
         assert_response :not_found, "adding under a restricted page"
       else
         assert_response :not_found, "#{verb} #{path}"
-        assert_equal Api::Error::NOT_FOUND, body.dig("error", "message") unless path.include?("fields/")
+        assert_equal Api::Error::NOT_FOUND, body.dig("error", "message") unless path.include?("fields/") || path.include?("views/")
       end
       assert_no_match SECRET, response.body, "#{verb} #{path}"
       assert_no_match "Inner notes", response.body, "#{verb} #{path}"
@@ -79,10 +82,13 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
     # Ids of the restricted page's things in place of each segment.
     def request_route(verb, path)
       path = path.sub(":table_id", @jobs.table.id.to_s).sub(":page_id", @private.id.to_s)
-      id = { "/tables/" => @jobs.table.id, "/rows/" => @jobs.roof.id, "/fields/" => @jobs.price.id }.find { |part, _| path.include?(part) }&.last || @private.id
+      id = { "/tables/" => @jobs.table.id, "/rows/" => @jobs.roof.id, "/fields/" => @jobs.price.id, "/views/" => @views["grid"].id }.find { |part, _| path.include?(part) }&.last || @private.id
       path = path.sub(":id", id.to_s)
+      layout = { "/board" => "board", "/calendar" => "calendar", "/form_link" => "form" }.find { |part, _| path.end_with?(part) }&.last || "grid"
+      path = path.sub(":view_id", @views[layout].id.to_s)
       params =
         case verb
+        when "GET" then ({ from: "2026-11-01", to: "2026-12-01" } if layout == "calendar")
         when "POST" then path.end_with?("/pages") ? { title: "Under it", parent_id: @private.id } : path.end_with?("/comments") ? { text: "Hi" } : path.end_with?("/fields") ? { name: "Peek", type: "text" } : { values: { "Name" => "Sneaky" } }
         when "PATCH" then path.include?("/fields/") ? { name: "Renamed" } : path.include?("/rows/") ? { values: { "Name" => "Sneaky" } } : { title: "Renamed" }
         end

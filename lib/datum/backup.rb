@@ -1,0 +1,113 @@
+require "digest"
+require "fileutils"
+require "json"
+require "time"
+require "sqlite3"
+require_relative "version"
+require_relative "data_path"
+
+module Datum
+  # `bin/datum backup <dir>` (M15): a consistent copy of the data folder
+  # (Datum.data_path) into dir, which must be new or empty. Each SQLite
+  # database is copied with SQLite's online backup, which reads one
+  # snapshot of it while the app goes on reading and writing; then the
+  # stored files and the secret key file, if there is one. manifest.json
+  # names the datum version and each file's size and SHA-256, which
+  # `bin/datum restore` checks before it puts anything back.
+  #
+  # The databases are copied first and the files after them, twice over:
+  # files added since the first pass are copied on the second, so every file
+  # a copied database names is there (one deleted meanwhile was copied on
+  # the first pass). Returns the exit status.
+  class Backup
+    MANIFEST = "manifest.json".freeze
+    DATABASES = "*.sqlite3".freeze
+    FILES = "files".freeze
+    SECRET = "secret_key_base".freeze
+
+    USAGE = "Usage: bin/datum backup <folder> (a new or empty folder)".freeze
+
+    def initialize(argv, data: Datum.data_path, stdout: $stdout, stderr: $stderr)
+      @argv, @data, @stdout, @stderr = argv, Pathname.new(data), stdout, stderr
+    end
+
+    def run
+      return usage unless @argv.size == 1
+
+      target = Pathname.new(@argv.first).expand_path
+      return fail("#{target} is not empty. Back up into a new or empty folder") if target.exist? && !target.empty?
+      return fail("there is no datum data in #{@data}") unless @data.directory? && databases.any?
+
+      FileUtils.mkdir_p(target)
+      entries = databases.map { copy_database(it, target) }
+      entries += copy_files(target)
+      entries += copy_files(target, skip: entries.map { it["path"] })
+      entries << copy_plain(@data.join(SECRET), target) if @data.join(SECRET).file?
+      write_manifest(target, entries)
+      @stdout.puts "Backed up #{databases.size} databases and #{entries.count { it["path"].start_with?("#{FILES}/") }} files to #{target}."
+      0
+    rescue SystemCallError, SQLite3::Exception => error
+      fail("the backup could not be written: #{error.message}")
+    end
+
+    private
+      def databases = @databases ||= @data.glob(DATABASES).select(&:file?).sort
+
+      def copy_database(source, target)
+        destination = target.join(source.basename)
+        from = SQLite3::Database.new(source.to_s)
+        from.busy_timeout = 5_000
+        to = SQLite3::Database.new(destination.to_s)
+        backup = SQLite3::Backup.new(to, "main", from, "main")
+        nil until backup.step(-1) == SQLite3::Constants::ErrorCode::DONE
+        backup.finish
+        to.close
+        from.close
+        entry(destination, target)
+      end
+
+      # The stored files not yet copied (skip: paths already in the backup).
+      def copy_files(target, skip: [])
+        root = @data.join(FILES)
+        return [] unless root.directory?
+
+        root.glob("**/*").select(&:file?).sort.filter_map do |file|
+          relative = file.relative_path_from(@data).to_s
+          next if skip.include?(relative)
+
+          destination = target.join(relative)
+          FileUtils.mkdir_p(destination.dirname)
+          FileUtils.cp(file, destination, preserve: true)
+          entry(destination, target)
+        rescue Errno::ENOENT
+          nil # deleted while copying: the database copied before it no longer names it
+        end
+      end
+
+      def copy_plain(file, target)
+        destination = target.join(file.basename)
+        FileUtils.cp(file, destination, preserve: true)
+        File.chmod(0o600, destination)
+        entry(destination, target)
+      end
+
+      def entry(file, target)
+        { "path" => file.relative_path_from(target).to_s, "size" => file.size, "sha256" => Digest::SHA256.file(file).hexdigest }
+      end
+
+      def write_manifest(target, entries)
+        manifest = { "datum" => Datum::VERSION, "made_at" => Time.now.utc.iso8601, "from" => @data.to_s, "files" => entries }
+        target.join(MANIFEST).write(JSON.pretty_generate(manifest) + "\n")
+      end
+
+      def usage
+        @stderr.puts USAGE
+        2
+      end
+
+      def fail(message)
+        @stderr.puts "datum: #{message}."
+        1
+      end
+  end
+end

@@ -6,5 +6,8 @@
 </div>
 
 <%= render "pages/title", page: @page, editable: @editable %>
+<% if Current.member.owner? && Demo.welcome&.id == @page.id %>
+  <div class="notice"><p>This is the sample workspace. Remove it when you are done looking: everything in it is deleted.</p><%= render "demos/remove" %></div>
+<% end %>
 <%= render "pages/body", page: @page, editable: @editable, empty: "This page is empty." %>
 <%= render "activity/panel", page: @page %>

@@ -120,13 +120,53 @@ class ComputedReviewTest < ActiveSupport::TestCase
     with_zone("Not/AZone") { assert_raises(ArgumentError) { Datum.time_zone } }
   end
 
-  test "the daily recalculation runs just after midnight in the workspace's zone" do
-    with_zone("America/New_York") do
-      schedule = ActiveSupport::ConfigurationFile.parse(Rails.root.join("config/recurring.yml")).dig("production", "recalculate_today", "schedule")
-      cron = Fugit.parse(schedule)
-      assert_equal "America/New_York", cron.timezone.name
-      assert_equal [ 0, 5 ], [ cron.hours.first, cron.minutes.first ]
+  test "the workspace's time zone, once saved, decides TODAY over DATUM_TIME_ZONE" do
+    today = add_field(@shop.jobs, "Today", "formula", { "formula" => "TODAY()" })
+    travel_to Time.utc(2026, 11, 30, 0, 43) do
+      with_zone("America/New_York") do
+        assert_equal "America/New_York", Workspace.current.zone_name, "a new workspace starts with DATUM_TIME_ZONE"
+      end
+      with_zone("Asia/Tokyo") { write_values(@shop, @shop.deck, { "Qty" => "5" }) }
+      assert_equal "2026-11-29", value(@shop.deck, today), "the saved zone wins over a later DATUM_TIME_ZONE"
+      workspace = Workspace.current
+      assert_not workspace.change_time_zone("Mars/Olympus_Mons", by: members(:owner))
+      assert_equal [ "Time zone must be a time zone from the list" ], workspace.errors.full_messages
     end
+  end
+
+  test "changing the time zone works out what reads the time again, through a task" do
+    today = add_field(@shop.jobs, "Today", "formula", { "formula" => "TODAY()" })
+    travel_to Time.utc(2026, 11, 30, 0, 43) do
+      assert_equal "2026-11-30", value(@shop.fence, today)
+      perform_enqueued_jobs do
+        assert_difference -> { BulkTask.where(kind: "recalculate", table_id: @shop.jobs.id).count }, 1 do
+          assert Workspace.current.change_time_zone("America/Los_Angeles", by: members(:owner))
+        end
+      end
+      assert_equal [ "2026-11-29" ], [ @shop.deck, @shop.fence ].map { value(it, today) }.uniq
+      assert_no_difference -> { BulkTask.count } do
+        assert Workspace.current.change_time_zone("America/Los_Angeles", by: members(:owner))
+      end
+    end
+  end
+
+  test "the daily recalculation works only once the workspace's date has moved on" do
+    today = add_field(@shop.jobs, "Today", "formula", { "formula" => "TODAY()" })
+    Workspace.current.change_time_zone("America/New_York", by: members(:owner))
+    travel_to Time.utc(2026, 12, 1, 4, 50) do # 23:50 on 30 November in New York
+      RecalculateTodayJob.perform_now
+      assert_equal "2026-11-30", value(@shop.fence, today)
+    end
+    travel_to Time.utc(2026, 12, 1, 5, 5) do # 00:05 on 1 December
+      RecalculateTodayJob.perform_now
+      assert_equal "2026-12-01", value(@shop.fence, today)
+      fence = Page.find(@shop.fence.id)
+      fence.update_column(:vals, JSON.generate(fence.values.merge(today.key => "stale")))
+      RecalculateTodayJob.perform_now
+      assert_equal "stale", value(@shop.fence, today), "the same date is not worked out twice"
+    end
+    schedule = ActiveSupport::ConfigurationFile.parse(Rails.root.join("config/recurring.yml")).dig("production", "recalculate_today", "schedule")
+    assert_equal 15 * 60, Fugit.parse(schedule).rough_frequency
   end
 
   test "a table deleted for good takes the links to it with it, and what read them names it" do

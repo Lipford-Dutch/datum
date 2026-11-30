@@ -14,8 +14,12 @@ class ApiDocsTest < ActionDispatch::IntegrationTest
     @jobs = create_jobs_table
     @agent, @token = create_agent(members(:editor), name: "Sync bot")
     @page = Page.add(created_by: members(:editor), title: "Site notes")
+    due = add_field(@jobs.table, "Due", "date")
+    Rows::Write.new(members(:owner)).update(@jobs.roof, { due.key => "2026-11-10" })
+    edit = Views::Edit.new(members(:owner), @jobs.table)
+    board, calendar, form = %w[board calendar form].map { edit.create("layout" => it).view }
     @vars = { "DATUM" => "", "TOKEN" => @token, "PAGE" => @page.id, "TABLE" => @jobs.table.id, "ROW" => @jobs.roof.id,
-              "FIELD" => @jobs.status.id, "VIEW" => @jobs.table.default_view.id }
+              "FIELD" => @jobs.status.id, "VIEW" => @jobs.table.default_view.id, "BOARD" => board.id, "CALENDAR" => calendar.id, "FORM" => form.id }
   end
 
   test "every API route is documented, and every documented endpoint is a route" do

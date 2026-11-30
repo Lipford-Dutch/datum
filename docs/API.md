@@ -10,16 +10,18 @@ is `PLAN.md` §6. Terms are from `../CONTEXT.md`.
 - [Requests and answers](#requests-and-answers): JSON, the version, errors, paging, limits
 - [Fields and values](#fields-and-values): naming fields, the value form of each type
 - [Conflicts](#conflicts) and [retries](#retrying-a-post-idempotency-key)
-- Endpoints: [pages](#pages), [comments](#comments), [tables and fields](#tables-and-fields), [rows](#rows), [search](#search)
+- Endpoints: [pages](#pages), [comments](#comments), [tables and fields](#tables-and-fields), [rows](#rows), [views](#views), [search](#search)
 - [MCP](#mcp)
 - [Webhooks](#webhooks)
 
 The examples use three shell variables: `DATUM` is the install's address
 (such as `https://datum.example.com`), `TOKEN` an agent's token, and
-`PAGE`, `TABLE`, `ROW`, `FIELD` ids. Each example is run by
-`test/integration/api_docs_test.rb` against a workspace like the one
-shown: a table Jobs with Name, Price (currency) and Status (Open or Done),
-and rows Roof (1200, Open) and Fence (450.50, Done).
+`PAGE`, `TABLE`, `ROW`, `FIELD` ids, and `VIEW`, `BOARD`, `CALENDAR` and
+`FORM` the ids of a grid, a board, a calendar and a form. Each example is
+run by `test/integration/api_docs_test.rb` against a workspace like the one
+shown: a table Jobs with Name, Price (currency), Status (Open or Done) and
+Due (a date), and rows Roof (1200, Open, due 2026-11-10) and Fence (450.50,
+Done).
 
 ## Signing in: agents and tokens
 
@@ -499,18 +501,18 @@ curl -s "$DATUM/api/v1/tables/$TABLE" -H "Authorization: Bearer $TOKEN"
 Adds a field: `name`, `type` (one of `text long_text number currency percent checkbox date single_select multi_select person url email phone attachment autonumber created_time updated_time link lookup rollup formula`) and `options` as the type takes them: `decimals`; `symbol` (currency); `include_time` (date); `choices` (a list of names, for a select); `table` and `many` (a link); `link`, `field` and, for a rollup, `function` (sum, average, min, max, count, count_filled); `formula` (a formula field, with field names in braces: `{Price} * 2`).
 
 ```sh
-curl -s "$DATUM/api/v1/tables/$TABLE/fields" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Due","type":"date"}'
+curl -s "$DATUM/api/v1/tables/$TABLE/fields" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Start","type":"date"}'
 ```
 
 `201`
 ```json
 {
   "data": {
-    "id": 4,
-    "key": "f4",
-    "name": "Due",
+    "id": 5,
+    "key": "f5",
+    "name": "Start",
     "type": "date",
-    "position": 3,
+    "position": 4,
     "primary": false,
     "options": {
       "include_time": false
@@ -799,6 +801,225 @@ curl -s -X DELETE "$DATUM/api/v1/rows/$ROW" -H "Authorization: Bearer $TOKEN"
   "data": {
     "id": 14,
     "trashed": true
+  }
+}
+```
+
+## Views
+
+Added in M15. A table's saved views: grids, boards, calendars and forms,
+through the same object as the web's view controls. Wherever a setting
+names a field (`filters`, `sorts`, `group_by`, `hidden_fields`,
+`field_order`, `card_fields`, `date_field`, `end_date_field`, a form's
+`field`), it takes a key or a name; answers name fields by key. A viewer
+agent may read views and their rows but not change them (404).
+
+### POST /api/v1/tables/:table_id/views
+
+Adds a view. `layout` is `grid` (when not given), `board`, `calendar` or
+`form`, fixed from then on; `name` is made up when not given. A board groups
+by a single select (`group_by`, its first when not given); a calendar places
+rows by a date (`date_field`, its first when not given, and optionally
+`end_date_field`). A form's settings are changed one at a time with
+[PATCH](#patch-apiv1viewsid).
+
+```sh
+curl -s -X POST "$DATUM/api/v1/tables/$TABLE/views" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"layout":"board","name":"Jobs by status","group_by":{"field":"Status"},"card_fields":["Price"]}'
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 21,
+    "name": "Jobs by status",
+    "layout": "board",
+    "position": 1,
+    "filters": [],
+    "sorts": [],
+    "group_by": { "field": "f3", "direction": "asc" },
+    "hidden_fields": [],
+    "field_order": [],
+    "card_fields": ["f2"],
+    "date_field": null,
+    "end_date_field": null,
+    "form_link": false
+  }
+}
+```
+
+### GET /api/v1/views/:id
+
+One view's settings, and for a form whether its public link is on.
+
+```sh
+curl -s "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 20,
+    "name": "All rows",
+    "layout": "grid",
+    "position": 0,
+    "filters": [],
+    "sorts": [],
+    "group_by": null,
+    "hidden_fields": [],
+    "field_order": [],
+    "card_fields": [],
+    "date_field": null,
+    "end_date_field": null,
+    "form_link": false
+  }
+}
+```
+
+### PATCH /api/v1/views/:id
+
+Changes any of a view's settings but its layout. `filters` and `sorts`
+replace the view's own. A form takes `form`, one change at a time: `title`,
+`intro` and `message` (the text after sending), or `field`, one field's
+`label`, `help`, `required` and `shown`.
+
+```sh
+curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"Open jobs","filters":[{"field":"Status","op":"is","value":"Open"}],"sorts":[{"field":"Price","direction":"desc"}]}'
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 20,
+    "name": "Open jobs",
+    "layout": "grid",
+    "filters": [{ "field": "f3", "op": "is", "value": "opt_open" }],
+    "sorts": [{ "field": "f2", "direction": "desc" }],
+    "form_link": false
+  }
+}
+```
+
+### DELETE /api/v1/views/:id
+
+Deletes a view. A table always keeps one.
+
+```sh
+curl -s -X DELETE "$DATUM/api/v1/views/$BOARD" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 21,
+    "deleted": true
+  }
+}
+```
+
+### GET /api/v1/views/:view_id/board
+
+A board's columns, one per choice and one for rows with none, each with its
+count and its first cards (rows, as [rows](#rows) answers them). A hidden
+column has no cards.
+
+```sh
+curl -s "$DATUM/api/v1/views/$BOARD/board" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "view": { "id": 21, "name": "Jobs by status", "layout": "board" },
+    "field": "f3",
+    "columns": [
+      { "id": "opt_open", "name": "Open", "count": 1, "hidden": false, "collapsed": false, "rows": [{ "id": 14, "title": "Roof" }] },
+      { "id": "opt_done", "name": "Done", "count": 1, "hidden": false, "collapsed": false, "rows": [{ "id": 15, "title": "Fence" }] },
+      { "id": "none", "name": "No value", "count": 0, "hidden": false, "collapsed": false, "rows": [] }
+    ]
+  }
+}
+```
+
+### GET /api/v1/views/:view_id/calendar
+
+A calendar's rows dated from `from` (included) to `to` (not included), in
+date order, paged like every list.
+
+```sh
+curl -s -G "$DATUM/api/v1/views/$CALENDAR/calendar" -H "Authorization: Bearer $TOKEN" --data-urlencode 'from=2026-11-01' --data-urlencode 'to=2026-12-01'
+```
+
+`200`
+```json
+{
+  "data": [{ "id": 14, "title": "Roof", "values": { "f4": "2026-11-10" } }],
+  "total": 1,
+  "offset": 0,
+  "limit": 100,
+  "fields": [{ "key": "f4", "name": "Due", "type": "date" }]
+}
+```
+
+### GET /api/v1/views/:view_id/export
+
+The view's rows as a CSV file, as the web's export: its filters, sorts and
+visible fields, UTF-8 with a byte order mark, and a value that starts with
+`=`, `+`, `-` or `@` written with a `'` in front so a spreadsheet does not
+run it.
+
+```sh
+curl -s "$DATUM/api/v1/views/$VIEW/export" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```csv
+Name,Price,Status,Due
+Roof,1200.00,Open,2026-11-10
+Fence,450.50,Done,
+```
+
+### POST /api/v1/views/:view_id/form_link
+
+Switches on a form's public link, or makes a new one (the old one stops
+working). The link is in this answer only: datum keeps its digest, not the
+link. Anyone holding it can send the form, signed out.
+
+```sh
+curl -s -X POST "$DATUM/api/v1/views/$FORM/form_link" -H "Authorization: Bearer $TOKEN"
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 22,
+    "form_link": true,
+    "url": "https://datum.example.com/public/form?token=Jx8kq2..."
+  }
+}
+```
+
+### DELETE /api/v1/views/:view_id/form_link
+
+Switches a form's public link off; it opens nothing from then on.
+
+```sh
+curl -s -X DELETE "$DATUM/api/v1/views/$FORM/form_link" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 22,
+    "form_link": false
   }
 }
 ```

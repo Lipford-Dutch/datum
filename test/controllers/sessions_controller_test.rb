@@ -112,6 +112,24 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
   end
 
+  # M15: the limit per address counts the visitor a trusted proxy names, and
+  # cannot be dodged by a visitor writing X-Forwarded-For themselves.
+  test "the limit per address counts each visitor behind a trusted proxy, and a spoofed header from elsewhere is ignored" do
+    11.times do |i|
+      post session_path, params: { email: "nobody#{i}@example.com", password: "guess" },
+        headers: { "X-Forwarded-For" => "203.0.113.#{i + 1}" }, env: { "REMOTE_ADDR" => "127.0.0.1" }
+    end
+    assert_equal REFUSED, flash[:alert], "eleven visitors behind the proxy are eleven addresses"
+    assert_equal "203.0.113.11", request.remote_ip
+
+    11.times do |i|
+      post session_path, params: { email: "someone#{i}@example.com", password: "guess" },
+        headers: { "X-Forwarded-For" => "198.51.100.#{i + 1}" }, env: { "REMOTE_ADDR" => "192.0.2.50" }
+    end
+    assert_match(/Too many attempts/, flash[:alert], "one visitor naming eleven addresses is one address")
+    assert_equal "192.0.2.50", request.remote_ip
+  end
+
   private
     PASSWORD = SessionTestHelper::PASSWORD
 end

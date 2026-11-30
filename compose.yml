@@ -1,0 +1,26 @@
+# datum with Docker Compose (M15). Start it with
+#   docker compose up -d
+# and open http://localhost:3000: the first visit sets up the owner.
+# Settings go in a file named .env beside this one (docs/INSTALL.md):
+#   DATUM_PORT             where it listens, 3000 by default; 127.0.0.1:3000
+#                          to take visitors only through a proxy on this machine
+#   DATUM_URL              the address members open, https://... behind HTTPS
+#   DATUM_TRUSTED_PROXIES  who may name a visitor's address: loopback, private, ...
+#   DATUM_TIME_ZONE        the zone a new workspace starts with, such as America/New_York
+# Every database, stored file and the secret key live in the volume datum-data.
+services:
+  datum:
+    build: .
+    image: datum:latest
+    restart: unless-stopped
+    ports:
+      - "${DATUM_PORT:-3000}:80"
+    volumes:
+      - datum-data:/data
+    environment:
+      DATUM_URL: ${DATUM_URL:-}
+      DATUM_TRUSTED_PROXIES: ${DATUM_TRUSTED_PROXIES:-loopback}
+      DATUM_TIME_ZONE: ${DATUM_TIME_ZONE:-}
+
+volumes:
+  datum-data:

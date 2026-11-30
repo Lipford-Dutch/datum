@@ -1,0 +1,105 @@
+require "digest"
+require "fileutils"
+require "json"
+require "optparse"
+require_relative "version"
+require_relative "data_path"
+require_relative "backup"
+
+module Datum
+  # `bin/datum restore <dir> [--replace]` (M15): puts a backup made by
+  # `bin/datum backup` back into the data folder (Datum.data_path). It checks
+  # every file against the manifest's checksums first and changes nothing if
+  # one is missing or different. The data folder must be empty (or not yet
+  # made), unless --replace is given, which deletes what is there first. Then
+  # it runs the migrations (bin/rails db:prepare), so a backup from an older
+  # version of datum is brought up to this one. Stop the app before restoring.
+  # Returns the exit status.
+  class Restore
+    USAGE = "Usage: bin/datum restore <backup folder> [--replace] " \
+            "(--replace deletes the data already in DATUM_DATA first)".freeze
+
+    def initialize(argv, data: Datum.data_path, stdout: $stdout, stderr: $stderr, migrate: nil)
+      @argv, @data, @stdout, @stderr = argv.dup, Pathname.new(data), stdout, stderr
+      @migrate = migrate || -> { system({ "DATUM_DATA" => @data.to_s }, File.expand_path("../../bin/rails", __dir__), "db:prepare", out: File::NULL) }
+    end
+
+    def run
+      replace = false
+      OptionParser.new { it.on("--replace") { replace = true } }.parse!(@argv)
+      return usage unless @argv.size == 1
+
+      source = Pathname.new(@argv.first).expand_path
+      manifest = read_manifest(source) or return 1
+      problem = check(source, manifest) and return fail(problem)
+      if @data.exist? && !@data.empty?
+        return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first") unless replace
+
+        @data.children.each { FileUtils.rm_rf(it) }
+      end
+      copy(source, manifest)
+      return fail("the files are back, but the migrations did not run. Run bin/rails db:prepare to see why") unless @migrate.call
+
+      @stdout.puts "Restored the backup made by datum #{manifest["datum"]} on #{manifest["made_at"]} into #{@data}."
+      0
+    rescue OptionParser::ParseError => error
+      @stderr.puts "datum: #{error.message}", USAGE
+      2
+    rescue SystemCallError => error
+      fail("the backup could not be restored: #{error.message}")
+    end
+
+    private
+      def read_manifest(source)
+        file = source.join(Backup::MANIFEST)
+        return fail("#{source} holds no #{Backup::MANIFEST}: it is not a datum backup") && nil unless file.file?
+
+        manifest = JSON.parse(file.read)
+        return manifest if manifest.is_a?(Hash) && manifest["files"].is_a?(Array) && manifest["datum"].is_a?(String)
+
+        fail("#{file} is not a datum backup's manifest") && nil
+      rescue JSON::ParserError
+        fail("#{file} is not a datum backup's manifest") && nil
+      end
+
+      # A sentence for the first problem, or nil when the backup is whole.
+      def check(source, manifest)
+        return "this backup was made by datum #{manifest["datum"]}, newer than this one (#{Datum::VERSION}). Update datum first" if newer?(manifest["datum"])
+
+        manifest["files"].each do |entry|
+          path = entry["path"].to_s
+          return "the manifest names #{path.inspect}, which is outside the backup" if path.empty? || path.start_with?("/") || path.split("/").include?("..")
+
+          file = source.join(path)
+          return "#{path} is missing from the backup" unless file.file?
+          return "#{path} does not match its checksum: the backup is damaged" unless Digest::SHA256.file(file).hexdigest == entry["sha256"]
+        end
+        nil
+      end
+
+      def newer?(version)
+        Gem::Version.new(version) > Gem::Version.new(Datum::VERSION)
+      rescue ArgumentError
+        true
+      end
+
+      def copy(source, manifest)
+        FileUtils.mkdir_p(@data)
+        manifest["files"].each do |entry|
+          destination = @data.join(entry["path"])
+          FileUtils.mkdir_p(destination.dirname)
+          FileUtils.cp(source.join(entry["path"]), destination, preserve: true)
+        end
+      end
+
+      def usage
+        @stderr.puts USAGE
+        2
+      end
+
+      def fail(message)
+        @stderr.puts "datum: #{message}."
+        1
+      end
+  end
+end

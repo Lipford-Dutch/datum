@@ -1,17 +1,39 @@
 # The workspace's settings: owners only, from the members page. A week start
-# that is not one day of the week is refused with a sentence.
+# that is not one day of the week, or a time zone not on the list, is
+# refused with a sentence. A new time zone works out the formulas that read
+# the time again (Workspace#change_time_zone).
 class WorkspacesController < ApplicationController
   require_role :owner
 
   def update
     workspace = Workspace.current
     given = plain(params[:workspace])
-    day = given["week_start"] if given.is_a?(Hash)
-    saved = (day.is_a?(String) || day.is_a?(Integer)) && workspace.update(week_start: day)
-    problem = saved ? nil : workspace.errors.full_messages.to_sentence.presence || "Week start must be a day of the week"
+    given = {} unless given.is_a?(Hash)
+    saved, notice = given.key?("time_zone") ? save_zone(workspace, given["time_zone"]) : save_week_start(workspace, given["week_start"])
+    problem = saved ? nil : workspace.errors.full_messages.to_sentence.presence || fallback_problem(given)
     respond_to do |format|
-      format.html { saved ? redirect_to(members_path, notice: "Weeks now start on #{Workspace::DAYS[workspace.week_start]}.") : redirect_to(members_path, alert: problem) }
-      format.json { saved ? render(json: { week_start: workspace.week_start }) : render(json: { errors: [ "#{problem}." ] }, status: :unprocessable_entity) }
+      format.html { saved ? redirect_to(members_path, notice: notice) : redirect_to(members_path, alert: problem) }
+      format.json do
+        if saved
+          render json: { week_start: workspace.week_start, time_zone: workspace.zone_name }
+        else
+          render json: { errors: [ "#{problem}." ] }, status: :unprocessable_entity
+        end
+      end
     end
   end
+
+  private
+    def fallback_problem(given) = given.key?("time_zone") ? "Time zone must be a time zone from the list" : "Week start must be a day of the week"
+
+    def save_week_start(workspace, day)
+      saved = (day.is_a?(String) || day.is_a?(Integer)) && workspace.update(week_start: day)
+      [ saved, ("Weeks now start on #{Workspace::DAYS[workspace.week_start]}." if saved) ]
+    end
+
+    def save_zone(workspace, name)
+      return [ false, nil ] unless name.is_a?(String) && workspace.change_time_zone(name, by: Current.member)
+
+      [ true, "The workspace's time zone is now #{workspace.zone_name}. Formulas that read today's date are worked out again." ]
+    end
 end

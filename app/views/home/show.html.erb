@@ -16,7 +16,15 @@
   <h1 class="page-title">Welcome to datum</h1>
   <% if @can_add %>
     <p class="muted">This workspace has no pages yet. Start with one: a project, a team handbook, or notes.</p>
-    <%= button_to "Add the first page", pages_path, class: "button button--primary" %>
+    <div class="actions">
+      <%= button_to "Add the first page", pages_path, class: "button button--primary" %>
+      <% if Current.member.owner? %>
+        <%= button_to "Start with a sample workspace", demo_path, class: "button" %>
+      <% end %>
+    </div>
+    <% if Current.member.owner? %>
+      <p class="muted">The sample workspace is a small jobs tracker with customers, jobs, tasks and materials, to show what datum does. You can remove it in one step.</p>
+    <% end %>
   <% else %>
     <p class="muted">This workspace has no pages yet. An editor or owner can add the first one.</p>
   <% end %>

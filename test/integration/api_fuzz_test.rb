@@ -22,13 +22,26 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     [ "GET", "/api/v1/rows/:id" ] => %w[extra],
     [ "PATCH", "/api/v1/rows/:id" ] => %w[values expected extra],
     [ "DELETE", "/api/v1/rows/:id" ] => %w[extra],
-    [ "GET", "/api/v1/search" ] => %w[q group offset limit extra]
+    [ "GET", "/api/v1/search" ] => %w[q group offset limit extra],
+    # M15: views.
+    [ "POST", "/api/v1/tables/:table_id/views" ] => %w[name layout filters sorts group_by hidden_fields field_order card_fields date_field end_date_field form extra],
+    [ "GET", "/api/v1/views/:id" ] => %w[extra],
+    [ "PATCH", "/api/v1/views/:id" ] => %w[name layout filters sorts group_by hidden_fields field_order card_fields date_field end_date_field form extra],
+    [ "DELETE", "/api/v1/views/:id" ] => %w[extra],
+    [ "GET", "/api/v1/views/:view_id/board" ] => %w[extra],
+    [ "GET", "/api/v1/views/:view_id/calendar" ] => %w[from to offset limit extra],
+    [ "GET", "/api/v1/views/:view_id/export" ] => %w[extra],
+    [ "POST", "/api/v1/views/:view_id/form_link" ] => %w[extra],
+    [ "DELETE", "/api/v1/views/:view_id/form_link" ] => %w[extra]
   }.freeze
 
   setup do
     ENV["DATUM_API_RATE_LIMIT"] = "1000000" # thousands of requests in a few seconds
     @jobs = create_jobs_table
     _, @token = create_agent(members(:owner), role: "owner")
+    add_field(@jobs.table, "Due", "date")
+    edit = Views::Edit.new(members(:owner), @jobs.table)
+    @views = %w[grid board calendar form].to_h { [ it, edit.create("layout" => it).view ] }
   end
 
   teardown { ENV.delete("DATUM_API_RATE_LIMIT") }
@@ -152,8 +165,10 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
 
     def send_fuzz(verb, path, params)
       path = path.sub(":table_id", @jobs.table.id.to_s).sub(":page_id", @jobs.roof.id.to_s)
-      id = { "/tables/" => @jobs.table.id, "/rows/" => @jobs.roof.id, "/fields/" => @jobs.status.id }.find { |part, _| path.include?(part) }&.last || pages(:handbook).id
+      id = { "/tables/" => @jobs.table.id, "/rows/" => @jobs.roof.id, "/fields/" => @jobs.status.id, "/views/" => @views["grid"].id }.find { |part, _| path.include?(part) }&.last || pages(:handbook).id
       path = path.sub(":id", id.to_s)
+      layout = { "/board" => "board", "/calendar" => "calendar", "/form_link" => "form" }.find { |part, _| path.end_with?(part) }&.last || "grid"
+      path = path.sub(":view_id", @views[layout].id.to_s)
       what = "#{verb} #{path} #{params.inspect}"
       if verb == "GET" || verb == "DELETE"
         send(verb.downcase, path, params: params.transform_values { it.is_a?(Hash) || it.is_a?(Array) ? it.to_json : it }, headers: auth)

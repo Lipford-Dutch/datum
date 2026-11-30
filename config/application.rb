@@ -7,18 +7,15 @@ require "rails/all"
 Bundler.require(*Rails.groups)
 
 require_relative "../lib/datum/version"
+require_relative "../lib/datum/data_path"
 require_relative "../lib/datum/public_form_limit"
 require_relative "../lib/datum/time_zone"
 require_relative "../lib/datum/api_limits"
 require_relative "../lib/datum/api_errors"
+require_relative "../lib/datum/deployment"
+require_relative "../lib/datum/remote_ip"
 
 module Datum
-  # The folder that holds every SQLite database and every stored file.
-  # DATUM_DATA sets it; unset, it is the app's own storage/.
-  def self.data_path
-    Pathname.new(ENV["DATUM_DATA"].presence || File.expand_path("../storage", __dir__)).expand_path
-  end
-
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.1
@@ -43,6 +40,9 @@ module Datum
     config.middleware.insert_before ActionDispatch::Cookies, Datum::PublicFormLimit
     # M11: Rails' own refusals under /api and /mcp, in their JSON shapes.
     config.middleware.use Datum::ApiErrors
+    # M15: the visitor's address believes X-Forwarded-For only from trusted
+    # proxies (DATUM_TRUSTED_PROXIES; Datum::Deployment), in every environment.
+    config.middleware.swap ActionDispatch::RemoteIp, Datum::RemoteIp, Datum::Deployment.new.trusted_proxies
 
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")
