@@ -87,6 +87,23 @@ meta_token() {
   echo "$token"
 }
 
+# with_limit SECONDS COMMAND...: runs the command (and whatever it starts, in a
+# process group of its own), and stops it all after SECONDS, exiting 124 with
+# a sentence, so a hung browser or test worker can never stall a run. Ruby,
+# as macOS has no timeout(1).
+with_limit() {
+  ruby -e '
+    limit = Integer(ARGV.shift)
+    pid = Process.spawn(*ARGV, pgroup: true)
+    %w[TERM INT].each { |signal| trap(signal) { Process.kill(signal, -pid) rescue nil; exit 128 + Signal.list[signal] } }
+    waiter = Process.detach(pid)
+    exit(waiter.value.exitstatus || 1) if waiter.join(limit)
+    warn "accept: #{ARGV.join(" ")} ran past #{limit} seconds and was stopped."
+    Process.kill("TERM", -pid) rescue nil
+    Process.kill("KILL", -pid) rescue nil unless waiter.join(10)
+    exit 124' "$@"
+}
+
 # expect ACTUAL EXPECTED DESCRIPTION. Exactly three arguments and a
 # description, or it fails: arguments that a shell split or shifted (bash 3.2
 # once split a JSON body this way) must never print "ok:".
@@ -131,10 +148,13 @@ bin/brakeman --quiet --no-pager
 bin/rails db:test:prepare
 # M15: the browser tests wait on Chrome, not the processor, so they run
 # beside the unit tests and the live checks, in a data folder of their own;
-# their report is printed, and decides, at the end.
+# their report is printed, and decides, at the end. They take about four
+# minutes here and longer on a slow runner: past SYSTEM_LIMIT seconds they are
+# stopped and the run fails, rather than hanging (PR #34's hung worker).
+SYSTEM_LIMIT=900
 system_data="$scratch/system"
 mkdir -p "$system_data"
-( export DATUM_DATA="$system_data" && bin/rails db:test:prepare >/dev/null && bin/rails test:system ) >"$scratch/system.log" 2>&1 &
+( export DATUM_DATA="$system_data" && bin/rails db:test:prepare >/dev/null && with_limit "$SYSTEM_LIMIT" bin/rails test:system ) >"$scratch/system.log" 2>&1 &
 system_pid=$!
 bin/rails test
 bin/datum version
@@ -1070,6 +1090,7 @@ system_status=0
 wait "$system_pid" || system_status=$?
 system_pid=""
 cat "$scratch/system.log"
+[ "$system_status" -ne 124 ] || fail "the system tests did not finish within $SYSTEM_LIMIT seconds"
 [ "$system_status" -eq 0 ] || fail "the system tests failed"
 
 echo "accept: PASS"

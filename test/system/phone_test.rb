@@ -273,21 +273,25 @@ class PhoneTest < ApplicationSystemTestCase
   test "the calendar on a phone is a list by day under the month as a strip; a busy day shows a few rows, and later days load as it scrolls" do
     due = add_field(@jobs.table, "Due", "date")
     Rows::Write.new(members(:owner)).update(@jobs.roof, { due.key => "2026-11-03" })
-    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 520.times.map { { @jobs.name.key => "Busy #{it}", due.key => "2026-11-10" } } +
-      [ { @jobs.name.key => "Late job", due.key => "2026-11-25" } ])
+    # A row on each day from the 4th to the 9th puts the marker for later days
+    # some 600px below a phone's screen, so they are not read until the list
+    # is scrolled, whatever the platform's fonts (M15: on macOS it was near
+    # the fold).
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, (4..9).map { { @jobs.name.key => "Early #{it}", due.key => "2026-11-0#{it}" } } +
+      520.times.map { { @jobs.name.key => "Busy #{it}", due.key => "2026-11-10" } } + [ { @jobs.name.key => "Late job", due.key => "2026-11-25" } ])
     calendar = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "calendar", "name" => "By date", "date_field" => due.key).view
     sign_in_as members(:editor)
     phone_size
     visit page_view_path(@jobs.table, calendar, month: "2026-11")
 
-    # The first 500 rows: the 3rd whole, the 10th not yet, the 25th not read.
+    # The first 500 rows: the 3rd to the 9th whole, the 10th not yet, the 25th not read.
     assert_selector "#calendar-day-2026-11-10"
     within(:xpath, "//h3[@id='calendar-day-2026-11-10']/following-sibling::ul[1]") do
       assert_selector ".calendar-entry", count: 3
       assert_button "More rows on this day"
     end
     assert_no_selector "#calendar-day-2026-11-25"
-    assert_operator all(".calendar-list .calendar-entry").size, :<=, 6
+    assert_operator all(".calendar-list .calendar-entry").size, :<=, 10 # one each on the 3rd to the 9th, and 3 on the 10th
 
     strip_day = find(".calendar-strip button", text: /\A3\z/)
     assert_match(/1 row\z/, strip_day["aria-label"])
