@@ -207,11 +207,14 @@ class BoardTest < ApplicationSystemTestCase
 
   private
     # A finger moving sideways from the middle of an element, by pixels.
+    # A quick sideways swipe of a finger, made by Chrome in one go at a
+    # finger's speed: sent as separate touch events, a busy machine could
+    # leave the finger still for longer than the hold that starts a drag
+    # (M15: under load the swipe became a drag).
     def swipe(element, by:)
       x, y = middle(element)
-      touch :start, x: x, y: y
-      [ 0.25, 0.5, 0.75, 1 ].each { touch :move, x: x + by * it, y: y }
-      touch :end
+      page.driver.browser.execute_cdp("Input.synthesizeScrollGesture", x: x.round, y: y.round, xDistance: by, yDistance: 0,
+        gestureSourceType: "touch", speed: 2000, preventFling: true)
     end
 
     # Marks this page; assert_stayed checks it is still the same page (no
