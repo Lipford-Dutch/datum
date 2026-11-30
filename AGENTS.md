@@ -46,6 +46,10 @@ new table (`Import`, `Import::Run` as a `BulkTask` through `Rows::Write`), any
 view to CSV (`Export::View`), the whole workspace as files for owners
 (`WorkspaceExport`, `Export::Workspace`), and search over pages and rows with
 SQLite FTS5 (`Search`, `Search::Index`), filtered through `Access` in the query.
+M12 done (2026-11-29): rules, one trigger and one action each, on a
+"Rules" screen per table (`Rule`, `app/models/rules`, `Rules::Edit`), set
+off in the write path (`Rules::Fire`) and run as their own actor by
+`RunRulesJob`.
 The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1

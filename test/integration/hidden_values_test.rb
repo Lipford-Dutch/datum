@@ -6,6 +6,7 @@ require "test_helper"
 # owner; the editor may change Jobs.
 class HiddenValuesTest < ActionDispatch::IntegrationTest
   include ActionCable::TestHelper
+  include ActiveJob::TestHelper
 
   HIDDEN = [ "555 0100", "Acme Builders", "Customers" ].freeze
 
@@ -248,5 +249,62 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
     Sharing.new(members(:owner), @shop.jobs).restrict
     api(:post, "/api/v1/tables/#{@shop.jobs.id}/rows", token: token, params: params, headers: headers)
     assert_response :not_found, "a replay of a row the agent may no longer see is 404"
+  end
+
+  test "rules (M12): no screen, run or notification carries a hidden value, and a rule cannot be built from one" do
+    # The owner's rule watches Lead (it reads Customers) and puts hidden values in its message.
+    rule = create_rule(@shop.jobs, name: "Lead found", trigger: "changed", watch_field: @lead.key, op: "contains", value: "555 0100",
+      action: "notify", notify: "member:#{members(:editor).id}", message: "{Name}: {Lead} {Customer phone} {Customer}")
+    # Two with no name: each is named, wherever it is shown, by its sentence built for the reader.
+    note = add_field(@shop.jobs, "Note", "text")
+    unnamed = [ { action: "set_field", set_field: note.key, set_value: "vip" }, { action: "notify", notify: "member:#{members(:editor).id}", message: "" } ].map do
+      create_rule(@shop.jobs, trigger: "changed", watch_field: @lead.key, op: "contains", value: "555 0100", **it)
+    end
+    assert_equal [ "", "" ], unnamed.map { it.reload.name }, "no name is stored for a rule saved without one"
+    resolving("hooks.example.test" => [ "93.184.216.34" ]) do
+      post page_rules_path(@shop.jobs), params: { rule: { trigger: "created", action: "webhook", url: "http://hooks.example.test/x" } }
+      assert_response :redirect, "the editor's webhook rule"
+      post page_rules_path(@shop.jobs, format: :html), params: { rule: { name: "Watch me", trigger: "changed", watch_field: @lead.key, op: "is_not_empty",
+        action: "set_field", set_field: @shop.key("Qty"), set_value: "1" } }
+      assert_response :unprocessable_entity
+      assert_includes response.body, "You cannot use Lead in a rule: it shows data you do not have access to."
+      post page_rules_path(@shop.jobs), params: { rule: { trigger: "created", action: "notify", notify: "member:#{members(:editor).id}", message: "{Customer phone}" } }
+      assert_response :unprocessable_entity
+      assert_includes response.body, "You cannot use Customer phone in a rule: it shows data you do not have access to."
+
+      shed = Rows::Write.new(members(:owner)).create(@shop.jobs, @shop.key("Job name") => "Shed", @shop.key("Customer") => [ @shop.acme.id ]).row
+      perform_enqueued_jobs(only: RunRulesJob)
+      perform_enqueued_jobs(only: RunRulesJob)
+      assert_equal "ran", RuleRun.where(rule_id: rule.id, row_id: shed.id).sole.state
+      @shed = shed
+    end
+    webhook_rule = Rule.find_by!(action: "webhook")
+
+    reached = {
+      "the rules" => -> { get page_rules_path(@shop.jobs) },
+      "the rule" => -> { get page_rule_path(@shop.jobs, rule) },
+      "the webhook rule" => -> { get page_rule_path(@shop.jobs, webhook_rule) },
+      "an unnamed rule and its runs" => -> { get page_rule_path(@shop.jobs, unnamed.first) },
+      "the other unnamed rule" => -> { get page_rule_path(@shop.jobs, unnamed.last) },
+      "the row's activity, naming the rule that changed it" => -> { get page_activity_path(@shed) },
+      "the notifications" => -> { get notifications_path },
+      "run now" => -> { post page_rule_runs_path(@shop.jobs, rule), params: { row: "Deck" } },
+      "the rule after run now" => -> { get page_rule_path(@shop.jobs, rule) }
+    }
+    reached.each do |what, request|
+      request.call
+      assert_includes [ 200, 302 ], response.status, what
+      HIDDEN.each { |hidden| assert_not_includes response.body, hidden, "#{what} sends #{hidden}" }
+    end
+    note = Notification.where(member: members(:editor), kind: "rule").order(:id).last
+    assert_equal "Deck: 1 value you cannot see 1 value you cannot see 1 row you cannot see", note.message
+    get page_rule_path(@shop.jobs, rule)
+    assert_includes response.body, "When Lead comes to contain a value you cannot see, notify Eddie Editor"
+    get page_activity_path(@shed)
+    assert_includes response.body, "Rule: When Lead comes to contain a value you cannot see, set Note to vip set Note to vip"
+    assert_includes Notification.where(member: members(:editor), kind: "rule").pluck(:message),
+      "When Lead comes to contain a value you cannot see, notify Eddie Editor: Shed"
+    payload = Delivery.where(url: "http://hooks.example.test/x").last.payload.to_json
+    HIDDEN.each { |hidden| assert_not_includes payload, hidden, "the editor's webhook rule sends #{hidden}" }
   end
 end

@@ -43,17 +43,19 @@ class Rows::Write
     def ok? = problems.empty?
   end
 
-  attr_reader :member, :form, :import
+  attr_reader :member, :form, :import, :rule
 
   # import (M13): the Import these writes belong to. Their changes carry its
   # id, so the log shows the import as one event; M11's webhooks and M12's
   # rules can tell an import's rows by it in after_write (and batch or rate
   # limit them there).
-  def initialize(member, form: nil, import: nil)
+  def initialize(member, form: nil, import: nil, rule: nil, depth: 0)
     @member = member
     @form = form
     @import = import
-    @access = Access.new(member, form: form)
+    @rule = rule
+    @depth = depth
+    @access = rule ? Access.new(rule.created_by) : Access.new(member, form: form)
   end
 
   # The Action Cable stream a table's changes go out on (TableChannel).
@@ -112,6 +114,7 @@ class Rows::Write
         end
         rows.each(&:reload) if finish_batch(batch).any?
         webhooks.rows(:changed, table, rows, fields, changes: olds.transform_values { |values| values.transform_values { [ it, nil ] } })
+        rules.rows(:changed, table, rows, before: rows.to_h { [ it.id, it.values.merge(olds.fetch(it.id, {})) ] })
         @signal = Signal.new(table, :changed, rows: rows, fields: fields, changed: clearable.to_h { [ it, nil ] }, by: member) if rows.any?
         cleared.values.sum(&:size)
       end
@@ -152,6 +155,7 @@ class Rows::Write
         logged(row, fields, edits)
         changed = changed.merge(after_write(:changed, row, changed))
         webhooks.rows(:changed, table, [ row ], fields, changes: { row.id => edits })
+        rules.rows(:changed, table, [ row ], before: { row.id => current })
       end
       done(row, fields, changed, (:changed if changed.any?)).with(tasks: tasks)
     end
@@ -299,9 +303,9 @@ class Rows::Write
   # at the end, in one transaction per table (a task past RECALCULATE_INLINE
   # rows), rather than once per row. 500 rows pasted into a table whose rows
   # feed two levels of rollups took 16.5 s worked out row by row.
-  def deferring_linked
+  def deferring_linked(&)
     @later = Computed::Later.new
-    yield
+    rules.batch(&) # M12: the table's rules read once for the paste
   ensure
     later, @later = @later, nil
     later&.each do |table, keys, ids|
@@ -350,6 +354,7 @@ class Rows::Write
         end
         rows.each(&:reload) if finish_batch(batch).any?
         webhooks.rows(:created, table, rows, fields)
+        rules.rows(:created, table, rows)
         @signal = Signal.new(table, :created, rows: rows, fields: fields, by: member) if rows.any?
         results = taken.zip(rows).to_h do |i, row|
           [ i, Result.new(row: row, changed: row.values, problems: [], conflict: false, refused: casts[i][2]) ]
@@ -358,13 +363,17 @@ class Rows::Write
       end
     end
 
-    def log = @log ||= Log.new(member, form: form, import: import)
+    def log = @log ||= Log.new(member, form: form, import: import, rule: rule)
 
     # M11: the deliveries a write queues, in its transaction, once its
     # values (recalculated ones too) are final. Only the rows written fire
     # events: rows recalculated after it, the other side of a link, and a
     # table's shape changing (Fields::Shape) do not.
-    def webhooks = @webhooks ||= Webhooks::Queue.new(member, form: form)
+    def webhooks = @webhooks ||= Webhooks::Queue.new(member, form: form, rule: rule)
+
+    # M12: the rules a write sets off, queued beside the webhooks, with the
+    # same values: the rows written, once their values are final.
+    def rules = @rules ||= Rules::Fire.new(depth: @depth, by: rule)
 
     # Whether clearing a selection may blank field: never a value datum sets
     # or works out, and a link only for a member who may view its table
@@ -400,7 +409,7 @@ class Rows::Write
     def notifier = @notifier ||= Notifier.new(member)
 
     def allow!(level, page, trashed: false)
-      raise Access::Denied, "#{member&.name || "Nobody"} may not change #{page.name}" unless access.allow?(level, page, trashed: trashed)
+      raise Access::Denied, "#{rule ? "The rule #{rule.name}" : member&.name || "Nobody"} may not change #{page.name}" unless access.allow?(level, page, trashed: trashed)
     end
 
     # A public form adds rows and does nothing else, even to its own table.

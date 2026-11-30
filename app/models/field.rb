@@ -38,6 +38,9 @@ class Field < ApplicationRecord
   validate :name_unique_in_table
 
   after_create { update_column(:key, "f#{id}") }
+  # M12: a rule that names a deleted field is switched off, saying so,
+  # however the field goes (deleted, a link's partner, a linked table deleted for good).
+  before_destroy { Rules::Breaks.field_deleted(self) }
 
   scope :ordered, -> { order(:position, :id) }
 

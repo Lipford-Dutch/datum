@@ -31,6 +31,10 @@
     a value of the wrong kind shows an error in that row.</p>
 <% end %>
 
+<% if @rules.any? && @type != @field.type %>
+  <p role="note"><%= rules_switched_off(@rules) %></p>
+<% end %>
+
 <%= form_with url: edit_page_field_retype_path(@table, @field), method: :get, class: "form section" do |form| %>
   <div class="field">
     <%= label_tag :type, "New type" %>

@@ -57,31 +57,38 @@ class Notifier
     end
   end
 
-  # For rules (M12): "notify a member" with a message, about page.
-  def rule_message(member, page:, message:)
-    notify([ member ], kind: "rule", page: page, message: message.to_s.truncate(500))
+  # For rules (M12): "notify a member" with a message, about page, from one
+  # run of a rule. Once per run: a run done again after a crash notifies no
+  # one twice. It collapses only with an unread one from the same rule.
+  def rule_message(member, page:, message:, run:)
+    return [] if Notification.uncached { Notification.exists?(rule_run_id: run.id) }
+
+    notify([ member ], kind: "rule", page: page, message: message.to_s.truncate(500), rule_run: run)
+  rescue ActiveRecord::RecordNotUnique # the same run, done twice at once
+    []
   end
 
   private
     # The notifications made: one per member who may see page, other than the actor.
-    def notify(members, kind:, page:, comment: nil, change_id: nil, message: nil)
+    def notify(members, kind:, page:, comment: nil, change_id: nil, message: nil, rule_run: nil)
       made = members.to_a.uniq.filter_map do |member|
         next if member.id == actor&.id || !member.active?
         next unless Access.new(member).allow?(:view, page)
 
-        times = collapse(member, kind, page)
+        times = collapse(member, kind, page, rule_run&.rule_id)
         Notification.create!(member: member, kind: kind, page: page, actor: actor,
-          comment: comment, change_id: change_id, message: message, times: times)
+          comment: comment, change_id: change_id, message: message, times: times, rule_id: rule_run&.rule_id, rule_run_id: rule_run&.id)
       end
       after_commit(made) if made.any?
       made
     end
 
-    # Removes the member's unread notification of this kind about page, if
-    # any, and answers how many times the new one stands for. Read uncached,
-    # inside the writer's IMMEDIATE transaction, so two at once count both.
-    def collapse(member, kind, page)
-      earlier = Notification.uncached { Notification.unread.find_by(member_id: member.id, kind: kind, page_id: page.id) }
+    # Removes the member's unread notification of this kind about page (for
+    # a rule's, from the same rule), if any, and answers how many times the
+    # new one stands for. Read uncached, inside the writer's IMMEDIATE
+    # transaction, so two at once count both.
+    def collapse(member, kind, page, rule_id)
+      earlier = Notification.uncached { Notification.unread.find_by(member_id: member.id, kind: kind, page_id: page.id, rule_id: rule_id) }
       return 1 unless earlier
 
       earlier.delete

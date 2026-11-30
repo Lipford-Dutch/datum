@@ -12,9 +12,10 @@
 class Webhooks::Queue
   EVENTS = { created: "row.created", restored: "row.created", changed: "row.updated", trashed: "row.deleted" }.freeze
 
-  def initialize(member, form: nil)
+  def initialize(member, form: nil, rule: nil)
     @member = member
     @form = form
+    @rule = rule
   end
 
   # event: :created, :restored, :changed or :trashed. changes: { row id =>
@@ -67,6 +68,7 @@ class Webhooks::Queue
     def actor(json)
       return json.member(@member) if @member
       return { "kind" => "form", "name" => @form.name } if @form
+      return { "kind" => "rule", "id" => @rule.id, "name" => @rule.label(access: json.access) } if @rule
 
       nil
     end

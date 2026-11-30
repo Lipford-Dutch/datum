@@ -62,7 +62,7 @@ class Activity
 
       firsts = Change.where(page_id: page.id).where.not(import_id: nil).group(:import_id).select("MIN(changes.id)")
       scope = Change.where(page_id: page.id).where(import_id: nil).or(Change.where(id: firsts))
-        .includes(:member, :form).order(created_at: :desc, id: :desc)
+        .includes(:member, :form, :rule).order(created_at: :desc, id: :desc)
       entries_from(after(scope, 0), 0)
     end
 

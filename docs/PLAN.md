@@ -535,8 +535,8 @@ Rules that hold the design together:
   says a field was added, renamed, moved, retyped, its choices or options
   changed, or deleted. Who made a change is named in one place,
   `Activity::Sentences.actor_name`: a member by name, a public form as
-  "Public form: <name>" (M8), and a change with neither as "Someone", where
-  M12's rules name theirs. Times in the panel are absolute (`2026-11-29 14:02`,
+  "Public form: <name>" (M8), and a change with none as "Someone"; a rule (M12)
+  as "Rule: <name>". Times in the panel are absolute (`2026-11-29 14:02`,
   UTC; `DESIGN.md` §2).
 - **Live.** After a comment, a change to a row or a change to a table's
   fields commits, `Activity::Signal` sends a small `reload_frame` signal
@@ -569,9 +569,10 @@ Rules that hold the design together:
   `Notifier::Delivery.deliver` is the one marked hook every committed
   notification passes through, where a later milestone adds delivery.
 - **Rules (M12) reuse it**: the "notify a member" action calls
-  `Notifier.new(nil).rule_message(member, page: row, message: text)`, which
-  makes a `rule` notification with the message (500 characters at most)
-  under the same checks, so the member sees it in the bell and the list.
+  `Notifier.new(nil).rule_message(member, page: row, message: text, run:)`,
+  which makes a `rule` notification with the message (500 characters at
+  most) under the same checks, so the member sees it in the bell and the
+  list; once per run, collapsing only with the same rule's (see Rules).
 - **Phone.** The panel and the bell work at 360px; the header wraps onto a
   second line there when an owner's links and the bell do not fit on one.
 
@@ -1726,6 +1727,177 @@ Rules that hold the design together:
   deliveries and two jobs, and took 6.5 s here against about 5 s with none
   (`test/integration/import_webhooks_test.rb`).
 
+### Rules (settled in M12)
+
+- **A rule** (`Rule`, `rules`) belongs to a table: a name (only what a
+  member typed; none otherwise), `enabled` and
+  `disabled_reason`, `created_by` (its maker), `trigger` and
+  `trigger_settings`, `action` and `action_settings` (JSON), a sealed
+  `secret_ciphertext` for a webhook, `runs_per_hour`, `watch_from` (dates),
+  `last_run_at`, `last_error`, and counters (`runs_count`, `failures_count`,
+  `failures_in_a_row`, `skipped_count`, and the hour's `window_count`).
+  Rules are made and changed only through `Rules::Edit`, by members who may
+  edit the table (Access inside an IMMEDIATE transaction read uncached);
+  settings are checked by `Rules::Settings`, every problem a sentence. A
+  table has at most 100. Rules are not in the REST API or MCP in v1.
+- **Triggers.** `created`; `changed` (a field, an operator its type declares
+  for filters, a value); `date` (a date field and an offset in days).
+  - *Becoming true.* A `changed` rule fires when a write makes its condition
+    true that was not true before it. A new row counts as going from no
+    values to its values, so "Status is Done" fires for a row added as Done,
+    and "Due is empty" does not fire for a row added without a date. The
+    condition is the filter SQL a view would use (`Field::Type#filter_sql`),
+    run over the values before and after (`Rules::Condition`, one query for
+    each side, through `json_each`), so a rule and a view can never read
+    "Status is Done" two ways. A choice is kept by its id, so renaming it
+    keeps the rule.
+  - *What fires.* Only rows written fire (create, update, a paste, clearing),
+    with the written row's own computed values; rows recalculated through a
+    link, the other side of a link, trash, restore and moves do not, as with
+    webhooks. Created time, updated time and autonumber cannot be watched.
+  - *Dates.* `RuleDatesJob` checks each date rule every hour. "Already
+    fired" is remembered as one `rule_dates` line per rule, row and date
+    value (unique), written in the transaction that queues the run, so a
+    date fires once however often the check runs, never again when the row's
+    date goes back to it, and again for a new value that arrives later.
+    After each check `watch_from` moves to the start of today, so the next
+    check looks at today onward: a date set to a day already gone never
+    fires, a rule made or switched on does not fire for every past date, and
+    days missed while datum was down are still checked; a rule made today
+    does not fire for dates already past. A table in the trash fires
+    nothing, and a date that passes while it is there is not fired when it
+    is restored (the window has moved on). Days are in the
+    workspace's zone, read from `Datum.time_zone`, the one place formulas
+    read it, so a rule follows it when it becomes a workspace setting; a
+    date with a time counts on its day there.
+- **Actions** (`Rules::Actions::*`, run by `Rules::Runner`):
+  - *Set a field* of the same row to a fixed value (not a link, a file or a
+    field datum sets), cast by the field's type when saved (a choice by its
+    id) and again when it runs, through `Rows::Write`.
+  - *Notify a member*: a chosen member (one who may view the table) or the
+    member in a person field, through `Notifier#rule_message`. The message
+    is kept with field keys (`{f12} is done`), shown with the names now, and
+    filled in for the recipient through `Computed::Reading` (a value from a
+    table they may not view reads "1 value you cannot see"). A recipient
+    who may not view the row, or is deactivated, is not notified: the run is
+    skipped and says why. With no message, the rule (as the recipient may
+    read it) and the row. A rule's notification names its rule and run
+    (`notifications.rule_id`, `rule_run_id`, unique): it collapses only with
+    an unread one from the same rule about the same row, so two rules about
+    one row stay two notifications, and a run notifies once however often it
+    is done.
+  - *Call a webhook*: `Delivery.send_once` (M11) with event `rule.fired`,
+    the rule, the table and the row read with the maker's access (as a
+    webhook's with its owner's). The rule has its own secret, made by datum
+    and shown once; the address is checked when saved, when it runs and
+    before each send. Allowing private addresses is an owner's act for one
+    URL: anyone else may change the rule's other parts and keep it, but a
+    save by a non-owner that changes the URL drops it (so a private URL is
+    refused) and one that asks for it is refused. The run names its
+    delivery, written with it in one transaction, so a run done again sends
+    nothing more; the rule screen shows the delivery's state. A queued
+    delivery is not yet a success: once delivered, the rule's failures in a
+    row start again; once given up (a day of failed tries), the run fails
+    with the sentence and counts toward the switch-off.
+- **Running.** `Rules::Fire` is called by `Rows::Write` beside the
+  webhooks, inside the write's transaction, once its values are final; it
+  never stops the write (a condition that cannot be checked is a failure on
+  the rule). `Rules::Queue` inserts the runs (`rule_runs`: rule, row,
+  depth, state, message, delivery) in that transaction, 500 a statement,
+  and after commit the rule's one drain job (`RunRulesJob`, holding
+  `rules.drain_queued_at` like a webhook's drain) runs them oldest first,
+  100 claimed at a time with their own claim token, each on its own (the
+  maker's authority asked once a batch, below); it gives
+  its thread back after 30 s and comes back. A minute's sweep takes back
+  runs left running 5 minutes, starts drains with queued runs and removes
+  finished runs after 30 days. 5,000 rows added with a rule on create queue
+  5,000 runs and one job in the write; a notify run costs about 4 ms here,
+  so they drain in about 20 s (`test/models/rule_limits_test.rb`).
+  An import (M13) adds its rows through `create_rows`, so "a row is
+  created" fires for imported rows like any other: a 10,000-row import with
+  such a rule queues 10,000 runs (the default rate lets every one run) and
+  one job, and the import's own time is unchanged in kind. A rule's write is
+  indexed for search like any write, by the write path. A write reads its
+  table's rules once (`Rules::Fire`; a chunk of added rows is one write),
+  and a paste once for all its rows (`Rows::Write#deferring_linked`), so a
+  table with no rules costs one small query a write or a paste. Measured
+  here (medians of five, load about 4): 2,000 rows added through
+  `Rows::Batch` take 0.58 s and a 500-row paste 2.59 s, against 0.59 s and
+  2.55 s with the hook cut out.
+  - *At least once.* A run taken back after its process ended is done
+    again. Setting a field twice is the same; a notification and a webhook
+    delivery are made once per run (above); nothing else is sent.
+- **The rule actor.** A rule writes as itself: `Rows::Write.new(nil, rule:,
+  depth:)`. The change log names it (`changes.rule_id`; the check
+  constraint `changes_have_an_actor` takes it; no foreign key, so a deleted
+  rule reads "Rule: a deleted rule"), `Activity::Sentences.actor_name` says
+  "Rule: <name>", its live signal's `by` is null, a webhook's `by` is
+  `{ kind: "rule", id, name }`, and its notifications have no actor.
+  - *Its name.* A rule is named wherever it appears (its screens, the change
+    log, a notification, a payload, a warning) by `Rule#label(access:)`: the
+    name a member typed, as their own words, or else its sentence built for
+    that reader, so a value they may not see is never in it. No name is ever
+    made from the settings and stored. What is stored about runs (the run
+    log's outcomes, `last_error`, `disabled_reason`) names fields, members,
+    choices and this table's own plain values, never a value from another
+    table; a chain's stop names the other rule only by a typed name.
+  - *Whose access.* A rule is asked about with its maker's access
+    (`created_by`, which becomes whoever last saves its settings), so it can
+    do nothing on the table that member could not: a field datum sets, a bad
+    value, a table restricted away from them or a demotion all fail the run
+    with a sentence ("Sam, who made this rule, may no longer change Jobs.").
+    Chosen over an access of its own because a rule needs a member's limits
+    to be bounded by, and the maker is the one who chose what it does. The
+    runner asks it once a batch, before any action (every action alike): the
+    maker active and allowed to edit the table, as they are now.
+- **It cannot run away.**
+  - *Depth.* A member's write is depth 0 and the runs it sets off depth 1; a
+    rule's write carries its run's depth, and the runs it sets off are one
+    deeper. A run deeper than 5 is not run: it is recorded as failed on the
+    rule that would have run next ("Stopped: the rule Reopen set this rule off
+    in a chain of rules setting each other off, 6 deep. …") and counts as a
+    failure.
+  - *Failures.* A rule that fails 20 times in a row is switched off with a
+    sentence naming the last error; a run that ran starts the count again.
+    The runner records a batch on the rule in one statement, and switches it
+    off the moment the count is reached (the rest of the batch is skipped).
+  - *Rate.* At most `runs_per_hour` runs an hour per rule (1 to 100,000;
+    10,000 by default, so an import of 5,000 rows runs for every row),
+    counted on the rule inside the write's transaction. Past it the runs are
+    recorded as skipped, counted (`skipped_count`) and shown.
+- **What breaks a rule** (`Rules::Breaks`): deleting a field it names (a
+  `before_destroy` on `Field`, so a link's partner and a linked table
+  deleted for good count too), retyping one, removing a choice it compares
+  with or sets, and deactivating a member it names anywhere (whom it
+  notifies, its maker, a person it sets a field to or compares with). Each
+  switches it off with a sentence, in the change's own transaction. The
+  field delete warning (field form and grid) and the retype preview name
+  the rules first; removing a choice and deactivating have no warning step
+  to add to. Switching on is refused while the cause is still there
+  (`Rule#problems_now`); saving new settings switches it on.
+- **The rule screen** (`/pages/:table/rules`, linked as "Rules" from the
+  table's actions): the rules in plain words (`Rules::Sentence`: "When
+  Status becomes Done, notify Sam"), whether each is on and why not, and
+  "Add a rule"; each rule's own screen has the sentence, switch off and on,
+  delete, "Run now on a row" (the action for one row in the request,
+  whatever the trigger, even while off), its last 50 runs (ran, skipped or
+  failed with the sentence, the delivery's state) and its settings. The
+  builder (`rule_builder_controller.js`) reads as "When … then …": it shows
+  the parts for the trigger and action chosen and only the operators of the
+  chosen field's type; without it every part shows and only the chosen ones
+  count. Both screens keep M14's phone rules (`test/system/phone_test.rb`).
+  Viewers and anyone who may not edit the table get 404. A save
+  names the version its form was opened with (`Rule#version`, its
+  `updated_at`, which runs and counters leave alone); an older one answers
+  409 with the member's settings kept in the form, and saving again saves
+  over the other change knowingly.
+- **Hidden values.** A rule names only fields whose values its maker may
+  see (`Computed::Sources`): "You cannot use Lead in a rule: it shows data
+  you do not have access to." The sentence and the form read for another
+  editor show "a value you cannot see" in place of such a field's value;
+  messages are filled in for the recipient and payloads read with the
+  maker's access (`test/integration/hidden_values_test.rb`).
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -1867,15 +2039,18 @@ rows: the model requires it for pages and tables). Nothing may assume a
 change has a member: who made it is named only by
 `Activity::Sentences.actor_name` ("Public form: Job requests"), a change's
 live signal has `by: null`, and notifications from it have no actor. A
-member's form is logged as that member. M12's rules can add their own actor
-column the same way.
+member's form is logged as that member. M12's rules added their own actor
+column the same way: `rule_id`, no foreign key, and the constraint takes
+any of the three.
 | `imports` | M13: a file being imported: member, parent, the table made (no foreign key: a cancelled import removes it), its BulkTask, file name and format, state, the preview's choices (`settings` JSON), the first rows (`preview`), progress (`total`, `rows_done`, `imported`), the report (`report`, `refused_count`), `message`. The file is an Active Storage attachment, purged once done |
 | `workspace_exports` | M13: an owner's export of the whole workspace: state, the one-time link (`token_digest`, `expires_at`, `used_at`, `revoked_at`), the zip as an attachment |
 | `search_index` | M13: a contentless FTS5 virtual table, one entry per page keyed by its id: `title`, `body`. Holds no text, only the index |
 | `comments` | Comments on a page: member, rich text body (mentions are attachments naming members), `edited_at`, `deleted_at` |
-| `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; removed after 90 days |
+| `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; a rule's names its rule and run (M12); removed after 90 days |
 | `shares` | A page shared with a member at a level, or a public link (token digest, `revoked_at`); `pages.restricted` says which pages the member shares decide |
-| `rules` | A table's rules: trigger, action, their settings, last run |
+| `rules` | A table's rules: trigger, action, their settings, maker, on or off and why, rate limit, last run and error, counters (M12) |
+| `rule_runs` | Each time a rule was set off: row, depth, state (queued, running, ran, skipped, failed), sentence, delivery; kept 30 days (M12) |
+| `rule_dates` | The date values a "date arrives" rule fired for, one per rule, row and value (M12) |
 | `webhooks`, `deliveries`, `delivery_attempts` | Where to send row events (URL, sealed secret, tables, events, `allow_private`, when it began failing, when it was switched off and why); each event to send (its frozen payload, state, next try); each try with its status or error (M11) |
 
 ## 6. HTTP API and MCP contract

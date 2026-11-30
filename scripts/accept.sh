@@ -756,6 +756,86 @@ expect "$(request GET /search -G --data-urlencode "q=quartz" --data-urlencode "f
 echo "ok: the editor finds nothing"
 jar="$owner_jar"
 
+# M12: rules, on a table and with an agent of their own, so nothing above
+# counts: "when Status becomes Done, set Paid" fires when the agent changes
+# Status through the API, and the change log names the rule; a rule that
+# notifies the owner reaches their notifications; and two rules that set
+# each other off stop at the depth limit with an error on the rule.
+# Sign-ins are limited to 10 in 3 minutes from one address, which the checks
+# above use up: an owner's session from them is reused when there is one.
+jar="$scratch/m12-owner.txt"
+[ ! -f "$scratch/m11-owner.txt" ] || cp "$scratch/m11-owner.txt" "$jar"
+if [ "$(request GET /members)" = "200 " ]; then
+  echo "ok: the owner's session carries on for rules"
+else
+  signed="$(sign_in "$email" "$password")"
+  case "$signed" in "302 $base/session/new"*) fail "the owner could not sign in for rules" ;; "302 $base/"*) echo "ok: the owner signs in for rules" ;; *) fail "signing in for rules: got \"$signed\"" ;; esac
+fi
+request GET / >/dev/null
+csrf="$(meta_token)"
+created="$(request POST /tables -H "X-CSRF-Token: $csrf")"
+case "$created" in "302 $base/pages/"*) echo "ok: the owner creates a table for rules" ;; *) fail "creating the rules' table: got \"$created\"" ;; esac
+rules_table="${created##*/}"
+rule_status="$(add_field "$rules_table" '{"name":"Status","type":"single_select","options":{"choices":["Open","Done"]}}' "the owner adds Status")"
+rule_paid="$(add_field "$rules_table" '{"name":"Paid","type":"checkbox"}' "the owner adds Paid")"
+rule_count="$(add_field "$rules_table" '{"name":"Count","type":"number"}' "the owner adds Count")"
+
+# add_rule NAME KEY=VALUE...: sends the rule form as the owner; prints the new rule's id.
+add_rule() {
+  rule_name="$1"
+  shift
+  request GET "/pages/$rules_table/rules" >/dev/null
+  rule_args=(--data-urlencode "authenticity_token=$(meta_token)" --data-urlencode "rule[name]=$rule_name")
+  for pair in "$@"; do rule_args+=(--data-urlencode "rule[${pair%%=*}]=${pair#*=}"); done
+  added="$(request POST "/pages/$rules_table/rules" "${rule_args[@]}")"
+  case "$added" in "302 $base/pages/$rules_table/rules/"*) echo "ok: the owner adds the rule $rule_name" >&2 ;; *) fail "adding the rule $rule_name: got \"$added\"" ;; esac
+  echo "${added##*/}"
+}
+request GET "/pages/$rules_table/rules" >/dev/null
+owner_choice="$(sed -n 's/.*<option value="\(member:[0-9]*\)">Owner<\/option>.*/\1/p' "$scratch/body.html" | head -n 1)"
+[ -n "$owner_choice" ] || fail "the rule form does not offer the owner to notify"
+add_rule "Paid when done" trigger=changed "watch_field=$rule_status" op=is value=Done action=set_field "set_field=$rule_paid" set_value=ticked >/dev/null
+add_rule "Tell the owner" trigger=changed "watch_field=$rule_status" op=is value=Done action=notify "notify=$owner_choice" "message={Name} is done" >/dev/null
+add_rule "One to two" trigger=changed "watch_field=$rule_count" op== value=1 action=set_field "set_field=$rule_count" set_value=2 >/dev/null
+two_to_one="$(add_rule "Two to one" trigger=changed "watch_field=$rule_count" op== value=2 action=set_field "set_field=$rule_count" set_value=1)"
+
+rules_token="$(live_env bin/datum agent add --name "Rules bot" --owner "$email" --role editor 2>/dev/null)" || fail "bin/datum agent add did not add the rules' agent"
+# rules_api METHOD PATH [JSON]: a request with the rules' agent's token; prints the status.
+rules_api() {
+  if [ $# -ge 3 ]; then
+    curl -s -o "$scratch/body.html" -w '%{http_code}' -X "$1" -H "Authorization: Bearer $rules_token" -H "Content-Type: application/json" --data "$3" "$base$2"
+  else
+    curl -s -o "$scratch/body.html" -w '%{http_code}' -X "$1" -H "Authorization: Bearer $rules_token" "$base$2"
+  fi
+}
+# eventually DESCRIPTION COMMAND...: tries the command for up to 20 seconds (the rules run in a job after the write).
+eventually() {
+  what="$1"
+  shift
+  tries=0
+  until "$@" >/dev/null 2>&1; do
+    tries=$((tries + 1)); [ "$tries" -lt 100 ] || fail "$what"; sleep 0.2
+  done
+  echo "ok: $what"
+}
+expect "$(rules_api POST "/api/v1/tables/$rules_table/rows" '{"values":{"Name":"Porch","Status":"Open","Count":0}}')" "201" "the agent adds Porch, Open"
+porch="$(json_value data id)"
+expect "$(rules_api PATCH "/api/v1/rows/$porch" '{"values":{"Status":"Done"}}')" "200" "the agent changes Status to Done through the API"
+paid_now() { rules_api GET "/api/v1/rows/$porch" >/dev/null && [ "$(json_value data values "$rule_paid")" = "true" ]; }
+eventually "Paid reads true: the rule set it" paid_now
+request GET "/pages/$porch/activity" >/dev/null
+grep -q "Rule: Paid when done ticked Paid" "$scratch/body.html" || fail "the change log does not name the rule"
+echo "ok: the change log names the rule"
+notified() { request GET /notifications >/dev/null && grep -q "Porch is done" "$scratch/body.html"; }
+eventually "the owner's notifications have the rule's message" notified
+
+expect "$(rules_api PATCH "/api/v1/rows/$porch" '{"values":{"Count":1}}')" "200" "the agent sets Count to 1, setting off two rules that set each other off"
+stopped() { request GET "/pages/$rules_table/rules/$two_to_one" >/dev/null && grep -q "Stopped: the rule One to two set this rule off in a chain of rules setting each other off, 6 deep." "$scratch/body.html"; }
+eventually "the chain stops at depth 5, with the error on the rule that would have run next" stopped
+rules_api GET "/api/v1/rows/$porch" >/dev/null
+expect "$(json_value data values "$rule_count")" "2" "Count holds the last write before the stop"
+jar="$scratch/cookies.txt"
+
 stop_server
 
 echo "accept: PASS"

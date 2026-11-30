@@ -62,6 +62,8 @@ class Delivery < ApplicationRecord
 
     tries.create!(webhook_id: webhook_id, status: result.status, error: result.error&.truncate(250), duration_ms: result.duration_ms, created_at: now)
     result.ok? ? webhook&.succeeded! : webhook&.failed!(result.error)
+    # M12: a rule's delivery that finished tells its run (RuleRun.delivery_finished).
+    RuleRun.delivery_finished(self) if webhook.nil? && reload.state.in?(%w[delivered failed])
     true
   end
 
