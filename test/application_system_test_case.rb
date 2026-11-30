@@ -26,6 +26,12 @@ Capybara.enable_aria_label = true
 Capybara.default_max_wait_time = 10
 
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
+  # System tests run in one process. Past 50 tests Rails would fork a worker
+  # per processor, each driving its own Chrome against its own server, and on
+  # a busy machine a worker hangs and the run never ends. They are browser
+  # bound, not CPU bound, so one process costs little.
+  parallelize(workers: 1)
+
   # The sign-in rate limits count in the cache; start every test from zero.
   setup { Rails.cache.clear }
 
