@@ -1,12 +1,15 @@
-# The field type an import guesses for a column, from every value in it.
+# The field type an import guesses for a column (M13), worked out one value
+# at a time, so a file is read once and its rows are never all in memory. A
+# guess is plain data (to_h, from_h), so the preview keeps it and works the
+# guess out again for another header row without reading the file.
+#
 # Conservative: a type is guessed only when every value that is not blank
 # fits it, so a column of ZIP codes or phone numbers with a leading zero
-# stays text, as does any column with one value that does not fit.
-#
-# A date is guessed only when every value parses the same way: all as
-# 2026-03-04, or all as day and month with a four-digit year. When they all
-# read either way (03/04/2026), the guess is a date with no format, and the
-# preview asks which it is (Import#problems refuses to start until then).
+# stays text, as does any column with one value that does not fit. A date is
+# guessed only when every value parses the same way: all as 2026-03-04, or
+# all as day and month with a four-digit year. When they all read either way
+# (03/04/2026), the guess is a date with no format, and the preview asks
+# which it is (Import#problems refuses to start until then).
 class Import::Guess
   NUMBER = /\A[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\z/
   LEADING_ZERO = /\A[-+]?0\d/
@@ -24,34 +27,57 @@ class Import::Guess
   SELECT_MAXIMUM = 12
   SELECT_MINIMUM_VALUES = 4
 
-  # { "type", "options", "date_format" } for a column's values.
-  def self.call(values) = new(values).call
+  # { "type", "options", "date_format" } for a list of values.
+  def self.call(values) = values.each_with_object(new) { |value, guess| guess.add(value) }.result
 
-  def initialize(values)
-    @values = values.map(&:strip).reject(&:empty?)
+  def self.from_h(state) = new(state)
+
+  def initialize(state = nil)
+    @state = state ? state.deep_dup : {
+      "count" => 0, "checkbox" => true, "number" => true, "percent" => true, "email" => true, "url" => true,
+      "currency" => nil, "currency_ok" => true, "dates" => DATE_FORMATS.dup, "timed" => false, "long" => false,
+      "distinct" => [], "select_ok" => true
+    }
   end
 
-  def call
-    return guess("text") if @values.empty?
+  def to_h = @state.deep_dup
 
-    if @values.all? { CHECKBOX.include?(it.downcase) } then guess("checkbox")
-    elsif @values.all? { number?(it) } then guess("number")
-    elsif (symbol = currency_symbol) then guess("currency", { "symbol" => symbol, "decimals" => 2 })
-    elsif @values.all? { (match = it.match(PERCENT)) && number?(match[:number]) } then guess("percent")
-    elsif (dates = date_formats) then date_guess(dates)
-    elsif @values.all? { it.match?(Field::Types::Email::FORMAT) && it.length <= Field::Types::Email::MAXIMUM } then guess("email")
-    elsif @values.all? { it.match?(URL) && it.length <= Field::Types::Url::MAXIMUM } then guess("url")
-    elsif @values.any? { it.include?("\n") || it.length > Field::Types::Text::MAXIMUM } then guess("long_text")
+  def add(raw)
+    value = raw.to_s.strip
+    return self if value.empty?
+
+    s = @state
+    s["count"] += 1
+    s["checkbox"] &&= CHECKBOX.include?(value.downcase)
+    s["number"] &&= number?(value)
+    s["percent"] &&= (match = value.match(PERCENT)) && number?(match[:number]) || false
+    s["email"] &&= value.match?(Field::Types::Email::FORMAT) && value.length <= Field::Types::Email::MAXIMUM
+    s["url"] &&= value.match?(URL) && value.length <= Field::Types::Url::MAXIMUM
+    s["long"] ||= value.include?("\n") || value.length > Field::Types::Text::MAXIMUM
+    add_currency(value)
+    if s["dates"].any?
+      s["dates"] &= DATE_FORMATS.select { self.class.date(value, it) }
+      s["timed"] ||= value.match(ISO_DATE)&.[](4).present?
+    end
+    add_distinct(value)
+    self
+  end
+
+  def result
+    s = @state
+    return guess("text") if s["count"].zero?
+
+    if s["checkbox"] then guess("checkbox")
+    elsif s["number"] then guess("number")
+    elsif s["currency_ok"] && s["currency"] then guess("currency", { "symbol" => s["currency"], "decimals" => 2 })
+    elsif s["percent"] then guess("percent")
+    elsif s["dates"].any? then date_guess
+    elsif s["email"] then guess("email")
+    elsif s["url"] then guess("url")
+    elsif s["long"] then guess("long_text")
     elsif select? then guess("single_select")
     else guess("text")
     end
-  end
-
-  # The formats every value parses in ("ymd", "mdy", "dmy"), or nil when
-  # they do not all parse one way.
-  def date_formats
-    formats = @values.reduce(DATE_FORMATS) { |left, value| left & formats_of(value) }
-    formats.presence
   end
 
   # value as a stored date (YYYY-MM-DD, or ISO 8601 in UTC with a time) when
@@ -78,10 +104,10 @@ class Import::Guess
       { "type" => type, "options" => options, "date_format" => date_format }
     end
 
-    def date_guess(formats)
-      timed = formats == [ "ymd" ] && @values.any? { it.match(ISO_DATE)&.[](4) }
-      options = timed ? { "include_time" => true } : {}
-      guess("date", options, date_format: formats.one? ? formats.first : nil)
+    def date_guess
+      formats = @state["dates"]
+      timed = formats == [ "ymd" ] && @state["timed"]
+      guess("date", timed ? { "include_time" => true } : {}, date_format: formats.one? ? formats.first : nil)
     end
 
     # Digits with an optional sign, decimal point and thousands commas, at
@@ -90,26 +116,34 @@ class Import::Guess
       text.match?(NUMBER) && !text.match?(LEADING_ZERO) && text.delete("^0-9").sub(/\A0+/, "").length <= Field::Types::Number::DIGITS
     end
 
-    # The one symbol every value is written with, or nil.
-    def currency_symbol
-      symbols = @values.map do |value|
-        match = value.match(CURRENCY) or return nil
-        number = match[:number] || match[:number2].to_s.delete_prefix("-").delete_prefix("+")
-        return nil unless number?(number)
+    # The one symbol every value is written with.
+    def add_currency(value)
+      return unless @state["currency_ok"]
 
-        match[:symbol] || match[:symbol2]
-      end
-      symbols.uniq.one? ? symbols.first : nil
+      match = value.match(CURRENCY)
+      number = match && (match[:number] || match[:number2].to_s.delete_prefix("-").delete_prefix("+"))
+      symbol = match && (match[:symbol] || match[:symbol2])
+      ok = match && number?(number) && (@state["currency"].nil? || @state["currency"] == symbol)
+      ok ? @state["currency"] = symbol : @state["currency_ok"] = false
     end
 
-    def formats_of(value)
-      DATE_FORMATS.select { self.class.date(value, it) }
+    # Up to one more than SELECT_MAXIMUM different values, as choices are
+    # matched: squished, ignoring capitals.
+    def add_distinct(value)
+      return unless @state["select_ok"]
+
+      name = value.squish
+      if name.length > Field::Types::Choices::NAME_MAXIMUM || name.match?(Field::Types::Choices::ID_FORMAT)
+        @state["select_ok"] = false
+        return
+      end
+      key = name.downcase
+      @state["distinct"] << key unless @state["distinct"].include?(key) || @state["distinct"].size > SELECT_MAXIMUM
     end
 
     # Few different values, each one used more than once on average, none long.
     def select?
-      distinct = @values.map(&:downcase).uniq
-      @values.size >= SELECT_MINIMUM_VALUES && distinct.size <= SELECT_MAXIMUM && distinct.size * 2 <= @values.size &&
-        distinct.all? { it.length <= Field::Types::Choices::NAME_MAXIMUM && !it.match?(Field::Types::Choices::ID_FORMAT) }
+      distinct = @state["distinct"].size
+      @state["select_ok"] && @state["count"] >= SELECT_MINIMUM_VALUES && distinct <= SELECT_MAXIMUM && distinct * 2 <= @state["count"]
     end
 end

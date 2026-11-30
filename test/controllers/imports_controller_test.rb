@@ -14,6 +14,11 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     import = Import.last
     assert_redirected_to import_path(import)
     get import_path(import)
+    assert_includes response.body, "Reading the file…", "the request only keeps the file; it is read in the background"
+    perform_enqueued_jobs(only: ImportReadJob)
+    get import_path(import, frame: "progress")
+    assert_select "[data-poll-visit-value=?]", import_path(import), message: "once read, the progress opens the preview"
+    get import_path(import)
     assert_response :success
     assert_select "select[name='import[columns][1][type]'] option[selected]", text: "Text", count: 1, message: "lots is not a number, so Price is guessed text"
     assert_select "select[name='import[columns][2][date_format]']"
@@ -53,6 +58,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
   test "a running import can be cancelled, and the table it made goes" do
     sign_in_as members(:editor)
     post imports_path, params: { file: uploaded(CONTENT) }
+    perform_enqueued_jobs(only: ImportReadJob)
     import = Import.last
     patch import_path(import), params: { import: { columns: { "2" => { date_format: "mdy" } } } }
     post import_start_path(import)
@@ -67,7 +73,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "an import is its member's own; a viewer cannot import; signed out goes to sign in" do
-    import = Import.upload(members(:editor), parent: nil, file: uploaded(CONTENT))
+    import = upload_import(CONTENT, member: members(:editor))
     sign_in_as members(:owner)
     get import_path(import)
     assert_response :not_found

@@ -7,6 +7,9 @@
   <%= pluralize(import.row_count, "row") %> to import, in <%= pluralize(columns.size, "column") %>.
   Nothing is made until you create the table.
 </p>
+<% unless import.dates_read? %>
+  <p class="flash" role="status">This workbook has no styles, so its dates read as the numbers Excel keeps them as (46085 is 2026-03-04). Save it again from Excel, or as CSV, to import them as dates.</p>
+<% end %>
 
 <% if problems.any? %>
   <div class="flash flash--alert" role="alert">

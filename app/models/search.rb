@@ -40,9 +40,10 @@ class Search
 
   # group: "pages" or "rows" for one group only (paging it); nil for both.
   def find(text, group: nil, offset: 0, limit: PER_GROUP)
+    text = "" unless text.is_a?(String)
     terms = Search::Terms.new(text)
-    offset = offset.to_i.clamp(0, MAXIMUM_OFFSET)
-    limit = limit.to_i.clamp(1, MAXIMUM_LIMIT)
+    offset = whole(offset, 0).clamp(0, MAXIMUM_OFFSET)
+    limit = whole(limit, PER_GROUP).clamp(1, MAXIMUM_LIMIT)
     groups = GROUPS.to_h do |name|
       [ name.to_sym, terms.blank? || (group.present? && group.to_s != name) ? empty : group_for(name, terms, offset, limit) ]
     end
@@ -51,6 +52,9 @@ class Search
 
   private
     def empty = Group.new(items: [], total: 0, offset: 0)
+
+    # A whole number from text or a number; anything else is the default.
+    def whole(value, default) = (value.is_a?(String) || value.is_a?(Integer) ? Integer(value.to_s, 10, exception: false) : nil) || default
 
     def group_for(name, terms, offset, limit)
       scope = matching(name, terms)

@@ -1,5 +1,6 @@
 # Starting an import: the table and its fields are made and the rows are
-# added in the background.
+# added in the background. Starting one already started (twice at once, or
+# after it finished) changes nothing and shows where it is.
 class Imports::StartsController < ApplicationController
   rescue_from ActiveRecord::RecordNotFound, Access::Denied, with: :render_not_found
 

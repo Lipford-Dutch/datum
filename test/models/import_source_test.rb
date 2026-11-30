@@ -35,9 +35,9 @@ class ImportSourceTest < ActiveSupport::TestCase
     assert_equal [ "Name only" ], read("Name only\nRoof\n", "jobs.tsv").first.last
   end
 
-  test "ragged rows are padded, blank lines left out, and line numbers kept" do
+  test "ragged rows come as they are, blank lines left out, and line numbers kept" do
     rows = read("Name,Price,Note\nRoof,1\n\nGate,2,late,extra\n,,\n\n")
-    assert_equal [ [ 1, [ "Name", "Price", "Note", "" ] ], [ 2, [ "Roof", "1", "", "" ] ], [ 4, [ "Gate", "2", "late", "extra" ] ] ], rows
+    assert_equal [ [ 1, [ "Name", "Price", "Note" ] ], [ 2, [ "Roof", "1" ] ], [ 4, [ "Gate", "2", "late", "extra" ] ] ], rows, "the preview pads them"
   end
 
   test "a file too large, too long, too wide, empty or of another kind is refused with a sentence" do
@@ -54,7 +54,7 @@ class ImportSourceTest < ActiveSupport::TestCase
       [ "=HYPERLINK(\"http://evil\")", 0.1 + 0.2, nil, false, nil ] ]), "jobs.xlsx"), "xlsx")
     assert_equal [ 1, [ "Name", "Price", "Total", "Paid", "Due" ] ], rows[0]
     assert_equal [ 2, [ "Roof", "1200.5", "2401", "TRUE", "2026-03-04" ] ], rows[1]
-    assert_equal [ 3, [ "=HYPERLINK(\"http://evil\")", "0.3", "", "FALSE", "" ] ], rows[2], "a formula's text is a string, and floats lose their binary noise"
+    assert_equal [ 3, [ "=HYPERLINK(\"http://evil\")", "0.3", "", "FALSE" ] ], rows[2], "a formula's text is a string, and floats lose their binary noise"
   end
 
   test "an .xlsx that expands past the limit is refused before it is read" do
@@ -72,7 +72,8 @@ class ImportSourceTest < ActiveSupport::TestCase
   end
 
   test "a file that is not a workbook is refused as one" do
-    assert_refused("could not be read as an Excel workbook") { Import::Source.read(path_for("Name,Price\n", "jobs.xlsx"), "xlsx") }
+    assert_refused("is not an Excel workbook") { Import::Source.read(path_for("Name,Price\n", "jobs.xlsx"), "xlsx") }
+    assert_refused("could not be read as an Excel workbook") { Import::Source.read(path_for(xlsx([ [ "Name" ] ], extra: { "xl/workbook.xml" => "<workbook" }), "jobs.xlsx"), "xlsx") }
   end
 
   private

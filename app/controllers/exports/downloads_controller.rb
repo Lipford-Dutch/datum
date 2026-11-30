@@ -2,6 +2,8 @@
 # signed-in owner. Until the file is ready the link says so and is not used
 # up; once it is, the first download uses it and the file is removed after.
 class Exports::DownloadsController < ApplicationController
+  include TextParams
+
   require_role :owner
   before_action :set_export
   rescue_from OneTimeLink::Unusable, with: :render_unusable
@@ -15,15 +17,12 @@ class Exports::DownloadsController < ApplicationController
     headers["Content-Length"] = blob.byte_size.to_s
     headers["Cache-Control"] = "no-store"
     export = @export
-    self.response_body = Enumerator.new do |chunks|
-      blob.download { chunks << it }
-      export.archive.purge_later
-    end
+    self.response_body = Enumerator.new { |chunks| export.stream { chunks << it } }
   end
 
   private
     def set_export
-      @export = WorkspaceExport.find_by_token(params[:token])
+      @export = WorkspaceExport.find_by_token(text_param(:token))
       render_unusable unless @export&.usable? && @export.state != "failed"
     end
 

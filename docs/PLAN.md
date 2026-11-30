@@ -1527,18 +1527,39 @@ Rules that hold the design together:
   "Import a file" in the sidebar and "Import a file inside" on a page,
   for a member who may add a table there. `.csv`, `.tsv` and `.xlsx`, up to
   10 MB and 10,000 rows (`Import::MAXIMUM_ROWS`) and 200 columns; more is
-  refused with a sentence before anything is made. `Import::Csv` finds the
-  encoding (UTF-8 with or without a mark, UTF-16 with a mark or with every
-  other byte zero, else Windows-1252) and the delimiter (comma, semicolon,
-  tab or bar, whichever splits the first rows most evenly). Quoted line
-  breaks, stray quotes, ragged rows (padded) and blank lines (left out,
-  keeping the others' line numbers) are taken in their stride.
-- **Excel** is read with xsv (`Import::Xlsx`): the first sheet's cell values
-  as the workbook stored them. No formula is worked out, no macro runs, no
-  external link is followed. An `.xlsx` is a zip: the sizes its entries
-  declare are added up first, and one expanding past 100 MB (or holding more
-  than 1,000 parts) is refused before a byte is inflated; rubyzip's
-  `validate_entry_sizes` stops an entry that inflates past what it declared.
+  refused with a sentence before anything is made. **The upload request only
+  keeps the file** after cheap checks (`Import::Source.check`: its size, that
+  a CSV's first 8 KB are text and not a binary file, that a workbook is a zip
+  whose parts are few enough and declare at most 100 MB expanded); the file
+  is read in the background (`ImportReadJob`, `Import#read!`), once, as a
+  stream, with every limit enforced as it reads, before anything is
+  allocated for it. The read keeps the first 15 rows and a guess per column
+  (`Import::Guess`, worked out a value at a time and kept as plain data), so
+  the preview and a change of header row never read the file again. A read
+  lost with its process starts again when the import is looked at.
+  `Import::Csv` finds the encoding (UTF-8 with or without a mark, UTF-16
+  with a mark or with every other byte zero, else Windows-1252) and the
+  delimiter (comma, semicolon, tab or bar, whichever splits the first rows
+  most evenly), and splits rows itself (a state machine over a
+  `StringScanner`), refusing a row at its 201st cell, so a line of ten
+  million commas costs nothing. Quoted line breaks, stray quotes, ragged
+  rows, CRLF, LF and CR mixed in one file, and blank lines (left out,
+  keeping the others' line numbers; the first line is kept, so a header of
+  empty names gives Field 1, Field 2…) are taken in their stride.
+- **Excel** (`Import::Xlsx`) is read with rubyzip and Nokogiri's pull reader
+  (libxml2), both already in the bundle, a part at a time and never as a
+  whole document: the first sheet's cell values as the workbook stored them.
+  No formula is worked out, no macro runs, no external link or entity is
+  followed. Limits as it reads: the declared expanded size (100 MB) and
+  number of parts (1,000) before a byte is inflated, rubyzip stopping an
+  entry that inflates past what it declared, at most 500,000 shared strings
+  and 20 million characters of them, a row stopped at its first cell past
+  column 200 (read from the cell's reference: rows are never padded out to a
+  far column), 200,000 characters a cell. xsv, chosen first, padded every
+  row to the sheet's last column and kept every shared string, so a 7 KB
+  workbook with one cell at column XFD per row took gigabytes; it was
+  replaced. A workbook without styles is read, its dates staying the numbers
+  Excel keeps them as, and the preview says so.
 - **The preview** comes before anything is made: the first rows, a guessed
   type per column with a control to change it, which of the first five rows
   is the header (or none), the primary field, the table's name and columns to
@@ -1552,7 +1573,9 @@ Rules that hold the design together:
   (`03/04/2026`) the preview asks month first or day first, and the import
   will not start until it is answered. A select for a column of at most 12
   different values each used twice on average; long text when a value has a
-  line break; a checkbox for yes/no/true/false.
+  line break; a checkbox for yes/no/true/false. A select starts with no
+  choices; the import adds each as its value first comes, squished as every
+  choice name is, and squishes the cells to match.
 - **The rows** go in through `Rows::Write#create_rows` in a `BulkTask` of
   kind `import` (`Import::Run`), 200 a chunk, partially: a value its field
   refuses is left out (blank), and the cell goes in the report by line (its
@@ -1567,6 +1590,12 @@ Rules that hold the design together:
 - **Formula-looking cells.** A cell starting with `=`, `+`, `-` or `@` is
   stored as the text it is; datum never reads text as a formula (and a
   number field refuses it as text).
+- **Starting** claims the import in one conditional update before anything
+  else and reads no file, so of several starts at once one makes the table
+  and the rest, like a start after it finished, show where it is. Every
+  parameter of M13's endpoints is checked for its shape (`TextParams`,
+  `Import::Choices`): a list or an object where text goes answers 422 with a
+  sentence and stores nothing.
 - **Whole or none.** Cancelling sets the import `cancelling`; its task does
   nothing more and, at its end, deletes the table for good as datum itself
   (`destroy_for_good(by: nil)`). A task that stops for good (5 failed
@@ -1603,7 +1632,9 @@ Rules that hold the design together:
   carriage return gets a single quote in front** (`Export::Csv.safe`), so
   opening the file in a spreadsheet cannot run it; a plain number such as
   `-12.5` is left alone, since it cannot be a formula and must stay a number.
-  The same goes for the import report and the workspace export.
+  Every CSV datum writes (a view, a table in the workspace export, the import
+  report) goes through that one writer, which neutralises every cell, field
+  names and sentences too.
 - **The whole workspace as files** (owners: "Export" in the header,
   `WorkspaceExport`, `Export::Workspace`), made by `WorkspaceExportJob`: a
   zip with every live page as `page.html` and `page.md` with the files its
@@ -1616,8 +1647,13 @@ Rules that hold the design together:
   elements a body holds. The download link (`/exports/download?token=`,
   masked in the log, only its digest kept) is shown once when the export is
   asked for, waits (not used up) until the file is ready, works once for a
-  signed-in owner, expires after 24 hours, and the file is removed after it
-  is sent; older unusable exports give up their files when a new one starts.
+  signed-in owner, expires after 24 hours, and the file is removed once sent
+  or once the download is cut off. `RemoveOldExportsJob` (hourly,
+  `config/recurring.yml`) removes the files of exports used, expired or
+  failed, ends exports with no progress for 10 minutes ("The export stopped
+  before it finished"), and removes half-written zips left in `tmp/exports`.
+  Zip entry names are marked UTF-8, and every file name is made safe (no
+  separators, never `.` or `..`) and unique in its folder.
   **It is a way out, not a backup**: it cannot be loaded back, and the page
   says so and points to backup and restore (M15).
 - **Search** is one object with one call, `Search.new(member).find(text,
@@ -1740,7 +1776,7 @@ Give a reason here before adding a gem.
 |---|---|
 | Lexxy | The page editor (`RESEARCH.md` §1) |
 | bcrypt | `has_secure_password` hashes member passwords with it; the Rails authentication generator turns it on (M1) |
-| xsv | Reads `.xlsx` for import (M13): small (a dozen files), pure Ruby with its own SAX parser, MIT, and reads only cell values (no formulas worked out, no macros). Its one dependency, rubyzip (already in the bundle for Selenium), also writes the workspace export's zip. roo, creek and rubyXL were larger and pull in Nokogiri parsing of whole sheets |
+| rubyzip | Opens `.xlsx` workbooks for import a part at a time, and writes the workspace export's zip (M13). Already in the bundle for Selenium. The sheets are read with Nokogiri's pull reader, which Rails already brings. xsv was chosen first and dropped in M13's review: it padded every row to the sheet's last column and kept every shared string, so a 7 KB workbook could take gigabytes |
 | csv | Ruby's own CSV library, a bundled gem rather than a default one since Ruby 3.4, so it must be named: import, export and the import report (M13) |
 
 M11 added no gem: the MCP server is hand-written (see "Agents, the API,

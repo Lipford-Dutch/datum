@@ -38,7 +38,7 @@ class ImportTest < ActiveSupport::TestCase
   end
 
   test "an ambiguous date format asks, and the rows read the way the member says" do
-    import = Import.upload(members(:owner), parent: nil, file: uploaded("Name,Due\nRoof,03/04/2026\nGate,01/02/2026\n"))
+    import = upload_import("Name,Due\nRoof,03/04/2026\nGate,01/02/2026\n")
     assert_equal [ "Choose how the dates in Due are written: month first or day first." ], import.problems
     assert_raises(Import::Refused) { import.start! }
     assert_nil Page.find_by(kind: "table", title: "jobs"), "nothing was made"
@@ -91,7 +91,7 @@ class ImportTest < ActiveSupport::TestCase
   end
 
   test "a cancelled import leaves no table, and says so" do
-    import = Import.upload(members(:owner), parent: nil, file: uploaded(CSV_TEXT))
+    import = upload_import(CSV_TEXT)
     import.start!
     table_id = import.reload.table_id
     assert Page.exists?(table_id)
@@ -107,7 +107,7 @@ class ImportTest < ActiveSupport::TestCase
 
   test "an import cancelled half way through leaves no half table" do
     content = "Name\n" + (1..450).map { "Row #{it}\n" }.join
-    import = Import.upload(members(:owner), parent: nil, file: uploaded(content))
+    import = upload_import(content)
     import.start!
     task = BulkTask.find(import.reload.bulk_task_id)
     work = Import::Run.new(task)
@@ -122,7 +122,7 @@ class ImportTest < ActiveSupport::TestCase
   end
 
   test "an import that fails for good removes its table and says how far it got" do
-    import = Import.upload(members(:owner), parent: nil, file: uploaded(CSV_TEXT))
+    import = upload_import(CSV_TEXT)
     import.start!
     task = BulkTask.find(import.reload.bulk_task_id)
     task.stop
@@ -134,7 +134,7 @@ class ImportTest < ActiveSupport::TestCase
   end
 
   test "a chunk done before a crash is not done again" do
-    import = Import.upload(members(:owner), parent: nil, file: uploaded(CSV_TEXT))
+    import = upload_import(CSV_TEXT)
     import.start!
     task = BulkTask.find(import.reload.bulk_task_id)
     Import::Run.new(task).call([ 0, 1, 2, 3 ])
@@ -143,7 +143,7 @@ class ImportTest < ActiveSupport::TestCase
   end
 
   test "a row that cannot be written is reported, and the rest of its chunk is imported" do
-    import = Import.upload(members(:owner), parent: nil, file: uploaded("Name\nRoof\nGate\n"))
+    import = upload_import("Name\nRoof\nGate\n")
     import.start!
     task = BulkTask.find(import.reload.bulk_task_id)
     work = Import::Run.new(task)
@@ -178,15 +178,21 @@ class ImportTest < ActiveSupport::TestCase
     assert_equal({ "Qty" => "10,000", "Code" => "010000" }, imported(import.table)["Row 10000"])
   end
 
-  test "more than 10,000 rows is refused before anything is made" do
-    content = "Name\n" + (1..10_001).map { "Row #{it}\n" }.join
-    error = assert_raises(Import::Refused) { Import.upload(members(:owner), parent: nil, file: uploaded(content)) }
-    assert_equal "The file has more than 10,000 rows. Split it into smaller files.", error.message
+  test "more than 10,000 rows is refused, before anything is made" do
+    content = "Name\n" + (1..10_001).map { "Row #{it}\n" }.join + (10_003..10_005).map { "Row #{it}\n" }.join
+    import = upload_import(content)
+    assert_includes import.problems, "The file has more than 10,000 rows. Split it into smaller files."
+    assert_raises(Import::Refused) { import.start! }
+    assert_nil import.reload.table_id
+
+    import = upload_import(content + "Row 10002\n")
+    assert_equal [ "refused", "The file has more than 10,000 rows. Split it into smaller files." ], [ import.state, import.message ], "past what a header could take, the read stops"
+    assert_not import.file.attached?, "the refused file is not kept"
   end
 
   test "the report downloads as CSV with each refused value, neutralised" do
     import = import_now("Name,Price\nRoof,=1+2\nGate,lots\n", choices: { "columns" => { "1" => { "type" => "number" } } })
-    lines = CSV.parse(import.report_csv)
+    lines = CSV.parse(import.report_csv.delete_prefix("\uFEFF"))
     assert_equal [ [ "Line", "Field", "Value", "Problem" ], [ "2", "Price", "'=1+2", "Price is not a number: write it like 1234.5 or 1,234.5." ],
       [ "3", "Price", "lots", "Price is not a number: write it like 1234.5 or 1,234.5." ] ], lines
   end

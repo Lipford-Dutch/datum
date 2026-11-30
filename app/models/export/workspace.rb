@@ -28,12 +28,17 @@ class Export::Workspace
     @access = Access.new(member)
   end
 
-  def write(path)
+  # progress: called now and then while it writes, so a long export shows it is alive.
+  def write(path, progress: nil)
+    @progress = progress
     Zip::OutputStream.open(path) do |zip|
       @zip = zip
       pages = @access.visible.order(:id).to_a
       folders = pages.to_h { [ it.id, folder_for(it) ] }
-      pages.each { |page| page.table? ? table(page, folders[page.id]) : page_files(page, folders[page.id], "page") }
+      pages.each do |page|
+        page.table? ? table(page, folders[page.id]) : page_files(page, folders[page.id], "page")
+        @progress&.call
+      end
       entry("manifest.json", JSON.pretty_generate(manifest(pages, folders)))
     end
   end
@@ -53,7 +58,11 @@ class Export::Workspace
       "#{base}/#{page.id} #{safe_name(page.name)}"
     end
 
-    def safe_name(name) = name.to_s.gsub(%r{[/\\:*?"<>|\u0000-\u001f]}, " ").squish.first(80).presence || "Untitled"
+    # A name safe as one part of a path: no separators or control
+    # characters, never "." or "..", no leading or trailing dots.
+    def safe_name(name, fallback = "Untitled")
+      name.to_s.scrub.gsub(%r{[/\\:*?"<>|\u0000-\u001f\u007f]}, " ").squish.gsub(/\A[.\s]+|[.\s]+\z/, "").first(80).presence || fallback
+    end
 
     def manifest(pages, folders)
       children = pages.group_by(&:parent_id)
@@ -113,7 +122,7 @@ class Export::Workspace
     end
 
     def unique(names, name)
-      name = safe_name(name)
+      name = safe_name(name, "file")
       candidate = name
       number = 1
       candidate = "#{File.basename(name, ".*")} #{number += 1}#{File.extname(name)}" while names.include?(candidate.downcase)

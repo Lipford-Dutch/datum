@@ -6,17 +6,18 @@
 # this only passes the choices on.
 class ImportsController < ApplicationController
   include PageAccess
+  include TextParams
 
   require_role :editor, only: %i[ new create ]
   skip_after_action :verify_access_checked, only: %i[ show update ] # the member's own import; no page is read
   before_action :set_import, only: %i[ show update ]
 
   def new
-    @parent = find_parent(:edit, params[:parent_id])
+    @parent = find_parent(:edit, text_param(:parent_id))
   end
 
   def create
-    @parent = find_parent(:edit, params[:parent_id])
+    @parent = find_parent(:edit, text_param(:parent_id))
     import = Import.upload(Current.member, parent: @parent, file: params[:file])
     redirect_to import
   rescue Import::Refused => refused
@@ -25,7 +26,8 @@ class ImportsController < ApplicationController
   end
 
   def show
-    if params[:frame] == "progress"
+    @import.read_again_if_lost
+    if text_param(:frame) == "progress"
       render partial: "imports/progress", locals: { import: @import }
     else
       @problems = @import.preview? ? @import.problems : []

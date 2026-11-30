@@ -36,6 +36,10 @@ production:
   remove_old_idempotency_keys:
     class: RemoveOldIdempotencyKeysJob
     schedule: every hour
+  # M13: workspace exports that can no longer be downloaded, or whose process ended.
+  remove_old_exports:
+    class: RemoveOldExportsJob
+    schedule: every hour
 
 # M6: wherever Solid Queue runs recurring tasks (bin/jobs in development too),
 # background tasks whose process ended are started again every minute.

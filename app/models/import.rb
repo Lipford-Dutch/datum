@@ -1,7 +1,11 @@
 # A file imported into a new table (M13), from its preview to its report.
 #
-#   upload   reads the file (Import::Source) and guesses a field type for
-#            each column (Import::Guess); nothing is created yet.
+#   upload   keeps the file after the cheap checks (Import::Source.check),
+#            in the request; nothing else is read there.
+#   read!    in the background (ImportReadJob): reads the file once, as a
+#            stream with every limit enforced (Import::Source), keeping the
+#            first rows for the preview and a guess per column
+#            (Import::Guess); nothing is created yet.
 #   change   the member's choices on the preview: which row is the header,
 #            the primary field, the table's name, and each column's name,
 #            type, date format, or that it is skipped.
@@ -25,7 +29,9 @@ class Import < ApplicationRecord
   HEADER_CHOICES = 5 # the first rows that may be chosen as the header
   PREVIEW_ROWS = 10
   REPORT_MAXIMUM = 10_000 # refused cells listed; the rest are counted
-  STATES = %w[preview queued running done cancelling cancelled failed].freeze
+  STATES = %w[reading refused preview queued running done cancelling cancelled failed].freeze
+  # A read left this long with no progress was lost (its process ended).
+  READ_STALE = 1.minute
   # The types a column may be given.
   TYPES = %w[text long_text number currency percent date checkbox single_select email url phone].freeze
   DATE_FORMATS = { "ymd" => "Year first (2026-03-04)", "mdy" => "Month first (03/04/2026 is March 4)", "dmy" => "Day first (03/04/2026 is 3 April)" }.freeze
@@ -43,21 +49,64 @@ class Import < ApplicationRecord
 
   scope :underway, -> { where(state: %w[queued running cancelling]) }
 
-  # Reads an uploaded file and makes the import's preview. Raises
-  # Access::Denied when the member may not add a table under parent, and
-  # Refused with a sentence for a file it will not read.
+  # Keeps an uploaded file after the cheap checks (its name, size, and that
+  # it is text or a workbook of parts that fit) and reads it in the
+  # background. Raises Access::Denied when the member may not add a table
+  # under parent, and Refused with a sentence for a file it will not take.
   def self.upload(member, parent:, file:)
     raise Access::Denied, "#{member.name} may not add a table here" unless Access.new(member).allow?(:edit, parent)
     raise Refused, "Choose a file to import." unless file.respond_to?(:path) && file.respond_to?(:original_filename)
 
-    filename = File.basename(file.original_filename.to_s).unicode_normalize.scrub.first(255)
+    filename = File.basename(file.original_filename.to_s.scrub).unicode_normalize.first(255)
     format = Import::Source.format_for(filename) or raise Refused, "datum imports .csv, .tsv and .xlsx files; #{filename.truncate(60)} is not one."
-    rows = Import::Source.read(file.path, format)
-    import = new(member: member, parent: parent, filename: filename, format: format)
-    import.send(:prepare, rows, header: 1, name: File.basename(filename, ".*").squish.first(Page::TITLE_MAXIMUM))
-    import.file.attach(io: File.open(file.path), filename: filename, content_type: "application/octet-stream")
-    import.save!
+    Import::Source.check(file.path, format)
+    import = new(member: member, parent: parent, filename: filename, format: format, state: "reading",
+      settings: { "name" => File.basename(filename, ".*").squish.first(Page::TITLE_MAXIMUM) })
+    File.open(file.path, "rb") do |io|
+      import.file.attach(io: io, filename: filename, content_type: "application/octet-stream")
+      import.save!
+    end
+    ImportReadJob.perform_later(import)
     import
+  end
+
+  # Reads the file once, in the background: the first rows, how many there
+  # are, and a guess per column. A file it will not read leaves the import
+  # refused, with the sentence.
+  def read!
+    return unless state == "reading"
+
+    top = []
+    guesses = []
+    count = 0
+    width = 0
+    styled = local_file do |path|
+      source = Import::Source.new(path, format)
+      source.each_row do |line, cells|
+        last = cells.rindex { !it.empty? }
+        width = [ width, last.to_i + 1 ].max if last
+        top << [ line, cells ] if count < HEADER_CHOICES + PREVIEW_ROWS
+        cells.each_with_index { |cell, index| (guesses[index] ||= Import::Guess.new).add(cell) } if count >= HEADER_CHOICES
+        count += 1
+        touch if (count % 1_000).zero?
+      end
+      source.styled?
+    end
+    width = [ width, 1 ].max
+    top = top.map { |line, cells| [ line, (cells + [ "" ] * width).first(width) ] }
+    self.preview = { "top" => top, "count" => count, "width" => width, "styled" => styled,
+      "guesses" => Array.new(width) { (guesses[it] || Import::Guess.new).to_h } }
+    prepare(header: 1, name: name)
+    self.state = "preview"
+    save!
+  rescue Refused => refused
+    update!(state: "refused", message: refused.message)
+    file.purge_later
+  end
+
+  # A read whose process ended starts again when the import is looked at.
+  def read_again_if_lost
+    ImportReadJob.perform_later(self) if state == "reading" && updated_at < READ_STALE.ago
   end
 
   def columns = Array(settings["columns"])
@@ -66,8 +115,14 @@ class Import < ApplicationRecord
   def name = settings["name"].to_s
 
   def preview? = state == "preview"
+  def reading? = state == "reading"
+  def refused? = state == "refused"
   def underway? = state.in?(%w[queued running cancelling])
-  def finished? = state.in?(%w[done cancelled failed])
+  def finished? = state.in?(%w[done cancelled failed refused])
+
+  # Whether a workbook's dates read as dates (a workbook without styles keeps
+  # them as numbers).
+  def dates_read? = preview["styled"] != false
 
   # The rows above the header that may be chosen as it: [line, cells].
   def header_choices = Array(preview["top"]).first(HEADER_CHOICES)
@@ -78,24 +133,23 @@ class Import < ApplicationRecord
   # How many rows the table will get.
   def row_count = preview["count"].to_i - header
 
-  # The member's choices on the preview. Answers the problems (sentences);
-  # a choice that is refused changes nothing.
+  # The member's choices on the preview: { header, primary, name, columns:
+  # { index => { name, type, date_format, skip } } }, each a piece of text.
+  # Answers the problems (sentences). A choice of the wrong shape, or one
+  # that is refused, raises Refused and changes nothing. Another header row
+  # works the guesses out again from those the read kept, without the file.
   def change(choices)
-    raise Refused, "This import has already started." unless preview?
+    raise Refused, "This import is no longer being set up." unless preview?
 
-    choices = choices.to_unsafe_h if choices.respond_to?(:to_unsafe_h)
-    choices = choices.to_h.stringify_keys
-    if choices.key?("header") && choices["header"].to_i != header
-      chosen = choices["header"].to_i
-      raise Refused, "Choose one of the first #{HEADER_CHOICES} rows as the header, or none." unless chosen.between?(0, HEADER_CHOICES)
-
+    choices = Import::Choices.new(choices, columns: columns.size)
+    if (chosen = choices.header) && chosen != header
       kept = columns.map { it.slice("skip") }
-      prepare(read_rows, header: chosen, name: name)
+      prepare(header: chosen, name: name)
       columns.each_with_index { |column, index| column.merge!(kept[index]) if kept[index] }
     end
-    update_columns_from(choices["columns"]) if choices["columns"].present?
-    settings["primary"] = choices["primary"].to_i if choices.key?("primary") && choices["primary"].to_i.between?(0, columns.size - 1)
-    settings["name"] = choices["name"].to_s.squish.first(Page::TITLE_MAXIMUM) if choices.key?("name")
+    update_columns_from(choices.columns)
+    settings["primary"] = choices.primary if choices.primary
+    settings["name"] = choices.name if choices.name
     save!
     problems
   end
@@ -118,32 +172,37 @@ class Import < ApplicationRecord
     found
   end
 
-  # Makes the table and its fields and starts adding the rows. Raises
-  # Refused with a sentence, or Access::Denied.
+  # Makes the table and its fields and starts adding the rows. The import is
+  # claimed first, in one conditional update, so of several starts at once
+  # one makes the table and the others find it already started (and change
+  # nothing). The file is not read here. Raises Refused with a sentence, or
+  # Access::Denied.
   def start!
     found = problems
-    raise Refused, found.first if found.any?
+    raise Refused, found.first if found.any? && preview?
 
-    rows = read_rows.drop(header)
     task = transaction do
       claimed = self.class.where(id: id, state: "preview").update_all(state: "queued", updated_at: Time.current)
-      raise Refused, "This import has already started." unless claimed == 1
-
       reload
+      next if claimed.zero?
+
       raise Access::Denied, "#{member.name} may not add a table here" unless Access.new(member).allow?(:edit, parent)
 
       made = Page.add_table(parent: parent, created_by: member, title: name)
-      keys = make_fields(made, rows)
+      keys = make_fields(made)
       Change.create!(page: made, field_key: made.primary_field.key, member: member, import_id: id) # the import, on the table's log
-      task = BulkTask.create!(kind: "import", table: made, member: member, items: (0...rows.size).to_a, total: rows.size, options: { "import" => id })
-      update!(table: made, bulk_task_id: task.id, total: rows.size, settings: settings.merge("keys" => keys))
+      task = BulkTask.create!(kind: "import", table: made, member: member, items: (0...row_count).to_a, total: row_count, options: { "import" => id })
+      update!(table: made, bulk_task_id: task.id, total: row_count, settings: settings.merge("keys" => keys))
       task
     end
-    task.enqueue
+    task&.enqueue
     self
   rescue Page::Tree::InvalidMove => error
-    self.class.where(id: id, state: "queued", table_id: nil).update_all(state: "preview")
+    reload
     raise Refused, "#{error.message}."
+  rescue Access::Denied
+    reload
+    raise
   end
 
   # Asks a running import to stop. Its task removes the table it made.
@@ -158,6 +217,7 @@ class Import < ApplicationRecord
   # What happened, in a sentence, once it is over (or as it goes).
   def summary
     case state
+    when "reading" then "Reading the file…"
     when "preview" then "Not started yet."
     when "queued", "running" then "Importing… #{rows_done.to_fs(:delimited)} of #{total.to_fs(:delimited)} rows done."
     when "cancelling" then "Cancelling… the table will be removed."
@@ -165,18 +225,18 @@ class Import < ApplicationRecord
     end
   end
 
-  # The report as CSV: one line per refused value, by line and field.
+  # The report as CSV, through the one CSV writer (Export::Csv), which
+  # neutralises every cell: one line per refused value, by line and field.
   def report_csv
-    CSV.generate do |csv|
-      csv << [ "Line", "Field", "Value", "Problem" ]
-      report.each { |line, field, value, sentence| csv << [ line, field, Export::Csv.safe(value), sentence ] }
-      csv << [ "", "", "", "…and #{(refused_count - report.size).to_fs(:delimited)} more" ] if refused_count > report.size
-    end
+    lines = [ Export::Csv::BOM + Export::Csv.line([ "Line", "Field", "Value", "Problem" ]) ]
+    report.each { |line, field, value, sentence| lines << Export::Csv.line([ line, field, value, sentence ]) }
+    lines << Export::Csv.line([ "", "", "", "…and #{(refused_count - report.size).to_fs(:delimited)} more" ]) if refused_count > report.size
+    lines.join
   end
 
-  # The rows of the file, as Import::Source reads them.
-  def read_rows
-    file.open { Import::Source.read(it.path, format) }
+  # Yields a path to the file on this machine (a copy, removed after).
+  def local_file(&)
+    file.open(&)
   end
 
   # For Import::Run: a chunk is done. Saved in the chunk's transaction.
@@ -209,21 +269,22 @@ class Import < ApplicationRecord
   end
 
   private
-    # Sets the columns and preview from rows read from the file.
-    def prepare(rows, header:, name:)
-      data = rows.drop(header)
-      raise Refused, "The file has more than #{MAXIMUM_ROWS.to_fs(:delimited)} rows. Split it into smaller files." if data.size > MAXIMUM_ROWS
-
-      width = rows.first.last.size
-      titles = header.zero? ? [] : rows[header - 1].last
+    # Sets the columns for a header row from what the read kept: the names
+    # from that row, and each guess from the rows the read guessed over
+    # (those below the first HEADER_CHOICES) and the kept rows below the header.
+    def prepare(header:, name:)
+      top = Array(preview["top"])
+      width = preview["width"].to_i
+      titles = header.zero? ? [] : top[header - 1]&.last.to_a
       names = unique_names(width.times.map { |index| titles[index].to_s.squish.first(Field::NAME_MAXIMUM).presence || "Field #{index + 1}" })
       columns = width.times.map do |index|
-        guess = Import::Guess.call(data.map { it.last[index].to_s })
+        guess = Import::Guess.from_h(preview["guesses"][index])
+        top.first(HEADER_CHOICES).drop(header).each { guess.add(it.last[index]) }
+        guess = guess.result
         { "name" => names[index], "type" => guess["type"], "options" => guess["options"], "date_format" => guess["date_format"],
           "guessed" => guess["type"], "skip" => false }
       end
       self.settings = { "header" => header, "primary" => 0, "name" => name, "columns" => columns }
-      self.preview = { "top" => rows.first(HEADER_CHOICES + PREVIEW_ROWS), "count" => rows.size }
     end
 
     # Names unique ignoring capitals: "Name", "Name 2".
@@ -239,30 +300,25 @@ class Import < ApplicationRecord
     end
 
     def update_columns_from(given)
-      given = given.to_unsafe_h if given.respond_to?(:to_unsafe_h)
-      given = given.to_h.transform_keys(&:to_s)
-      columns.each_with_index do |column, index|
-        choice = given[index.to_s] or next
-        choice = choice.to_unsafe_h if choice.respond_to?(:to_unsafe_h)
-        choice = choice.to_h.stringify_keys
-        column["name"] = choice["name"].to_s.squish.first(Field::NAME_MAXIMUM) if choice.key?("name")
+      given.each do |index, choice|
+        column = columns[index]
+        column["name"] = choice["name"].squish.first(Field::NAME_MAXIMUM) if choice.key?("name")
         column["skip"] = ActiveModel::Type::Boolean.new.cast(choice["skip"]) || false if choice.key?("skip")
         if choice.key?("type")
-          raise Refused, "#{choice["type"].to_s.truncate(40)} is not a type an import can make." unless choice["type"].in?(TYPES)
+          raise Refused, "#{choice["type"].truncate(40)} is not a type an import can make." unless choice["type"].in?(TYPES)
 
           column["options"] = {} unless column["type"] == choice["type"]
           column["type"] = choice["type"]
         end
-        if choice.key?("date_format")
-          column["date_format"] = choice["date_format"].presence_in(DATE_FORMATS.keys)
-        end
+        column["date_format"] = choice["date_format"].presence_in(DATE_FORMATS.keys) if choice.key?("date_format")
       end
     end
 
     # Adds a field per column kept (the primary column renames the primary
-    # field) and answers { column index => field key }. A select gets one
-    # choice per different value, in the order they come.
-    def make_fields(table, rows)
+    # field) and answers { column index => field key }. A select starts with
+    # no choices: the import adds one per different value, in the order they
+    # come (Import::Run).
+    def make_fields(table)
       shape = Fields::Shape.new(member, table, import: self)
       primary_field = table.primary_field
       keys = { primary.to_s => primary_field.key }
@@ -273,25 +329,12 @@ class Import < ApplicationRecord
       columns.each_with_index do |column, index|
         next if index == primary || column["skip"]
 
-        options = column["options"] || {}
-        options = options.merge("choices" => choices_for(rows, index, column)) if column["type"] == "single_select"
-        result = shape.add(name: column["name"], type: column["type"], options: options)
+        result = shape.add(name: column["name"], type: column["type"], options: column["options"] || {})
         raise Refused, result.problems.first unless result.ok?
 
         keys[index.to_s] = result.field.key
       end
       keys
-    end
-
-    def choices_for(rows, index, column)
-      names = rows.map { it.last[index].to_s.squish }.reject(&:empty?).uniq(&:downcase)
-      if names.size > Field::Types::Choices::MAXIMUM
-        raise Refused, "#{column["name"]} has more than #{Field::Types::Choices::MAXIMUM} different values, more than a select can hold. Make it text."
-      end
-      if (long = names.find { it.length > Field::Types::Choices::NAME_MAXIMUM })
-        raise Refused, "#{column["name"]} has a value longer than a choice can be (#{long.truncate(40)}). Make it text."
-      end
-      names
     end
 
     # The table this import made, deleted for good by datum itself.

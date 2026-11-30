@@ -18,9 +18,17 @@ module ImportTestHelper
     Rack::Test::UploadedFile.new(path, "application/octet-stream", true, original_filename: name)
   end
 
-  # Uploads content, applies choices, starts it and runs its task.
-  def import_now(content, name = "jobs.csv", member: members(:owner), parent: nil, choices: nil)
+  # Uploads content and reads it in the background, as the app does.
+  def upload_import(content, name = "jobs.csv", member: members(:owner), parent: nil)
     import = Import.upload(member, parent: parent, file: uploaded(content, name))
+    perform_enqueued_jobs(only: ImportReadJob)
+    import.reload
+  end
+
+  # Uploads content, reads it, applies choices, starts it and runs its task.
+  def import_now(content, name = "jobs.csv", member: members(:owner), parent: nil, choices: nil)
+    import = upload_import(content, name, member: member, parent: parent)
+    assert_equal "preview", import.state, import.message
     assert_empty import.change(choices), "the import's choices are refused" if choices
     import.start!
     perform_enqueued_jobs(only: BulkTaskJob)
@@ -35,8 +43,10 @@ module ImportTestHelper
     end
   end
 
-  # A workbook with one sheet of rows (strings, numbers, true/false, or
-  # [:formula, "SUM(A1)", cached value]). Strings are inline.
+  # A workbook with one sheet of rows (strings, numbers, true/false, dates,
+  # or [:formula, "SUM(A1)", cached value]). Strings are inline. extra:
+  # parts to add or replace ({ name => content or ->(zip) }); a nil content
+  # leaves that part out.
   def xlsx(rows, extra: {})
     buffer = Zip::OutputStream.write_buffer do |zip|
       {
@@ -46,7 +56,7 @@ module ImportTestHelper
         "xl/_rels/workbook.xml.rels" => %(<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>),
         "xl/styles.xml" => %(<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="0"/><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>),
         "xl/worksheets/sheet1.xml" => sheet_xml(rows)
-      }.merge(extra).each do |name, content|
+      }.merge(extra).compact.each do |name, content|
         zip.put_next_entry(name)
         content.respond_to?(:call) ? content.call(zip) : zip.write(content)
       end

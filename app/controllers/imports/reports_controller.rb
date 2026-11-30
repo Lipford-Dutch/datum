@@ -5,7 +5,7 @@ class Imports::ReportsController < ApplicationController
 
   def show
     import = Import.find_by!(id: params[:import_id], member: Current.member)
-    send_data Export::Csv::BOM + import.report_csv, type: "text/csv; charset=utf-8",
+    send_data import.report_csv, type: "text/csv; charset=utf-8",
       filename: "#{File.basename(import.filename, ".*")} - import report.csv"
   end
 end

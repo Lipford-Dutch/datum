@@ -43,8 +43,8 @@ gem "image_processing", "~> 1.2"
 # Ruby's CSV library, a bundled gem rather than a default one since Ruby 3.4: import and export (M13)
 gem "csv", "~> 3.3"
 
-# Reads .xlsx cell values for import (M13): small, pure Ruby, MIT; evaluates no formulas [https://github.com/martijn/xsv]
-gem "xsv", "~> 1.4"
+# Zip files (M13): opens .xlsx workbooks for import, part by part, and writes the workspace export [https://github.com/rubyzip/rubyzip]
+gem "rubyzip", "~> 3.0"
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem

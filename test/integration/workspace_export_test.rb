@@ -84,6 +84,60 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
     assert_equal "# Deck\n\nDeck notes\n", files.fetch("#{jobs}rows/#{@shop.deck.id}/row.md")
   end
 
+  test "names with accents and emoji are marked UTF-8, and a file named .. gets a safe name" do
+    pages(:handbook).update!(title: "Café 🙂")
+    photos = add_field(@shop.jobs, "Photos", "attachment")
+    upload = Rack::Test::UploadedFile.new(StringIO.new("dots"), "text/plain", original_filename: "x")
+    Rows::Write.new(members(:owner)).update(Page.find(@shop.deck.id), { photos.key => [ upload ] })
+    Page.find(@shop.deck.id).files.sole.blob.update!(filename: "..")
+    export = WorkspaceExport.start(members(:owner))
+    perform_enqueued_jobs(only: WorkspaceExportJob)
+    sign_in_as members(:owner)
+    get export_download_path(token: export.token)
+
+    entries = {}
+    Zip::File.open_buffer(StringIO.new(response.body)) { |zip| zip.entries.each { entries[it.name.dup.force_encoding("UTF-8")] = it.gp_flags } }
+    cafe = entries.keys.find { it.include?("Café 🙂") }
+    assert cafe, entries.keys.inspect
+    assert_equal 0x800, entries[cafe] & 0x800, "the UTF-8 flag is set"
+    assert_includes entries.keys, entries.keys.find { it.end_with?("/files/#{@shop.deck.id}/file") }
+    assert entries.keys.none? { it.split("/").include?("..") }
+  end
+
+  test "an archive is removed once sent, even if the download is cut off, and the clean up removes expired ones and ends lost exports" do
+    sent = WorkspaceExport.start(members(:owner))
+    perform_enqueued_jobs(only: WorkspaceExportJob)
+    sent.reload.download!
+    assert_raises(IOError) { sent.stream { raise IOError, "the browser went away" } }
+    assert_not sent.reload.archive.attached?, "a cut off download leaves nothing"
+
+    expired = WorkspaceExport.start(members(:owner))
+    perform_enqueued_jobs(only: WorkspaceExportJob)
+    expired.update_column(:expires_at, 1.minute.ago)
+    lost = WorkspaceExport.create!(member: members(:owner), state: "running")
+    lost.update_column(:updated_at, (WorkspaceExport::STALE + 1.minute).ago)
+    FileUtils.mkdir_p(WorkspaceExport::TMP)
+    leftover = WorkspaceExport::TMP.join("export-#{lost.id}-#{Process.pid}-left.zip")
+    File.write(leftover, "half a zip")
+    File.utime(Time.now, Time.now - 2 * 3600, leftover)
+    RemoveOldExportsJob.perform_now
+    assert_not expired.reload.archive.attached?, "an expired link's file is removed"
+    assert_equal [ "failed", "The export stopped before it finished. Make a new one." ], [ lost.reload.state, lost.message ]
+    assert_not File.exist?(leftover), "what a lost export left half written is removed"
+  end
+
+  test "an export that fails says so and leaves no file behind" do
+    export = WorkspaceExport.start(members(:owner))
+    Export::Workspace.define_method(:write_with_failure) { |*| raise "disk full" }
+    Export::Workspace.alias_method :write_without_failure, :write
+    Export::Workspace.alias_method :write, :write_with_failure
+    perform_enqueued_jobs(only: WorkspaceExportJob)
+    assert_equal [ "failed", "The export could not be made. Try again." ], [ export.reload.state, export.message ]
+    assert_empty Dir.glob(WorkspaceExport::TMP.join("export-#{export.id}-#{Process.pid}-*.zip"))
+  ensure
+    Export::Workspace.alias_method :write, :write_without_failure
+  end
+
   test "an expired link and a stranger's request get nothing" do
     export = WorkspaceExport.start(members(:owner))
     perform_enqueued_jobs(only: WorkspaceExportJob)
