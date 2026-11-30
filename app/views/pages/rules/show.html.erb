@@ -1,0 +1,73 @@
+<% content_for :title, "#{@rule.name} · Rules · datum" %>
+<% content_for :head, stylesheet_link_tag("rules", "data-turbo-track": "reload") %>
+
+<p><%= link_to @table.name, page_path(@table) %> · <%= link_to "Rules", page_rules_path(@table) %></p>
+<h1 class="page-title"><%= @rule.name %></h1>
+<% sentence = @rule.sentence(access: access) %>
+<% if sentence != @rule.name %><p class="rule__sentence"><%= sentence %>.</p><% end %>
+<p class="muted label">Made by <%= @rule.created_by.label %> · <%= rule_counts(@rule) %></p>
+
+<%= render "shared/copy_link" %>
+
+<% if !@rule.enabled? %>
+  <div class="flash flash--alert" role="status"><%= @rule.disabled_reason || "This rule is off." %></div>
+<% elsif @rule.last_error %>
+  <div class="flash flash--alert" role="status">Last error: <%= @rule.last_error %></div>
+<% end %>
+
+<div class="inline-form">
+  <% if @rule.enabled? %>
+    <%= button_to "Switch off", page_rule_switch_path(@table, @rule), method: :patch, params: { switch: "off" }, class: "button" %>
+  <% else %>
+    <%= button_to "Switch on", page_rule_switch_path(@table, @rule), method: :patch, params: { switch: "on" }, class: "button button--primary" %>
+  <% end %>
+  <%= button_to "Delete", page_rule_path(@table, @rule), method: :delete, class: "button button--danger",
+        form: { data: { turbo_confirm: "Delete the rule #{@rule.name}? Its runs go with it." } } %>
+</div>
+
+<section class="section" aria-labelledby="run-now-heading">
+  <h2 id="run-now-heading" class="section__title">Run now on a row</h2>
+  <%= form_with url: page_rule_runs_path(@table, @rule), class: "inline-form" do |form| %>
+    <%= form.label :row, "Row", class: "visually-hidden" %>
+    <%= form.text_field :row, list: "rule-rows", required: true, autocomplete: "off", class: "input input--short", placeholder: "A row's name" %>
+    <datalist id="rule-rows">
+      <% access.rows_of(@table).order(updated_at: :desc, id: :desc).limit(50).pluck(:title).each do |title| %>
+        <option value="<%= title %>"></option>
+      <% end %>
+    </datalist>
+    <%= form.submit "Run now", class: "button" %>
+  <% end %>
+  <p class="hint">Does the action for that row now, whatever the trigger and even while the rule is off, to try it.</p>
+</section>
+
+<section class="section" aria-labelledby="runs-heading">
+  <h2 id="runs-heading" class="section__title">Last runs</h2>
+  <p class="hint">The last <%= RuleRun::SHOWN %>, newest first, kept for 30 days.</p>
+  <% if @runs.empty? %>
+    <p class="muted">It has not run yet.</p>
+  <% else %>
+    <ul class="list">
+      <% @runs.each do |run| %>
+        <li class="list__item rule-run rule-run--<%= run.state %>" id="<%= dom_id(run) %>">
+          <div class="list__main">
+            <span>
+              <strong><%= rule_run_state(run) %></strong> ·
+              <%= run.row ? link_to(run.row.name, page_path(run.row)) : "a row deleted since" %>
+              <%= " · run now" if run.manual? %><%= " · #{run.depth} rules deep" if run.depth > 1 %>
+            </span>
+            <% if run.message %><span class="label"><%= run.message %></span><% end %>
+            <% if run.delivery %><span class="label">Delivery: <%= rule_delivery_state(run.delivery) %></span><% end %>
+            <span class="muted label"><%= run.created_at.utc.strftime("%Y-%m-%d %H:%M:%S") %></span>
+          </div>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+</section>
+
+<section class="section" aria-labelledby="change-rule-heading">
+  <h2 id="change-rule-heading" class="section__title">Change the rule</h2>
+  <p class="hint">Saving switches it on again, and makes it act with your access.</p>
+  <%= render "pages/rules/form", table: @table, given: @given || Rules::Settings.given_for(@rule, access).merge("version" => @rule.version), problems: @problems,
+        url: page_rule_path(@table, @rule), method: :patch, submit: "Save rule" %>
+</section>

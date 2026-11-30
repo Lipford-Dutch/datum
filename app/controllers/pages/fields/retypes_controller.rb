@@ -10,9 +10,10 @@ class Pages::Fields::RetypesController < ApplicationController
     @options = target_options
     @preview = shape.preview_retype(@field, type: @type, options: @options)
     @readers = shape.readers(@field) # M6: what reads it is worked out again, and may show errors
+    @rules = Rules::Breaks.names(@field) # M12: the rules that name it switch off
     respond_to do |format|
       format.html
-      format.json { render json: { with_value: @preview.with_value, will_not_convert: @preview.will_not_convert, readers: @readers } }
+      format.json { render json: { with_value: @preview.with_value, will_not_convert: @preview.will_not_convert, readers: @readers, rules: @rules } }
     end
   rescue Field::Type::Invalid => invalid
     respond_to do |format|

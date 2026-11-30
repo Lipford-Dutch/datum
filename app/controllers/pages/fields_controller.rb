@@ -28,7 +28,7 @@ class Pages::FieldsController < ApplicationController
       format.json do
         partner = @field.link? ? @field.value_type.partner : nil
         names = Computed::Sources.new(access)
-        render json: { field: Computed::Shown.new(access).field(@field), readers: shape.readers(@field), formula: (@field.value_type.display if @field.type == "formula"),
+        render json: { field: Computed::Shown.new(access).field(@field), readers: shape.readers(@field), rules: Rules::Breaks.names(@field), formula: (@field.value_type.display if @field.type == "formula"),
           partner: partner && { name: (names.visible?(partner.table_id) ? partner.name : "its partner"), table: names.table_name(partner.table) } }
       end
     end

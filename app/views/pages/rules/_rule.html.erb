@@ -1,0 +1,11 @@
+<li class="list__item" id="<%= dom_id(rule) %>">
+  <div class="list__main">
+    <%= link_to rule.name, page_rule_path(table, rule) %>
+    <span class="label"><%= rule.sentence(access: access) %></span>
+    <span class="muted label">
+      <%= rule.enabled? ? "On" : "Off" %> · <%= rule_counts(rule) %><%= " · last run #{rule.last_run_at.utc.strftime("%Y-%m-%d %H:%M")}" if rule.last_run_at %>
+    </span>
+    <% if !rule.enabled? && rule.disabled_reason %><span class="rule__problem label"><%= rule.disabled_reason %></span><% end %>
+    <% if rule.enabled? && rule.last_error %><span class="rule__problem label">Last error: <%= rule.last_error %></span><% end %>
+  </div>
+</li>

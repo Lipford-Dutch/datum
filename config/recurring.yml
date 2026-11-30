@@ -40,6 +40,14 @@ production:
   remove_old_exports:
     class: RemoveOldExportsJob
     schedule: every hour
+  # M12: rules' runs left by a process that ended, and old runs removed;
+  # "a date arrives" rules checked.
+  run_rules:
+    class: RunRulesJob
+    schedule: every minute
+  rule_dates:
+    class: RuleDatesJob
+    schedule: every hour
 
 # M6: wherever Solid Queue runs recurring tasks (bin/jobs in development too),
 # background tasks whose process ended are started again every minute.
@@ -50,3 +58,9 @@ development:
   deliver_webhooks:
     class: DeliverWebhooksJob
     schedule: every minute
+  run_rules:
+    class: RunRulesJob
+    schedule: every minute
+  rule_dates:
+    class: RuleDatesJob
+    schedule: every hour

@@ -1,0 +1,30 @@
+/* M12: the rule screen. A rule reads as a sentence: "When … then …". */
+/* Loaded before application.css (content_for :head), so it names .form too. */
+.form.rule-form { max-width: 720px; }
+.rule-form__part {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+.rule-form__word { padding: 0 var(--space-1); font: var(--type-heading); }
+.rule-form__part > select.input { justify-self: start; }
+.rule-form__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.rule-form__line[hidden] { display: none; }
+.rule-form__line .input--short { flex: 1 1 160px; width: auto; }
+.rule-form__line--stack { display: grid; align-items: stretch; }
+.rule-form__line--stack > select.input { justify-self: start; }
+.rule-form__line .hint { flex-basis: 100%; }
+.rule-form__days { width: 80px; }
+.rule__sentence { margin: 0 0 var(--space-2); font: var(--type-heading); }
+.rule__problem { color: var(--danger); }
+.rule-run--failed strong { color: var(--danger); }
+.rule-run--skipped strong, .rule-run--queued strong { color: var(--ink-muted); }

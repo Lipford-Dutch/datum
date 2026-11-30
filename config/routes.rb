@@ -87,6 +87,14 @@ Rails.application.routes.draw do
       resources :tasks, only: :show do
         resource :resumption, only: :create, module: :tasks
       end
+      # M12: a table's rules, for members who may edit it: switching one on
+      # and off, and running one now on a row to try it.
+      resources :rules, only: %i[ index create show update destroy ] do
+        scope module: :rules do
+          resource :switch, only: :update
+          resources :runs, only: :create
+        end
+      end
     end
   end
 

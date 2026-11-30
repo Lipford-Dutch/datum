@@ -1,0 +1,82 @@
+<%# The rule builder (M12): a rule as a sentence, "When … then …". Each part's controls show for the trigger and action chosen
+    (rule_builder_controller.js); without scripts every part shows and only the chosen ones count. %>
+<% settings = Rules::Settings.new(table, Current.member, {}) %>
+<% v = given || {} %>
+<%= form_with scope: :rule, url: url, method: method, class: "form rule-form", data: { controller: "rule-builder" } do |form| %>
+  <% if problems.present? %>
+    <div class="flash flash--alert" role="alert">
+      <ul class="errors"><% problems.each do |problem| %><li><%= problem %></li><% end %></ul>
+    </div>
+  <% end %>
+
+  <%= form.hidden_field :version, value: v["version"] if v["version"] %>
+  <fieldset class="rule-form__part">
+    <legend class="rule-form__word">When</legend>
+    <%= form.select :trigger, RulesHelper::TRIGGER_WORDS.invert, { selected: v["trigger"] || "changed" },
+          class: "input", aria: { label: "When" }, data: { rule_builder_target: "trigger", action: "rule-builder#refresh" } %>
+
+    <div class="rule-form__line" data-rule-builder-target="part" data-for="changed">
+      <%= form.select :watch_field, rule_watch_options(settings), { selected: v["watch_field"], include_blank: "Choose a field" },
+            class: "input", aria: { label: "The field" }, data: { rule_builder_target: "field", action: "rule-builder#refresh" } %>
+      <%= form.select :op, rule_operator_options, { selected: v["op"] || "is" },
+            class: "input", aria: { label: "Changes how" }, data: { rule_builder_target: "op", action: "rule-builder#refresh" } %>
+      <%= form.text_field :value, value: v["value"], class: "input input--short", placeholder: "a value", aria: { label: "To the value" },
+            autocomplete: "off", data: { rule_builder_target: "value" } %>
+      <%= rule_choice_lists(settings) %>
+    </div>
+
+    <div class="rule-form__line" data-rule-builder-target="part" data-for="date">
+      <%= form.number_field :offset_days, value: v["offset_days"] || "0", min: 0, max: Rules::Settings::OFFSET_RANGE.last,
+            class: "input input--number rule-form__days", aria: { label: "Days" } %>
+      <span>days</span>
+      <%= form.select :offset_side, [ [ "after", "after" ], [ "before", "before" ] ], { selected: v["offset_side"] || "after" },
+            class: "input", aria: { label: "Before or after" } %>
+      <%= form.select :date_field, settings.dates.map { [ it.name, it.key ] }, { selected: v["date_field"], include_blank: "Choose a date field" },
+            class: "input", aria: { label: "The date field" } %>
+      <p class="hint">0 days fires on the day itself. Checked every hour; each row fires once for each date it holds.</p>
+    </div>
+  </fieldset>
+
+  <fieldset class="rule-form__part">
+    <legend class="rule-form__word">Then</legend>
+    <%= form.select :action, RulesHelper::ACTION_WORDS.invert, { selected: v["action"] || "set_field" },
+          class: "input", aria: { label: "Then" }, data: { rule_builder_target: "action", action: "rule-builder#refresh" } %>
+
+    <div class="rule-form__line" data-rule-builder-target="part" data-for="set_field">
+      <%= form.select :set_field, settings.settable.map { [ it.name, it.key ] }, { selected: v["set_field"], include_blank: "Choose a field" },
+            class: "input", aria: { label: "The field to set" } %>
+      <span>to</span>
+      <%= form.text_field :set_value, value: v["set_value"], class: "input input--short", placeholder: "a value, or nothing to clear it",
+            aria: { label: "The value to set" }, autocomplete: "off" %>
+    </div>
+
+    <div class="rule-form__line rule-form__line--stack" data-rule-builder-target="part" data-for="notify">
+      <%= form.select :notify, rule_notify_options(table, settings, v["notify"]), { include_blank: "Choose a member" },
+            class: "input", aria: { label: "Who to notify" } %>
+      <%= form.label :message, "Message" %>
+      <%= form.text_area :message, value: v["message"], rows: 2, maxlength: Rules::Message::MAXIMUM, class: "input", placeholder: "{Name} is done" %>
+      <p class="hint">Put a field's name in braces to include its value, like {Name}. A member who may not view the row is not notified.</p>
+    </div>
+
+    <div class="rule-form__line rule-form__line--stack" data-rule-builder-target="part" data-for="webhook">
+      <%= form.label :url, "URL" %>
+      <%= form.url_field :url, value: v["url"], maxlength: Webhooks::Address::MAXIMUM, class: "input", placeholder: "https://example.com/hooks/datum" %>
+      <% if Current.member.owner? %>
+        <label class="checkbox-line"><%= form.check_box :allow_private, { checked: v["allow_private"] == "1" }, "1", "0" %> Allow private addresses</label>
+      <% end %>
+      <p class="hint">Datum sends a signed POST (X-Datum-Signature) with the rule and the row, and tries again if it fails. Addresses on this machine or its private network are refused<%= Current.member.owner? ? " unless allowed here" : "; an owner can allow them" %>.</p>
+    </div>
+  </fieldset>
+
+  <div class="field">
+    <%= form.label :name, "Name" %>
+    <%= form.text_field :name, value: v["name"], maxlength: Rule::NAME_MAXIMUM, class: "input", placeholder: "The rule in words, if left empty" %>
+  </div>
+  <div class="field">
+    <%= form.label :runs_per_hour, "Runs an hour, at most" %>
+    <%= form.number_field :runs_per_hour, value: v["runs_per_hour"] || Rule::RUNS_PER_HOUR, min: Rule::RUNS_PER_HOUR_RANGE.first,
+          max: Rule::RUNS_PER_HOUR_RANGE.last, class: "input input--number input--short" %>
+    <p class="hint">Runs past this in an hour are skipped and counted, so a flood of changes cannot run a rule without end.</p>
+  </div>
+  <%= form.submit submit, class: "button button--primary" %>
+<% end %>

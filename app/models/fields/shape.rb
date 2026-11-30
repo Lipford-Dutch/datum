@@ -93,6 +93,7 @@ class Fields::Shape
       field.options = field.value_type.clean_options({ "choices" => choices }, current: field.options)
       field.save!
       kept = field.value_type.choices.map { it["id"] }
+      Rules::Breaks.choices_removed(field, Array(before.dig("options", "choices")).reject { it["id"].in?(kept) })
       old = values_of(field, Page.rows.where(parent_id: table.id))
       new = old.transform_values { |value| Array(value).select { kept.include?(it) }.then { field.type == "single_select" ? it.first : it.presence } }
       writer.replace_field(table, field, new, old: old)
@@ -197,6 +198,7 @@ class Fields::Shape
       old = values_of(field, Page.rows.where(parent_id: table.id))
       new = convert(field, target, old)
       field.update!(type: target.field.type, options: target.field.options)
+      Rules::Breaks.field_retyped(field, from: before["type"])
       new = autonumbers_for(field, old.keys) if field.type == "autonumber"
       new = old.transform_values { nil } if target.system? && field.type != "autonumber"
       writer.replace_field(table, field, new, old: old, files: source.is_a?(Field::Types::Attachment))

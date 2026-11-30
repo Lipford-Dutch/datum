@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_025148) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_043743) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -75,11 +75,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_025148) do
     t.datetime "created_at", null: false
     t.integer "form_id"
     t.integer "import_id"
+    t.integer "rule_id"
     t.index ["form_id"], name: "index_changes_on_form_id"
     t.index ["member_id"], name: "index_changes_on_member_id"
     t.index ["page_id", "created_at"], name: "index_changes_on_page_id_and_created_at"
     t.index ["page_id", "import_id"], name: "index_changes_on_page_id_and_import_id", where: "import_id IS NOT NULL"
-    t.check_constraint "member_id IS NOT NULL OR form_id IS NOT NULL", name: "changes_have_an_actor"
+    t.index ["rule_id"], name: "index_changes_on_rule_id"
+    t.check_constraint "member_id IS NOT NULL OR form_id IS NOT NULL OR rule_id IS NOT NULL", name: "changes_have_an_actor"
   end
 
   create_table "comments", force: :cascade do |t|
@@ -264,6 +266,60 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_025148) do
     t.index ["token_digest"], name: "index_password_resets_on_token_digest", unique: true
   end
 
+  create_table "rule_dates", force: :cascade do |t|
+    t.integer "rule_id", null: false
+    t.integer "row_id", null: false
+    t.string "value", null: false
+    t.datetime "created_at", null: false
+    t.index ["row_id"], name: "index_rule_dates_on_row_id"
+    t.index ["rule_id", "row_id", "value"], name: "index_rule_dates_on_rule_id_and_row_id_and_value", unique: true
+  end
+
+  create_table "rule_runs", force: :cascade do |t|
+    t.integer "rule_id", null: false
+    t.integer "row_id"
+    t.integer "delivery_id"
+    t.integer "depth", default: 1, null: false
+    t.boolean "manual", default: false, null: false
+    t.string "state", default: "queued", null: false
+    t.string "message"
+    t.string "claim_token"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["row_id"], name: "index_rule_runs_on_row_id"
+    t.index ["rule_id", "id"], name: "index_rule_runs_on_rule_id_and_id"
+    t.index ["rule_id", "state", "id"], name: "index_rule_runs_on_rule_id_and_state_and_id"
+    t.index ["state", "updated_at"], name: "index_rule_runs_on_state_and_updated_at"
+  end
+
+  create_table "rules", force: :cascade do |t|
+    t.integer "table_id", null: false
+    t.integer "created_by_id", null: false
+    t.string "name", null: false
+    t.boolean "enabled", default: true, null: false
+    t.string "disabled_reason"
+    t.string "trigger", null: false
+    t.text "trigger_settings", default: "{}", null: false
+    t.string "action", null: false
+    t.text "action_settings", default: "{}", null: false
+    t.text "secret_ciphertext"
+    t.integer "runs_per_hour", default: 10000, null: false
+    t.datetime "watch_from"
+    t.datetime "last_run_at"
+    t.string "last_error"
+    t.integer "runs_count", default: 0, null: false
+    t.integer "failures_count", default: 0, null: false
+    t.integer "failures_in_a_row", default: 0, null: false
+    t.integer "skipped_count", default: 0, null: false
+    t.datetime "window_started_at"
+    t.integer "window_count", default: 0, null: false
+    t.datetime "drain_queued_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_rules_on_created_by_id"
+    t.index ["table_id"], name: "index_rules_on_table_id"
+  end
+
   create_table "sessions", force: :cascade do |t|
     t.integer "member_id", null: false
     t.string "ip_address"
@@ -393,6 +449,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_025148) do
   add_foreign_key "pages", "pages", column: "parent_id"
   add_foreign_key "password_resets", "members"
   add_foreign_key "password_resets", "members", column: "created_by_id"
+  add_foreign_key "rule_dates", "pages", column: "row_id", on_delete: :cascade
+  add_foreign_key "rule_dates", "rules", on_delete: :cascade
+  add_foreign_key "rule_runs", "deliveries", on_delete: :nullify
+  add_foreign_key "rule_runs", "pages", column: "row_id", on_delete: :cascade
+  add_foreign_key "rule_runs", "rules", on_delete: :cascade
+  add_foreign_key "rules", "members", column: "created_by_id"
+  add_foreign_key "rules", "pages", column: "table_id", on_delete: :cascade
   add_foreign_key "sessions", "members"
   add_foreign_key "shares", "members"
   add_foreign_key "shares", "members", column: "created_by_id"

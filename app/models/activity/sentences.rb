@@ -44,10 +44,12 @@ class Activity::Sentences
   # A member reads by name (deactivated or not), an agent marked as one with
   # its owner's name (M11: "Sync bot (agent of Sam)"); a public form as "Public
   # form: Job requests" (by its view's name now, or "a deleted form"); a
-  # change with neither reads "Someone". M12's rules name theirs here.
+  # rule as "Rule: Paid when done" (M12; by its name now, or "a deleted
+  # rule"); a change with none reads "Someone".
   def self.actor_name(change)
     return change.member.label if change.member
     return "Public form: #{change.form&.name || "a deleted form"}" if change.form_id
+    return "Rule: #{change.rule&.name || "a deleted rule"}" if change.rule_id
 
     "Someone"
   end

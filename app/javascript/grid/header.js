@@ -4,6 +4,10 @@ import { openMenu, openPanel, element, select, reposition } from "grid/menu"
 import { send, get } from "grid/api"
 import { fieldOptions, formulaOptions } from "grid/field_options"
 
+// M12: the warning that the rules naming a field will switch off.
+const rulesSwitchedOff = (rules) =>
+  `The ${rules.length === 1 ? "rule" : "rules"} ${rules.join(", ")} ${rules.length === 1 ? "uses" : "use"} it and will be switched off.`
+
 // The header row, mixed into Grid: each field's name and type icon, a menu
 // for what can be done with the field (editors only), "+" to add a field,
 // and dragging a header to reorder or its edge to resize. Order and widths
@@ -198,11 +202,12 @@ export default {
         status.textContent = "Checking…"
         const answer = await get(`/pages/${this.tableId}/fields/${field.id}/retype/edit.json?type=${encodeURIComponent(choose.value)}`)
         if (!answer.ok) return (status.textContent = answer.errors.join(" "))
-        const { with_value: withValue, will_not_convert: lost, readers = [] } = answer.data
+        const { with_value: withValue, will_not_convert: lost, readers = [], rules = [] } = answer.data
         status.textContent = (withValue === 0 ? "No row has a value yet, so nothing is lost."
           : lost === 0 ? `All ${withValue} values will convert.`
             : `${lost} of ${withValue} values will not convert and will be blank. The change log keeps the old values.`) +
-          (readers.length ? ` ${readers.join(", ")} ${readers.length === 1 ? "reads" : "read"} it and will be worked out again.` : "")
+          (readers.length ? ` ${readers.join(", ")} ${readers.length === 1 ? "reads" : "read"} it and will be worked out again.` : "") +
+          (rules.length && choose.value !== field.type ? ` ${rulesSwitchedOff(rules)}` : "")
         confirm.disabled = false
       }
       choose.addEventListener("change", check)
@@ -224,6 +229,7 @@ export default {
     const notes = []
     if (about.ok && about.data.partner) notes.push(`This also deletes ${about.data.partner.name}, its partner in ${about.data.partner.table}.`)
     if (about.ok && about.data.readers?.length) notes.push(`${about.data.readers.join(", ")} ${about.data.readers.length === 1 ? "reads" : "read"} it and will show an error.`)
+    if (about.ok && about.data.rules?.length) notes.push(rulesSwitchedOff(about.data.rules)) // M12
     if (!window.confirm([ `Delete ${field.name} and its value in every row?`, ...notes, "The change log keeps the old values." ].join(" "))) return
     const answer = await send("DELETE", `/pages/${this.tableId}/fields/${field.id}`)
     if (!answer.ok) return this.say(answer.errors.join(" "))

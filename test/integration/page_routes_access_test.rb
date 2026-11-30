@@ -11,7 +11,8 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
     pages/embeds pages/views/submissions pages/views/form_links
     pages/fields/link_rows pages/formulas
-    pages/views/boards pages/views/calendars pages/views/exports ].freeze
+    pages/views/boards pages/views/calendars pages/views/exports
+    pages/rules pages/rules/switches pages/rules/runs ].freeze
   # Signed out, through a public link's token; never a member's controls.
   PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
   # Signed out, through a form's public link (M8): test/integration/public_form_test.rb.
@@ -28,11 +29,13 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
     pages/views/submissions pages/views/form_links
     pages/fields/link_rows pages/formulas
-    pages/views/boards pages/views/calendars pages/views/exports ].freeze
+    pages/views/boards pages/views/calendars pages/views/exports
+    pages/rules pages/rules/switches pages/rules/runs ].freeze
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.
-  EDIT_SCREENS = %w[ pages/moves#edit pages/fields#new pages/fields#edit pages/fields/retypes#edit pages/sharings#show pages/embeds#index ].freeze
+  EDIT_SCREENS = %w[ pages/moves#edit pages/fields#new pages/fields#edit pages/fields/retypes#edit pages/sharings#show pages/embeds#index
+    pages/rules#index pages/rules#show ].freeze
   # A viewer may comment: commenting is not editing (M10).
   VIEWER_WRITES = %w[ pages/comments#create ].freeze
   # Name a comment, and the page's id names none: 404 for anyone.
@@ -50,6 +53,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     edit = Views::Edit.new(members(:owner), @jobs.table)
     @views = { "pages/views/boards" => edit.create("layout" => "board").view,
                "pages/views/calendars" => edit.create("layout" => "calendar", "date_field" => add_field(@jobs.table, "Due", "date").key).view }
+    @rule = create_rule(@jobs.table, trigger: "created", action: "set_field", set_field: @jobs.price.key, set_value: "1") # M12
     @task = BulkTask.create!(kind: "clear", table: @jobs.table, member: members(:owner), items: [], options: { "keys" => [] }, state: "done")
     @route_list = Rails.application.routes.routes.filter_map do |route|
       controller = route.defaults[:controller]
@@ -174,8 +178,9 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
       field = @jobs.price.id.to_s
       view = (@views[controller] || @jobs.table.default_view).id.to_s
       task = @task.id.to_s
-      path = path.sub(":page_id", page.id.to_s).sub(":field_id", field).sub(":view_id", view).sub(":task_id", task)
-      id = { "/fields/" => field, "/views/" => view, "/tasks/" => task }.find { |part, _| path.include?(part) }&.last
+      rule = @rule.id.to_s
+      path = path.sub(":page_id", page.id.to_s).sub(":field_id", field).sub(":view_id", view).sub(":task_id", task).sub(":rule_id", rule)
+      id = { "/fields/" => field, "/views/" => view, "/tasks/" => task, "/rules/" => rule }.find { |part, _| path.include?(part) }&.last
       path = path.sub(":id", id || page.id.to_s)
       send(verb.downcase, path, params: params)
     end

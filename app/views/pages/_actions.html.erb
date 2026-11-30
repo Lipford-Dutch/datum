@@ -17,6 +17,7 @@
       </dialog>
     </div>
   <% end %>
+  <%= link_to "Rules", page_rules_path(page), class: "button" if page.table? %>
   <%= link_to page.row? ? "Sharing" : (Access.decider(page) ? "Share · restricted" : "Share"), page_sharing_path(page), class: "button" %>
   <%= button_to "Move to trash", page_path(page), method: :delete, class: "button button--danger" %>
 </div>

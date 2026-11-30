@@ -145,6 +145,7 @@ class Member < ApplicationRecord
       sessions.destroy_all
       password_resets.usable.update_all(revoked_at: Time.current)
       agents.active.find_each(&:deactivate) if person?
+      Rules::Breaks.member_deactivated(self) # M12: rules it made or notifies switch off, saying why
       IdempotencyKey.where(member_id: id).delete_all if agent?
       true
     end || false
