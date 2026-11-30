@@ -7,10 +7,11 @@ class Rows::Write::Bulk
     @log = log
   end
 
-  # Removes field's key from every row of the table, trashed rows too.
+  # Removes field's key from every row of the table, trashed rows too. A
+  # computed field's values are not logged: they were never edits.
   def remove(field)
     rows = Page.rows.where(parent_id: @table.id).where("pages.vals -> ? IS NOT NULL", path(field))
-    @log.removed(@table, field.key, path(field))
+    @log&.removed(@table, field.key, path(field)) unless field.computed?
     ids = rows.ids
     rows.update_all([ "vals = json_remove(vals, ?)", path(field) ])
     Rows::Write::Files.sync(Page.where(id: ids), @table.fields.reload.to_a) if field.type == "attachment"

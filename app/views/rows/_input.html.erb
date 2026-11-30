@@ -13,6 +13,17 @@
     <span class="label"><%= label %></span>
     <span><%= type.format(type.read(row)).presence || "Empty" %></span>
   </div>
+<% when "lookup", "rollup", "formula" %>
+  <div class="field row-value">
+    <span class="label"><%= field.name %></span>
+    <% if (sentence = value_error(field, row)) %>
+      <span class="row-value__error">Error: <%= sentence %></span>
+    <% else %>
+      <span><%= shown_value(field, row).presence || "Empty" %></span>
+    <% end %>
+  </div>
+<% when "link" %>
+  <%= render "rows/link_input", field: field, row: row, name: name, id: id %>
 <% when "multi_select" %>
   <fieldset class="field row-value" <%= tag.attributes(extra) %>>
     <legend class="label"><%= label %></legend>

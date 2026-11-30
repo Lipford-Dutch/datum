@@ -23,6 +23,8 @@
                 <% type = field.value_type %>
                 <% if field.primary? %>
                   <th scope="row"><%= link_to row.name, public_path_for(row) %></th>
+                <% elsif field.link? || field.computed? %>
+                  <td><%= shown_value(field, row, rows: @rows.rows, table: @page) %></td>
                 <% elsif field.type == "attachment" %>
                   <td><%= pluralize(Array(type.read(row)).size, "file") if type.read(row).present? %></td>
                 <% else %>

@@ -12,7 +12,7 @@ class Pages::ViewsController < ApplicationController
   def show
     respond_to do |format|
       format.html { show_table(@table, @view) }
-      format.json { render json: { view: @view, fields: @table.fields.to_a } }
+      format.json { render json: { view: shown.view(@view), fields: shown.fields(@table.fields.to_a) } }
     end
   end
 
@@ -40,6 +40,9 @@ class Pages::ViewsController < ApplicationController
   end
 
   private
+    # What this member may be sent of the table's fields and views (M6).
+    def shown = @shown ||= Computed::Shown.new(access)
+
     def set_table
       @table = find_table(action_name == "show" ? :view : :edit, params[:page_id])
     end
@@ -68,7 +71,7 @@ class Pages::ViewsController < ApplicationController
         end
         format.json do
           if result.ok?
-            render json: { view: result.view }, status: status
+            render json: { view: shown.view(result.view) }, status: status
           else
             render json: { errors: result.problems }, status: :unprocessable_entity
           end

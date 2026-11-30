@@ -12,13 +12,37 @@
       <%= form.submit "Rename", class: "button", aria: { label: "Rename #{field.name}" } %>
     <% end %>
 
+    <% if field.computed? || field.link? %>
+      <%# M6: what a link, lookup, rollup or formula reads, and how it shows. %>
+      <%= form_with model: field, url: page_field_path(field.table, field), method: :patch, class: "form" do |form| %>
+        <%= render "tables/computed_options", table: @table, field: field, scope: "field[options]" %>
+        <% if field.link? && (partner = field.value_type.partner) %>
+          <% if computed_names.visible?(partner.table_id) %>
+            <p class="hint">Its partner is <%= partner.name %> in <%= computed_names.table_name(partner.table) %>: the same links, seen from there.</p>
+          <% else %>
+            <p class="hint">Its partner is in <%= computed_names.table_name(partner.table) %>: the same links, seen from there.</p>
+          <% end %>
+        <% end %>
+        <%= form.submit "Save options", class: "button", aria: { label: "Save the options of #{field.name}" } %>
+      <% end %>
+    <% end %>
+
     <% unless field.primary? %>
-      <%= form_with url: edit_page_field_retype_path(field.table, field), method: :get, class: "inline-form" do |form| %>
-        <%= form.label :type, "New type for #{field.name}", class: "visually-hidden", for: dom_id(field, :type) %>
-        <%= form.select :type, field_type_options, { selected: field.type }, id: dom_id(field, :type), class: "input" %>
-        <%= form.submit "Change type…", class: "button", name: nil, aria: { label: "Change the type of #{field.name}" } %>
+      <% unless field.computed? || field.link? %>
+        <%= form_with url: edit_page_field_retype_path(field.table, field), method: :get, class: "inline-form" do |form| %>
+          <%= form.label :type, "New type for #{field.name}", class: "visually-hidden", for: dom_id(field, :type) %>
+          <%= form.select :type, field_type_options(retype: true), { selected: field.type }, id: dom_id(field, :type), class: "input" %>
+          <%= form.submit "Change type…", class: "button", name: nil, aria: { label: "Change the type of #{field.name}" } %>
+        <% end %>
       <% end %>
 
+      <%# Said first: a link's partner goes with it, and what reads it will show an error (M6). %>
+      <% readers = Fields::Shape.new(Current.member, @table).readers(field) %>
+      <% partner = field.link? ? field.value_type.partner : nil %>
+      <% warning = [ "Delete #{field.name} and its value in every row?",
+           ("This also deletes its partner in #{computed_names.table_name(partner.table)}." if partner),
+           ("#{readers.to_sentence} #{readers.one? ? "reads" : "read"} it and will show an error." if readers.any?),
+           "The change log keeps the old values." ].compact.join(" ") %>
       <div class="inline-form">
         <%= button_to "Move up", page_field_move_path(field.table, field), method: :patch, params: { direction: "up" },
               class: "button", disabled: first, aria: { label: "Move #{field.name} up" } %>
@@ -26,7 +50,7 @@
               class: "button", disabled: last, aria: { label: "Move #{field.name} down" } %>
         <%= button_to "Delete", page_field_path(field.table, field), method: :delete, class: "button button--danger",
               aria: { label: "Delete #{field.name}" },
-              form: { data: { turbo_confirm: "Delete #{field.name} and its value in every row? The change log keeps the old values." } } %>
+              form: { data: { turbo_confirm: warning } } %>
       </div>
     <% end %>
 

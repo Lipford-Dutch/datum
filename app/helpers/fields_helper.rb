@@ -4,7 +4,8 @@ module FieldsHelper
     "text" => "type", "long_text" => "text-align-start", "number" => "hash", "currency" => "circle-dollar-sign",
     "percent" => "percent", "checkbox" => "square-check", "date" => "calendar", "single_select" => "circle-chevron-down",
     "multi_select" => "list-checks", "person" => "user", "url" => "globe", "email" => "mail", "phone" => "phone",
-    "attachment" => "paperclip", "autonumber" => "list-ordered", "created_time" => "calendar-plus", "updated_time" => "calendar-sync"
+    "attachment" => "paperclip", "autonumber" => "list-ordered", "created_time" => "calendar-plus", "updated_time" => "calendar-sync",
+    "link" => "link", "lookup" => "text-search", "rollup" => "sigma", "formula" => "square-function"
   }.freeze
   GRID_ICONS = %w[ plus maximize-2 chevron-down grip-vertical ].freeze
 
@@ -17,9 +18,12 @@ module FieldsHelper
   def grid_icons = (TYPE_ICONS.values + GRID_ICONS).uniq
 
   # [label, type] for a select of every field type, in the registry's order.
-  def field_type_options
-    Field::TYPES.map { [ Field.type_class(it).label, it ] }
+  # A retype never goes to a link or a computed type (M6).
+  def field_type_options(retype: false)
+    types = retype ? Field::TYPES - Field::COMPUTED - %w[link] : Field::TYPES
+    types.map { [ Field.type_class(it).label, it ] }
   end
+
 
   # A short note of the options that change how a field reads: " · 2 decimal places".
   def field_options_summary(field)
@@ -29,6 +33,26 @@ module FieldsHelper
     notes << "symbol #{options["symbol"]}" if options["symbol"].present?
     notes << "with a time, in UTC" if options["include_time"] == true
     notes << pluralize(field.value_type.choices.size, "choice") if field.value_type.respond_to?(:choices)
+    notes.concat(computed_summary(field))
     notes.map { " · #{it}" }.join
+  end
+
+  # How this reader names other tables and their fields (M6): never by the
+  # name of a table they may not view.
+  def computed_names = @computed_names ||= Computed::Sources.new(access)
+
+  # What a link, lookup, rollup or formula reads, in a few words (M6).
+  def computed_summary(field)
+    type = field.value_type
+    case field.type
+    when "link" then [ "to #{type.target ? computed_names.table_name(type.target) : "a deleted table"}", (type.many? ? "many rows" : "one row") ]
+    when "lookup", "rollup"
+      target = type.target_field
+      shown = target && computed_names.visible?(target.table_id) ? target.name : Computed::Sources::HIDDEN_FIELD
+      through = type.link_field && target ? "#{type.link_field.name}: #{shown}" : "a deleted field"
+      [ through, (Field::Types::Rollup::FUNCTIONS[type.function]&.downcase if field.type == "rollup") ].compact
+    when "formula" then [ type.display.truncate(60) ]
+    else []
+    end
   end
 end

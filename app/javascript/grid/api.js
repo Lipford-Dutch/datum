@@ -3,7 +3,20 @@
 // being sentences to show (the server's, or one of ours when it sent none).
 const token = () => document.querySelector('meta[name="csrf-token"]')?.content
 
+// A busy workspace (503: another write is holding the database) is asked
+// again after a second, then two, before its sentence is shown.
+const BUSY_WAITS = [ 1000, 2000 ]
+
 export async function send(method, url, body) {
+  for (const wait of BUSY_WAITS) {
+    const answer = await sendOnce(method, url, body)
+    if (answer.status !== 503) return answer
+    await new Promise(resolve => setTimeout(resolve, wait))
+  }
+  return sendOnce(method, url, body)
+}
+
+async function sendOnce(method, url, body) {
   const options = { method, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": token() } }
   if (body instanceof FormData) {
     options.body = body

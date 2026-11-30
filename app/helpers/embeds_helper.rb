@@ -32,6 +32,15 @@ module EmbedsHelper
     respond_to?(:access) ? access : Access.new(Current.member)
   end
 
+  # The first rows of view through a public link, or nil when the view
+  # filters or sorts by a field the link may not use (M6: one derived from
+  # a table it does not reach), so the embed shows its placeholder.
+  def public_embed_rows(view)
+    Rows::Query.new(view.table, member: nil, access: embed_access, filters: view.filters, sorts: view.sorts, limit: PUBLIC_ROWS).result
+  rescue Rows::Query::Invalid
+    nil
+  end
+
   # The members a person field can name, for every grid on the page.
   def embed_members
     @embed_members ||= Member.order(:name).map { { id: it.id, name: it.name, active: it.active? } }

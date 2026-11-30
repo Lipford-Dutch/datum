@@ -33,13 +33,15 @@ Rails.application.routes.draw do
       resource :body, only: :update
       resource :move, only: %i[ edit update ]
       # A table's fields and rows, and a row's values. The grid's JSON is here too.
-      resources :fields, only: %i[ edit create update destroy ] do
+      resources :fields, only: %i[ new edit create update destroy ] do
         scope module: :fields do
           resource :retype, only: %i[ edit update ]
           resource :move, only: :update
           resources :choices, only: :create # M5: the grid adds one choice
+          resources :link_rows, only: :index # M6: the rows a link field can name
         end
       end
+      resource :formula, only: :show # M6: the formula editor's check and preview
       resources :rows, only: %i[ index create ]
       resource :values, only: :update
       # Sharing (M9): its own list or not, the members on it, its public link.

@@ -1,7 +1,8 @@
 import { cellFor } from "grid/cells"
 import { MIN_WIDTH, MAX_WIDTH } from "grid/columns"
-import { openMenu, openPanel, element, select } from "grid/menu"
+import { openMenu, openPanel, element, select, reposition } from "grid/menu"
 import { send, get } from "grid/api"
+import { fieldOptions, formulaOptions } from "grid/field_options"
 
 // The header row, mixed into Grid: each field's name and type icon, a menu
 // for what can be done with the field (editors only), "+" to add a field,
@@ -47,6 +48,7 @@ export default {
     if (c < this.columns.frozen) cell.style.left = `${column.left}px`
     const icon = this.icon(this.types[field.type]?.icon || "type")
     icon.classList.add("grid-head__icon")
+    if (field.computed) icon.classList.add("grid-head__icon--computed") // M6: computed looks computed
     const name = element("span", { className: "grid-head__name", text: field.name })
     cell.append(icon, name)
     if (this.editable) cell.append(element("span", { className: "grid-head__edge", "data-edge": c, "aria-hidden": "true" }))
@@ -144,7 +146,8 @@ export default {
     const sortBy = direction => this.saveView({ add_sorts: [ { field: field.key, direction, first: true } ] })
     const items = [
       { label: "Rename…", action: () => this.renamePanel(field, anchor) },
-      !field.primary && { label: "Change type…", action: () => this.retypePanel(field, anchor) },
+      field.type === "formula" && { label: "Edit formula…", action: () => this.formulaPanel(field, anchor) },
+      !field.primary && !field.computed && field.type !== "link" && { label: "Change type…", action: () => this.retypePanel(field, anchor) },
       !field.primary && { label: "Hide", action: () => this.saveView({ hide: [ field.key ] }) },
       "-",
       field.sortable && { label: "Sort ascending", action: () => sortBy("asc") },
@@ -195,10 +198,11 @@ export default {
         status.textContent = "Checking…"
         const answer = await get(`/pages/${this.tableId}/fields/${field.id}/retype/edit.json?type=${encodeURIComponent(choose.value)}`)
         if (!answer.ok) return (status.textContent = answer.errors.join(" "))
-        const { with_value: withValue, will_not_convert: lost } = answer.data
-        status.textContent = withValue === 0 ? "No row has a value yet, so nothing is lost."
+        const { with_value: withValue, will_not_convert: lost, readers = [] } = answer.data
+        status.textContent = (withValue === 0 ? "No row has a value yet, so nothing is lost."
           : lost === 0 ? `All ${withValue} values will convert.`
-            : `${lost} of ${withValue} values will not convert and will be blank. The change log keeps the old values.`
+            : `${lost} of ${withValue} values will not convert and will be blank. The change log keeps the old values.`) +
+          (readers.length ? ` ${readers.join(", ")} ${readers.length === 1 ? "reads" : "read"} it and will be worked out again.` : "")
         confirm.disabled = false
       }
       choose.addEventListener("change", check)
@@ -213,8 +217,14 @@ export default {
     } })
   },
 
+  // Says first what goes with it: a link's partner, and the fields that
+  // read it, which will show an error naming it (M6).
   async deleteField(field) {
-    if (!window.confirm(`Delete ${field.name} and its value in every row? The change log keeps the old values.`)) return
+    const about = await get(`/pages/${this.tableId}/fields/${field.id}/edit.json`)
+    const notes = []
+    if (about.ok && about.data.partner) notes.push(`This also deletes ${about.data.partner.name}, its partner in ${about.data.partner.table}.`)
+    if (about.ok && about.data.readers?.length) notes.push(`${about.data.readers.join(", ")} ${about.data.readers.length === 1 ? "reads" : "read"} it and will show an error.`)
+    if (!window.confirm([ `Delete ${field.name} and its value in every row?`, ...notes, "The change log keeps the old values." ].join(" "))) return
     const answer = await send("DELETE", `/pages/${this.tableId}/fields/${field.id}`)
     if (!answer.ok) return this.say(answer.errors.join(" "))
     this.say(`${field.name} is deleted.`)
@@ -227,15 +237,47 @@ export default {
       const name = element("input", { className: "input", "aria-label": "Name", placeholder: "Name", maxlength: 100, required: true })
       const type = select("Type", Object.entries(this.types).map(([ key, about ]) => [ about.label, key ]), "text")
       const status = element("p", { className: "hint", role: "status" })
-      const form = element("form", { className: "popup__form", onsubmit: async event => {
+      // A link, lookup, rollup or formula needs more (M6).
+      const more = element("div", { className: "popup__more" })
+      let extra = { options: () => ({}) }
+      type.addEventListener("change", async () => {
+        extra = await fieldOptions(more, { tableId: this.tableId, type: type.value, name: () => name.value })
+        reposition(popup.element, anchor)
+      })
+      const form = element("form", { className: "popup__form popup__form--stacked", onsubmit: async event => {
         event.preventDefault()
-        const answer = await send("POST", `/pages/${this.tableId}/fields`, { field: { name: name.value, type: type.value } })
+        const options = extra.options()
+        if (options === null) return (status.textContent = "Choose what this field reads first.")
+        const answer = await send("POST", `/pages/${this.tableId}/fields`, { field: { name: name.value, type: type.value, options } })
         if (!answer.ok) return (status.textContent = answer.errors.join(" "))
         popup.close({ refocus: false })
         await this.reloadShape()
         this.moveTo(-1, this.columns.list.findIndex(column => column.field.key === answer.data.field.key))
-      } }, name, type, element("button", { type: "submit", className: "button button--primary", text: "Add field" }), status)
+        answer.data.tasks?.forEach(task => this.watchTask(task))
+      } }, name, type, more, element("button", { type: "submit", className: "button button--primary", text: "Add field" }), status)
       body.append(form)
+    } })
+  },
+
+  // A formula field's formula, in the formula editor (M6). Saving it works
+  // the table out again; a big table does it in a task the footer shows.
+  async formulaPanel(field, anchor) {
+    const about = await get(`/pages/${this.tableId}/fields/${field.id}/edit.json`)
+    if (!about.ok) return this.say(about.errors.join(" "))
+    openPanel({ anchor, title: `Formula of ${field.name}`, returnTo: anchor, build: (body, popup) => {
+      const more = element("div", { className: "popup__more" })
+      const extra = formulaOptions(more, { tableId: this.tableId, fieldId: field.id, name: () => field.name, text: about.data.formula || "", options: field.options })
+      const status = element("p", { className: "hint", role: "status" })
+      const form = element("form", { className: "popup__form popup__form--stacked", onsubmit: async event => {
+        event.preventDefault()
+        const answer = await send("PATCH", `/pages/${this.tableId}/fields/${field.id}`, { field: { options: extra.options() } })
+        if (!answer.ok) return (status.textContent = answer.errors.join(" "))
+        popup.close()
+        await this.reloadShape()
+        answer.data.tasks?.forEach(task => this.watchTask(task))
+      } }, more, element("button", { type: "submit", className: "button button--primary", text: "Save formula" }), status)
+      body.append(form)
+      setTimeout(() => extra.editor.input.focus())
     } })
   }
 }

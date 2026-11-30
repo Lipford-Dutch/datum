@@ -156,7 +156,7 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     Views::Edit.new(members(:owner), @jobs.table).update(view, "sorts" => [ { "field" => @jobs.price.key, "direction" => "asc" } ])
     post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ 0, 0 ] ], fields: [ @jobs.price.key ] }
     assert_response :success
-    assert_equal({ "cleared" => 1, "rows" => 1 }, response.parsed_body)
+    assert_equal({ "cleared" => 1, "rows" => 1, "refused" => [] }, response.parsed_body)
     assert_nil @jobs.fence.reload.value(@jobs.price), "the cheapest row, first in the view's order"
     assert_equal 1200, @jobs.roof.reload.value(@jobs.price)
 

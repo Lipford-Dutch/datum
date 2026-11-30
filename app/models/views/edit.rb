@@ -111,10 +111,21 @@ class Views::Edit
 
     def save(view, settings)
       view.table = table
+      before = reader_problems(view)
       view.apply(settings)
+      added = reader_problems(view) - before
+      return refused(view, added) if added.any?
       return refused(view, view.errors.full_messages.map { it.end_with?(".") ? it : "#{it}." }) unless view.save
 
       done(view)
+    end
+
+    # M6: what this member may not filter, sort or group by (a field derived
+    # from a table they may not view). Only what a change adds is refused, so
+    # they can still rename a view someone else set up that way.
+    def reader_problems(view)
+      Rows::Query.new(table, member: member, filters: view.filters, sorts: view.sorts, group_by: view.group_by).problems
+        .grep(/\AYou cannot /)
     end
 
     def done(view)

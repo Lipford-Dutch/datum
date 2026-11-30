@@ -87,6 +87,12 @@ export function openMenu({ anchor, point, label, items, returnTo, onClose }) {
   return popup
 }
 
+// Places a popup again once its content changed size (M6: the formula
+// editor grows the "Add a field" panel).
+export function reposition(element, anchor) {
+  place(element, anchor)
+}
+
 // A small panel with a title; build(body, popup) fills it.
 export function openPanel({ anchor, title, build, returnTo, onClose }) {
   const panel = document.createElement("div")

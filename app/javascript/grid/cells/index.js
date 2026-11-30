@@ -6,6 +6,8 @@ import { date, time } from "grid/cells/date"
 import { singleSelect, multiSelect } from "grid/cells/select"
 import person from "grid/cells/person"
 import attachment from "grid/cells/attachment"
+import link from "grid/cells/link"
+import { formula, formulaNumber, rollup, lookupCell } from "grid/cells/computed"
 
 // The cell registry: how each field type is drawn, copied and edited in the
 // grid. A field names its cell type (field.cell, from Field::Type.cell); a
@@ -21,8 +23,10 @@ const cells = {
   text, long_text: longText, url: text, email: text, phone: text,
   number, currency, percent, autonumber,
   checkbox, date, created_time: time, updated_time: time,
-  single_select: singleSelect, multi_select: multiSelect, person, attachment
+  single_select: singleSelect, multi_select: multiSelect, person, attachment,
+  link, rollup, formula, formula_number: formulaNumber
 }
+cells.lookup = lookupCell(field => cellFor(field))
 
 export function registerCell(name, cell) {
   cells[name] = cell

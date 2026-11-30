@@ -5,9 +5,22 @@
 # page with the field's definition before and after. Values in rows change
 # only through Rows::Write. Deleting or retyping a field, or removing a
 # choice, leaves every view of the table valid (Page::Table#fit_views!).
+#
+# M6: a link field comes with its partner on the other table, and goes with
+# it (Fields::Shape::Links); lookups, rollups and formulas are checked for
+# loops across every table when saved, and whatever reads a field that
+# changes in every row is worked out again (Fields::Shape::Computed).
 class Fields::Shape
-  # choice: the choice add_choice added or found.
-  Result = Data.define(:field, :problems, :choice) do
+  include Fields::Shape::Links
+  include Fields::Shape::Computed
+
+  # choice: the choice add_choice added or found. tasks: the BulkTasks
+  # working computed values out again in the background, for the grid to show.
+  Result = Data.define(:field, :problems, :choice, :tasks) do
+    def initialize(field:, problems:, choice: nil, tasks: [])
+      super
+    end
+
     def ok? = problems.empty?
   end
 
@@ -31,11 +44,15 @@ class Fields::Shape
       next refused(field, field.errors.full_messages.map { "#{it}." }) unless field.validate
 
       field.options = field.value_type.clean_options(options)
+      target = link_target!(field) if field.link?
+      check_sources!(field, field.options)
+      check_loops!(field, field.options) if field.computed?
       field.save!
+      add_partner(field, target) if field.link?
       number_rows(field) if field.type == "autonumber"
       log(field, nil, field.definition)
-      done(field)
-    rescue Field::Type::Invalid => invalid
+      done(field, tasks: field.computed? ? Array(writer.recalculate_table(table, [ field.key ])) : [])
+    rescue Field::Type::Invalid, Formula::LoopError => invalid
       refused(field, [ invalid.message ])
     end
   end
@@ -78,7 +95,7 @@ class Fields::Shape
       writer.replace_field(table, field, new, old: old)
       table.fit_views!
       log(field, before, field.definition) unless before == field.definition
-      done(field)
+      done(field, tasks: before == field.definition ? [] : reread_by_readers(field))
     rescue Field::Type::Invalid => invalid
       refused(field.reload, [ invalid.message ])
     end
@@ -128,16 +145,24 @@ class Fields::Shape
     end
   end
 
+  # A link field goes with its partner. Formulas, lookups and rollups that
+  # read it are left showing an error that names it (readers lists them, for
+  # the warning before).
   def delete(field)
     allow!
     return refused(field, [ "The primary field cannot be deleted: its value is each row's title." ]) if field.primary?
 
     in_transaction do
+      partner = delete_partner_of!(field)
+      affected = break_readers(field) + Array(partner && break_readers(partner))
       writer.remove_field(table, field)
       log(field, field.definition, nil)
       field.destroy!
       table.fit_views!
-      done(field)
+      remove_partner(partner) if partner
+      done(field, tasks: recalculate_after_delete(affected))
+    rescue Access::Denied => denied
+      refused(field, [ denied.message ])
     end
   end
 
@@ -145,6 +170,7 @@ class Fields::Shape
   # convert to type with options. Changes nothing.
   def preview_retype(field, type:, options: {})
     allow!
+    refuse_computed_retype!(field, type)
     target = retyped(field, type, options)
     old = values_of(field, Page.rows.where(parent_id: table.id))
     new = convert(field, target, old)
@@ -159,6 +185,7 @@ class Fields::Shape
     return refused(field, [ "The primary field is always text: its value is each row's title." ]) if field.primary?
 
     in_transaction do
+      refuse_computed_retype!(field, type)
       before = field.definition
       source = field.value_type
       target = retyped(field, type, options)
@@ -170,7 +197,7 @@ class Fields::Shape
       writer.replace_field(table, field, new, old: old, files: source.is_a?(Field::Types::Attachment))
       table.fit_views!
       log(field, before, field.definition)
-      done(field)
+      done(field, tasks: reread_by_readers(field))
     rescue Field::Type::Invalid => invalid
       refused(field.reload, [ invalid.message ])
     end
@@ -197,12 +224,18 @@ class Fields::Shape
       end
     end
 
-    def done(field, choice: nil)
-      ActiveRecord.after_all_transactions_commit { ActionCable.server.broadcast(Rows::Write.stream(table), { event: :fields, row: nil, changed: {}, by: member.id }) }
-      Result.new(field: field, problems: [], choice: choice)
+    def done(field, choice: nil, tasks: [])
+      signal_fields(table)
+      Result.new(field: field, problems: [], choice: choice, tasks: tasks)
     end
 
-    def refused(field, problems) = Result.new(field: field, problems: problems, choice: nil)
+    # The grids of a table read its fields again.
+    def signal_fields(of)
+      by = member.id
+      ActiveRecord.after_all_transactions_commit { ActionCable.server.broadcast(Rows::Write.stream(of), { event: :fields, row: nil, changed: {}, by: by }) }
+    end
+
+    def refused(field, problems) = Result.new(field: field, problems: problems)
 
     def next_position = (Field.where(table_id: table.id).maximum(:position) || -1) + 1
 
@@ -258,9 +291,10 @@ class Fields::Shape
       writer.replace_field(table, field, autonumbers_for(field, ids), old: {})
     end
 
-    # The table's own log; its activity panel hears of it (M10).
-    def log(field, before, after)
-      Change.create!(page: table, field_key: field.key, old_value: before, new_value: after, member: member)
-      Activity::Signal.new(table).send_after_commit
+    # The table's own log (or another's: a partner field's); its activity
+    # panel hears of it (M10).
+    def log(field, before, after, on: table)
+      Change.create!(page: on, field_key: field.key, old_value: before, new_value: after, member: member)
+      Activity::Signal.new(on).send_after_commit
     end
 end

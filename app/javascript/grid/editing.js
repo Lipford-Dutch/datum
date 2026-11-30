@@ -89,7 +89,7 @@ export default {
     if (!row || !field) return false
     const type = cellFor(field)
     if (field.system || !type.editor) {
-      this.showProblem(row.id, field.key, `${field.name} is set by datum and cannot be changed.`)
+      this.showProblem(row.id, field.key, `${field.name} is ${field.computed ? "worked out" : "set"} by datum and cannot be changed.`)
       return false
     }
     if (type.editor === "toggle") {
@@ -320,6 +320,18 @@ export default {
     field.options = updated.options
     this.columns = { ...this.columns, list: this.columns.list.map(column => (column.field.key === updated.key ? { ...column, field: updated } : column)) }
     return answer.data.choice
+  },
+
+  // The link editor: one row added or removed ({ add: [id] } or { remove:
+  // [id] }), changed on the server in the list as it is there. Answers
+  // { ok, value, error }.
+  async saveLinks(field, ops) {
+    const rowId = this.editing?.rowId
+    if (!rowId) return { ok: false, error: "This row is no longer here." }
+    const answer = await send("PATCH", `/pages/${rowId}/values`, { values: { [field.key]: ops } })
+    if (!answer.ok) return { ok: false, error: answer.errors.join(" ") }
+    this.applyRow(answer.data.row)
+    return { ok: true, value: answer.data.row.values[field.key] }
   },
 
   // The attachment panel: keep these files, add those. Answers { ok, value, error }.

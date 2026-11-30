@@ -13,9 +13,8 @@ class Pages::ValuesController < ApplicationController
       format.html { result.ok? ? redirect_to(@page, notice: "Saved.") : show_again(result) }
       format.json do
         if result.ok?
-          fields = @page.table.fields.to_a
-          by_key = fields.index_by(&:key)
-          render json: { row: Rows::Json.rows([ result.row ], fields).first, changed: result.changed.to_h { |key, value| [ key, by_key[key].value_type.json(value) ] } }
+          row = Rows::Json.rows([ result.row ], @page.table.fields.to_a, access: access).first
+          render json: { row: row, changed: row[:values].slice(*result.changed.keys), tasks: result.tasks }
         else
           render json: { errors: result.problems }, status: result.conflict ? :conflict : :unprocessable_entity
         end

@@ -9,7 +9,8 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     pages/sharings pages/shares pages/public_links pages/shared_with_you
     pages/comments pages/activities pages/mentions
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
-    pages/embeds pages/views/submissions pages/views/form_links ].freeze
+    pages/embeds pages/views/submissions pages/views/form_links
+    pages/fields/link_rows pages/formulas ].freeze
   # Signed out, through a public link's token; never a member's controls.
   PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
   # Signed out, through a form's public link (M8): test/integration/public_form_test.rb.
@@ -20,15 +21,17 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
   TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
-    pages/views/submissions pages/views/form_links ].freeze
+    pages/views/submissions pages/views/form_links
+    pages/fields/link_rows pages/formulas ].freeze
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.
-  EDIT_SCREENS = %w[ pages/moves#edit pages/fields#edit pages/fields/retypes#edit pages/sharings#show pages/embeds#index ].freeze
+  EDIT_SCREENS = %w[ pages/moves#edit pages/fields#new pages/fields#edit pages/fields/retypes#edit pages/sharings#show pages/embeds#index ].freeze
   # A viewer may comment: commenting is not editing (M10).
   VIEWER_WRITES = %w[ pages/comments#create ].freeze
   # Name a comment, and the page's id names none: 404 for anyone.
-  COMMENT_SCREENS = %w[ pages/comments#edit ].freeze
+  # The rows a link field can name: Price is not a link field, so 404 for anyone (M6).
+  COMMENT_SCREENS = %w[ pages/comments#edit pages/fields/link_rows#index ].freeze
   # For a browser, the rows' JSON endpoint sends it to the table page.
   REDIRECTS = %w[ pages/rows#index ].freeze
 

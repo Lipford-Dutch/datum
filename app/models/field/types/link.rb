@@ -1,0 +1,139 @@
+# Rows of a table (another or this one). The links table is the source of
+# truth (one line per side, Link); a row's value mirrors its lines for this
+# field, as a list of row ids in order, so a block of rows reads without a
+# join. Every link field has a partner on the other table, the same links
+# seen from that side; Rows::Write keeps both in step in one transaction.
+#
+# Options: table (the linked table's id), partner (the partner field's id)
+# and many (false: one row at most).
+#
+# A submitted value is a list of row ids (replacing the list; the row form
+# adds titles to it), { add: [ids], remove: [ids] } (changing one item at a
+# time, as the grid sends it), or text: rows named by title, as a paste
+# sends them.
+class Field::Types::Link < Field::Type
+  def self.operators = %w[is_empty is_not_empty]
+
+  def self.sortable? = false
+
+  def self.takes_access? = true
+
+  def self.option_specs
+    [ { name: "table", label: "Linked table", kind: :table, default: nil },
+      { name: "many", label: "Allow more than one row", kind: :boolean, default: true } ]
+  end
+
+  # The linked table, or nil when it was deleted for good.
+  def target = @target ||= Page.find_by(id: options["table"], kind: "table")
+
+  def partner = @partner ||= Field.find_by(id: options["partner"])
+
+  def many? = options["many"] != false
+
+  # The table and partner are set when the field is made (Fields::Shape);
+  # only "many" can change later.
+  def clean_options(raw, current: {})
+    raw = options_hash(raw)
+    many = raw.key?("many") ? ActiveModel::Type::Boolean.new.cast(raw["many"]) != false : current.fetch("many", true)
+    current.slice("table", "partner").merge("table" => (current["table"] || raw["table"].presence&.to_i), "many" => many)
+  end
+
+  # access: who is writing (Rows::Write's Access), so a member links only
+  # rows of a table they may view. That is asked first, before any title or
+  # id is looked up, and refused with one sentence that names neither the
+  # table nor what is in it.
+  def cast(raw, row: nil, access: nil)
+    allowed!(access) unless raw.nil?
+    current = row ? Array(row.values[key]) : []
+    ids =
+      case raw
+      when nil then []
+      when Hash, ActionController::Parameters then changed_list(raw.to_h.stringify_keys, current)
+      when Array then raw.reject { it.is_a?(String) && it.strip.empty? }.flat_map { it.is_a?(String) && !it.strip.match?(/\A\d+\z/) ? by_title(it) : [ row_id(it) ] }
+      when Integer then [ raw ]
+      when String then raw.strip.empty? ? [] : by_title(raw)
+      else invalid "takes rows of #{target_name}"
+      end
+    ids = ids.uniq
+    invalid "takes one row" if ids.size > 1 && !many?
+    check_rows(ids)
+    ids.presence
+  end
+
+  # The sentence for a member who may not view the linked table (or one
+  # that is gone): the same either way, naming nothing.
+  def hidden_sentence = "#{field.name} links to rows you cannot see."
+
+  # The one check for every write to a link, whatever the path (a cell, a
+  # paste, clearing a selection): the writer may view the linked table.
+  # access nil: datum itself (deleting rows for good).
+  def writable_by?(access) = access.nil? || (target.present? && access.allow?(:view, target))
+
+  # The ids; Rows::Json sends each row's title, for a reader who may see them.
+  def json(value) = value
+
+  # Without a reader's access, only a count: titles go through Rows::Json.
+  def format(value) = value.blank? ? "" : ActionController::Base.helpers.pluralize(Array(value).size, "row")
+
+  def text(value) = format(value)
+
+  def input(value) = Array(value).map(&:to_s)
+
+  def convert(_value, from:) = nil
+
+  def filter_sql(op, raw)
+    case op
+    when "is_empty" then [ "(#{sql} IS NULL OR json_array_length(#{sql}) = 0)" ]
+    when "is_not_empty" then [ "json_array_length(#{sql}) > 0" ]
+    else super
+    end
+  end
+
+  private
+    def target_name = target&.name.presence || "the linked table"
+
+    def changed_list(ops, current)
+      unknown = ops.keys - %w[add remove]
+      invalid "changes with add and remove, lists of row ids" if unknown.any?
+
+      removed = Array(ops["remove"]).map { row_id(it) }
+      added = Array(ops["add"]).map { row_id(it) }
+      kept = current - removed
+      many? ? kept + (added - kept) : (added.last ? [ added.last ] : kept)
+    end
+
+    def row_id(raw)
+      Integer(raw.to_s, 10)
+    rescue ArgumentError, TypeError
+      invalid "takes rows of #{target_name}, by id"
+    end
+
+    # Pasted text: a row's title, or titles separated by commas.
+    def by_title(text)
+      rows = live_rows
+      exact = rows.where("lower(title) = lower(?)", text.strip).order(:position, :id).limit(1).pluck(:id)
+      return exact if exact.any?
+
+      text.split(",").map(&:strip).reject(&:empty?).map do |title|
+        rows.where("lower(title) = lower(?)", title).order(:position, :id).limit(1).pick(:id) ||
+          invalid("has no row called #{title.truncate(40)} in #{target_name}")
+      end
+    end
+
+    def allowed!(access)
+      raise Field::Type::Invalid, hidden_sentence unless writable_by?(access)
+    end
+
+    def check_rows(ids)
+      return if ids.empty?
+
+      invalid "links to a table that was deleted" unless target
+      # Rows found once stay found for this field's write (one transaction).
+      @found ||= Set.new
+      @found.merge(live_rows.where(id: ids - @found.to_a).pluck(:id)) if (ids - @found.to_a).any?
+      missing = ids.reject { @found.include?(it) }
+      invalid "takes rows of #{target_name}: #{missing.first} is not one of them" if missing.any?
+    end
+
+    def live_rows = target ? Page.rows.untrashed.where(parent_id: target.id) : Page.none
+end

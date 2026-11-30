@@ -1,7 +1,11 @@
 <%# A value as a member reads it. Files are links; web addresses and emails open. %>
 <% type = field.value_type %>
 <% value = type.read(row) %>
-<% if value.nil? || value == [] %>
+<% if (sentence = value_error(field, row)) %>
+  <span class="row-value__error">Error: <%= sentence %></span>
+<% elsif field.link? || field.computed? %>
+  <span class="<%= "row-value__number" if field.type == "rollup" %>"><%= shown_value(field, row).presence || "Empty" %></span>
+<% elsif value.nil? || value == [] %>
   <span class="muted">Empty</span>
 <% elsif field.type == "attachment" %>
   <% type.blobs(value).each do |blob| %>

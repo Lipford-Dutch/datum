@@ -10,7 +10,7 @@ class Pages::CellsController < ApplicationController
     result = Rows::Batch.new(Current.member, table).call(rows: given["rows"], add: given["add"])
     if result.ok?
       fields = table.fields.to_a
-      render json: { rows: Rows::Json.rows(result.rows, fields), added: Rows::Json.rows(result.added, fields),
+      render json: { rows: Rows::Json.rows(result.rows, fields, access: access), added: Rows::Json.rows(result.added, fields, access: access),
                      refused: result.refused, saved: result.saved }
     else
       render json: { errors: result.problems }, status: :unprocessable_entity

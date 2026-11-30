@@ -12,7 +12,7 @@ class Pages::RowsController < ApplicationController
       format.html { redirect_to page_path(@table) }
       format.json do
         result = Rows::Query.new(@table, member: Current.member, **query, offset: params.fetch(:offset, 0), limit: params.fetch(:limit, 100)).result
-        render json: { fields: result.fields, rows: Rows::Json.rows(result.rows, result.fields), total: result.total, groups: result.groups }.compact
+        render json: { fields: Computed::Shown.new(access).fields(result.fields), rows: Rows::Json.rows(result.rows, result.fields, access: access), total: result.total, groups: result.groups }.compact
       rescue Rows::Query::Invalid => invalid
         render json: { errors: invalid.problems }, status: :unprocessable_entity
       end
@@ -31,7 +31,7 @@ class Pages::RowsController < ApplicationController
       end
       format.json do
         if result.ok?
-          render json: { row: Rows::Json.row(result.row, @table.fields.to_a) }, status: :created
+          render json: { row: Rows::Json.row(result.row, @table.fields.to_a, access: access) }, status: :created
         else
           render json: { errors: result.problems }, status: :unprocessable_entity
         end

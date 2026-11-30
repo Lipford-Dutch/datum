@@ -31,6 +31,9 @@ class Field::Type
     # Values set by datum, refused when submitted.
     def system? = false
 
+    # Whether cast takes the writer's access (a link: rows a member may see).
+    def takes_access? = false
+
     # The grid's cell type for this field type (app/javascript/grid/cells).
     def cell = name.demodulize.underscore
 
@@ -94,6 +97,10 @@ class Field::Type
   end
 
   def sort_sql = sql
+
+  # What rows are grouped by: the value (M6: a computed field keeps its
+  # errors in a group of their own, apart from the blanks).
+  def group_sql = sql
 
   # [sql fragment, *bound values] for a declared operator and its operand.
   def filter_sql(op, raw)

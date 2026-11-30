@@ -1,7 +1,11 @@
 # A table's fields: adding one, renaming it or editing its choices, and
 # deleting it, through Fields::Shape. Forms get a redirect to the table;
 # JSON gets the field, or 422 with the sentences. A field's controls load
-# on their own (edit), when its line in the table's field list is opened.
+# on their own (edit), when its line in the table's field list is opened;
+# as JSON, edit answers what the grid's menus need: the formula as written,
+# the fields that read this one and a link's partner, for the warning
+# before a delete. M6: a computed field's or a link's options change here
+# too, and the answer names any task working the table out again.
 class Pages::FieldsController < ApplicationController
   include PageAccess
 
@@ -10,8 +14,24 @@ class Pages::FieldsController < ApplicationController
   before_action :set_table
   before_action :set_field, only: %i[ edit update destroy ]
 
+  # What adding a link, lookup or rollup can name (Computed::Choices).
+  def new
+    respond_to do |format|
+      format.html { redirect_to page_path(@table, anchor: "fields") }
+      format.json { render json: Computed::Choices.new(@table, access).as_json }
+    end
+  end
+
   def edit
-    render layout: false
+    respond_to do |format|
+      format.html { render layout: false }
+      format.json do
+        partner = @field.link? ? @field.value_type.partner : nil
+        names = Computed::Sources.new(access)
+        render json: { field: Computed::Shown.new(access).field(@field), readers: shape.readers(@field), formula: (@field.value_type.display if @field.type == "formula"),
+          partner: partner && { name: (names.visible?(partner.table_id) ? partner.name : "its partner"), table: names.table_name(partner.table) } }
+      end
+    end
   end
 
   def create
@@ -23,6 +43,9 @@ class Pages::FieldsController < ApplicationController
     attributes = field_attributes or return
     result = shape.rename(@field, attributes[:name]) if attributes.key?(:name)
     result = shape.update_choices(@field, choices_from(attributes), shown: shown_from(attributes)) if (result.nil? || result.ok?) && choices_given?(attributes)
+    if (result.nil? || result.ok?) && attributes.key?(:options) && (@field.computed? || @field.link?)
+      result = shape.update_options(@field, options_from(attributes))
+    end
     respond result || Fields::Shape::Result.new(field: @field, problems: [], choice: nil), :ok
   end
 
@@ -66,7 +89,7 @@ class Pages::FieldsController < ApplicationController
         end
         format.json do
           if result.ok?
-            render json: { field: result.field }, status: status
+            render json: { field: Computed::Shown.new(access).field(result.field), tasks: result.tasks }, status: status
           else
             render json: { errors: result.problems }, status: :unprocessable_entity
           end

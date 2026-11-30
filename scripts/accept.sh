@@ -425,6 +425,87 @@ expect "$(request GET "/pages/$embed_page")" "200 " "the page with the embed ope
 grep -q "data-grid-table-value=\"$table_id\"" "$scratch/body.html" || fail "the page does not draw the embedded grid"
 echo "ok: the page draws the embedded grid of the table"
 
+# M6: links, lookups, rollups and formulas, as the owner. Customers and Jobs;
+# a job linked to a customer; the customer's phone looked up on Jobs; a
+# formula Total = {Price} * {Qty}; a rollup on Customers summing the jobs'
+# Total. Changing Qty changes the job's Total and the customer's rollup in
+# the same write. A formula that would loop is refused with a sentence.
+
+# new_table TITLE: adds a table with that title and prints its id.
+new_table() {
+  made="$(request POST /tables -H "X-CSRF-Token: $csrf")"
+  case "$made" in "302 $base/pages/"*) ;; *) fail "creating the table $1: got \"$made\"" ;; esac
+  made_id="${made##*/}"
+  [ "$(request PATCH "/pages/$made_id" -H "X-CSRF-Token: $csrf" -H "Accept: application/json" --data-urlencode "page[title]=$1")" = "204 " ] \
+    || fail "naming the table $1"
+  echo "$made_id"
+}
+
+# add_field TABLE JSON DESCRIPTION: adds a field through the grid's JSON and prints its key.
+add_field() {
+  expect "$(json POST "/pages/$1/fields" "{\"field\":$2}")" "201 " "$3" >&2
+  json_value field key
+}
+
+# cell TABLE TITLE KEY: a row's value, by the row's title, as the grid reads it (JSON).
+cell() {
+  request GET "/pages/$1/rows.json" >/dev/null
+  ruby -rjson -e 'row = JSON.parse(File.read(ARGV[0]))["rows"].find { _1["title"] == ARGV[1] } or abort("no row #{ARGV[1]}")
+    puts JSON.generate(row["values"][ARGV[2]])' "$scratch/body.html" "$2" "$3"
+}
+
+customers_id="$(new_table Customers)"
+jobs_id="$(new_table Jobs)"
+echo "ok: the owner adds Customers and Jobs"
+phone="$(add_field "$customers_id" '{"name":"Phone","type":"phone"}' "the owner adds a phone field to Customers")"
+job_price="$(add_field "$jobs_id" '{"name":"Price","type":"currency"}' "the owner adds Price to Jobs")"
+qty="$(add_field "$jobs_id" '{"name":"Qty","type":"number"}' "the owner adds Qty to Jobs")"
+customer="$(add_field "$jobs_id" "{\"name\":\"Customer\",\"type\":\"link\",\"options\":{\"table\":$customers_id,\"many\":false}}" \
+  "the owner adds a link from Jobs to Customers")"
+request GET "/pages/$customers_id/rows.json" >/dev/null
+partner="$(ruby -rjson -e 'f = JSON.parse(File.read(ARGV[0]))["fields"].find { _1["name"] == "Jobs" }; puts f && f["type"] == "link" ? f["key"] : ""' "$scratch/body.html")"
+[ -n "$partner" ] || fail "Customers has no Jobs link field, the partner of Jobs' Customer"
+echo "ok: Customers gets its partner link field, Jobs"
+customer_phone="$(add_field "$jobs_id" "{\"name\":\"Customer phone\",\"type\":\"lookup\",\"options\":{\"link\":\"$customer\",\"field\":\"$phone\"}}" \
+  "the owner adds a lookup of the customer's phone to Jobs")"
+total="$(add_field "$jobs_id" '{"name":"Total","type":"formula","options":{"formula":"{Price} * {Qty}"}}' \
+  "the owner adds the formula {Price} * {Qty} to Jobs")"
+billed="$(add_field "$customers_id" "{\"name\":\"Billed\",\"type\":\"rollup\",\"options\":{\"link\":\"$partner\",\"field\":\"$total\",\"function\":\"sum\"}}" \
+  "the owner adds a rollup on Customers summing the jobs' Total")"
+
+request GET "/pages/$customers_id/rows.json" >/dev/null
+customer_name="$(json_value fields 0 key)"
+expect "$(json POST "/pages/$customers_id/rows" "{\"values\":{\"$customer_name\":\"Acme Builders\",\"$phone\":\"555 0100\"}}")" \
+  "201 " "the owner adds the customer Acme Builders"
+acme_id="$(json_value row id)"
+request GET "/pages/$jobs_id/rows.json" >/dev/null
+job_name="$(json_value fields 0 key)"
+expect "$(json POST "/pages/$jobs_id/rows" "{\"values\":{\"$job_name\":\"Deck\",\"$job_price\":\"12.50\",\"$qty\":\"4\",\"$customer\":[$acme_id]}}")" \
+  "201 " "the owner adds the job Deck, linked to Acme Builders"
+deck_id="$(json_value row id)"
+
+expect "$(cell "$jobs_id" Deck "$customer")" "{\"rows\":[{\"id\":$acme_id,\"title\":\"Acme Builders\"}],\"hidden\":0,\"more\":0}" \
+  "the job shows its customer by title"
+expect "$(cell "$customers_id" "Acme Builders" "$partner")" "{\"rows\":[{\"id\":$deck_id,\"title\":\"Deck\"}],\"hidden\":0,\"more\":0}" \
+  "the customer shows the job: the link from the other side"
+expect "$(cell "$jobs_id" Deck "$customer_phone")" '["555 0100"]' "the lookup shows the customer's phone"
+expect "$(cell "$jobs_id" Deck "$total")" "50" "the formula reads 50"
+expect "$(cell "$customers_id" "Acme Builders" "$billed")" "50" "the rollup reads 50"
+
+expect "$(json PATCH "/pages/$deck_id/values" "{\"values\":{\"$qty\":\"6\"}}")" "200 " "the owner changes Qty to 6"
+expect "$(json_value row values "$total")" "75" "the write answers the job's new total"
+expect "$(cell "$jobs_id" Deck "$total")" "75" "the formula now reads 75"
+expect "$(cell "$customers_id" "Acme Builders" "$billed")" "75" "the customer's rollup now reads 75"
+
+loop_field="$(add_field "$jobs_id" '{"name":"Doubled","type":"formula","options":{"formula":"{Total} * 2"}}' "the owner adds Doubled = {Total} * 2")"
+[ -n "$loop_field" ] || fail "Doubled was not added"
+expect "$(json PATCH "/pages/$jobs_id/fields/${total#f}" '{"field":{"options":{"formula":"{Doubled} + 1"}}}')" "422 " \
+  "a formula that would loop is refused"
+expect "$(json_value errors 0)" \
+  "These formulas read each other in a loop: Total reads Doubled and Doubled reads Total. Change one of them to break the loop." \
+  "the refusal names both fields"
+expect "$(cell "$jobs_id" Deck "$total")" "75" "the refused formula changed nothing"
+
 stop_server
 
 echo "accept: PASS"

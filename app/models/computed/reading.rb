@@ -1,0 +1,110 @@
+# Reading links and computed values for one member (or public link), for a
+# block of rows at once. A value is shown only to a reader who may view
+# every table it is derived from (Computed::Sources); anyone else gets how
+# many values there are ({ "hidden" => n }), never a title or a value, and
+# when the table is in the trash and they could restore it, that sentence
+# ({ "trashed" => "Clients is in the trash" }). Rows in the trash drop out of
+# what a link shows. A cell shows at most SHOWN linked rows or looked-up
+# values, with how many more there are, so a block stays small.
+#
+# Titles are read in one query for the block; who may view each table is
+# asked once per table.
+class Computed::Reading
+  SHOWN = 20
+
+  attr_reader :sources
+
+  def initialize(table, fields, rows, access, sources: Computed::Sources.new(access))
+    @table = table
+    @fields = fields
+    @access = access
+    @sources = sources
+    @trashed = {}
+    @titles = titles(rows)
+    @pending = fields.any?(&:computed?) ? Rows::Recalculation.pending(table) : Set.new
+  end
+
+  # The JSON value of field in row, as this reader may see it.
+  def json(field, row)
+    type = field.value_type
+    value = type.read(row)
+    return type.json(value) unless field.link? || field.computed?
+    return hide(field, value) unless @sources.allowed?(field)
+
+    case field.type
+    when "link" then link(value)
+    when "lookup" then lookup(type, value)
+    else value
+    end
+  end
+
+  # Whether the row's computed values are still being worked out (a
+  # BulkTask has not reached it yet).
+  def recalculating?(row) = @pending.include?(row.id)
+
+  # A value as this reader may read it, as text (the row page, the public page).
+  def text(field, row)
+    value = json(field, row)
+    return value["trashed"] if value.is_a?(Hash) && value["trashed"]
+    return hidden_rows(value["hidden"], field.link? ? "row" : "value") if value.is_a?(Hash) && value["hidden"].to_i.positive?
+
+    case field.type
+    when "link" then link_text(value)
+    else field.value_type.format(field.value_type.read(row))
+    end
+  end
+
+  def link_text(value)
+    return "" unless value
+
+    shown = value["rows"].map { it["title"].presence || "Untitled" }
+    shown << "#{value["more"]} more" if value["more"].to_i.positive?
+    shown.join(", ")
+  end
+
+  def hidden_rows(count, noun = "row") = "#{ActionController::Base.helpers.pluralize(count, noun)} you cannot see"
+
+  private
+    def link(value)
+      ids = Array(value)
+      return nil if ids.empty?
+
+      shown = ids.first(SHOWN).filter_map { |id| (title = @titles[id]) && { "id" => id, "title" => title } }
+      return nil if shown.empty? && ids.size <= SHOWN
+
+      { "rows" => shown, "hidden" => 0, "more" => [ ids.size - SHOWN, 0 ].max }
+    end
+
+    def lookup(type, value)
+      return value if type.error?(value) || value.nil?
+
+      target = type.target_field&.value_type
+      list = Array(value)
+      items = list.first(SHOWN).map { target ? target.json(it) : it }
+      list.size > SHOWN ? items + [ { "more" => list.size - SHOWN } ] : items
+    end
+
+    # How many values there are, and when a table they come from is in the
+    # trash and this reader could restore it, that sentence instead.
+    def hide(field, value)
+      return nil if value.nil? || value == []
+
+      count = value.is_a?(Array) ? value.size : 1
+      trashed = trashed_sentence(field)
+      trashed ? { "hidden" => count, "trashed" => trashed } : { "hidden" => count }
+    end
+
+    def trashed_sentence(field)
+      @trashed.fetch(field.id) do
+        table = @sources.tables(field).lazy.filter_map { Page.find_by(id: it, kind: "table") }.find(&:in_trash?)
+        gone = table&.path&.find(&:trashed?)
+        @trashed[field.id] = gone && @access.allow?(:edit, gone, trashed: true) ? "#{table.name.presence || "Untitled"} is in the trash" : nil
+      end
+    end
+
+    def titles(rows)
+      links = @fields.select { it.link? && @sources.allowed?(it) }
+      ids = rows.flat_map { |row| links.flat_map { Array(row.values[it.key]).first(SHOWN) } }.uniq
+      ids.empty? ? {} : Page.rows.untrashed.where(id: ids).pluck(:id, :title).to_h
+    end
+end

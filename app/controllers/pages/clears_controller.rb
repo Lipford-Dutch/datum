@@ -10,11 +10,14 @@ class Pages::ClearsController < ApplicationController
   def create
     table = find_table(:edit, params[:page_id])
     ids = Rows::Clear.ids(Current.member, table.views.find(params[:view]), plain(params[:ranges]))
-    outcome = Rows::Clear.start(Current.member, table, ids, plain(params[:fields]))
+    keys = Array(plain(params[:fields])).map(&:to_s)
+    # M6: fields that cannot be cleared are refused by name, as a paste refuses a cell.
+    refused = Rows::Write.new(Current.member).clear_refusals(table, keys).map { |key, message| { field: key, message: message } }
+    outcome = Rows::Clear.start(Current.member, table, ids, keys - refused.map { it[:field] })
     if outcome.is_a?(BulkTask)
-      render json: { task: outcome, rows: ids.size }, status: :accepted
+      render json: { task: outcome, rows: ids.size, refused: refused }, status: :accepted
     else
-      render json: { cleared: outcome, rows: ids.size }
+      render json: { cleared: outcome, rows: ids.size, refused: refused }
     end
   rescue Rows::Query::Invalid => invalid
     render json: { errors: invalid.problems }, status: :unprocessable_entity

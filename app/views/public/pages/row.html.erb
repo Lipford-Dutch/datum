@@ -9,7 +9,9 @@
     <div class="row-value">
       <dt class="label muted"><%= field.name %></dt>
       <dd>
-        <% if value.nil? || value == [] %>
+        <% if field.link? || field.computed? %>
+          <span><%= shown_value(field, @page, table: @page.parent).presence || "Empty" %></span>
+        <% elsif value.nil? || value == [] %>
           <span class="muted">Empty</span>
         <% elsif field.type == "attachment" %>
           <% type.blobs(value).each do |blob| %>
