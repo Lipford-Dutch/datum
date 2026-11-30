@@ -14,10 +14,16 @@ class AcceptTimeLimitTest < ActiveSupport::TestCase
     out, err, status = Open3.capture3("bash", "-c", "#{FUNCTION}\nwith_limit 1 sh -c 'sleep #{marker} & exec sleep #{marker}'")
     took = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
 
-    assert_equal 124, status.exitstatus, out
+    assert_equal 124, status.exitstatus, "the limiter said: #{err}#{out}"
     assert_match(/ran past 1 seconds and was stopped\./, err)
     assert_operator took, :<, 20, "stopped at the limit, not when the command ended"
-    assert_empty `pgrep -f "sleep #{marker}"`.strip, "nothing it started is left running"
+    # Whatever it started is gone, or going (an orphan the system has not yet
+    # reaped): waited for, with a deadline, not looked at once.
+    # pgrep with no shell: a shell running it (dash) would itself hold the marker.
+    left = -> { IO.popen([ "pgrep", "-f", "sleep #{marker}" ], &:read).strip }
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
+    sleep 0.05 until left.call.empty? || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+    assert_empty left.call, "nothing it started is left running"
   end
 
   test "a command within its limit passes its own exit status through" do

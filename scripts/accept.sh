@@ -97,13 +97,15 @@ with_limit() {
     limit = Integer(ARGV.shift)
     pid = Process.spawn(*ARGV, pgroup: true)
     waiter = Process.detach(pid)
-    # The group is gone once no process is left in it (zombies included).
+    # The group is gone once no live process is left in it. macOS answers
+    # EPERM for a group whose only members are zombies; these are our own
+    # processes, so that too means nothing live is left.
     gone = lambda do |seconds|
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
       loop do
         begin
           Process.kill(0, -pid)
-        rescue Errno::ESRCH
+        rescue Errno::ESRCH, Errno::EPERM
           return true
         end
         return false if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
@@ -112,7 +114,7 @@ with_limit() {
     end
     stop = lambda do |signal|
       Process.kill(signal, -pid) rescue nil
-      Process.kill("KILL", -pid) rescue nil unless gone.call(10)
+      Process.kill("KILL", -pid) rescue nil unless gone.call(5)
       waiter.join(5)
       gone.call(5)
     end
