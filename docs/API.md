@@ -82,7 +82,6 @@ appear in the log.
   | 409 | A conflict: the row changed since it was read ([Conflicts](#conflicts)), or an Idempotency-Key still being answered |
   | 422 | Input of the wrong shape (a name the request does not take, text where a number goes, a list where an object goes), or a value or change refused |
   | 429 | Past the token's rate limit; `Retry-After` says how many seconds to wait |
-  | 501 | Search, until it is built |
   | 503 | The workspace is busy; `Retry-After: 1` |
 
   Bad input never answers 500 (`test/integration/api_fuzz_test.rb` sends
@@ -808,24 +807,38 @@ curl -s -X DELETE "$DATUM/api/v1/rows/$ROW" -H "Authorization: Bearer $TOKEN"
 
 ### GET /api/v1/search
 
-Searches page titles, bodies and row values the agent may see, for `q`. Not built yet: it answers 501 until import, export and search (M13) arrive.
+Searches the page titles, page bodies and row values the agent may see for
+the words in `q` (at most 500 characters): every word must match, the last
+as the start of a word, ignoring capitals and accents. It is the web's
+search (M13): what the agent may not see is neither listed nor counted.
+The list holds the pages and tables found, title matches first, then the
+rows, each with its table; `group` (`pages` or `rows`) lists one of them.
+`offset` and `limit` page through the list as everywhere, but `limit` is at
+most 50 (50 when not given). Each item's `snippet` is plain text around the
+first word found (`field` names the row value it came from), or null when
+only the title matched. A row's linked, looked-up, rolled-up and formula
+values are not searched.
 
 ```sh
 curl -s -G "$DATUM/api/v1/search" -H "Authorization: Bearer $TOKEN" --data-urlencode "q=roof"
 ```
 
-`501`
+`200`
 ```json
 {
-  "error": {
-    "status": 501,
-    "message": "Search is not available yet. It arrives with import and export (M13).",
-    "problems": [
-      {
-        "message": "Search is not available yet. It arrives with import and export (M13)."
-      }
-    ]
-  }
+  "data": [
+    {
+      "kind": "row",
+      "id": 21,
+      "title": "Roof",
+      "table": { "id": 20, "title": "Jobs" },
+      "field": null,
+      "snippet": null
+    }
+  ],
+  "total": 1,
+  "offset": 0,
+  "limit": 50
 }
 ```
 
@@ -859,7 +872,7 @@ the same sentences:
 | `create_row` | adds a row | `table_id`, `values` |
 | `update_row` | changes some values; with `version`, refused if the row changed since | `id`, `values`, `version` |
 | `add_comment` | a plain text comment on a page, table or row | `page_id`, `text` |
-| `search` | search (501 until M13) | `q`, `offset`, `limit` |
+| `search` | pages and rows the agent may see whose words match, pages first | `q`, `group`, `offset`, `limit` |
 
 `tools/list` gives each tool's input schema. A tool's answer is its
 endpoint's JSON, as text and as `structuredContent`; a refusal is a tool

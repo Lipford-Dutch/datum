@@ -42,7 +42,7 @@ class Search
   def find(text, group: nil, offset: 0, limit: PER_GROUP)
     text = "" unless text.is_a?(String)
     terms = Search::Terms.new(text)
-    offset = whole(offset, 0).clamp(0, MAXIMUM_OFFSET)
+    offset = [ whole(offset, 0), 0 ].max
     limit = whole(limit, PER_GROUP).clamp(1, MAXIMUM_LIMIT)
     groups = GROUPS.to_h do |name|
       [ name.to_sym, terms.blank? || (group.present? && group.to_s != name) ? empty : group_for(name, terms, offset, limit) ]
@@ -59,7 +59,7 @@ class Search
     def group_for(name, terms, offset, limit)
       scope = matching(name, terms)
       total = fts { scope.count }
-      return Group.new(items: [], total: total, offset: offset) if total.zero? || offset >= total
+      return Group.new(items: [], total: total, offset: offset) if total.zero? || offset >= total || offset > MAXIMUM_OFFSET
 
       ranked = scope.reorder(Arel.sql(Page.sanitize_sql([ <<~SQL.squish, terms.title_match ])))
         (pages.id IN (SELECT rowid FROM search_index WHERE search_index MATCH ?)) DESC,

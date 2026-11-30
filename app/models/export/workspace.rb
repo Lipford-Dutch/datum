@@ -22,7 +22,7 @@ class Export::Workspace
   NOTE = "This is your datum workspace as plain files: a way out, not a backup. It cannot be loaded back into datum as it is; use backup and restore for that.".freeze
 
   def initialize(member)
-    raise Access::Denied, "Only owners export the workspace" unless member&.owner?
+    raise Access::Denied, "Only owners export the workspace" unless member&.owner? && !member.agent?
 
     @member = member
     @access = Access.new(member)
@@ -72,7 +72,7 @@ class Export::Workspace
       end
       roots = pages.select { it.parent_id.nil? || !folders.key?(it.parent_id) }.sort_by { [ it.position, it.id ] }
       { datum_version: Datum::VERSION, exported_at: Time.current.utc.iso8601, note: NOTE,
-        members: Member.order(:id).map { { name: it.name, role: it.role, kind: it.kind, active: it.active? } },
+        members: Member.includes(:owner).order(:id).map { { name: it.label, role: it.role, kind: it.kind, active: it.active? } },
         tree: roots.map { node.(it) } }
     end
 

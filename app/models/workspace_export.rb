@@ -24,9 +24,10 @@ class WorkspaceExport < ApplicationRecord
 
   validates :state, inclusion: { in: STATES }
 
-  # Starts an export for an owner.
+  # Starts an export for an owner who is a person (an agent never exports
+  # the whole workspace, whatever its role).
   def self.start(member)
-    raise Access::Denied, "Only owners export the workspace" unless member&.owner?
+    raise Access::Denied, "Only owners export the workspace" unless member&.owner? && !member.agent?
 
     create!(member: member).tap { |export| WorkspaceExportJob.perform_later(export) }
   end

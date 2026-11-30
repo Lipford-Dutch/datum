@@ -46,7 +46,10 @@ module Mcp::Tools
       { "page_id" => ID, "text" => { "type" => "string", "minLength" => 1, "maxLength" => Api::Comments::MAXIMUM_TEXT } }, %w[page_id text],
       ->(member, args) { Api::Comments.new(member).create(args["page_id"], args.slice("text")) }),
     Tool.new("search", "Searches page titles, page bodies and row values you may see for the words given.",
-      { "q" => { "type" => "string", "minLength" => 1, "maxLength" => 500 } }.merge(PAGING), %w[q],
+      { "q" => { "type" => "string", "minLength" => 1, "maxLength" => 500 },
+        "group" => { "type" => "string", "enum" => %w[pages rows], "description" => "Only pages (and tables), or only rows. Default both, pages first." },
+        "offset" => PAGING["offset"],
+        "limit" => { "type" => "integer", "minimum" => 1, "maximum" => Search::MAXIMUM_LIMIT, "description" => "How many to return, 1 to #{Search::MAXIMUM_LIMIT}. Default #{Search::MAXIMUM_LIMIT}." } }, %w[q],
       ->(member, args) { Api::Search.new(member).call(args) })
   ].freeze
 

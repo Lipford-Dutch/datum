@@ -1692,8 +1692,21 @@ Rules that hold the design together:
   and Ctrl/Cmd+K focus the box, Enter opens `/search`, which pages each group
   ten at a time. On a phone (720px and under) the header has no room for it
   (a second line pushed the page down), so a Search link heads the sidebar
-  and opens `/search`. M11's `/api/v1/search` and the MCP `search` tool are to call
-  `Search#find` (whichever lands second wires them).
+  and opens `/search`. `GET /api/v1/search` and the MCP `search` tool
+  (`Api::Search`, `docs/API.md`) call `Search#find` for the agent: one list
+  in the API's shape, pages then rows, paged across both (`limit` at most
+  50), or one group with `group`.
+- **Agents and M13.** An agent searches through the API as its role and
+  shares allow; the web's import, export and search read a session, never a
+  token, so an agent reaches neither (a request with only a token is sent to
+  sign in). The workspace export is for owners who are people
+  (`WorkspaceExport.start` refuses an agent whatever its role); the
+  manifest names agents by their label and has no emails. An import's rows
+  go through the write path, so M11's webhooks get `row.created` for each,
+  queued with each chunk and sent by each webhook's one drain job: a
+  10,000-row import into a table two webhooks listen to queued 20,000
+  deliveries and two jobs, and took 6.5 s here against about 5 s with none
+  (`test/integration/import_webhooks_test.rb`).
 
 ### Formula language (v1)
 

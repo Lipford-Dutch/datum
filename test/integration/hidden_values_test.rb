@@ -196,7 +196,14 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
       "MCP list_rows" => -> { mcp.call("list_rows", { "table_id" => jobs.id }) },
       "MCP read_row" => -> { mcp.call("read_row", { "id" => deck.id }) },
       "MCP list_pages" => -> { mcp.call("list_pages", {}) },
-      "MCP update_row" => -> { mcp.call("update_row", { "id" => deck.id, "values" => { "Qty" => 6 } }) }
+      "MCP update_row" => -> { mcp.call("update_row", { "id" => deck.id, "values" => { "Qty" => 6 } }) },
+      # M13: search through the API and MCP.
+      "a search for a hidden value" => -> { api(:get, "/api/v1/search", token: token, params: { q: "acme" }) },
+      "a search for the hidden phone" => -> { api(:get, "/api/v1/search", token: token, params: { q: "0100", group: "rows" }) },
+      "a search for the hidden table" => -> { api(:get, "/api/v1/search", token: token, params: { q: "customer" }) },
+      "a search that finds the row" => -> { api(:get, "/api/v1/search", token: token, params: { q: "deck" }) },
+      "MCP search" => -> { mcp.call("search", { "q" => "acme" }) },
+      "MCP search for the row" => -> { mcp.call("search", { "q" => "deck" }) }
     }
     reached.each do |what, request|
       request.call

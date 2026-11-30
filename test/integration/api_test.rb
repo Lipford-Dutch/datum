@@ -277,9 +277,24 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_response :created
   end
 
-  test "search answers 501 until M13 builds it" do
+  test "search (M13) finds what the agent may see, pages then rows, paged in the list shape" do
+    Page.add(created_by: members(:owner), title: "Roof checklist")
+    private_page = Page.add(created_by: members(:owner), title: "Roof secrets")
+    Sharing.new(members(:owner), private_page).restrict
     body = api(:get, "/api/v1/search", token: @token, params: { q: "roof" })
-    assert_response :not_implemented
-    assert_match "Search is not available yet", body.dig("error", "message")
+    assert_response :success
+    assert_equal [ [ "page", "Roof checklist" ], [ "row", "Roof" ] ], body["data"].map { it.values_at("kind", "title") }
+    assert_equal [ 2, 0, 50 ], body.values_at("total", "offset", "limit"), "the restricted page is neither listed nor counted"
+    assert_equal({ "id" => @jobs.table.id, "title" => "Jobs" }, body["data"].second["table"])
+
+    second = api(:get, "/api/v1/search", token: @token, params: { q: "roof", offset: 1, limit: 1 })
+    assert_equal [ "Roof" ], second["data"].map { it["title"] }
+    rows = api(:get, "/api/v1/search", token: @token, params: { q: "roof", group: "rows" })
+    assert_equal [ [ "Roof" ], 1 ], [ rows["data"].map { it["title"] }, rows["total"] ]
+
+    api(:get, "/api/v1/search", token: @token, params: { q: "roof", group: "tables" })
+    assert_response :unprocessable_entity
+    api(:get, "/api/v1/search", token: @token, params: { q: "roof", limit: 51 })
+    assert_response :unprocessable_entity
   end
 end

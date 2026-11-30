@@ -22,7 +22,7 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     [ "GET", "/api/v1/rows/:id" ] => %w[extra],
     [ "PATCH", "/api/v1/rows/:id" ] => %w[values expected extra],
     [ "DELETE", "/api/v1/rows/:id" ] => %w[extra],
-    [ "GET", "/api/v1/search" ] => %w[q offset limit extra]
+    [ "GET", "/api/v1/search" ] => %w[q group offset limit extra]
   }.freeze
 
   setup do
