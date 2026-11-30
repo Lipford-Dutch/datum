@@ -19,6 +19,13 @@
 # from); otherwise the request is refused with a sentence that does not
 # name the other table. Asked without a reader (a view's own validation),
 # only the fields and operators are checked.
+#
+# A date range (within: { "field" => key, "end_field" => key or nil,
+# "from" => date or time, "to" => date or time }) keeps the rows a calendar
+# shows from from up to (not including) to: those whose date is before to and
+# whose date, or end date when it has one, is from or later. from and to are
+# cast by each field's own type, so a date-only field takes the date as
+# written and a field with a time compares instants.
 class Rows::Query
   # The problems with a request, as sentences.
   class Invalid < StandardError
@@ -41,13 +48,14 @@ class Rows::Query
   Result = Data.define(:rows, :total, :fields, :groups)
 
   # access: who is asking, when it is not a member (a public link).
-  def initialize(table, member:, access: Access.new(member), filters: [], sorts: [], group_by: nil, offset: 0, limit: 100)
+  def initialize(table, member:, access: Access.new(member), filters: [], sorts: [], group_by: nil, within: nil, offset: 0, limit: 100)
     @table = table
     @member = member
     @access = access
     @filters = filters
     @sorts = sorts
     @group_by = group_by
+    @within = within
     @offset = offset
     @limit = limit
   end
@@ -99,9 +107,11 @@ class Rows::Query
       offset, limit = paging(problems) if paged
       (filters, order, group), query_problems = compile(fields)
       problems += query_problems
-      raise Invalid, problems if problems.any?
+      range = range_condition(fields.index_by(&:key), problems)
+      raise Invalid, problems.uniq if problems.any?
 
       rows = filters.reduce(@table.live_rows) { |scope, condition| scope.where(*condition) }
+      rows = rows.where(*range) if range
       order = ((group ? grouped_order(*group) : []) + order.flatten + [ "pages.position ASC", "pages.id ASC" ]).join(", ")
       [ fields, rows, order, group, offset, limit ]
     end
@@ -153,6 +163,37 @@ class Rows::Query
       end
       list << { more: true, count: rows.count - start, start: start } if counts.size > MAXIMUM_GROUPS
       list
+    end
+
+    # [sql, *values] for the date range, or nil when there is none.
+    def range_condition(by_key, problems)
+      return if @within.nil?
+
+      given = @within.to_h.transform_keys(&:to_s)
+      start = date_field(given["field"], by_key, problems) or return
+      finish = date_field(given["end_field"], by_key, problems) if given["end_field"].present?
+      from, to = range_ends(start, given, problems)
+      end_from, = range_ends(finish, given, problems) if finish
+      return if problems.any?
+
+      later = finish ? "(#{start.value_type.sql} >= ? OR (#{finish.value_type.sql} IS NOT NULL AND #{finish.value_type.sql} >= ?))" : "#{start.value_type.sql} >= ?"
+      [ "#{start.value_type.sql} < ? AND #{later}", to, from, *([ end_from ] if finish) ]
+    end
+
+    def date_field(key, by_key, problems)
+      field = by_key[key.to_s]
+      problems << "A date range needs a date field of this table." unless field&.type == "date"
+      field if field&.type == "date"
+    end
+
+    # The range's from and to as field stores its values.
+    def range_ends(field, given, problems)
+      ends = given.values_at("from", "to").map { field.value_type.cast(it) }
+      problems << "A date range needs a from and a to." if ends.any?(&:nil?)
+      ends
+    rescue Field::Type::Invalid
+      problems << "A date range's from and to are dates, like 2026-11-29, or times, like 2026-11-29T14:02:00-05:00."
+      [ nil, nil ]
     end
 
     def paging(problems)

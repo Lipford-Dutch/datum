@@ -1,6 +1,6 @@
-# A saved way of showing one table: a layout (View::Layouts: grid and form;
-# board and calendar arrive in M7) with its own filters, sorts, grouping,
-# hidden fields, field order and widths. A form keeps its settings in
+# A saved way of showing one table: a layout (View::Layouts: grid, form,
+# board and calendar) with its own filters, sorts, grouping, hidden fields,
+# field order and widths. A form keeps its settings in
 # form_settings (View::Form) and, when its public link is on, the digest of
 # the link's token. Everyone sees a view the same way; changing
 # one goes through Views::Edit, which asks Access.
@@ -10,10 +10,20 @@
 # lists are cosmetic: keys the table does not have are dropped, not refused.
 # When a field is deleted or retyped, or a choice removed, fit_to_fields!
 # drops the parts that no longer fit, so every view stays valid.
+#
+# The layout is chosen when the view is created and never changes.
+#
+# A board (M7) groups its rows into columns by group_by, which must be a
+# single select field; hidden_columns and collapsed_columns name its columns
+# (choice ids, and NO_VALUE for the rows with none). A calendar places rows
+# by date_field and spans them to end_date_field when it has one; both are
+# date fields. Both show card_fields on each card or entry, after the title.
 class View < ApplicationRecord
   include ActionText::Attachable # an embedded view in a page body (Embeds)
 
   LAYOUTS = View::Layouts.names.freeze
+  NO_VALUE = "none" # the board's column of rows with no choice
+  CARD_FIELDS = 6 # at most, on a card or calendar entry
   DEFAULT_NAME = "All rows"
   NAME_MAXIMUM = 100
   WIDTHS = 60..800
@@ -28,6 +38,11 @@ class View < ApplicationRecord
   attribute :field_order, :json, default: -> { [] }
   attribute :field_widths, :json, default: -> { {} }
   attribute :form_settings, :json, default: -> { {} }
+  attribute :card_fields, :json, default: -> { [] }
+  attribute :hidden_columns, :json, default: -> { [] }
+  attribute :collapsed_columns, :json, default: -> { [] }
+
+  attr_readonly :layout
 
   normalizes :name, with: -> { it.to_s.squish }
 
@@ -36,13 +51,25 @@ class View < ApplicationRecord
   validates :frozen_fields, inclusion: { in: FROZEN, message: "must be a whole number from #{FROZEN.min} to #{FROZEN.max}" }
   validate :query_fits_table
   validate :form_fits
+  validate :layout_fits_fields
 
   before_validation :tidy_field_lists
 
   scope :ordered, -> { order(:position, :id) }
 
   # The settings a member can change, as the grid sends them.
-  SETTINGS = %w[name filters sorts group_by hidden_fields field_order field_widths frozen_fields].freeze
+  SETTINGS = %w[
+    name filters sorts group_by hidden_fields field_order field_widths frozen_fields
+    card_fields hidden_columns collapsed_columns date_field end_date_field
+  ].freeze
+
+  # Settings that add or take out one item of a list, so two members
+  # changing one list at once both keep their change: { op => list }.
+  LIST_CHANGES = {
+    "show_on_cards" => [ :card_fields, :add ], "hide_on_cards" => [ :card_fields, :remove ],
+    "hide_columns" => [ :hidden_columns, :add ], "show_columns" => [ :hidden_columns, :remove ],
+    "collapse_columns" => [ :collapsed_columns, :add ], "expand_columns" => [ :collapsed_columns, :remove ]
+  }.freeze
 
   # A form's settings, and the form that link opens if it is switched on.
   def form = View::Form.new(self)
@@ -60,8 +87,20 @@ class View < ApplicationRecord
 
   def as_json(*)
     { id: id, name: name, layout: layout, position: position, filters: filters, sorts: sorts, group_by: group_by,
-      hidden_fields: hidden_fields, field_order: field_order, field_widths: field_widths, frozen_fields: frozen_fields }
+      hidden_fields: hidden_fields, field_order: field_order, field_widths: field_widths, frozen_fields: frozen_fields,
+      card_fields: card_fields, hidden_columns: hidden_columns, collapsed_columns: collapsed_columns,
+      date_field: date_field, end_date_field: end_date_field }
   end
+
+  def board? = layout == "board"
+  def calendar? = layout == "calendar"
+
+  # The board's field (a single select), or nil while it has none.
+  def group_field = (table.fields.find { it.key == group_by["field"].to_s } if group_by.is_a?(Hash))
+
+  def start_field = (table.fields.find { it.key == date_field } if date_field)
+
+  def end_field = (table.fields.find { it.key == end_date_field } if end_date_field)
 
   # Takes settings from a member. Most replace what was there; but widths
   # merge (a width of null removes it), hide, show and move_field change one
@@ -95,6 +134,13 @@ class View < ApplicationRecord
     settings.delete("form")
     move = settings.delete("move_field")
     move_field(move["field"].to_s, before: move["before"].presence&.to_s) if move.is_a?(Hash)
+    LIST_CHANGES.each do |op, (list, how)|
+      next unless settings.key?(op)
+
+      items = Array(settings.delete(op)).map(&:to_s)
+      current = Array(public_send(list)).map(&:to_s)
+      public_send(:"#{list}=", how == :add ? (current + items).uniq : current - items)
+    end
     assign_attributes(settings.slice(*SETTINGS))
     self
   end
@@ -108,6 +154,9 @@ class View < ApplicationRecord
     self.filters = Array(filters).select { fits?(filters: [ it ]) }
     self.sorts = Array(sorts).select { fits?(sorts: [ it ]) }
     self.group_by = nil if group_by.present? && !fits?(group_by: group_by)
+    self.group_by = nil if board? && group_by.present? && group_field&.type != "single_select"
+    self.date_field = nil unless date_field_fits?(date_field)
+    self.end_date_field = nil unless date_field_fits?(end_date_field) && end_date_field != date_field
     tidy_field_lists
     save! if changed?
   end
@@ -169,6 +218,27 @@ class View < ApplicationRecord
       Rows::Query.new(table, member: nil, filters: filters, sorts: sorts, group_by: group_by).problems.each { errors.add(:base, it) }
     end
 
+    # A board's field is a single select, a calendar's are date fields; nil
+    # is allowed (a deleted field leaves the view asking for another).
+    def layout_fits_fields
+      return unless table&.table?
+
+      if board? && group_by.present? && (field = group_field) && field.type != "single_select"
+        errors.add(:base, "A board groups rows by a single select field, and #{field.name} is not one")
+      end
+      return unless calendar?
+
+      [ date_field, end_date_field ].compact.each do |key|
+        next if date_field_fits?(key)
+
+        name = table.fields.find { it.key == key }&.name
+        errors.add(:base, name ? "A calendar places rows by a date field, and #{name} is not one" : "This table has no field #{key.truncate(40).inspect}")
+      end
+      errors.add(:base, "The end date must be another field than the date") if end_date_field.present? && end_date_field == date_field
+    end
+
+    def date_field_fits?(key) = key.nil? || table.fields.any? { it.key == key && it.type == "date" }
+
     # Field lists keep only this table's keys, once each; the primary field is
     # never hidden (its cell opens the row). Widths are whole pixels in range.
     def tidy_field_lists
@@ -177,6 +247,20 @@ class View < ApplicationRecord
       self.hidden_fields = key_list(hidden_fields, keys) - [ primary ]
       self.field_order = key_list(field_order, keys)
       self.field_widths = field_widths.is_a?(Hash) ? field_widths.to_h { |key, width| [ key.to_s, width_of(width) ] }.slice(*keys).compact : {}
+      self.card_fields = (key_list(card_fields, keys) - [ primary ]).first(CARD_FIELDS)
+      self.date_field = date_field.presence&.to_s
+      self.end_date_field = end_date_field.presence&.to_s
+      columns = column_ids
+      self.hidden_columns = key_list(hidden_columns, columns)
+      self.collapsed_columns = key_list(collapsed_columns, columns)
+    end
+
+    # The board's columns: its field's choices and NO_VALUE.
+    def column_ids
+      return [] unless board? && table && group_by.is_a?(Hash)
+
+      field = group_field
+      field&.type == "single_select" ? field.value_type.choices.map { it["id"] } + [ NO_VALUE ] : []
     end
 
     def key_list(given, keys) = Array(given).map(&:to_s).uniq & keys

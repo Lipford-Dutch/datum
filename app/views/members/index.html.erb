@@ -40,3 +40,12 @@
     <p class="muted">No pending invites.</p>
   <% end %>
 </section>
+
+<section class="section" aria-labelledby="workspace-heading">
+  <h2 id="workspace-heading" class="section__title">Workspace</h2>
+  <%= form_with model: Workspace.current, url: workspace_path, method: :patch, class: "inline-form" do |form| %>
+    <%= form.label :week_start, "Weeks in calendars start on" %>
+    <%= form.select :week_start, Workspace::DAYS.each_with_index.to_a, {}, class: "input" %>
+    <%= form.submit "Save", class: "button", aria: { label: "Save the first day of the week" } %>
+  <% end %>
+</section>

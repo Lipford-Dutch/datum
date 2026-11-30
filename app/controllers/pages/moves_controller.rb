@@ -43,12 +43,14 @@ class Pages::MovesController < ApplicationController
 
   private
     # A row moves just before another row of its table (before_id; none means last).
+    # A refused move (its before row is in the trash) answers 422 with a sentence.
     def move_row
-      before = Page.rows.find_by(id: params[:before_id], parent_id: @page.parent_id) if params[:before_id].present?
-      Rows::Write.new(Current.member).move(@page, before: before)
+      given = params[:before_id]
+      before = Page.rows.find_by(id: given.to_s, parent_id: @page.parent_id) if (given.is_a?(String) || given.is_a?(Integer)) && given.present?
+      result = Rows::Write.new(Current.member).move(@page, before: before)
       respond_to do |format|
-        format.html { redirect_to @page, notice: "#{@page.name} is moved." }
-        format.json { head :no_content }
+        format.html { redirect_to @page, (result.ok? ? :notice : :alert) => (result.ok? ? "#{@page.name} is moved." : result.problems.to_sentence) }
+        format.json { result.ok? ? head(:no_content) : render(json: { errors: result.problems }, status: :unprocessable_entity) }
       end
     end
 

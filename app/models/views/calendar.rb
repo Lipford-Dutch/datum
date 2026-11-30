@@ -1,0 +1,43 @@
+# Reading a calendar: the rows whose date falls in a range (the days on
+# screen), spanning to their end date when the view has an end field, and
+# the rows with no date, which the calendar lists beside the month. Both go
+# through Rows::Query, so the view's filters apply and Access is asked for
+# the table; only the range's rows are read.
+class Views::Calendar
+  PAGE = 500 # rows in range per request; the calendar asks for the next page
+  UNDATED_PAGE = 50
+
+  attr_reader :view, :field
+
+  def initialize(view, member)
+    raise ArgumentError, "not a calendar" unless view.calendar?
+
+    @view = view
+    @member = member
+    @field = view.start_field
+  end
+
+  # Rows dated from from up to (not including) to, earliest first. With
+  # neither given, this month (in UTC).
+  def rows(from:, to:, offset: 0)
+    need_field!
+    from, to = Date.current.beginning_of_month.iso8601, Date.current.next_month.beginning_of_month.iso8601 if from.blank? && to.blank?
+    within = { "field" => field.key, "end_field" => view.end_field&.key, "from" => from, "to" => to }
+    query(filters: view.filters, within: within, offset: offset, limit: PAGE)
+  end
+
+  # Rows with no date, in the view's order.
+  def undated(offset: 0)
+    need_field!
+    query(filters: view.filters + [ { "field" => field.key, "op" => "is_empty" } ], sorts: view.sorts, offset: offset, limit: UNDATED_PAGE)
+  end
+
+  private
+    def need_field!
+      raise Rows::Query::Invalid, [ "This calendar has no date field to place rows by." ] unless field
+    end
+
+    def query(filters:, sorts: [ { "field" => field.key, "direction" => "asc" } ] + view.sorts.reject { it["field"].to_s == field.key }, within: nil, offset: 0, limit: PAGE)
+      Rows::Query.new(view.table, member: @member, filters: filters, sorts: sorts.first(Rows::Query::MAXIMUM_SORTS), within: within, offset: offset, limit: limit).result
+    end
+end

@@ -12,3 +12,5 @@ pin_all_from "app/javascript/grid", under: "grid"
 # direct upload code (from the activestorage gem) when a file is attached.
 pin "lexxy", to: "lexxy.min.js"
 pin "@rails/activestorage", to: "activestorage.esm.js"
+# Board and calendar views (M7): board_controller.js, calendar_controller.js and their modules.
+pin_all_from "app/javascript/layouts", under: "layouts"

@@ -1,0 +1,512 @@
+import { LayoutHost } from "layouts/host"
+import { LayoutToolbar } from "layouts/toolbar"
+import { startDrag } from "layouts/drag"
+import { get } from "grid/api"
+import { openPanel, closePopup, element } from "grid/menu"
+import {
+  addDays, daysBetween, dayKey, dayOf, fromKey, localISO, today, valueOn, timeOf, weekStartOf,
+  dayName, shortName, monthName, weekdayName
+} from "layouts/dates"
+
+const SHOWN = { month: 3, week: 12 } // entries in a day before "+3 more"
+const DAY_PAGE = 50 // rows a day's list shows at a time
+const NARROW = "(max-width: 600px)" // a phone: a list by day instead of the grid
+
+// A calendar: rows on the days of a month or a week by the view's date
+// field, spanning to its end date field when it has one. Only the rows in
+// the days on screen are read. The range is in the URL (?month=2026-11 or
+// ?week=2026-11-23). Weeks start on the workspace's day. Dragging an entry
+// to a day changes its date (and its end date by as many days), keeping
+// its time of day; dragging the end of a spanning entry changes the end
+// date. Rows with no date are listed beside it and drag onto a day. By
+// keyboard: arrows move between days, Enter opens a day's rows (each with a
+// Move to date control), or on an empty day adds a row there.
+export class Calendar extends LayoutHost {
+  constructor(root, options) {
+    super(root, options)
+    this.rows = []
+    this.undated = []
+    this.undatedTotal = 0
+    this.readRange()
+    this.toolbar = new LayoutToolbar(this.el.toolbar, this)
+    this.toolbar.render()
+    this.narrow = window.matchMedia(NARROW)
+    this.narrow.addEventListener("change", () => this.draw())
+    this.el.body.addEventListener("keydown", event => this.key(event))
+    this.el.body.addEventListener("dblclick", event => this.doubleClick(event))
+    this.load()
+  }
+
+  // --- The range ---
+
+  readRange() {
+    const params = new URLSearchParams(window.location.search)
+    const week = params.get("week"), month = params.get("month")
+    if (week && /^\d{4}-\d{2}-\d{2}$/.test(week)) {
+      this.mode = "week"
+      this.anchor = weekStartOf(week, this.weekStart)
+    } else {
+      this.mode = "month"
+      this.anchor = month && /^\d{4}-\d{2}$/.test(month) ? `${month}-01` : `${today().slice(0, 7)}-01`
+    }
+    this.focusDay ||= this.inRange(today()) ? today() : this.anchor
+  }
+
+  writeRange() {
+    const url = new URL(window.location.href)
+    url.searchParams.delete("month")
+    url.searchParams.delete("week")
+    url.searchParams.set(this.mode, this.mode === "month" ? this.anchor.slice(0, 7) : this.anchor)
+    window.history.replaceState(window.history.state, "", url)
+  }
+
+  // The days on screen, from the first week start to the last week's end.
+  get days() {
+    const first = this.mode === "month" ? weekStartOf(this.anchor, this.weekStart) : this.anchor
+    const last = this.mode === "month" ? addDays(weekStartOf(this.monthEnd, this.weekStart), 6) : addDays(this.anchor, 6)
+    return Array.from({ length: daysBetween(first, last) + 1 }, (_, k) => addDays(first, k))
+  }
+
+  get monthEnd() {
+    const end = fromKey(this.anchor)
+    end.setMonth(end.getMonth() + 1, 0)
+    return dayKey(end)
+  }
+
+  inRange(day) {
+    const days = this.days
+    return day >= days[0] && day <= days[days.length - 1]
+  }
+
+  go(step) {
+    if (this.mode === "month") {
+      const next = fromKey(this.anchor)
+      next.setMonth(next.getMonth() + step, 1)
+      this.anchor = dayKey(next)
+      this.focusDay = this.anchor
+    } else {
+      this.anchor = addDays(this.anchor, 7 * step)
+      this.focusDay = addDays(this.focusDay, 7 * step)
+    }
+    this.moved()
+  }
+
+  goToday() {
+    this.focusDay = today()
+    this.anchor = this.mode === "month" ? `${today().slice(0, 7)}-01` : weekStartOf(today(), this.weekStart)
+    this.moved()
+  }
+
+  setMode(mode) {
+    this.mode = mode
+    this.anchor = mode === "month" ? `${this.focusDay.slice(0, 7)}-01` : weekStartOf(this.focusDay, this.weekStart)
+    this.moved()
+  }
+
+  // To a day maybe outside the range: the range follows it.
+  goToDay(day) {
+    this.focusDay = day
+    if (this.inRange(day) && (this.mode === "week" || day.slice(0, 7) === this.anchor.slice(0, 7))) return this.focusOn(day)
+    this.anchor = this.mode === "month" ? `${day.slice(0, 7)}-01` : weekStartOf(day, this.weekStart)
+    this.moved()
+  }
+
+  moved() {
+    this.writeRange()
+    this.rows = []
+    this.draw()
+    this.load({ focus: true })
+  }
+
+  findRow(id) {
+    return this.rows.find(row => row.id === id) || this.undated.find(row => row.id === id)
+  }
+
+  // --- Reading ---
+
+  get startField() { return this.field(this.view.date_field) }
+  get endField() { return this.field(this.view.end_date_field) }
+
+  get calendarUrl() {
+    return `/pages/${this.tableId}/views/${this.view.id}/calendar.json`
+  }
+
+  // The rows in the days on screen, a page of 500 at a time, and the first
+  // rows with no date. A read that a write or a new range overtook is dropped.
+  async load({ focus = false } = {}) {
+    if (this.closed) return
+    if (!this.fields.length) await this.readFields()
+    const range = this.days
+    const from = localISO(fromKey(range[0])), to = localISO(fromKey(addDays(range[range.length - 1], 1)))
+    const query = new URLSearchParams({ from, to })
+    const token = this.readStarted()
+    const rows = []
+    let total = 0
+    do {
+      query.set("offset", rows.length)
+      const answer = await get(`${this.calendarUrl}?${query}`)
+      if (!this.readCurrent(token)) return
+      if (!answer.ok) {
+        if (answer.status === 404) return this.lost()
+        this.rows = []
+        this.draw()
+        return this.say(answer.errors.join(" "))
+      }
+      rows.push(...answer.data.rows)
+      total = answer.data.total
+      if (answer.data.rows.length === 0) break
+    } while (rows.length < total)
+    const undated = this.startField ? await get(`${this.calendarUrl}?undated=1&offset=0`) : null
+    if (!this.readCurrent(token)) return
+    this.rows = rows
+    if (undated?.ok) [ this.undated, this.undatedTotal ] = [ undated.data.rows, undated.data.total ]
+    this.readDone(token)
+    this.draw()
+    if (focus) this.focusOn(this.focusDay)
+  }
+
+  async readFields() {
+    const answer = await get(`/pages/${this.tableId}/views/${this.view.id}.json`)
+    if (!answer.ok) return
+    this.fields = answer.data.fields
+    this.view = answer.data.view
+    this.toolbar.render()
+  }
+
+  // The next rows with no date ("Show more").
+  async loadUndated() {
+    const known = new Set(this.undated.map(row => row.id))
+    const answer = await get(`${this.calendarUrl}?undated=1&offset=${this.undated.length}`)
+    if (!answer.ok) return
+    this.undated = [ ...this.undated, ...answer.data.rows.filter(row => !known.has(row.id)) ]
+    this.undatedTotal = answer.data.total
+    this.drawUndated()
+  }
+
+  clear() {
+    this.rows = []
+    this.undated = []
+    this.undatedTotal = 0
+    this.draw()
+  }
+
+  // { day => [{ row, starts, ends, spans }] } for the days on screen.
+  get byDay() {
+    const days = new Map(this.days.map(day => [ day, [] ]))
+    const start = this.startField, end = this.endField
+    this.rows.forEach(row => {
+      const first = dayOf(row.values[start.key])
+      if (!first) return
+      const finish = end && dayOf(row.values[end.key])
+      const last = finish && finish > first ? finish : first
+      for (let day = first, k = 0; day <= last && k < 1000; day = addDays(day, 1), k++) {
+        days.get(day)?.push({ row, starts: day === first, ends: day === last, spans: last !== first })
+      }
+    })
+    return days
+  }
+
+  // --- Drawing ---
+
+  draw() {
+    this.drawHead()
+    if (!this.startField) {
+      this.el.body.replaceChildren(element("p", { className: "muted", text: this.editable
+        ? "This calendar has no date field to place rows by. Choose one above (Choose a date field)."
+        : "This calendar has no date field yet." }))
+      this.el.undated.replaceChildren()
+      return
+    }
+    // Drawn again whole, then focus goes back to the day or entry that had it.
+    const had = this.el.body.contains(document.activeElement) ? document.activeElement : null
+    const day = had?.closest("[data-day]")?.dataset.day, entry = had?.dataset.row
+    this.narrow.matches ? this.drawList() : this.drawGrid()
+    this.drawUndated()
+    if (entry && day) this.el.body.querySelector(`[data-day="${day}"] [data-row="${entry}"]`)?.focus()
+    else if (day) this.focusOn(day)
+  }
+
+  drawHead() {
+    const days = this.days
+    this.el.title.textContent = this.mode === "month" ? monthName(this.anchor) : `${shortName(days[0])} – ${shortName(days[days.length - 1])}`
+    this.el.monthMode.setAttribute("aria-pressed", String(this.mode === "month"))
+    this.el.weekMode.setAttribute("aria-pressed", String(this.mode === "week"))
+    this.el.previous.setAttribute("aria-label", this.mode === "month" ? "Previous month" : "Previous week")
+    this.el.next.setAttribute("aria-label", this.mode === "month" ? "Next month" : "Next week")
+  }
+
+  drawGrid() {
+    const days = this.days, byDay = this.byDay
+    if (!this.inRange(this.focusDay)) this.focusDay = days[0]
+    const grid = element("div", { className: `calendar-grid calendar-grid--${this.mode}`, role: "grid", "aria-label": this.el.title.textContent,
+      "aria-readonly": this.editable ? null : "true", "aria-keyshortcuts": "ArrowUp ArrowDown ArrowLeft ArrowRight Home End PageUp PageDown Enter" })
+    grid.append(element("div", { className: "calendar-grid__row calendar-grid__row--head", role: "row" },
+      ...days.slice(0, 7).map(day => element("div", { className: "calendar-grid__weekday label muted", role: "columnheader", text: weekdayName(day) }))))
+    for (let week = 0; week < days.length; week += 7) {
+      grid.append(element("div", { className: "calendar-grid__row", role: "row" }, ...days.slice(week, week + 7).map(day => this.dayCell(day, byDay.get(day)))))
+    }
+    this.el.body.replaceChildren(grid)
+  }
+
+  dayCell(day, entries) {
+    const outside = this.mode === "month" && day.slice(0, 7) !== this.anchor.slice(0, 7)
+    const count = entries.length
+    const cell = element("div", {
+      className: `calendar-day${outside ? " calendar-day--outside" : ""}${day === today() ? " calendar-day--today" : ""}`,
+      role: "gridcell", tabindex: day === this.focusDay ? "0" : "-1", "data-day": day,
+      "aria-label": `${dayName(day)}, ${count === 1 ? "1 row" : `${count} rows`}`
+    })
+    cell.append(element("span", { className: "calendar-day__number label", "aria-hidden": "true", text: String(Number(day.slice(8))) }))
+    const shown = SHOWN[this.mode]
+    const visible = count > shown + 1 ? entries.slice(0, shown) : entries
+    visible.forEach(entry => cell.append(this.entryElement(entry, day)))
+    if (visible.length < count) {
+      cell.append(element("button", { type: "button", className: "button button--quiet calendar-day__more", tabindex: "-1", text: `+${count - visible.length} more`,
+        onclick: event => this.openDay(day, event.currentTarget) }))
+    }
+    cell.addEventListener("click", event => {
+      if (event.target === cell || event.target.classList.contains("calendar-day__number")) this.focusOn(day)
+    })
+    return cell
+  }
+
+  entryElement({ row, starts, ends, spans }, day) {
+    const time = starts ? timeOf(this.startField, row.values[this.startField.key]) : ""
+    const entry = element("button", {
+      type: "button", tabindex: "-1", "data-row": row.id, "data-entry-day": day,
+      className: `calendar-entry${spans ? " calendar-entry--spans" : ""}${spans && !starts ? " calendar-entry--continues" : ""}${spans && !ends ? " calendar-entry--goes-on" : ""}`
+    }, time ? element("span", { className: "calendar-entry__time", text: time }) : null, ...this.cardBody(row))
+    entry.addEventListener("click", () => this.openRow(row))
+    if (this.editable) {
+      entry.addEventListener("pointerdown", event => {
+        if (event.target.closest("[data-end]")) return
+        this.drag(event, entry, row, "start", day)
+      })
+      if (spans && ends) {
+        const handle = element("span", { className: "calendar-entry__end", "data-end": row.id, title: "Drag to change the end date", "aria-hidden": "true" })
+        handle.addEventListener("pointerdown", event => this.drag(event, entry, row, "end", day))
+        entry.append(handle)
+      }
+    }
+    return entry
+  }
+
+  // The phone's calendar: the days with rows, each a list.
+  drawList() {
+    const byDay = this.byDay
+    const days = this.days.filter(day => byDay.get(day).length && (this.mode === "week" || day.slice(0, 7) === this.anchor.slice(0, 7)))
+    const list = element("div", { className: "calendar-list" })
+    days.forEach(day => {
+      const heading = element("h3", { className: "calendar-list__day" },
+        element("button", { type: "button", className: "button button--quiet", "data-day": day, text: dayName(day), onclick: event => this.openDay(day, event.currentTarget) }))
+      const entries = element("ul", { className: "calendar-list__entries" },
+        ...byDay.get(day).map(entry => element("li", {}, this.entryElement(entry, day))))
+      entries.querySelectorAll("button").forEach(button => button.removeAttribute("tabindex"))
+      list.append(heading, entries)
+    })
+    if (days.length === 0) list.append(element("p", { className: "muted", text: this.mode === "month" ? "No rows this month." : "No rows this week." }))
+    this.el.body.replaceChildren(list)
+  }
+
+  drawUndated() {
+    const items = this.undated.map(row => {
+      const entry = element("button", { type: "button", className: "calendar-entry", "data-row": row.id }, ...this.cardBody(row))
+      entry.addEventListener("click", () => this.openRow(row))
+      const line = element("li", { className: "calendar-undated__item" }, entry)
+      if (this.editable) {
+        entry.addEventListener("pointerdown", event => this.drag(event, entry, row, "start", null))
+        line.append(element("button", { type: "button", className: "button button--quiet", text: "Set a date", "aria-label": `Set a date for ${row.title || "Untitled"}`,
+          onclick: event => this.openMoveTo(row, event.currentTarget) }))
+      }
+      return line
+    })
+    if (items.length === 0) items.push(element("li", { className: "muted label", text: "Every row has a date." }))
+    if (this.undated.length < this.undatedTotal) {
+      items.push(element("li", {}, element("button", { type: "button", className: "button button--quiet", text: `Show more (${this.undatedTotal - this.undated.length})`,
+        onclick: () => this.loadUndated() })))
+    }
+    this.el.undated.replaceChildren(...items)
+  }
+
+  // --- Days and keys ---
+
+  dayElement(day) {
+    return this.el.body.querySelector(`[role=gridcell][data-day="${day}"]`)
+  }
+
+  focusOn(day) {
+    this.focusDay = day
+    this.el.body.querySelectorAll("[role=gridcell][tabindex='0']").forEach(cell => cell.setAttribute("tabindex", "-1"))
+    const cell = this.dayElement(day)
+    if (!cell) return
+    cell.setAttribute("tabindex", "0")
+    cell.focus()
+  }
+
+  key(event) {
+    const cell = event.target.closest?.("[role=gridcell]")
+    if (!cell || event.target !== cell) return
+    const day = cell.dataset.day
+    const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
+    if (steps[event.key]) this.goToDay(addDays(day, steps[event.key]))
+    else if (event.key === "Home") this.goToDay(weekStartOf(day, this.weekStart))
+    else if (event.key === "End") this.goToDay(addDays(weekStartOf(day, this.weekStart), 6))
+    else if (event.key === "PageUp" || event.key === "PageDown") this.go(event.key === "PageUp" ? -1 : 1)
+    else if (event.key === "Enter" || event.key === " ") this.byDay.get(day)?.length ? this.openDay(day, cell) : this.addOn(day)
+    else return
+    event.preventDefault()
+  }
+
+  doubleClick(event) {
+    const cell = event.target.closest("[role=gridcell]")
+    if (cell && !event.target.closest("[data-row], button")) this.addOn(cell.dataset.day)
+  }
+
+  // A day's rows: each opens, and (for an editor) has a Move to date
+  // control; and adding a row on the day.
+  // A day's rows, DAY_PAGE at a time in a list that scrolls (more come as
+  // it scrolls to its end, or with Show more): each opens, and (for an
+  // editor) has a Move to date control; and adding a row on the day.
+  openDay(day, anchor) {
+    const entries = this.byDay.get(day) || []
+    openPanel({ anchor, returnTo: this.dayElement(day) || anchor, title: dayName(day), build: (body, popup) => {
+      const list = element("ul", { className: "popup__list calendar-day-list" })
+      const more = element("button", { type: "button", className: "button button--quiet calendar-day-list__more" })
+      const showMore = () => {
+        const shown = list.querySelectorAll("[data-row]").length
+        entries.slice(shown, shown + DAY_PAGE).forEach(({ row }) => list.insertBefore(this.dayLine(row, day, popup), more.parentElement))
+        const left = entries.length - shown - DAY_PAGE
+        if (left > 0) more.textContent = `Show more (${left})`
+        else more.parentElement.remove()
+      }
+      more.addEventListener("click", showMore)
+      list.addEventListener("scroll", () => {
+        if (more.isConnected && list.scrollTop + list.clientHeight >= list.scrollHeight - 40) showMore()
+      })
+      list.append(element("li", {}, more))
+      if (entries.length === 0) list.replaceChildren(element("li", { className: "muted", text: "No rows on this day." }))
+      else showMore()
+      body.append(list)
+      if (this.editable) {
+        body.append(element("button", { type: "button", className: "button", text: "Add a row on this day", onclick: () => {
+          popup.close({ refocus: false })
+          this.addOn(day)
+        } }))
+      }
+    } })
+  }
+
+  dayLine(row, day, popup) {
+    const open = element("button", { type: "button", className: "button button--quiet", text: row.title || "Untitled", onclick: () => {
+      popup.close({ refocus: false })
+      this.openRow(row)
+    } })
+    const line = element("li", { className: "popup__row", "data-row": row.id }, open)
+    if (this.editable) line.append(...this.moveToControls(row, day, popup))
+    return line
+  }
+
+  moveToControls(row, day, popup) {
+    const input = element("input", { type: "date", className: "input", "aria-label": `Move ${row.title || "Untitled"} to date` })
+    input.value = day || today()
+    const move = element("button", { type: "button", className: "button", text: "Move", "aria-label": `Move ${row.title || "Untitled"} to the date chosen`, onclick: () => {
+      if (!input.value) return
+      popup.close({ refocus: false })
+      this.moveRow(row, input.value, "start").then(() => this.focusOn(this.inRange(input.value) ? input.value : this.focusDay))
+    } })
+    return [ input, move ]
+  }
+
+  openMoveTo(row, anchor) {
+    openPanel({ anchor, title: `Set a date for ${row.title || "Untitled"}`, build: (body, popup) => {
+      body.append(element("div", { className: "popup__row" }, ...this.moveToControls(row, this.focusDay, popup)))
+    } })
+  }
+
+  // --- Moving ---
+
+  drag(event, entry, row, part, fromDay) {
+    startDrag(event, { host: this, item: entry, over: (x, y) => this.dropAt(x, y), drop: day => this.dropped(row, part, fromDay, day), done: () => this.markDrop(null) })
+  }
+
+  dropAt(x, y) {
+    const cell = document.elementFromPoint(x, y)?.closest("[data-day]")
+    const day = cell && this.el.body.contains(cell) ? cell.dataset.day : null
+    this.markDrop(cell)
+    return day
+  }
+
+  markDrop(cell) {
+    this.el.body.querySelectorAll(".calendar-day--drop").forEach(el => el.classList.remove("calendar-day--drop"))
+    cell?.classList.add("calendar-day--drop")
+  }
+
+  dropped(row, part, fromDay, day) {
+    if (part === "start" && fromDay === day) return this.release()
+    this.moveRow(row, day, part, fromDay)
+  }
+
+  // part "start": the row to day (dragged from fromDay, one of its days:
+  // as many days on), its end date by as many days (a row from the undated
+  // list keeps no end). part "end": the end date to day. At once on
+  // screen; then through the write path, and back with the server's
+  // sentence when refused.
+  async moveRow(row, day, part, fromDay = null) {
+    const start = this.startField, end = this.endField
+    const oldStart = row.values[start.key] ?? null
+    const oldEnd = end ? row.values[end.key] ?? null : null
+    const values = {}
+    if (part === "end") {
+      const first = dayOf(oldStart)
+      if (first && day < first) return this.say("The end date cannot be before the date.") || this.release()
+      values[end.key] = valueOn(end, oldEnd || oldStart, day)
+    } else {
+      const first = dayOf(oldStart)
+      const shift = first ? daysBetween(fromDay || first, day) : 0
+      values[start.key] = valueOn(start, oldStart, first ? addDays(first, shift) : day)
+      if (end && oldEnd && first) values[end.key] = valueOn(end, oldEnd, addDays(dayOf(oldEnd), shift))
+    }
+    const expected = Object.fromEntries(Object.keys(values).map(key => [ key, row.values[key] ?? null ]))
+    const before = { values: row.values, rows: this.rows, undated: this.undated, undatedTotal: this.undatedTotal }
+    row.values = { ...row.values, ...values }
+    if (!this.rows.includes(row)) this.rows = [ ...this.rows, row ]
+    if (this.undated.includes(row)) {
+      this.undated = this.undated.filter(other => other !== row)
+      this.undatedTotal -= 1
+    }
+    this.draw()
+
+    this.startWrite()
+    const answer = await this.writeValues(row.id, values, expected)
+    if (answer.ok) {
+      // The stored values (a time comes back in UTC); drawn again only if a day differs.
+      const days = values => JSON.stringify([ start, end ].filter(Boolean).map(field => dayOf(values[field.key])))
+      const shown = days(row.values)
+      row.values = { ...row.values, ...answer.data.row.values }
+      if (days(row.values) !== shown) this.draw()
+      this.say(part === "end" ? `${row.title || "Untitled"} now ends on ${dayName(day)}.` : `${row.title || "Untitled"} is moved to ${dayName(dayOf(row.values[start.key]))}.`)
+    } else {
+      Object.assign(this, { rows: before.rows, undated: before.undated, undatedTotal: before.undatedTotal })
+      row.values = before.values
+      this.draw()
+      this.say(`Not moved: ${answer.errors.join(" ")}`)
+    }
+    this.endWrite()
+  }
+
+  // A new row on day, opened beside the calendar to name it.
+  async addOn(day) {
+    if (!this.editable) return
+    closePopup()
+    this.startWrite()
+    const row = await this.addRow({ [this.startField.key]: valueOn(this.startField, null, day) })
+    if (row) {
+      this.rows = [ ...this.rows, row ]
+      this.draw()
+      this.focusDay = day
+      this.openRow(row)
+      this.returnFocus = null // closing the panel comes back to the new row
+    }
+    this.endWrite()
+  }
+}

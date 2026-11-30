@@ -1,0 +1,27 @@
+<%# A calendar view (calendar_controller.js, app/javascript/layouts): rows in the range on screen arrive as JSON; this is its frame. %>
+<%= tag.div class: "calendar", data: { controller: "calendar", calendar_table_value: table.id, calendar_view_value: view.to_json,
+      calendar_members_value: members.to_json, calendar_editable_value: editable, calendar_member_value: Current.member.id,
+      calendar_week_start_value: Workspace.current.week_start } do %>
+  <div class="grid-toolbar" data-calendar-target="toolbar"></div>
+  <div class="calendar-head">
+    <div class="calendar-head__nav">
+      <button type="button" class="button" data-action="calendar#previous" data-calendar-target="previous">Previous</button>
+      <button type="button" class="button" data-action="calendar#today">Today</button>
+      <button type="button" class="button" data-action="calendar#next" data-calendar-target="next">Next</button>
+    </div>
+    <h2 class="calendar-head__title" data-calendar-target="title" aria-live="polite"></h2>
+    <div class="calendar-head__modes" role="group" aria-label="Show">
+      <button type="button" class="button" data-action="calendar#showMonth" data-calendar-target="monthMode">Month</button>
+      <button type="button" class="button" data-action="calendar#showWeek" data-calendar-target="weekMode">Week</button>
+    </div>
+  </div>
+  <div class="layout-frame">
+    <div class="calendar-body" data-calendar-target="body" aria-label="Calendar of <%= table.name %>"></div>
+    <aside class="calendar-undated" aria-labelledby="calendar-undated-title">
+      <h3 id="calendar-undated-title" class="calendar-undated__title">No date</h3>
+      <ul class="calendar-undated__list" data-calendar-target="undated"></ul>
+    </aside>
+    <%= render "tables/row_panel", table: table, name: "calendar" %>
+  </div>
+  <p class="label grid-footer__status" data-calendar-target="status" role="status"></p>
+<% end %>

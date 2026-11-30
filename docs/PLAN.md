@@ -1121,6 +1121,118 @@ Rules that hold the design together:
   `docs/FORMULAS.md` (`Computed::Help`: the first sentence under each
   function's heading), the file the engine's docs test checks.
 
+### Boards and calendars (settled in M7)
+
+- **Two lines in `View::Layouts`**: `board` (`tables/board`) and `calendar`
+  (`tables/calendar`), with no embed partial, so an embedded board or
+  calendar is M8's link to open the view. A live embed would need the board
+  and calendar JSON to answer through a public page link, ids unique across
+  several embeds on a page, and no side panel; left for later. A view's
+  layout never changes (`attr_readonly`); a duplicate keeps it. The view tabs
+  offer "Add a view" (a grid), "Add a form", and "Add a board" and "Add a
+  calendar", each a small form that chooses its field first.
+- **A board** groups by `group_by`, which for a board must be a single
+  select field (refused with a sentence otherwise). A new board takes the
+  table's first single select; a table with none is offered to add one in
+  the same form (`new_field: { name, choices }`, added through
+  `Fields::Shape`). Columns are the field's choices in order, then
+  `View::NO_VALUE` ("No value"). Deleting or retyping the field drops
+  `group_by` (`fit_to_fields!`), so the board stays valid and asks for
+  another field. `hidden_columns` and `collapsed_columns` hold column ids;
+  `card_fields` the fields on cards (at most 6, never the primary field,
+  whose value is the card's title). New columns in `views` for these:
+  `card_fields`, `hidden_columns`, `collapsed_columns`, `date_field`,
+  `end_date_field`. Each list changes one item at a time
+  (`show_on_cards`/`hide_on_cards`, `hide_columns`/`show_columns`,
+  `collapse_columns`/`expand_columns`), as the grid's lists do.
+- **Reading a board** is `Views::Board` over `Rows::Query`: counts from the
+  query's grouping, and each column's cards with the view's filters plus one
+  for the column, 50 at a time (`GET /pages/:table/views/:view/board.json`;
+  `column=` and `offset=` for more). The first read sends at most 50 cards
+  per shown, open column: 150 for 10,000 rows in three columns.
+- **Moving a card** is one write through `Rows::Write`: to another column,
+  `PATCH /pages/:row/values` with `expected` (a card someone else moved first
+  answers 409) and, when the view has no sort, `before_id` (the card below it;
+  empty for last), which `Rows::Write#update_and_move` does in one
+  transaction, so a refused place leaves the value unsaved too. Within a
+  column, `PATCH /pages/:row/move`. A row in the trash cannot be moved
+  before (422 with a sentence). At the end of a fully loaded column the row
+  goes last in the table, which is last in the column. The card moves at once
+  and goes back, with the server's sentence, when refused. A dropped choice
+  deleted meanwhile says "That choice of Status was deleted." (a choice id is
+  never shown). Every parameter of the board, calendar and workspace
+  endpoints that is not text is refused with a sentence.
+- **A card just added** at the foot of a column whose rows are not all loaded
+  (or a sorted one) may belong further down than is loaded. It stays in view,
+  drawn at the column's foot below "Show more" with a note ("Just added. It
+  takes its place in this view's order when you move on."), until the member
+  moves on (adds or moves a card, changes the view) or its place is loaded.
+  In a column that is all loaded and has no sort its place is the foot, so
+  there is no note. Closing its panel brings focus back to its card.
+- **Reads and writes in order.** A read of the layout's rows that a write
+  overtakes (a move, an add) is dropped and made again after the write, so
+  an answer from before the write never draws over it. Menus, keys and drops
+  act on the columns as they are when they act, not as they were drawn.
+- **The board updates in place.** Each column's section and each card are
+  kept by id; a card is built again only when its row, column or note
+  changed, and children are put in order without taking out the ones already
+  in place. So a read after someone else's change (or the echo of the
+  member's own) keeps their focused card, an open menu's anchor and each
+  column's scroll. The calendar is drawn again whole (a month is at most 42
+  days) and puts focus back on the day or entry that had it.
+- **No back swipe.** While a board or calendar is on the page,
+  `overscroll-behavior-x: none` on the page keeps a sideways swipe from
+  becoming the browser's back gesture.
+- **A calendar** places rows by `date_field` and, with `end_date_field`,
+  spans them to it; both must be date fields. A new calendar takes the first
+  date field. `Rows::Query` takes a date range (`within:`): rows whose date is
+  before `to` and whose date, or end date, is `from` or later, so a row that
+  starts before the month and ends in it is read. `from` and `to` are cast by
+  each field's type: the browser sends its own midnights with their offset
+  (`2026-11-01T00:00:00-05:00`), which a date-only field reads as the date
+  and a field with a time as an instant. `GET …/calendar.json` (`from`, `to`,
+  500 rows a page; `undated=1` for rows with no date, 50 a page; no range
+  means this month in UTC). An end date before the date shows the row on its
+  date only.
+- **Time zones.** A member's time zone is the browser's. A date-only value is
+  a day and never shifts; a value with a time shows on the day and at the
+  time it is where the member is. Dragging keeps the time of day there (a
+  row dropped from the "No date" list onto a field with a time gets 9:00).
+  Dragging a spanning row by any of its days moves it and its end by the same
+  number of days; dragging its end moves the end only, never before its date.
+- **The week start** is the workspace's one setting so far (`Workspace`, one
+  row, `week_start` 0 Sunday to 6 Saturday), changed by owners on the members
+  page (`PATCH /workspace`).
+- **The range is in the URL**: `?month=2026-11` or `?week=2026-11-23` (the
+  week's first day), replaced as the member moves, so a link opens the same
+  days.
+- **Keys.** Board: every card is a tab stop; arrows move between cards and
+  columns, Enter opens the row beside the board, Shift+F10 or the card's
+  button opens its menu (Move to each other column, Move up, Move down).
+  Calendar: the days are an ARIA grid with one tab stop; arrows move by day
+  and week (crossing into the next month or week), Page Up and Down by
+  month, Enter opens the day's rows (each with a Move to date control and
+  "Add a row on this day"), and Enter or a double click on an empty day adds
+  a row there. A month day shows 3 entries before "+N more"; a week day 12.
+  A day's list is a panel at most 480px tall that scrolls, showing 50 rows
+  at a time (more as it scrolls to its end, or with Show more).
+- **Live.** Both listen on the table's stream and read their rows again on a
+  signal (a burst makes one read), keeping each column's loaded cards; while
+  the member drags, or a move is being saved, the read waits for the drop.
+  The member's own change coming back is already shown and reads nothing.
+- **Phone width.** The board snaps one column at a time; below 600px the
+  calendar is a list of the days with rows. M14 polishes both.
+- **Touch.** Drag is pointer events, not HTML drag and drop. With a mouse a
+  press becomes a drag after 5px of movement; with a finger, after a press
+  held still for 400 ms, so a plain swipe still scrolls the column or the
+  page (`touch-action: pan-x pan-y` on cards and entries). Once a touch drag
+  has started, a non-passive `touchmove` listener stops the page scrolling
+  and the long-press menu, and `overscroll-behavior` keeps a sideways swipe
+  from becoming the browser's back gesture. The "Move to" menu stays the
+  other way to move a card.
+- **Closing the row panel** swaps in a fresh, empty frame, so a row page
+  still loading lands in the detached one rather than on the page.
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -1241,7 +1353,8 @@ A sketch; each milestone settles its own tables.
 | `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id` (null only for a row sent through a public form), `body_version`, `trashed_at`. The body is Action Text; a row's attachment fields hold files attached to it; an embedded view is an attachment naming the view |
 | `fields` | A table's fields: `table_id`, `key` (the key in `vals`), `name`, `type`, `position`, `primary`, `options` (select choices, decimals, symbol, include time; later link target, formula text) |
 | `links` | One line per side of a link: field, from row, to row, position (M6). A row's vals mirror its lines |
-| `views` | A table's views: name, layout, position, filters, sorts, group_by, hidden_fields, field_order, field_widths, frozen_fields (M5); a form's `form_settings` (JSON) and `form_token_digest` (its public link, null when off) (M8) |
+| `views` | A table's views: name, layout, position, filters, sorts, group_by, hidden_fields, field_order, field_widths, frozen_fields (M5); a form's `form_settings` (JSON) and `form_token_digest` (its public link, null when off) (M8); card_fields, hidden_columns, collapsed_columns, date_field, end_date_field (M7) |
+| `workspaces` | The workspace's settings, one row: week_start (M7) |
 | `changes` | The change log: page, field key, old value, new value (JSON), member or form, time. On a table, field definitions |
 
 **Who made a change (M8).** A change is made by a member (`member_id`) or by
