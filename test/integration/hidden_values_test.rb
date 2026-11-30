@@ -35,7 +35,14 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
       "the formula editor" => -> { get page_formula_path(@shop.jobs, format: :json), params: { text: "{Lead}", catalog: 1 } },
       "a cell's write" => -> { patch page_values_path(deck, format: :json), params: { values: { @shop.key("Qty") => "5" } }, as: :json },
       "a paste" => -> { patch page_cells_path(@shop.jobs, format: :json), params: { rows: [ { id: deck.id, values: { @shop.key("Qty") => "6" } } ] }, as: :json },
-      "clearing" => -> { post page_clear_path(@shop.jobs, format: :json), params: { view: @shop.jobs.views.create!(name: "Plain").id, ranges: [ [ 0, 1 ] ], fields: [ @shop.key("Customer"), @lead.key ] }, as: :json }
+      "clearing" => -> { post page_clear_path(@shop.jobs, format: :json), params: { view: @shop.jobs.views.create!(name: "Plain").id, ranges: [ [ 0, 1 ] ], fields: [ @shop.key("Customer"), @lead.key ] }, as: :json },
+      # M13: search and export.
+      "a search for a hidden value" => -> { get search_path(q: "acme") },
+      "the header's search" => -> { get search_path(q: "0100", frame: 1) },
+      "a search for the hidden table" => -> { get search_path(q: "customer") },
+      "a search that finds the row" => -> { get search_path(q: "Deck") },
+      "the view as CSV" => -> { get page_view_export_path(@shop.jobs, @shop.jobs.default_view) },
+      "the filtered view as CSV" => -> { get page_view_export_path(@shop.jobs, @view) }
     }
     broadcasts = capture_broadcasts(Rows::Write.stream(@shop.jobs)) do
       reached.each do |what, request|

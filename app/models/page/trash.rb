@@ -99,6 +99,7 @@ module Page::Trash
         self.class.where(id: ids).in_order_of(:id, ids).each do |page|
           page.rich_text_body&.embeds&.each(&:purge)
           Fields::Unlink.new(page, by: by).call if page.table? # M6: links to it from other tables go too
+          Search::Index.remove(page.id) # M13
           page.destroy!
         end
       end
@@ -133,6 +134,7 @@ module Page::Trash
           Notification.where(page_id: slice).delete_all
           Comment.delete_for_pages(slice)
           Change.where(page_id: slice).delete_all
+          Search::Index.remove(slice) # M13
           self.class.where(id: slice).delete_all
         end
         ActiveStorage::Blob.where(id: blob_ids).find_each(&:purge)

@@ -1,0 +1,18 @@
+<%# What the header's search box shows as the member types: a few of each group, and a link to all. %>
+<turbo-frame id="search_results" target="_top">
+  <% if result.text.strip.present? %>
+    <div class="search-results" data-search-target="panel">
+      <% if result.empty? %>
+        <p class="search-results__empty" role="status">Nothing found for “<%= result.text.strip.truncate(60) %>”.</p>
+      <% else %>
+        <p class="visually-hidden" role="status"><%= pluralize(result.total, "result") %></p>
+        <% [ [ "Pages", result.pages ], [ "Rows", result.rows ] ].each do |label, group| %>
+          <% next if group.total.zero? %>
+          <h2 class="search-results__group label muted"><%= label %> (<%= group.total.to_fs(:delimited) %>)</h2>
+          <ul class="search-results__list"><%= render partial: "searches/item", collection: group.items, as: :item %></ul>
+        <% end %>
+        <%= link_to "See all #{pluralize(result.total.to_fs(:delimited), "result")}", search_path(q: result.text), class: "search-results__all", data: { search_target: "result" } %>
+      <% end %>
+    </div>
+  <% end %>
+</turbo-frame>

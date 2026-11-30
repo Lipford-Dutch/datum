@@ -30,11 +30,14 @@ class Fields::Shape
 
   attr_reader :member, :table
 
-  def initialize(member, table)
+  # import (M13): the Import making this table's fields; their changes
+  # carry its id, so the log shows the import as one event.
+  def initialize(member, table, import: nil)
     raise ArgumentError, "not a table" unless table&.table?
 
     @member = member
     @table = table
+    @import = import
     @access = Access.new(member)
   end
 
@@ -94,6 +97,7 @@ class Fields::Shape
       new = old.transform_values { |value| Array(value).select { kept.include?(it) }.then { field.type == "single_select" ? it.first : it.presence } }
       writer.replace_field(table, field, new, old: old)
       table.fit_views!
+      Search::Index.table(table) unless before == field.definition # M13: a renamed choice reads differently
       log(field, before, field.definition) unless before == field.definition
       done(field, tasks: before == field.definition ? [] : reread_by_readers(field))
     rescue Field::Type::Invalid => invalid
@@ -188,6 +192,7 @@ class Fields::Shape
       refuse_computed_retype!(field, type)
       before = field.definition
       source = field.value_type
+      searched = Search::Text.searched?(field) # M13: before the type changes
       target = retyped(field, type, options)
       old = values_of(field, Page.rows.where(parent_id: table.id))
       new = convert(field, target, old)
@@ -196,6 +201,7 @@ class Fields::Shape
       new = old.transform_values { nil } if target.system? && field.type != "autonumber"
       writer.replace_field(table, field, new, old: old, files: source.is_a?(Field::Types::Attachment))
       table.fit_views!
+      Search::Index.table(table) if searched || Search::Text.searched?(field) # M13
       log(field, before, field.definition)
       done(field, tasks: reread_by_readers(field))
     rescue Field::Type::Invalid => invalid
@@ -294,7 +300,7 @@ class Fields::Shape
     # The table's own log (or another's: a partner field's); its activity
     # panel hears of it (M10).
     def log(field, before, after, on: table)
-      Change.create!(page: on, field_key: field.key, old_value: before, new_value: after, member: member)
+      Change.create!(page: on, field_key: field.key, old_value: before, new_value: after, member: member, import_id: @import&.id)
       Activity::Signal.new(on).send_after_commit
     end
 end

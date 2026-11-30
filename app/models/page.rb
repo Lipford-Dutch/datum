@@ -23,6 +23,9 @@ class Page < ApplicationRecord
 
   normalizes :title, with: -> { it.strip }
 
+  # M13: a page's or table's title is searched; a row's goes through Rows::Write.
+  after_save -> { Search::Index.pages([ self ]) }, if: -> { !row? && saved_change_to_title? }
+
   validates :kind, inclusion: { in: KINDS }
   validates :created_by, presence: true, unless: :row?
   validates :title, length: { maximum: TITLE_MAXIMUM }

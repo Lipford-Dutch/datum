@@ -8,17 +8,20 @@
 # values, with how many more there are, so a block stays small.
 #
 # Titles are read in one query for the block; who may view each table is
-# asked once per table.
+# asked once per table. An export (M13) reads every linked title and value
+# (shown: ALL) and takes each value as text (export_text).
 class Computed::Reading
   SHOWN = 20
+  ALL = 1_000_000
 
   attr_reader :sources
 
-  def initialize(table, fields, rows, access, sources: Computed::Sources.new(access))
+  def initialize(table, fields, rows, access, sources: Computed::Sources.new(access), shown: SHOWN)
     @table = table
     @fields = fields
     @access = access
     @sources = sources
+    @shown = shown
     @trashed = {}
     @titles = titles(rows)
     @pending = fields.any?(&:computed?) ? Rows::Recalculation.pending(table) : Set.new
@@ -54,6 +57,19 @@ class Computed::Reading
     end
   end
 
+  # A value as an export writes it (M13): plain text by its type, as a copy
+  # from the grid reads (numbers in plain digits, dates as YYYY-MM-DD,
+  # choices and people by name), a link by its rows' titles, and for a value
+  # this reader may not see only how many there are.
+  def export_text(field, row)
+    value = json(field, row)
+    return value["trashed"] if value.is_a?(Hash) && value["trashed"]
+    return hidden_rows(value["hidden"], field.link? ? "row" : "value") if value.is_a?(Hash) && value["hidden"].to_i.positive?
+    return link_text(value) if field.link?
+
+    field.value_type.text(field.value_type.read(row))
+  end
+
   def link_text(value)
     return "" unless value
 
@@ -69,10 +85,10 @@ class Computed::Reading
       ids = Array(value)
       return nil if ids.empty?
 
-      shown = ids.first(SHOWN).filter_map { |id| (title = @titles[id]) && { "id" => id, "title" => title } }
-      return nil if shown.empty? && ids.size <= SHOWN
+      shown = ids.first(@shown).filter_map { |id| (title = @titles[id]) && { "id" => id, "title" => title } }
+      return nil if shown.empty? && ids.size <= @shown
 
-      { "rows" => shown, "hidden" => 0, "more" => [ ids.size - SHOWN, 0 ].max }
+      { "rows" => shown, "hidden" => 0, "more" => [ ids.size - @shown, 0 ].max }
     end
 
     def lookup(type, value)
@@ -80,8 +96,8 @@ class Computed::Reading
 
       target = type.target_field&.value_type
       list = Array(value)
-      items = list.first(SHOWN).map { target ? target.json(it) : it }
-      list.size > SHOWN ? items + [ { "more" => list.size - SHOWN } ] : items
+      items = list.first(@shown).map { target ? target.json(it) : it }
+      list.size > @shown ? items + [ { "more" => list.size - @shown } ] : items
     end
 
     # How many values there are, and when a table they come from is in the
@@ -104,7 +120,7 @@ class Computed::Reading
 
     def titles(rows)
       links = @fields.select { it.link? && @sources.allowed?(it) }
-      ids = rows.flat_map { |row| links.flat_map { Array(row.values[it.key]).first(SHOWN) } }.uniq
+      ids = rows.flat_map { |row| links.flat_map { Array(row.values[it.key]).first(@shown) } }.uniq
       ids.empty? ? {} : Page.rows.untrashed.where(id: ids).pluck(:id, :title).to_h
     end
 end

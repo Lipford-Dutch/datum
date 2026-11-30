@@ -79,6 +79,7 @@ Rails.application.routes.draw do
           # M7: a board's columns and cards, a calendar's rows in a range.
           resource :board, only: :show
           resource :calendar, only: :show
+          resource :export, only: :show, defaults: { format: :csv } # M13: the view as CSV
         end
       end
       resource :cells, only: :update
@@ -143,6 +144,19 @@ Rails.application.routes.draw do
   get "manifest.webmanifest" => "pwa#manifest", as: :pwa_manifest
   get "service-worker.js" => "pwa#service_worker", as: :pwa_service_worker
   get "offline" => "pwa#offline", as: :offline
+
+  # M13: importing a file into a new table, the whole workspace as files
+  # (owners; the download's token is ?token=), and search.
+  resources :imports, only: %i[ new create show update ] do
+    scope module: :imports do
+      resource :start, only: :create
+      resource :cancellation, only: :create
+      resource :report, only: :show
+    end
+  end
+  resources :exports, only: %i[ index create ]
+  get "exports/download" => "exports/downloads#show", as: :export_download
+  resource :search, only: :show
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.

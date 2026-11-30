@@ -6,8 +6,18 @@
 </div>
 
 <%= render "pages/title", page: @page, editable: @editable %>
+<% if @import %>
+  <p class="flash import-notice" role="status">
+    Rows are being imported from <%= @import.filename %>.
+    <%= link_to "See how far it has got", import_path(@import) if @import.member == Current.member %>
+  </p>
+<% end %>
 <%= render "tables/views", table: @page, views: @views, current: @view, editable: @editable %>
 <%= render View::Layouts.fetch(@view.layout).partial, table: @page, view: @view, members: @members, editable: @editable %>
+<%# M13: anyone who may view the table may export what they see of it; after the grid, so Tab still goes from the tabs into it. %>
+<% unless @view.form? %>
+  <p class="view-export"><%= link_to "Export this view to CSV", page_view_export_path(@page, @view), class: "button button--quiet", data: { turbo: false } %></p>
+<% end %>
 
 <%# Building a table (its fields, formulas and views) is a desktop job (M14): hidden on a phone, which says so. %>
 <% if @editable %>

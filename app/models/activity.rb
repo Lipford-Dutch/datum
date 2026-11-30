@@ -55,11 +55,14 @@ class Activity
       entries_from(after(scope, 1), 1)
     end
 
-    # Only rows and tables keep a change log.
+    # Only rows and tables keep a change log. An import's changes (M13) show
+    # as one entry, its first, which reads as the import (Activity::Sentences).
     def changes
       return [] if comments_only? || page.page?
 
-      scope = Change.where(page_id: page.id).includes(:member, :form).order(created_at: :desc, id: :desc)
+      firsts = Change.where(page_id: page.id).where.not(import_id: nil).group(:import_id).select("MIN(changes.id)")
+      scope = Change.where(page_id: page.id).where(import_id: nil).or(Change.where(id: firsts))
+        .includes(:member, :form).order(created_at: :desc, id: :desc)
       entries_from(after(scope, 0), 0)
     end
 

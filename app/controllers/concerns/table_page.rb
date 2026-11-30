@@ -14,6 +14,7 @@ module TablePage
       @fields = table.fields.to_a
       @editable = access.allow?(:edit, table)
       @activity_page = table # the table's own log, below the table (M10)
+      @import = Import.underway.find_by(table_id: table.id) # M13: rows still coming in
       @members = Member.includes(:owner).order(:name).map { { id: it.id, name: it.label, active: it.active? } }
       render "tables/show", status: status
     end

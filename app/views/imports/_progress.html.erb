@@ -1,0 +1,34 @@
+<%# Where an import has got; while it runs, it asks again every two seconds (poll). %>
+<turbo-frame id="import_progress" target="_top">
+  <div class="import-progress" <% if import.underway? %>data-controller="poll" data-poll-frame-value="import_progress" data-poll-url-value="<%= import_path(import, frame: "progress") %>"<% end %>>
+    <p class="import-progress__summary" role="status"><%= import.summary %></p>
+    <% if import.underway? %>
+      <progress class="import-progress__bar" max="<%= [ import.total, 1 ].max %>" value="<%= import.rows_done %>"
+                aria-label="Rows imported"><%= import.rows_done %> of <%= import.total %></progress>
+      <p class="hint">You can leave this page: the import goes on, and the table shows how far it has got.</p>
+      <% if import.state != "cancelling" %>
+        <%= button_to "Cancel the import", import_cancellation_path(import), class: "button button--danger",
+              form: { data: { turbo_confirm: "Cancel the import? The table and the rows imported so far are removed." } } %>
+      <% end %>
+    <% end %>
+    <div class="inline-form">
+      <% if import.state == "done" && import.table && !import.table.in_trash? %>
+        <%= link_to "Open #{import.table.name}", page_path(import.table), class: "button button--primary" %>
+      <% end %>
+      <% if import.refused_count.positive? %>
+        <%= link_to "Download the report (#{pluralize(import.refused_count, "value")})", import_report_path(import, format: :csv), class: "button" %>
+      <% end %>
+    </div>
+    <% if import.report.any? %>
+      <table class="import-report">
+        <caption class="label">Values not imported, left blank<% if import.refused_count > 20 %> (the first 20)<% end %></caption>
+        <thead><tr><th scope="col">Line</th><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Why</th></tr></thead>
+        <tbody>
+          <% import.report.first(20).each do |line, field, value, sentence| %>
+            <tr><td><%= line %></td><td><%= field %></td><td><%= value.to_s.truncate(80) %></td><td><%= sentence %></td></tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+  </div>
+</turbo-frame>

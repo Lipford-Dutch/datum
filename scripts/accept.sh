@@ -689,6 +689,66 @@ grep -q "You are offline" "$scratch/served" || fail "the offline page does not s
 grep -q 'csrf-token' "$scratch/served" && fail "the offline page carries a CSRF token"
 echo "ok: the offline page holds nothing of a member's"
 
+# M13: import, export and search. The owner imports a small CSV with one bad
+# cell and reads the table and the report; exports the table's view and
+# compares it with the expected text (a value starting with = or @ gets a ');
+# and finds a word in a page restricted to them, which the editor cannot.
+jar="$owner_jar"
+request GET / >/dev/null
+csrf="$(meta_token)"
+printf 'Name,Price,Note\nRoof,1200,=SUM(1+1)\nGate,lots,@all\nDeck,12.5,plain\n' >"$scratch/m13 jobs.csv"
+uploaded="$(request POST /imports -H "X-CSRF-Token: $csrf" -F "file=@$scratch/m13 jobs.csv;type=text/csv")"
+case "$uploaded" in "302 $base/imports/"*) echo "ok: the owner uploads a CSV and gets its preview" ;; *) fail "uploading the CSV: got \"$uploaded\"" ;; esac
+import_path="${uploaded#"302 $base"}"
+expect "$(request PATCH "$import_path" -H "X-CSRF-Token: $csrf" --data-urlencode "import[name]=Imported jobs" \
+  --data-urlencode "import[columns][1][type]=number")" "302 $base$import_path" "the owner names the table and makes Price a number"
+expect "$(request POST "$import_path/start" -H "X-CSRF-Token: $csrf")" "302 $base$import_path" "the owner starts the import"
+tries=0
+until request GET "$import_path?frame=progress" >/dev/null && grep -q "Imported 3 rows into Imported jobs" "$scratch/body.html"; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 120 ] || fail "the import did not finish: $(sed -n 's/.*role="status">\([^<]*\).*/\1/p' "$scratch/body.html")"
+  sleep 0.5
+done
+echo "ok: the import finishes in the background"
+imported_id="$(sed -n 's/.*href="\/pages\/\([0-9]*\)".*/\1/p' "$scratch/body.html" | head -n 1)"
+[ -n "$imported_id" ] || fail "the finished import does not link to its table"
+request GET "/pages/$imported_id/rows.json" >/dev/null
+expect "$(ruby -rjson -e 'body = JSON.parse(File.read(ARGV[0])); keys = body["fields"].map { _1["key"] }
+  puts body["rows"].map { |row| keys.map { row["values"][_1] }.join(":") }.join(" ")' "$scratch/body.html")" \
+  "Roof:1200:=SUM(1+1) Gate::@all Deck:12.5:plain" "the table holds the good values, the bad cell blank, the formula as text"
+request GET "$import_path/report.csv" >/dev/null
+expect "$(ruby -e 'print File.read(ARGV[0]).dump' "$scratch/body.html")" \
+  '"\uFEFFLine,Field,Value,Problem\n3,Price,lots,\"Price is not a number: write it like 1234.5 or 1,234.5.\"\n"' \
+  "the report lists the bad cell by line and field, with the sentence"
+request GET "/pages/$imported_id" >/dev/null
+export_path="$(sed -n "s/.*href=\"\(\/pages\/$imported_id\/views\/[0-9]*\/export\)\".*/\1/p" "$scratch/body.html" | head -n 1)"
+[ -n "$export_path" ] || fail "the table page offers no export"
+expect "$(request GET "$export_path")" "200 " "the owner exports the view"
+expect "$(ruby -e 'print File.read(ARGV[0]).dump' "$scratch/body.html")" \
+  '"\uFEFFName,Price,Note\nRoof,1200,'"'"'=SUM(1+1)\nGate,,'"'"'@all\nDeck,12.5,plain\n"' \
+  "the CSV matches the view, with = and @ neutralised"
+
+created="$(request POST /pages -H "X-CSRF-Token: $csrf")"
+vault_id="${created##*/}"
+expect "$(request PATCH "/pages/$vault_id" -H "X-CSRF-Token: $csrf" -H "Accept: application/json" \
+  --data-urlencode "page[title]=Vault notes")" "204 " "the owner adds a page, Vault notes"
+expect "$(request PATCH "/pages/$vault_id/body" -H "X-CSRF-Token: $csrf" -H "Accept: application/json" \
+  --data-urlencode "page[body]=<p>The quartzite samples are here.</p>" --data-urlencode "page[body_version]=0")" "200 " "and writes in it"
+expect "$(request PATCH "/pages/$vault_id/sharing" -H "X-CSRF-Token: $csrf" --data-urlencode "restricted=1")" \
+  "302 $base/pages/$vault_id/sharing" "the owner restricts it to themselves"
+expect "$(request GET /search -G --data-urlencode "q=quartz")" "200 " "the owner searches for quartz"
+grep -q "href=\"/pages/$vault_id\"" "$scratch/body.html" || fail "the owner's search does not find Vault notes"
+grep -q "<mark>quartzite</mark>" "$scratch/body.html" || fail "the owner's result has no snippet"
+echo "ok: the owner finds the restricted page, with a snippet"
+jar="$editor_jar"
+expect "$(request GET /search -G --data-urlencode "q=quartz")" "200 " "the editor searches for quartz"
+! grep -q "Vault notes\|quartzite\|/pages/$vault_id" "$scratch/body.html" || fail "the editor's search shows the restricted page"
+grep -q "Nothing found" "$scratch/body.html" || fail "the editor's search does not say nothing was found"
+expect "$(request GET /search -G --data-urlencode "q=quartz" --data-urlencode "frame=1")" "200 " "and in the header's box"
+! grep -q "Vault notes\|quartzite" "$scratch/body.html" || fail "the editor's header search shows the restricted page"
+echo "ok: the editor finds nothing"
+jar="$owner_jar"
+
 stop_server
 
 echo "accept: PASS"

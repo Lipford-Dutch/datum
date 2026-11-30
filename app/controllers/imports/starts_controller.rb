@@ -1,0 +1,13 @@
+# Starting an import: the table and its fields are made and the rows are
+# added in the background.
+class Imports::StartsController < ApplicationController
+  rescue_from ActiveRecord::RecordNotFound, Access::Denied, with: :render_not_found
+
+  def create
+    import = Import.find_by!(id: params[:import_id], member: Current.member)
+    import.start!
+    redirect_to import
+  rescue Import::Refused => refused
+    redirect_to import, alert: refused.message
+  end
+end

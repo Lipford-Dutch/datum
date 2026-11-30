@@ -1,0 +1,47 @@
+# Importing a file into a new table (M13): upload it (new, create), choose
+# on the preview what the table gets (show, update), then start it
+# (Imports::StartsController). An import is its member's own: anyone else
+# gets 404. Where the table goes is asked of Access when the file is uploaded
+# and again when the table is made (Import#start!). The rules live in Import;
+# this only passes the choices on.
+class ImportsController < ApplicationController
+  include PageAccess
+
+  require_role :editor, only: %i[ new create ]
+  skip_after_action :verify_access_checked, only: %i[ show update ] # the member's own import; no page is read
+  before_action :set_import, only: %i[ show update ]
+
+  def new
+    @parent = find_parent(:edit, params[:parent_id])
+  end
+
+  def create
+    @parent = find_parent(:edit, params[:parent_id])
+    import = Import.upload(Current.member, parent: @parent, file: params[:file])
+    redirect_to import
+  rescue Import::Refused => refused
+    @problem = refused.message
+    render :new, status: :unprocessable_entity
+  end
+
+  def show
+    if params[:frame] == "progress"
+      render partial: "imports/progress", locals: { import: @import }
+    else
+      @problems = @import.preview? ? @import.problems : []
+    end
+  end
+
+  def update
+    @problems = @import.change(plain(params[:import]) || {})
+    redirect_to @import
+  rescue Import::Refused => refused
+    @problems = [ refused.message ]
+    render :show, status: :unprocessable_entity
+  end
+
+  private
+    def set_import
+      @import = Import.find_by!(id: params[:id], member: Current.member)
+    end
+end

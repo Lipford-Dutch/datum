@@ -1,0 +1,48 @@
+/* Search (M13): the header's box and its results, and the results page. Tokens only. */
+.search-box { position: relative; flex: 0 1 320px; margin-left: var(--space-4); }
+.search-box__form { margin: 0; }
+.search-box__input { width: 100%; }
+.search-box__results:empty { display: none; }
+.search-results {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 20;
+  width: min(480px, 90vw);
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+}
+.search-results__empty { margin: 0; padding: var(--space-2); }
+.search-results__group { margin: var(--space-2) var(--space-2) var(--space-1); }
+.search-results__list { margin: 0; padding: 0; list-style: none; }
+.search-results__list--page { border-top: 1px solid var(--line); }
+.search-results__list--page .search-item { border-bottom: 1px solid var(--line); }
+.search-results__all { display: block; padding: var(--space-2); }
+.search-item { padding: var(--space-1) 0; }
+.search-item__link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  text-decoration: none;
+}
+.search-item__link:hover, .search-item__link:focus-visible { background: var(--selection); }
+.search-item__title { font-weight: 600; overflow-wrap: anywhere; }
+.search-item__snippet { margin: 0; padding: 0 var(--space-2); overflow-wrap: anywhere; }
+.search-item__snippet mark { background: var(--selection); color: var(--ink); }
+.search-item__field { font-weight: 600; }
+.search-page__form { margin-top: var(--space-4); }
+
+/* A phone: the header has no room, so search is a link at the top of the sidebar. */
+.sidebar-search { display: none; }
+@media (max-width: 720px) {
+  .search-box { display: none; }
+  .sidebar-search { display: flex; }
+}

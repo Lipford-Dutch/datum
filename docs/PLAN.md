@@ -1521,6 +1521,141 @@ Rules that hold the design together:
   well as tall) on every main screen, M11's agents and webhooks included,
   at 360×640, 640×360, 414×896 and 896×414.
 
+### Import, export and search (settled in M13)
+
+- **Importing a file** makes a new table (`Import`, `app/models/import.rb`):
+  "Import a file" in the sidebar and "Import a file inside" on a page,
+  for a member who may add a table there. `.csv`, `.tsv` and `.xlsx`, up to
+  10 MB and 10,000 rows (`Import::MAXIMUM_ROWS`) and 200 columns; more is
+  refused with a sentence before anything is made. `Import::Csv` finds the
+  encoding (UTF-8 with or without a mark, UTF-16 with a mark or with every
+  other byte zero, else Windows-1252) and the delimiter (comma, semicolon,
+  tab or bar, whichever splits the first rows most evenly). Quoted line
+  breaks, stray quotes, ragged rows (padded) and blank lines (left out,
+  keeping the others' line numbers) are taken in their stride.
+- **Excel** is read with xsv (`Import::Xlsx`): the first sheet's cell values
+  as the workbook stored them. No formula is worked out, no macro runs, no
+  external link is followed. An `.xlsx` is a zip: the sizes its entries
+  declare are added up first, and one expanding past 100 MB (or holding more
+  than 1,000 parts) is refused before a byte is inflated; rubyzip's
+  `validate_entry_sizes` stops an entry that inflates past what it declared.
+- **The preview** comes before anything is made: the first rows, a guessed
+  type per column with a control to change it, which of the first five rows
+  is the header (or none), the primary field, the table's name and columns to
+  skip. Choices are saved with "Save choices" (no script needed); "Create the
+  table" is disabled while `Import#problems` has a sentence. Guessing
+  (`Import::Guess`) is conservative: a type only when every value that is not
+  blank fits it. A leading zero (`02134`), more than 15 digits, a phone
+  number, two currency symbols, or one value that does not fit keeps a
+  column text. A date only when every value parses one way (`2026-03-04`, or
+  day and month with a four-digit year); when they all read either way
+  (`03/04/2026`) the preview asks month first or day first, and the import
+  will not start until it is answered. A select for a column of at most 12
+  different values each used twice on average; long text when a value has a
+  line break; a checkbox for yes/no/true/false.
+- **The rows** go in through `Rows::Write#create_rows` in a `BulkTask` of
+  kind `import` (`Import::Run`), 200 a chunk, partially: a value its field
+  refuses is left out (blank), and the cell goes in the report by line (its
+  row in the file) and field with the type's sentence and the value; the
+  row's other values are imported. The report shows on the import's page and
+  downloads as CSV (neutralised like any export). A chunk's rows and the
+  import's progress are saved in one transaction, so a chunk done before a
+  crash is skipped on the retry, never added twice; a chunk that raises is
+  written row by row, so one bad row is reported and the rest go in. The
+  page polls its progress every 2 s (`poll_controller.js`); the member may
+  leave, and the table page says rows are coming in.
+- **Formula-looking cells.** A cell starting with `=`, `+`, `-` or `@` is
+  stored as the text it is; datum never reads text as a formula (and a
+  number field refuses it as text).
+- **Whole or none.** Cancelling sets the import `cancelling`; its task does
+  nothing more and, at its end, deletes the table for good as datum itself
+  (`destroy_for_good(by: nil)`). A task that stops for good (5 failed
+  attempts, or the member may no longer edit the table) does the same
+  (`BulkTask` kinds may now answer `finish` and `self.after_stop`). The
+  message says which: "You cancelled the import. The table was removed, so
+  nothing was imported." While it runs the table is in the tree like any
+  other; that is the accepted trade for not hiding a table from Access.
+- **One event in the log.** Every change an import makes, the table's field
+  definitions and every row value, carries `changes.import_id`
+  (`Rows::Write.new(member, import:)`, `Fields::Shape.new(member, table,
+  import:)`), so the values are still all logged; the activity panel shows
+  one entry per import per page, its first change, which reads "Sam imported
+  9,998 rows from jobs.csv" on the table and "Sam imported this row from
+  jobs.csv" on a row (`Activity`, `Activity::Sentences`). M11's webhooks and
+  M12's rules can tell an import's writes by `Rows::Write#import` in
+  `after_write`, to send `row.created` per row rate limited and run rules in
+  batches; neither had landed when M13 did.
+- **A view to CSV** (`GET /pages/:table/views/:view/export`, "Export this
+  view to CSV" below the view, for anyone who may view the table;
+  `Export::View`): the view's rows in its order with its filters and
+  grouping (`Rows::Query#ids`, so the member's access and the M6 rule
+  apply: a view filtered by a field they may not use answers 422 with that
+  sentence), its visible fields in its order, each value as text by its type
+  (`Computed::Reading#export_text`: numbers in plain digits, currency
+  without its symbol, dates as `YYYY-MM-DD`, choices and people by name, a
+  link by all its rows' titles, a value from a table the member may not
+  view as a count). UTF-8 with a byte order mark so Excel reads it right;
+  streamed 500 rows at a time from an `Enumerator` body, so 10,000 rows never
+  sit in memory. **A value that begins with `=`, `+`, `-`, `@`, a tab or a
+  carriage return gets a single quote in front** (`Export::Csv.safe`), so
+  opening the file in a spreadsheet cannot run it; a plain number such as
+  `-12.5` is left alone, since it cannot be a formula and must stay a number.
+  The same goes for the import report and the workspace export.
+- **The whole workspace as files** (owners: "Export" in the header,
+  `WorkspaceExport`, `Export::Workspace`), made by `WorkspaceExportJob`: a
+  zip with every live page as `page.html` and `page.md` with the files its
+  body holds in `files/` beside them; every table as `rows.csv` (a row id
+  first, every field) and `table.json` (fields, views, links by row id,
+  formulas in canonical and display form), its notes, its rows' attachments
+  and row bodies; and `manifest.json` with the datum version, the tree and
+  the members by name, role, kind and whether active (no emails, digests,
+  tokens or secrets). Markdown is written by `Export::Markdown` for the few
+  elements a body holds. The download link (`/exports/download?token=`,
+  masked in the log, only its digest kept) is shown once when the export is
+  asked for, waits (not used up) until the file is ready, works once for a
+  signed-in owner, expires after 24 hours, and the file is removed after it
+  is sent; older unusable exports give up their files when a new one starts.
+  **It is a way out, not a backup**: it cannot be loaded back, and the page
+  says so and points to backup and restore (M15).
+- **Search** is one object with one call, `Search.new(member).find(text,
+  group:, offset:, limit:)`, answering the pages and the rows (each with its
+  table) whose words match, with each group's total. The index is a
+  contentless FTS5 table (`search_index`: `title`, `body`, `unicode61
+  remove_diacritics 2`, prefixes of 2 and 3 indexed, `contentless_delete`),
+  one entry per page keyed by its id, holding no copy of the text:
+  `Search::Index` writes it in the same transaction as the change (a row's
+  create, update, clear and a field's values removed in `Rows::Write`; a
+  retype or a choice renamed in `Fields::Shape`; a page's title in its own
+  save; the body save; deleting for good). A row's entry is its title, its
+  text-like fields (text, long text, email, URL, phone, selects) and its
+  body; never a link, lookup, rollup or formula, so whoever may view the
+  table may see all of it (the M6 rule holds without a check per field). A
+  body is indexed without its attachments, so a mention or an embedded view
+  never puts a member's or another table's name in it. `bin/rails
+  search:rebuild` builds it again. Trash stays in the index and is left out
+  by the query.
+- **What a member may see is in the query, before paging**: a page or table
+  in `Access#visible`, a row untrashed with its table there, so totals and
+  "more" count only what they may see and nothing hidden is counted, named
+  or hinted at. Snippets are built in Ruby from the page itself
+  (`Search::Snippet`), the first row value or the body around a word found.
+  The text reaches FTS5 only as quoted words (`Search::Terms`: letters and
+  digits, at most 10 words of 64 characters, the last a prefix unless it is
+  one letter), so a quote, `*`, `NEAR`, `AND`, `OR`, `:` or a column filter
+  is a word, never syntax. Every word must match. Ranked: title matches
+  first, then `bm25` with titles weighted 10 to 1, then id. At 100,000 rows
+  over ten tables, as an editor who cannot see one, a search answers in
+  about 100 ms here (`test/integration/search_scale_test.rb`).
+- **The search box** is in the header for every member (`searches/_box`,
+  `search_controller.js`): typing asks `GET /search?q=&frame=1` after 200 ms
+  for five of each group in a Turbo Frame; the arrow keys move from the box
+  through the results, Escape closes them, `/` (when not typing elsewhere)
+  and Ctrl/Cmd+K focus the box, Enter opens `/search`, which pages each group
+  ten at a time. On a phone (720px and under) the header has no room for it
+  (a second line pushed the page down), so a Search link heads the sidebar
+  and opens `/search`. M11's `/api/v1/search` and the MCP `search` tool are to call
+  `Search#find` (whichever lands second wires them).
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -1602,7 +1737,8 @@ Give a reason here before adding a gem.
 |---|---|
 | Lexxy | The page editor (`RESEARCH.md` §1) |
 | bcrypt | `has_secure_password` hashes member passwords with it; the Rails authentication generator turns it on (M1) |
-| A spreadsheet reader for Excel import, chosen in M13 | Parsing `.xlsx` by hand is not worth it; must be MIT and pure Ruby |
+| xsv | Reads `.xlsx` for import (M13): small (a dozen files), pure Ruby with its own SAX parser, MIT, and reads only cell values (no formulas worked out, no macros). Its one dependency, rubyzip (already in the bundle for Selenium), also writes the workspace export's zip. roo, creek and rubyXL were larger and pull in Nokogiri parsing of whole sheets |
+| csv | Ruby's own CSV library, a bundled gem rather than a default one since Ruby 3.4, so it must be named: import, export and the import report (M13) |
 
 M11 added no gem: the MCP server is hand-written (see "Agents, the API,
 webhooks and MCP"), and webhooks use Ruby's own `net/http`.
@@ -1653,7 +1789,9 @@ A sketch; each milestone settles its own tables.
 a public form (`form_id`, the form view), never neither: `member_id` may be
 null and a check constraint (`changes_have_an_actor`) requires one of the
 two. `form_id` has no foreign key: a form can be deleted and its rows'
-history stays, read as "Public form: a deleted form". A row sent through a
+history stays, read as "Public form: a deleted form". M13: `import_id` marks
+the changes an import made (no foreign key; imports are kept), so the panel
+shows the import as one entry. A row sent through a
 public form has no creator (`pages.created_by_id` null, allowed only for
 rows: the model requires it for pages and tables). Nothing may assume a
 change has a member: who made it is named only by
@@ -1661,6 +1799,9 @@ change has a member: who made it is named only by
 live signal has `by: null`, and notifications from it have no actor. A
 member's form is logged as that member. M12's rules can add their own actor
 column the same way.
+| `imports` | M13: a file being imported: member, parent, the table made (no foreign key: a cancelled import removes it), its BulkTask, file name and format, state, the preview's choices (`settings` JSON), the first rows (`preview`), progress (`total`, `rows_done`, `imported`), the report (`report`, `refused_count`), `message`. The file is an Active Storage attachment, purged once done |
+| `workspace_exports` | M13: an owner's export of the whole workspace: state, the one-time link (`token_digest`, `expires_at`, `used_at`, `revoked_at`), the zip as an attachment |
+| `search_index` | M13: a contentless FTS5 virtual table, one entry per page keyed by its id: `title`, `body`. Holds no text, only the index |
 | `comments` | Comments on a page: member, rich text body (mentions are attachments naming members), `edited_at`, `deleted_at` |
 | `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; removed after 90 days |
 | `shares` | A page shared with a member at a level, or a public link (token digest, `revoked_at`); `pages.restricted` says which pages the member shares decide |
@@ -1684,7 +1825,7 @@ POST   /api/v1/tables/:id/fields   PATCH /api/v1/fields/:id   DELETE /api/v1/fie
 GET    /api/v1/tables/:id/rows          ?view= &filter= &sort= &offset= &limit=
 POST   /api/v1/tables/:id/rows          one row, or up to 100, all or none
 GET    /api/v1/rows/:id   PATCH /api/v1/rows/:id   DELETE /api/v1/rows/:id
-GET    /api/v1/search?q=                501 until M13
+GET    /api/v1/search?q=                Search#find (M13): pages and rows, filtered through Access, paged
 POST   /mcp                             MCP over streamable HTTP
 GET    /up
 ```

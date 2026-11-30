@@ -1,0 +1,26 @@
+<% content_for :title, "Export the workspace · datum" %>
+
+<h1 class="page-title">Export the workspace</h1>
+<p>
+  Every page as HTML and Markdown with its files, every table as CSV with a JSON file of its fields,
+  views, links and formulas, and a manifest of the tree and the members (names and roles only).
+  It is a way out of datum, not a backup: it cannot be loaded back as it is. Use backup and restore for that.
+</p>
+<p class="muted">Values that start with =, +, -, @ or a tab get a ' in front in every CSV, so a spreadsheet does not run them as formulas.</p>
+
+<%= render "shared/copy_link" %>
+<%= button_to "Export the workspace", exports_path, class: "button button--primary" %>
+
+<% if @exports.any? %>
+  <h2 class="section__title section">Your recent exports</h2>
+  <ul class="list">
+    <% @exports.each do |export| %>
+      <li class="list__item">
+        <span class="list__main"><%= export.created_at.utc.strftime("%Y-%m-%d %H:%M") %> UTC</span>
+        <span class="muted">
+          <%= { "queued" => "Waiting to start", "running" => "Being made", "done" => (export.used_at ? "Downloaded" : export.usable? ? "Ready to download" : "Expired"), "failed" => export.message }.fetch(export.state) %>
+        </span>
+      </li>
+    <% end %>
+  </ul>
+<% end %>
