@@ -2005,7 +2005,11 @@ Rules that hold the design together:
   on standard output** (`bin/datum backup -`, read back by `bin/datum
   restore -` from standard input), which the host's own shell writes under
   `umask 077`: the file belongs to whoever ran the command, alone, whatever
-  their uid and whatever user datum runs as in the container (decided in
+  their uid and whatever user datum runs as in the container. The archive
+  is written and read with RubyGems' own tar code (`Gem::Package`), never a
+  tar program, so it is the same on every platform and carries no extended
+  attributes (macOS's tar adds ones it then cannot restore); restore keeps
+  standard input in a file first, as that reader needs to seek (decided in
   M15's review: a bind-mounted folder written by the container's uid 1000
   left a host user with another uid a backup they could not read, copy or
   delete). The guide uses no bind mount at all. Backups are named by date

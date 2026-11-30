@@ -98,25 +98,29 @@ class BackupRestoreTest < ActiveSupport::TestCase
     SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
     SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("INSERT INTO rows VALUES ('kept')")
     @data.join("secret_key_base").write("s3cret")
+    @data.join("files/ab/cd").mkpath
+    @data.join("files/ab/cd/abcd1234").write("a stored file")
     out, err = StringIO.new("".b), StringIO.new
     assert_equal 0, Datum::Backup.new([ "-" ], data: @data, stdout: out, stderr: err).run, err.string
-    assert_match(/\ABacked up 1 databases and 0 files\.\n\z/, err.string, "what it says goes to standard error, not into the archive")
+    assert_match(/\ABacked up 1 databases and 1 files\.\n\z/, err.string, "what it says goes to standard error, not into the archive")
     archive = @scratch.join("backup.tar")
     archive.binwrite(out.string)
-    listing, = Open3.capture2("tar", "-tvf", archive.to_s)
-    assert_match(/^-rw------- .* \.\/secret_key_base$/, listing)
-    assert_match(/^drwx------ .* \.\/$/, listing)
+    listing, = Open3.capture2("tar", "-tvf", archive.to_s) # the system's tar reads it
+    entries = listing.lines.to_h { [ it.split.last.delete_suffix("/"), it[0, 10] ] }
+    assert_equal({ "files" => "drwx------", "files/ab" => "drwx------", "files/ab/cd" => "drwx------", "files/ab/cd/abcd1234" => "-rw-------",
+      "manifest.json" => "-rw-------", "production.sqlite3" => "-rw-------", "secret_key_base" => "-rw-------" }, entries)
 
     restored = @scratch.join("restored")
-    status, = restore_from(StringIO.new(out.string), data: restored)
+    status, = restore_from(out.string, data: restored)
     assert_equal 0, status
     assert_equal [ "kept" ], SQLite3::Database.new(restored.join("production.sqlite3").to_s).execute("SELECT title FROM rows").flatten
     assert_equal "s3cret", restored.join("secret_key_base").read
+    assert_equal "a stored file", restored.join("files/ab/cd/abcd1234").read
 
     damaged = out.string.dup
     damaged[damaged.size / 2, 64] = "x" * 64
-    assert_equal 1, restore_from(StringIO.new(damaged), data: @scratch.join("other")).first
-    assert_equal [ 1, "datum: standard input is not a datum backup's archive.\n" ], restore_from(StringIO.new("not a tar"), data: @scratch.join("other")).values_at(0, 2)
+    assert_equal 1, restore_from(damaged, data: @scratch.join("other")).first
+    assert_equal [ 1, "datum: standard input is not a datum backup's archive.\n" ], restore_from("not a tar", data: @scratch.join("other")).values_at(0, 2)
   end
 
   test "the real commands: a backup from an older version restores, and its migrations run" do
@@ -139,9 +143,21 @@ class BackupRestoreTest < ActiveSupport::TestCase
       [ Datum::Backup.new([ target.to_s ], data: data, stdout: out, stderr: err).run, out.string, err.string ]
     end
 
-    def restore_from(input, data:)
+    # Restores from bytes sent through a real pipe, as a shell's < does (a
+    # pipe cannot seek: a StringIO would hide that).
+    def restore_from(bytes, data:)
       out, err = StringIO.new, StringIO.new
-      [ Datum::Restore.new([ "-" ], data: data, stdin: input, stdout: out, stderr: err, migrate: -> { true }).run, out.string, err.string ]
+      reader, writer = IO.pipe
+      [ reader, writer ].each(&:binmode)
+      sender = Thread.new do
+        writer.write(bytes)
+      ensure
+        writer.close
+      end
+      status = Datum::Restore.new([ "-" ], data: data, stdin: reader, stdout: out, stderr: err, migrate: -> { true }).run
+      sender.join
+      reader.close
+      [ status, out.string, err.string ]
     end
 
     def restore(source, *flags, data:)

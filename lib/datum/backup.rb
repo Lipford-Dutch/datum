@@ -3,6 +3,7 @@ require "fileutils"
 require "json"
 require "time"
 require "tmpdir"
+require "rubygems/package"
 require "sqlite3"
 require_relative "version"
 require_relative "data_path"
@@ -47,14 +48,26 @@ module Datum
       # written to a folder of its own first, then sent, then removed. Docker
       # uses it: the file is made by the shell that runs the command, so it
       # belongs to that user, whatever user datum runs as in the container.
+      # Written by RubyGems' own tar code, not a tar program: the same archive
+      # everywhere, with no extended attributes (macOS's tar adds some that
+      # its own tar then cannot restore). Folders are 0700, files 0600.
       def stream
         Dir.mktmpdir("datum-backup") do |stage|
           folder = Pathname.new(stage).join("backup")
           status = write_to(folder, report: @stderr)
           return status unless status.zero?
 
-          IO.popen([ "tar", "-cf", "-", "-C", folder.to_s, "." ], "rb") { IO.copy_stream(it, @stdout) }
-          return fail("the backup could not be sent as an archive") unless $?.success?
+          @stdout.binmode if @stdout.respond_to?(:binmode)
+          Gem::Package::TarWriter.new(@stdout) do |tar|
+            folder.glob("**/*").sort.each do |path|
+              name = path.relative_path_from(folder).to_s
+              if path.directory?
+                tar.mkdir(name, 0o700)
+              else
+                tar.add_file_simple(name, 0o600, path.size) { |io| path.open("rb") { IO.copy_stream(it, io) } }
+              end
+            end
+          end
         end
         @stdout.flush
         0

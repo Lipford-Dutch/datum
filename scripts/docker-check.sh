@@ -153,7 +153,7 @@ echo "ok: the guide's backup command writes an archive beside compose.yml, and t
 owner="$(stat -c %u "$second" 2>/dev/null || stat -f %u "$second")"
 mode="$(stat -c %a "$second" 2>/dev/null || stat -f %Lp "$second")"
 expect "$owner $mode" "$(id -u) 600" "the archive belongs to the user who ran the command (uid $(id -u)), and to them alone"
-tar -xOf "$second" ./manifest.json | grep -q '"datum"' || fail "the archive's manifest cannot be read"
+tar -xOf "$second" manifest.json | grep -q '"datum"' || fail "the archive's manifest cannot be read"
 echo "ok: they can read its manifest"
 cp "$first" "$scratch/copied.tar" && rm "$first" || fail "the user cannot copy or delete their own backup"
 echo "ok: and copy it and delete it"

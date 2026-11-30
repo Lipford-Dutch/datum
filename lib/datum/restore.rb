@@ -3,6 +3,7 @@ require "fileutils"
 require "json"
 require "optparse"
 require "tmpdir"
+require "rubygems/package"
 require_relative "version"
 require_relative "data_path"
 require_relative "backup"
@@ -39,17 +40,45 @@ module Datum
     end
 
     private
-      # A tar archive from bin/datum backup - on standard input: unpacked
-      # into a folder of its own, restored from there, then removed.
+      NOT_AN_ARCHIVE = "standard input is not a datum backup's archive".freeze
+
+      # A tar archive from bin/datum backup - on standard input: kept in a
+      # file first (the reader needs to seek, and a pipe cannot), unpacked
+      # into a folder of its own (by RubyGems' tar code, as it was written;
+      # nothing may land outside that folder), restored from there, then
+      # removed.
       def from_archive(replace)
-        Dir.mktmpdir("datum-restore") do |stage|
-          IO.popen([ "tar", "-xf", "-", "-C", stage ], "wb", err: File::NULL) { IO.copy_stream(@stdin, it) }
-          return fail("standard input is not a datum backup's archive") unless $?.success?
+        Dir.mktmpdir("datum-restore") do |root|
+          archive = File.join(root, "archive.tar")
+          @stdin.binmode if @stdin.respond_to?(:binmode)
+          File.open(archive, "wb", 0o600) { IO.copy_stream(@stdin, it) }
+          stage = File.join(root, "backup")
+          Dir.mkdir(stage, 0o700)
+          File.open(archive, "rb") { |file| unpack(file, stage) or return fail(NOT_AN_ARCHIVE) }
+          return fail(NOT_AN_ARCHIVE) unless File.file?(File.join(stage, Backup::MANIFEST))
 
           restore(Pathname.new(stage), replace)
         end
-      rescue Errno::EPIPE
-        fail("standard input is not a datum backup's archive")
+      rescue Gem::Package::Error, ArgumentError, EOFError
+        fail(NOT_AN_ARCHIVE)
+      end
+
+      # Answers false for an entry that would land outside stage.
+      def unpack(file, stage)
+        Gem::Package::TarReader.new(file).each do |entry|
+          name = entry.full_name.delete_prefix("./")
+          next if name.empty? || name == "."
+          return false if name.start_with?("/") || name.split("/").include?("..")
+
+          path = File.join(stage, name)
+          if entry.directory?
+            FileUtils.mkdir_p(path, mode: 0o700)
+          elsif entry.file?
+            FileUtils.mkdir_p(File.dirname(path), mode: 0o700)
+            File.open(path, "wb", 0o600) { IO.copy_stream(entry, it) }
+          end
+        end
+        true
       end
 
       def restore(source, replace)
