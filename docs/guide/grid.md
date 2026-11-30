@@ -1,0 +1,134 @@
+# Working in the grid
+
+The **grid** shows a table's rows as lines and its fields as columns, like a
+spreadsheet. It stays quick with thousands of rows: scroll as far as you
+like, and rows load as you reach them.
+
+![The grid](../screenshots/grid.png)
+
+Viewers can scroll, select and copy. Editing needs an editor or owner.
+
+## Moving around
+
+Click a cell to make it the **active cell** (outlined in green).
+
+| Key | Does |
+|---|---|
+| ++up++ ++down++ ++left++ ++right++ | Move one cell |
+| ++tab++ / ++shift+tab++ | Move right / left, wrapping to the next or previous row |
+| ++page-up++ / ++page-down++ | Move a screen up / down |
+| ++home++ / ++end++ | First / last field of the row |
+| ++ctrl+home++ / ++ctrl+end++ | First cell of the first row / last cell of the last row |
+| ++ctrl+enter++ | Open the row (on a Mac, ++cmd+enter++ too) |
+| ++shift+f10++ or the context-menu key | The row's menu |
+| ++escape++ | Shrink the selection back to the active cell |
+
+The first field stays in place as you scroll sideways. To keep more fields
+in place, open a field's header menu and choose **Freeze up to here**
+(**Unfreeze** undoes it).
+
+## Typing into cells
+
+- **Start typing** in a cell to replace its value, or press ++enter++,
+  ++f2++ or double-click to edit what is there.
+- Press ++enter++ to save and move down, ++tab++ to save and move right,
+  ++escape++ to cancel.
+- A **checkbox** toggles with ++space++ or a click on the box.
+- Each field type has its own editor: a date picker for dates, a list of
+  choices for selects (type to narrow it; type a new name to add a choice),
+  a list of members for a person field, a list of rows for a link, and an
+  **Add files** button for attachments.
+- Formula, lookup and rollup cells cannot be typed into: datum works them
+  out. A cell that cannot be worked out shows **Error**; click it again to
+  see why.
+
+A value is saved the moment you leave the cell. If datum refuses it (text
+in a number field, say), the cell goes back and the reason shows beside it.
+
+If someone else changed the same cell while you were typing, datum tells you
+and offers **Keep mine**, or **Copy your text** so you can paste it again.
+
+## Selecting
+
+- **Drag** across cells, or hold ++shift++ and click or use the arrow keys,
+  to select a block.
+- Press ++delete++ or ++backspace++ to clear the selected cells. datum asks
+  first when that is more than 1,000 cells.
+
+## Copy and paste
+
+The grid copies and pastes the way spreadsheets do, so you can move data
+between datum and Excel, Google Sheets or Numbers.
+
+- **Copy** (++ctrl+c++, or ++cmd+c++ on a Mac) copies the selected cells as
+  tab-separated text. It can copy up to 10,000 rows at once; it loads the
+  rows it needs first, and may ask you to copy again once they are loaded.
+- **Paste** (++ctrl+v++ or ++cmd+v++) writes into the grid from the active
+  cell:
+    - a block pastes once, from the top-left of the selection;
+    - a single value, or a block that fits the selection a whole number of
+      times, **fills** the whole selection, as in a spreadsheet. Copy one
+      cell, select a column of cells, and paste to fill them all;
+    - if the pasted block reaches past the last row, new rows are added for
+      it. datum asks first when that is more than 20 rows.
+- You can paste at most 500 rows at a time.
+- Each value is checked by its field. Values that are refused are listed,
+  and the rest are saved.
+
+!!! note "Not yet"
+    - There is **no undo** in the grid. A change saves at once. To put a
+      value back, look it up in the row's [change log](comments.md#the-change-log)
+      and type it again; a deleted row can be restored from the
+      [trash](trash.md).
+    - There is no fill handle to drag. Fill by copying and pasting into a
+      selection, as above.
+
+## Adding, moving and deleting rows
+
+- **Add a row**, below the grid, adds one at the end.
+- ++shift+enter++ adds a row below the active row (or **Insert a row
+  below** in the row's menu).
+- **Duplicate row**, in the row's menu, adds a copy below it.
+- **Drag a row** by the handle before its title to move it. This works only
+  when the view has no sort: a sorted view keeps its sort's order.
+- **Delete row**, in the row's menu, moves the row to the
+  [trash](trash.md).
+
+Open a row's menu with a right-click, ++shift+f10++, or the context-menu key.
+It also has **Open row** (the panel beside the grid) and **Open as a page**.
+
+If a new row does not fit the view's filter, datum says "The row is added.
+This view's filter does not show it."
+
+## The field header
+
+Click a field's header (or right-click it) for its menu:
+
+| Item | Does |
+|---|---|
+| **Rename…** | Renames the field |
+| **Edit formula…** | For a formula field: the [formula editor](formulas.md#the-formula-editor) |
+| **Change type…** | See [Changing a field's type](tables-and-fields.md#changing-a-fields-type) |
+| **Hide** | Hides the field in this view |
+| **Sort ascending**, **Sort descending** | Sorts this view by the field |
+| **Filter by this field…** | Adds a filter on it to this view |
+| **Freeze up to here** / **Unfreeze** | Keeps the fields up to here in place when scrolling sideways |
+| **Move left**, **Move right** | Moves the field in this view |
+| **Wider**, **Narrower** | Changes its width in this view |
+| **Delete field…** | Deletes the field and its values, after asking |
+
+Drag a header to move the field; drag its right edge to change its width
+(60 to 800 pixels). Order, widths and frozen fields are saved with the view.
+The **+** after the last header adds a field.
+
+## The toolbar
+
+Above the grid: **Fields**, **Filter**, **Sort** and **Group**. They change
+the view you are on, for everyone who uses it. See [Views](views.md).
+
+## Live changes
+
+When someone else changes a cell you are looking at, it updates in place.
+When rows are added, removed or reordered by others, the footer says "Rows
+have changed." Press **Refresh** to see them in place. The footer also
+counts the rows in the view.

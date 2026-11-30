@@ -1,0 +1,99 @@
+# Agents
+
+An **agent** is a member that a program acts as: an AI assistant, a script,
+or another app that reads and writes your data. It has its own name, its own
+role and its own **tokens** (passwords for programs). Everything it does is
+logged as the agent, marked with the person it belongs to: "Sync bot (agent
+of Sam)".
+
+Agents reach datum three ways, all with the same token and the same access
+rules:
+
+- [MCP](mcp.md), for AI assistants such as Claude Code and Codex;
+- the [REST API](../API.md), for programs and scripts;
+- [webhooks](webhooks.md), where datum tells a program when rows change.
+
+## An agent's role
+
+An agent has a role like a person: owner, editor or viewer. Two rules keep
+it in check:
+
+- **Its role is at most its person's.** A viewer can only add viewer agents.
+  If the person is demoted, their agents' roles are lowered with them.
+- **It falls with its person.** If the person is deactivated, so are their
+  agents, and their tokens stop working at once.
+
+[Restricted pages](../members/sharing.md) apply to an agent as to a person:
+it sees a restricted page only if the page is shared with **the agent
+itself**, not just with its person. To let an agent into a restricted page,
+add the agent to the page's list.
+
+Give an agent the lowest role that does its job. An agent that only reads
+should be a viewer.
+
+## Adding an agent
+
+Any member can add agents for themselves.
+
+1. Press **Account** in the header, then **Agents**.
+2. Under **Add an agent**, give it a **Name** and a **Role**, and press
+   **Add agent**.
+
+Whoever looks after the computer datum runs on can also add one from the
+command line, for any person, which prints a token straight away:
+
+```sh
+bin/datum agent add --name "Sync bot" --owner sam@example.com --role editor
+```
+
+(With Docker: `docker compose exec datum bin/datum agent add …`.)
+
+## Making a token
+
+An agent needs a token to sign in.
+
+1. On **Agents**, find the agent. Under **Tokens of** the agent, give the
+   token a **Token name** (where it will be used, such as "Laptop" or
+   "Claude Code"), and if you want it to stop by itself, **Expires after**
+   a number of days (1 to 3,650; blank for never).
+2. Press **Make a token**.
+3. Copy the token now, with **Copy token**. It starts `datum_`. datum shows
+   it **once** and keeps only a fingerprint of it, so it cannot show it
+   again.
+
+Treat a token like a password: anyone holding it can do whatever the agent
+can. Make one token per place it is used, so you can revoke one without the
+others.
+
+Each token is listed with when it was made, when it expires, and when and
+from which address it was last used.
+
+Only the agent's own person makes and revokes its tokens.
+
+## Revoking a token or deactivating an agent
+
+- **Revoke**, beside a token, stops that token at once.
+- **Deactivate**, beside an agent, stops the agent and all its tokens at
+  once. Its person can deactivate it, and so can any owner. A deactivated
+  agent cannot be switched back on: add a new one.
+
+Owners see every member's agents on their Agents page, so they can find and
+deactivate any of them.
+
+## What an agent cannot do
+
+An agent never signs in to the web app, and a browser's sign-in never works
+for the API or MCP. Through the API and MCP an agent cannot:
+
+- write or change a page's **body** (it can read it);
+- upload **files** or set an attachment field;
+- **share** pages, restrict them or make public links;
+- make or change **rules** or **webhooks**;
+- manage **members**, roles or other agents;
+- **import** files, export the workspace, or use the **trash** (it can move
+  things to the trash, not restore them);
+- change workspace settings.
+
+Those are done by a person in the app. What each route can do is in the
+[REST API](../API.md) reference; MCP offers a smaller set, listed on the
+[MCP](mcp.md#tools) page.

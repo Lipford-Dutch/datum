@@ -1,0 +1,85 @@
+# Backup and restore
+
+A backup is one file holding the whole workspace: every database, every
+uploaded file, and the secret key that keeps sign-ins and links working.
+Restoring it brings everything back as it was, with everyone still signed
+in.
+
+!!! warning "Keep backups private"
+    A backup holds all your data and the install's secret key. Anyone with
+    the file has the workspace. Store it where only you can read it, and
+    copy it off the computer datum runs on: a backup on the same disk does
+    not survive that disk.
+
+## Taking a backup
+
+`bin/datum backup` copies everything while datum is running and in use. It
+writes a manifest of checksums, so a restore can tell if a file is missing
+or damaged.
+
+With Docker, in the `datum` folder:
+
+```sh
+mkdir -p backups
+(umask 077 && docker compose exec -T datum bin/datum backup - > backups/datum-$(date +%Y-%m-%d-%H%M%S).tar)
+```
+
+Each backup is a file named for the day and time it was taken.
+`umask 077` makes the file readable by you alone.
+
+From source, give it an empty or new folder instead:
+
+```sh
+bin/datum backup ~/datum-backups/2026-11-30
+```
+
+### Every night
+
+On Linux or macOS, run `crontab -e` and add this line (with the path to your
+`datum` folder). It backs up at 2 in the morning:
+
+```
+0 2 * * * cd /home/you/datum && umask 077 && docker compose exec -T datum bin/datum backup - > backups/datum-$(date +\%Y-\%m-\%d-\%H\%M\%S).tar
+```
+
+Old backups are not deleted for you. Move or delete them now and then.
+
+## Restoring
+
+A restore checks every file against the backup's checksums first, and
+changes nothing if one is missing or damaged. A backup from an older version
+of datum is brought up to date as it is restored.
+
+Stop datum, restore, and start it again:
+
+```sh
+docker compose stop datum
+docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
+docker compose start datum
+```
+
+`--replace` deletes the data that is there now before putting the backup
+in. Without it, the restore refuses to write over an install that already
+has data.
+
+### On a new computer
+
+1. Fetch datum and build it, but do not start it yet:
+   `git clone https://github.com/Lipford-Dutch/datum.git && cd datum && docker compose build`.
+2. Copy your `backups` folder over.
+3. Run the `restore` line above **without** `--replace`.
+4. Start it: `docker compose up -d`.
+
+## Backup or export?
+
+These are different things:
+
+| | Backup | [Export the workspace](../guide/import-export.md#exporting-the-whole-workspace) |
+|---|---|---|
+| What it is for | Getting datum back after a dead disk or a bad update | Taking your data out of datum, to read or use elsewhere |
+| What it holds | Everything, exactly, with the secret key | Pages as HTML and Markdown, tables as CSV, a manifest |
+| Can it be loaded back? | Yes, with `bin/datum restore` | No |
+| Who can make one | Whoever runs commands on the computer datum runs on | Owners, in the app |
+
+There is no backup button in the app. A backup is taken from the command
+line, by whoever looks after the computer.

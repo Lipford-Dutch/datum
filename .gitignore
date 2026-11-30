@@ -31,3 +31,6 @@
 # M15: backups made beside compose.yml (docs/INSTALL.md) hold the workspace
 # and its secret key; never commit them.
 /backups/
+
+# The docs site, built by mkdocs (docs/DEVELOPMENT.md).
+/site/
