@@ -3,8 +3,8 @@
 # docs/INSTALL.md gives. It builds the image, starts it with compose on a
 # free port with a scratch volume and network, sets up the owner through the
 # setup screen, adds a row, restarts the container and rebuilds the image and
-# reads the row back each time, backs up (twice in a row) and restores (into
-# a brand-new volume, and over the old one), resets the owner's password,
+# reads the row back each time, backs up to an archive the calling user owns
+# (twice in a row) and restores it (into a brand-new volume, and over the old one), resets the owner's password,
 # sends forged addresses through each setup the guide describes, checks no
 # link token reaches the log, the code cannot be changed by the app, a full
 # disk keeps reads working, and no key or database is in the image's layers.
@@ -28,7 +28,11 @@ fail() {
   exit 1
 }
 
+# expect ACTUAL EXPECTED DESCRIPTION. Exactly three arguments and a
+# description, or it fails: arguments that a shell split or shifted (bash 3.2
+# once split a JSON body this way) must never print "ok:".
 expect() {
+  [ $# -eq 3 ] && [ -n "$3" ] || fail "expect takes ACTUAL EXPECTED DESCRIPTION; it got $# arguments: $*"
   [ "$1" = "$2" ] || fail "$3: expected \"$2\", got \"$1\""
   echo "ok: $3"
 }
@@ -36,7 +40,7 @@ expect() {
 cleanup() {
   docker rm -f "$project-full" >/dev/null 2>&1 || true
   compose down --volumes --rmi all >/dev/null 2>&1 || true
-  rm -rf "$scratch" "backups/$project"
+  rm -rf "$scratch" "backups/$project" || echo "docker-check: could not remove backups/$project" >&2
   [ -n "${made_backups:-}" ] && rmdir backups 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -84,11 +88,12 @@ seen_as() {
   done
   compose logs --no-color datum 2>/dev/null | sed -n "s/.*probe=$1\" for \([0-9a-f.:]*\) .*/\1/p" | tail -n 1
 }
-# The guide's backup command, named by date and time.
+# The guide's backup command: an archive on standard output that this shell
+# writes, named by date and time; prints the file's name.
 back_up() {
-  name="$(date +%Y-%m-%d-%H%M%S)"
-  compose run --rm -T -v ./backups:/backups datum bin/datum backup "/backups/$project/$name" >/dev/null || fail "the backup $name failed"
-  echo "$name"
+  file="backups/$project/datum-$(date +%Y-%m-%d-%H%M%S).tar"
+  (umask 077 && compose exec -T datum bin/datum backup - > "$file") || fail "the backup $file failed"
+  echo "$file"
 }
 
 echo "== build and first run (docker compose up -d --build)"
@@ -115,7 +120,7 @@ marker="linktoken$$marker"
 curl -s -o /dev/null "$base/public?token=$marker"
 curl -s -o /dev/null "$base/public/form?token=$marker"
 sleep 1
-! compose logs --no-color datum 2>/dev/null | grep -q "$token\|$marker" || fail "a token is in the container's log"
+! compose logs --no-color datum 2>/dev/null | grep -Eq "$token|$marker" || fail "a token is in the container's log"
 echo "ok: the container logs to standard output, and neither an API token nor a link's token is in it"
 curl -s -o /dev/null -H "X-Forwarded-For: 203.0.113.66" "$base/session/new?probe=direct"
 expect "$(seen_as direct)" "$gateway" "used directly, a forged X-Forwarded-For is ignored: datum logs the address the request came from"
@@ -138,31 +143,35 @@ echo "== backup, restore and a lost password"
 # The guide's commands, in backups/ beside compose.yml (made here if missing,
 # and only this check's own folder in it removed afterwards).
 [ -d backups ] || made_backups=1
-mkdir -p backups
 mkdir -p "backups/$project"
-chmod 777 "backups/$project" # the container's user writes here, whatever this machine's user is
 first="$(back_up)"
 sleep 1
 second="$(back_up)"
-[ -f "backups/$project/$first/manifest.json" ] && [ -f "backups/$project/$second/manifest.json" ] || fail "the backups have no manifest"
-echo "ok: the guide's backup command writes beside compose.yml, and twice in a row too ($first, $second)"
-[ "$(stat -c %a "backups/$project/$second" 2>/dev/null || stat -f %Lp "backups/$project/$second")" = "700" ] || fail "the backup's folder can be read by others"
-echo "ok: the backup's folder is its owner's alone"
+echo "ok: the guide's backup command writes an archive beside compose.yml, and twice in a row too ($first, $second)"
+# Whatever this machine's user is (uid $(id -u) here; 1001 on CI), the file is
+# theirs alone: they can read it, copy it and delete it without sudo.
+owner="$(stat -c %u "$second" 2>/dev/null || stat -f %u "$second")"
+mode="$(stat -c %a "$second" 2>/dev/null || stat -f %Lp "$second")"
+expect "$owner $mode" "$(id -u) 600" "the archive belongs to the user who ran the command (uid $(id -u)), and to them alone"
+tar -xOf "$second" ./manifest.json | grep -q '"datum"' || fail "the archive's manifest cannot be read"
+echo "ok: they can read its manifest"
+cp "$first" "$scratch/copied.tar" && rm "$first" || fail "the user cannot copy or delete their own backup"
+echo "ok: and copy it and delete it"
 
 expect "$(api DELETE "/api/v1/rows/$row")" "200" "the row is deleted after the backup"
 compose down --volumes >/dev/null 2>&1
-compose run --rm -T -v ./backups:/backups datum bin/datum restore "/backups/$project/$second" >/dev/null || fail "a restore into a brand-new volume was refused"
+compose run --rm -T datum bin/datum restore - < "$second" >/dev/null || fail "a restore into a brand-new volume was refused"
 compose up -d 2>&1 | tail -n 1
 wait_healthy
-expect "$(api GET "/api/v1/rows/$row")" "200" "restored into a brand-new volume without --replace, the deleted row is back"
+expect "$(api GET "/api/v1/rows/$row")" "200" "restored from the archive into a brand-new volume without --replace, the deleted row is back"
 expect "$(request GET /)" "200 " "and the owner's session works: the backup brought the secret key"
 
 expect "$(api DELETE "/api/v1/rows/$row")" "200" "the row is deleted again"
 compose stop datum >/dev/null 2>&1
-compose run --rm -T -v ./backups:/backups datum bin/datum restore "/backups/$project/$second" --replace >/dev/null
+compose run --rm -T datum bin/datum restore - --replace < "$second" >/dev/null || fail "the restore with --replace failed"
 compose start datum >/dev/null 2>&1
 wait_healthy
-expect "$(api GET "/api/v1/rows/$row")" "200" "after bin/datum restore --replace over the old volume, the row is back"
+expect "$(api GET "/api/v1/rows/$row")" "200" "after bin/datum restore - --replace over the old volume, the row is back"
 
 printf 'a brand new password\n' | compose exec -T datum bin/datum member password --email owner@example.com >/dev/null
 rm -f "$jar"

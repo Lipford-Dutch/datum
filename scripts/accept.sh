@@ -87,8 +87,11 @@ meta_token() {
   echo "$token"
 }
 
-# expect ACTUAL EXPECTED DESCRIPTION
+# expect ACTUAL EXPECTED DESCRIPTION. Exactly three arguments and a
+# description, or it fails: arguments that a shell split or shifted (bash 3.2
+# once split a JSON body this way) must never print "ok:".
 expect() {
+  [ $# -eq 3 ] && [ -n "$3" ] || fail "expect takes ACTUAL EXPECTED DESCRIPTION; it got $# arguments: $*"
   [ "$1" = "$2" ] || fail "$3: expected \"$2\", got \"$1\""
   echo "ok: $3"
 }
@@ -232,20 +235,26 @@ name="$(json_value fields 0 key)"
 
 for row in "Roof 1200 $open" "Fence 450.5 $done_id" "Gate 80 $open"; do
   set -- $row
-  expect "$(json POST "/pages/$table_id/rows" "{\"values\":{\"$name\":\"$1\",\"$price\":$2,\"$status\":\"$3\"}}")" \
+  got=$(json POST "/pages/$table_id/rows" "{\"values\":{\"$name\":\"$1\",\"$price\":$2,\"$status\":\"$3\"}}")
+  expect "$got" \
     "201 " "the owner adds the row $1 through JSON"
 done
 gate_id="$(json_value row id)"
 
-expect "$(rows --data-urlencode "sorts=[{\"field\":\"$price\",\"direction\":\"desc\"}]")" "Roof,Fence,Gate 3" \
+got=$(rows --data-urlencode "sorts=[{\"field\":\"$price\",\"direction\":\"desc\"}]")
+expect "$got" "Roof,Fence,Gate 3" \
   "the rows read back sorted by price, highest first"
-expect "$(rows --data-urlencode "filters=[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}]" \
-  --data-urlencode "sorts=[{\"field\":\"$price\"}]")" "Gate,Roof 2" "the open rows read back sorted by price"
-expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"95.5\"}}")" "200 " "the owner changes one cell"
+got=$(rows --data-urlencode "filters=[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}]" \
+  --data-urlencode "sorts=[{\"field\":\"$price\"}]")
+expect "$got" "Gate,Roof 2" "the open rows read back sorted by price"
+got=$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"95.5\"}}")
+expect "$got" "200 " "the owner changes one cell"
 expect "$(json_value row values "$price")" "95.5" "the changed cell reads back"
-expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"lots\"}}")" "422 " "a bad value is refused"
+got=$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"lots\"}}")
+expect "$got" "422 " "a bad value is refused"
 expect "$(json_value errors 0)" "Price is not a number: write it like 1234.5 or 1,234.5." "the refusal is a sentence naming the field"
-expect "$(request GET "/pages/$table_id/rows.json" -G --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"; DROP TABLE pages\"}]")" \
+got=$(request GET "/pages/$table_id/rows.json" -G --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"; DROP TABLE pages\"}]")
+expect "$got" \
   "422 " "a filter with an operator Price does not have is refused"
 
 expect "$(request DELETE /session -H "X-CSRF-Token: $csrf")" "303 $base/session/new" "the owner signs out"
@@ -253,8 +262,10 @@ expect "$(sign_in "$viewer_email" "$password")" "302 $base/" "the viewer signs i
 request GET / >/dev/null
 csrf="$(meta_token)"
 expect "$(rows)" "Roof,Fence,Gate 3" "the viewer reads the rows"
-expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"1\"}}")" "404 " "the viewer's write is refused"
-expect "$(rows --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"=\",\"value\":95.5}]")" "Gate 1" \
+got=$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"1\"}}")
+expect "$got" "404 " "the viewer's write is refused"
+got=$(rows --data-urlencode "filters=[{\"field\":\"$price\",\"op\":\"=\",\"value\":95.5}]")
+expect "$got" "Gate 1" \
   "the viewer's write changed nothing"
 
 # M9: sharing. The owner restricts a page to themselves; an editor gets 404
@@ -345,7 +356,8 @@ expect "$(request GET "/notifications/$notification")" "302 $base/pages/$gate_id
 
 jar="$editor_jar"
 csrf="$editor_csrf"
-expect "$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"120\"}}")" "200 " "the editor changes a cell"
+got=$(json PATCH "/pages/$gate_id/values" "{\"values\":{\"$price\":\"120\"}}")
+expect "$got" "200 " "the editor changes a cell"
 request GET "/pages/$gate_id/activity" >/dev/null
 grep -q "Editor changed Price from 95.50 to 120.00" "$scratch/body.html" \
   || fail "the row's activity does not say \"Editor changed Price from 95.50 to 120.00\""
@@ -369,11 +381,13 @@ expect "$(request DELETE /session -H "X-CSRF-Token: $csrf")" "303 $base/session/
 expect "$(sign_in "$email" "$password")" "302 $base/" "the owner signs in for views"
 request GET / >/dev/null
 csrf="$(meta_token)"
-expect "$(json POST "/pages/$table_id/views" "{\"view\":{\"name\":\"Open by price\",\"filters\":[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}],\"sorts\":[{\"field\":\"$price\",\"direction\":\"desc\"}]}}")" \
+got=$(json POST "/pages/$table_id/views" "{\"view\":{\"name\":\"Open by price\",\"filters\":[{\"field\":\"$status\",\"op\":\"is\",\"value\":\"$open\"}],\"sorts\":[{\"field\":\"$price\",\"direction\":\"desc\"}]}}")
+expect "$got" \
   "201 " "the owner saves a view with a filter and a sort"
 view_id="$(json_value view id)"
 expect "$(rows --data-urlencode "view=$view_id")" "Roof,Gate 2" "the rows read back through the view, filtered and sorted"
-expect "$(json PATCH "/pages/$table_id/views/$view_id" "{\"view\":{\"filters\":[{\"field\":\"$price\",\"op\":\"contains\",\"value\":\"1\"}]}}")" \
+got=$(json PATCH "/pages/$table_id/views/$view_id" "{\"view\":{\"filters\":[{\"field\":\"$price\",\"op\":\"contains\",\"value\":\"1\"}]}}")
+expect "$got" \
   "422 " "a view filter with an operator Price does not have is refused"
 expect "$(request GET "/pages/$table_id/views/$view_id")" "200 " "the view has a page of its own"
 
@@ -398,7 +412,8 @@ grep -q "action=\"/pages/$table_id/views/$form_id/submission\"" "$scratch/body.h
 expect "$(request POST "/pages/$table_id/views/$form_id/submission" -H "X-CSRF-Token: $csrf" \
   --data-urlencode "values[$name]=Porch" --data-urlencode "values[$price]=300")" \
   "303 $base/pages/$table_id/views/$form_id?sent=1" "the owner sends the form"
-expect "$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Porch\"}]")" "Porch 1" "the sent row reads back"
+got=$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Porch\"}]")
+expect "$got" "Porch 1" "the sent row reads back"
 porch_id="$(json_value rows 0 id)"
 request GET "/pages/$porch_id/activity" >/dev/null
 grep -q "Owner set Name to Porch" "$scratch/body.html" || fail "the sent row is not logged as the owner's"
@@ -414,7 +429,7 @@ owner_form_jar="$jar"
 jar="$scratch/form_visitor.txt"
 expect "$(request GET "$form_path")" "200 " "signed out, the form's link opens the form"
 grep -q 'name="robots" content="noindex' "$scratch/body.html" || fail "the public form is not marked noindex"
-! grep -q "Owner\|Viewer\|Editor" "$scratch/body.html" || fail "the public form names a member"
+! grep -Eq "Owner|Viewer|Editor" "$scratch/body.html" || fail "the public form names a member"
 echo "ok: the public form names no member"
 expect "$(request POST "$form_path" --data-urlencode "values[$name]=Leak" --data-urlencode "values[$price]=90")" \
   "303 $base/public/form?sent=1&token=${form_path#/public/form?token=}" "signed out, the public sends the form without a session or CSRF token"
@@ -425,7 +440,8 @@ echo "ok: the refusal is a sentence beside the field"
 ! grep -q "${form_path#/public/form?token=}" "$scratch/server.log" || fail "the form's raw token is in the server log"
 echo "ok: the form's raw token is not in the server log"
 jar="$owner_form_jar"
-expect "$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Leak\"}]")" "Leak 1" "the public's row reads back"
+got=$(rows --data-urlencode "filters=[{\"field\":\"$name\",\"op\":\"is\",\"value\":\"Leak\"}]")
+expect "$got" "Leak 1" "the public's row reads back"
 leak_id="$(json_value rows 0 id)"
 request GET "/pages/$leak_id/activity" >/dev/null
 grep -q "Public form: Requests set Name to Leak" "$scratch/body.html" || fail "the public's row is not logged as the form"
@@ -468,7 +484,8 @@ new_table() {
 
 # add_field TABLE JSON DESCRIPTION: adds a field through the grid's JSON and prints its key.
 add_field() {
-  expect "$(json POST "/pages/$1/fields" "{\"field\":$2}")" "201 " "$3" >&2
+  got=$(json POST "/pages/$1/fields" "{\"field\":$2}")
+  expect "$got" "201 " "$3" >&2
   json_value field key
 }
 
@@ -500,12 +517,14 @@ billed="$(add_field "$customers_id" "{\"name\":\"Billed\",\"type\":\"rollup\",\"
 
 request GET "/pages/$customers_id/rows.json" >/dev/null
 customer_name="$(json_value fields 0 key)"
-expect "$(json POST "/pages/$customers_id/rows" "{\"values\":{\"$customer_name\":\"Acme Builders\",\"$phone\":\"555 0100\"}}")" \
+got=$(json POST "/pages/$customers_id/rows" "{\"values\":{\"$customer_name\":\"Acme Builders\",\"$phone\":\"555 0100\"}}")
+expect "$got" \
   "201 " "the owner adds the customer Acme Builders"
 acme_id="$(json_value row id)"
 request GET "/pages/$jobs_id/rows.json" >/dev/null
 job_name="$(json_value fields 0 key)"
-expect "$(json POST "/pages/$jobs_id/rows" "{\"values\":{\"$job_name\":\"Deck\",\"$job_price\":\"12.50\",\"$qty\":\"4\",\"$customer\":[$acme_id]}}")" \
+got=$(json POST "/pages/$jobs_id/rows" "{\"values\":{\"$job_name\":\"Deck\",\"$job_price\":\"12.50\",\"$qty\":\"4\",\"$customer\":[$acme_id]}}")
+expect "$got" \
   "201 " "the owner adds the job Deck, linked to Acme Builders"
 deck_id="$(json_value row id)"
 
@@ -517,7 +536,8 @@ expect "$(cell "$jobs_id" Deck "$customer_phone")" '["555 0100"]' "the lookup sh
 expect "$(cell "$jobs_id" Deck "$total")" "50" "the formula reads 50"
 expect "$(cell "$customers_id" "Acme Builders" "$billed")" "50" "the rollup reads 50"
 
-expect "$(json PATCH "/pages/$deck_id/values" "{\"values\":{\"$qty\":\"6\"}}")" "200 " "the owner changes Qty to 6"
+got=$(json PATCH "/pages/$deck_id/values" "{\"values\":{\"$qty\":\"6\"}}")
+expect "$got" "200 " "the owner changes Qty to 6"
 expect "$(json_value row values "$total")" "75" "the write answers the job's new total"
 expect "$(cell "$jobs_id" Deck "$total")" "75" "the formula now reads 75"
 expect "$(cell "$customers_id" "Acme Builders" "$billed")" "75" "the customer's rollup now reads 75"
@@ -550,22 +570,26 @@ plan_name="$(json_value fields 0 key)"
 for row in "Roof $stage_open 2026-11-10" "Fence $stage_done 2026-11-29" "Gate $stage_done"; do
   set -- $row
   values="\"$plan_name\":\"$1\",\"$stage\":\"$2\"${3:+,\"$due\":\"$3\"}"
-  expect "$(json POST "/pages/$plan_id/rows" "{\"values\":{$values}}")" "201 " "the owner adds $1"
+  got=$(json POST "/pages/$plan_id/rows" "{\"values\":{$values}}")
+  expect "$got" "201 " "the owner adds $1"
 done
 plan_gate="$(json_value row id)"
 columns() {
   request GET "/pages/$plan_id/views/$1/board.json" >/dev/null
   ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["columns"].map { "#{_1["name"]} #{_1["count"]}" }.join(", ")' "$scratch/body.html"
 }
-expect "$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"board\",\"group_by\":{\"field\":\"$stage\",\"direction\":\"asc\"}}}")" \
+got=$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"board\",\"group_by\":{\"field\":\"$stage\",\"direction\":\"asc\"}}}")
+expect "$got" \
   "201 " "the owner adds a board grouped by Stage"
 board_id="$(json_value view id)"
 expect "$(columns "$board_id")" "Open 1, Done 2, No value 0" "the board's columns read back with their counts"
-expect "$(json PATCH "/pages/$plan_gate/values" "{\"values\":{\"$stage\":\"$stage_open\"},\"expected\":{\"$stage\":\"$stage_done\"}}")" \
+got=$(json PATCH "/pages/$plan_gate/values" "{\"values\":{\"$stage\":\"$stage_open\"},\"expected\":{\"$stage\":\"$stage_done\"}}")
+expect "$got" \
   "200 " "the owner moves Gate to Open through the endpoint the drag uses"
 expect "$(json_value row values "$stage")" "$stage_open" "the moved card's value reads back"
 expect "$(columns "$board_id")" "Open 2, Done 1, No value 0" "the counts follow the move"
-expect "$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"calendar\",\"date_field\":\"$due\"}}")" \
+got=$(json POST "/pages/$plan_id/views" "{\"view\":{\"layout\":\"calendar\",\"date_field\":\"$due\"}}")
+expect "$got" \
   "201 " "the owner adds a calendar by Due"
 calendar_id="$(json_value view id)"
 request GET "/pages/$plan_id/views/$calendar_id/calendar.json" -G --data-urlencode "from=2026-11-01" --data-urlencode "to=2026-12-01" >/dev/null
@@ -677,7 +701,8 @@ expect "$(api POST /mcp '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 expect "$(api POST /mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')" "200" "MCP tools/list"
 expect "$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["result"]["tools"].map { _1["name"] }.join(",")' "$scratch/body.html")" \
   "list_pages,read_page,read_table,list_rows,read_row,create_row,update_row,add_comment,search" "MCP lists the nine tools"
-expect "$(api POST /mcp "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"read_row\",\"arguments\":{\"id\":$ann_id}}}")" \
+got=$(api POST /mcp "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"read_row\",\"arguments\":{\"id\":$ann_id}}}")
+expect "$got" \
   "200" "MCP calls read_row"
 expect "$(json_value result structuredContent data title)" "Ann" "the tool reads the row"
 expect "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Content-Type: application/json" --data '{"jsonrpc":"2.0","id":4,"method":"tools/list"}' "$base/mcp")" \
@@ -697,7 +722,7 @@ for icon in $(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["icons"].map {
   case "$(served "$icon")" in "200 image/"*) echo "ok: the icon $icon is served" ;; *) fail "the icon $icon: got \"$(served "$icon")\"" ;; esac
 done
 case "$(served /service-worker.js)" in "200 text/javascript"*) echo "ok: the service worker is served as JavaScript" ;; *) fail "the service worker: got \"$(served /service-worker.js)\"" ;; esac
-grep -q 'cache.put\|\.put(' "$scratch/served" && fail "the service worker stores answers as they pass"
+grep -Eq 'cache\.put|\.put\(' "$scratch/served" && fail "the service worker stores answers as they pass"
 offline_files="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])[/OFFLINE_FILES = (\[.*?\])/, 1])' "$scratch/served")"
 [ -n "$offline_files" ] || fail "the service worker lists no offline files"
 for file in $offline_files; do
@@ -773,10 +798,10 @@ grep -q "<mark>quartzite</mark>" "$scratch/body.html" || fail "the owner's resul
 echo "ok: the owner finds the restricted page, with a snippet"
 jar="$editor_jar"
 expect "$(request GET /search -G --data-urlencode "q=quartz")" "200 " "the editor searches for quartz"
-! grep -q "Vault notes\|quartzite\|/pages/$vault_id" "$scratch/body.html" || fail "the editor's search shows the restricted page"
+! grep -Eq "Vault notes|quartzite|/pages/$vault_id" "$scratch/body.html" || fail "the editor's search shows the restricted page"
 grep -q "Nothing found" "$scratch/body.html" || fail "the editor's search does not say nothing was found"
 expect "$(request GET /search -G --data-urlencode "q=quartz" --data-urlencode "frame=1")" "200 " "and in the header's box"
-! grep -q "Vault notes\|quartzite" "$scratch/body.html" || fail "the editor's header search shows the restricted page"
+! grep -Eq "Vault notes|quartzite" "$scratch/body.html" || fail "the editor's header search shows the restricted page"
 echo "ok: the editor finds nothing"
 jar="$owner_jar"
 
@@ -872,7 +897,8 @@ jar="$scratch/cookies.txt"
 
 # api_table TITLE: a table added through the API; prints its id.
 api_table() {
-  [ "$(api POST /api/v1/pages "{\"title\":\"$1\",\"kind\":\"table\"}")" = 201 ] || fail "adding the table $1: $(cat "$scratch/body.html")"
+  got=$(api POST /api/v1/pages "{\"title\":\"$1\",\"kind\":\"table\"}")
+  [ "$got" = 201 ] || fail "adding the table $1: $(cat "$scratch/body.html")"
   json_value data id
 }
 # api_field TABLE JSON: a field added through the API; prints its key.
@@ -887,7 +913,8 @@ field_key() {
 }
 # api_rows TABLE JSON: rows added through the API; prints their ids.
 api_rows() {
-  [ "$(api POST "/api/v1/tables/$1/rows" "{\"rows\":$2}")" = 201 ] || fail "adding rows to $1: $(cat "$scratch/body.html")"
+  got=$(api POST "/api/v1/tables/$1/rows" "{\"rows\":$2}")
+  [ "$got" = 201 ] || fail "adding rows to $1: $(cat "$scratch/body.html")"
   ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["data"].map { _1["id"] }.join(" ")' "$scratch/body.html"
 }
 # value ROW NAME: a row's value of the field named NAME, as JSON.

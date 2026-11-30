@@ -2,6 +2,7 @@ require "digest"
 require "fileutils"
 require "json"
 require "time"
+require "tmpdir"
 require "sqlite3"
 require_relative "version"
 require_relative "data_path"
@@ -28,7 +29,7 @@ module Datum
     FILES = "files".freeze
     SECRET = "secret_key_base".freeze
 
-    USAGE = "Usage: bin/datum backup <folder> (a new or empty folder)".freeze
+    USAGE = "Usage: bin/datum backup <folder> (a new or empty folder), or bin/datum backup - (a tar archive on standard output)".freeze
 
     def initialize(argv, data: Datum.data_path, stdout: $stdout, stderr: $stderr)
       @argv, @data, @stdout, @stderr = argv, Pathname.new(data), stdout, stderr
@@ -36,25 +37,46 @@ module Datum
 
     def run
       return usage unless @argv.size == 1
+      return stream if @argv.first == "-"
 
-      target = Pathname.new(@argv.first).expand_path
-      return fail("#{target} is not empty. Back up into a new or empty folder") if target.exist? && !target.empty?
-      return fail("there is no datum data in #{@data}") unless @data.directory? && databases.any?
-
-      FileUtils.mkdir_p(target, mode: 0o700)
-      File.chmod(0o700, target)
-      entries = databases.map { copy_database(it, target) }
-      entries += copy_files(target)
-      entries += copy_files(target, skip: entries.map { it["path"] })
-      entries << copy_plain(@data.join(SECRET), target) if @data.join(SECRET).file?
-      write_manifest(target, entries)
-      @stdout.puts "Backed up #{databases.size} databases and #{entries.count { it["path"].start_with?("#{FILES}/") }} files to #{target}."
-      0
-    rescue SystemCallError, SQLite3::Exception => error
-      fail("the backup could not be written: #{error.message}")
+      write_to(Pathname.new(@argv.first).expand_path, report: @stdout)
     end
 
     private
+      # The backup as a tar archive on standard output (bin/datum backup -):
+      # written to a folder of its own first, then sent, then removed. Docker
+      # uses it: the file is made by the shell that runs the command, so it
+      # belongs to that user, whatever user datum runs as in the container.
+      def stream
+        Dir.mktmpdir("datum-backup") do |stage|
+          folder = Pathname.new(stage).join("backup")
+          status = write_to(folder, report: @stderr)
+          return status unless status.zero?
+
+          IO.popen([ "tar", "-cf", "-", "-C", folder.to_s, "." ], "rb") { IO.copy_stream(it, @stdout) }
+          return fail("the backup could not be sent as an archive") unless $?.success?
+        end
+        @stdout.flush
+        0
+      end
+
+      def write_to(target, report:)
+        return fail("#{target} is not empty. Back up into a new or empty folder") if target.exist? && !target.empty?
+        return fail("there is no datum data in #{@data}") unless @data.directory? && databases.any?
+
+        FileUtils.mkdir_p(target, mode: 0o700)
+        File.chmod(0o700, target)
+        entries = databases.map { copy_database(it, target) }
+        entries += copy_files(target)
+        entries += copy_files(target, skip: entries.map { it["path"] })
+        entries << copy_plain(@data.join(SECRET), target) if @data.join(SECRET).file?
+        write_manifest(target, entries)
+        report.puts "Backed up #{databases.size} databases and #{entries.count { it["path"].start_with?("#{FILES}/") }} files#{" to #{target}" unless report == @stderr}."
+        0
+      rescue SystemCallError, SQLite3::Exception => error
+        fail("the backup could not be written: #{error.message}")
+      end
+
       def databases = @databases ||= @data.glob(DATABASES).select(&:file?).sort
 
       def copy_database(source, target)

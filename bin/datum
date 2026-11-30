@@ -20,9 +20,11 @@ USAGE = <<~TEXT
     demo             Add the sample workspace, Jobs tracker [--owner EMAIL]
     demo remove      Delete the sample workspace for good
     backup DIR       Copy every database and stored file into DIR (new or
-                     empty), safely while datum runs
+                     empty), safely while datum runs; DIR - writes a tar
+                     archive to standard output
     restore DIR      Put a backup back into an empty DATUM_DATA and run the
-                     migrations [--replace: delete what is there first]
+                     migrations [--replace: delete what is there first];
+                     DIR - reads a tar archive from standard input
     help             Show this help
 TEXT
 

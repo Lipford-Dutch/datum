@@ -2,6 +2,7 @@ require "digest"
 require "fileutils"
 require "json"
 require "optparse"
+require "tmpdir"
 require_relative "version"
 require_relative "data_path"
 require_relative "backup"
@@ -17,11 +18,11 @@ module Datum
   # version of datum is brought up to this one. Stop the app before restoring.
   # Returns the exit status.
   class Restore
-    USAGE = "Usage: bin/datum restore <backup folder> [--replace] " \
+    USAGE = "Usage: bin/datum restore <backup folder, or - for a tar archive on standard input> [--replace] " \
             "(--replace deletes the data already in DATUM_DATA first)".freeze
 
-    def initialize(argv, data: Datum.data_path, stdout: $stdout, stderr: $stderr, migrate: nil)
-      @argv, @data, @stdout, @stderr = argv.dup, Pathname.new(data), stdout, stderr
+    def initialize(argv, data: Datum.data_path, stdin: $stdin, stdout: $stdout, stderr: $stderr, migrate: nil)
+      @argv, @data, @stdin, @stdout, @stderr = argv.dup, Pathname.new(data), stdin, stdout, stderr
       @migrate = migrate || -> { system({ "DATUM_DATA" => @data.to_s }, File.expand_path("../../bin/rails", __dir__), "db:prepare", out: File::NULL) }
     end
 
@@ -29,28 +30,45 @@ module Datum
       replace = false
       OptionParser.new { it.on("--replace") { replace = true } }.parse!(@argv)
       return usage unless @argv.size == 1
+      return from_archive(replace) if @argv.first == "-"
 
-      source = Pathname.new(@argv.first).expand_path
-      manifest = read_manifest(source) or return 1
-      problem = check(source, manifest) and return fail(problem)
-      if holds_data?
-        return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first") unless replace
-
-        @data.children.each { FileUtils.rm_rf(it) }
-      end
-      copy(source, manifest)
-      return fail("the files are back, but the migrations did not run. Run bin/rails db:prepare to see why") unless @migrate.call
-
-      @stdout.puts "Restored the backup made by datum #{manifest["datum"]} on #{manifest["made_at"]} into #{@data}."
-      0
+      restore(Pathname.new(@argv.first).expand_path, replace)
     rescue OptionParser::ParseError => error
       @stderr.puts "datum: #{error.message}", USAGE
       2
-    rescue SystemCallError => error
-      fail("the backup could not be restored: #{error.message}")
     end
 
     private
+      # A tar archive from bin/datum backup - on standard input: unpacked
+      # into a folder of its own, restored from there, then removed.
+      def from_archive(replace)
+        Dir.mktmpdir("datum-restore") do |stage|
+          IO.popen([ "tar", "-xf", "-", "-C", stage ], "wb", err: File::NULL) { IO.copy_stream(@stdin, it) }
+          return fail("standard input is not a datum backup's archive") unless $?.success?
+
+          restore(Pathname.new(stage), replace)
+        end
+      rescue Errno::EPIPE
+        fail("standard input is not a datum backup's archive")
+      end
+
+      def restore(source, replace)
+        manifest = read_manifest(source) or return 1
+        problem = check(source, manifest) and return fail(problem)
+        if holds_data?
+          return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first") unless replace
+
+          @data.children.each { FileUtils.rm_rf(it) }
+        end
+        copy(source, manifest)
+        return fail("the files are back, but the migrations did not run. Run bin/rails db:prepare to see why") unless @migrate.call
+
+        @stdout.puts "Restored the backup made by datum #{manifest["datum"]} on #{manifest["made_at"]} into #{@data}."
+        0
+      rescue SystemCallError => error
+        fail("the backup could not be restored: #{error.message}")
+      end
+
       # Anything but a secret key on its own (a new Docker volume's) is data.
       def holds_data?
         @data.exist? && (@data.children.map { it.basename.to_s } - [ Backup::SECRET ]).any?

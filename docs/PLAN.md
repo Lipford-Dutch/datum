@@ -2001,8 +2001,15 @@ Rules that hold the design together:
   writes), then the stored files twice over (what a copied database names is
   there, whichever way a file came or went meanwhile), then the secret key,
   with `manifest.json` (datum version, each file's size and SHA-256); its
-  folders are 0700 and its files 0600. The guide names backups by date and
-  time, so two in a day do not clash.
+  folders are 0700 and its files 0600. **In Docker a backup is a tar archive
+  on standard output** (`bin/datum backup -`, read back by `bin/datum
+  restore -` from standard input), which the host's own shell writes under
+  `umask 077`: the file belongs to whoever ran the command, alone, whatever
+  their uid and whatever user datum runs as in the container (decided in
+  M15's review: a bind-mounted folder written by the container's uid 1000
+  left a host user with another uid a backup they could not read, copy or
+  delete). The guide uses no bind mount at all. Backups are named by date
+  and time, so two in a day do not clash.
   **Restore** (`Datum::Restore`) checks every checksum and the version
   first and changes nothing on a problem, refuses a data folder that holds
   anything but a secret key unless `--replace` (which deletes it), copies, then runs
@@ -2028,6 +2035,18 @@ Rules that hold the design together:
   install` and `rails server`, so the commands in `DEVELOPMENT.md` are the
   ones it runs; `bin/dev` prepares the databases of the folder it is
   pointed at. M15 added no gem.
+- **`scripts/accept.sh` runs on macOS's bash 3.2 and BSD tools.** Bash 3.2
+  mis-parses `\"` inside a double-quoted command substitution used as an
+  argument (`expect "$(json POST p "{\"a\":1,\"b\":2}")"`): the JSON's
+  braces end up unquoted and brace expansion splits one body into several
+  requests. Every such call now assigns first (`got=$(...)`, which parses as
+  written) and passes `"$got"`; `\|` in a basic grep pattern (GNU only, so a
+  negated grep passed on macOS without checking) became `grep -E`; and
+  `expect` refuses anything but three arguments with a description, so
+  split arguments can never print "ok:". `test/lib/scripts_portability_test.rb`
+  keeps both scripts free of these and of bash 4 syntax and GNU-only flags,
+  and the live checks were run here under bash 3.2.57, the version macOS
+  ships.
 - **No test passes or fails by the wall clock** (M15's review: four timing
   assertions failed on a machine at load 76). The scale tests measure the
   processor time this process spends (`CLOCK_PROCESS_CPUTIME_ID`), which

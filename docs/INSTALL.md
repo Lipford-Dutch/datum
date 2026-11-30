@@ -153,46 +153,44 @@ backup, so keep backups somewhere private. Deleting the volume
 ## Backing up and restoring
 
 `bin/datum backup` copies every database and stored file while datum is
-running and being used, with a manifest of checksums. Make a folder for
-backups beside `compose.yml` and take one:
+running and being used, with a manifest of checksums, as one archive file.
+Make a folder for backups beside `compose.yml` and take one:
 
 ```sh
 mkdir -p backups
-docker compose run --rm -v ./backups:/backups datum bin/datum backup /backups/$(date +%Y-%m-%d-%H%M%S)
+(umask 077 && docker compose exec -T datum bin/datum backup - > backups/datum-$(date +%Y-%m-%d-%H%M%S).tar)
 ```
 
-Each backup is a folder named for the day and time it was taken, so taking
-two on one day is fine. Only you can read it: it holds the whole workspace
-and its secret key. Copy the `backups` folder to another disk or computer
-from time to time: a backup on the same disk does not survive the disk.
-
-(On Linux, if the backup says it cannot write to `/backups`, the folder
-belongs to a user datum is not: run `sudo chown 1000:1000 backups` once.)
+Each backup is a file named for the day and time it was taken, so taking
+two on one day is fine. Your own shell writes it, so it belongs to you, and
+`umask 077` makes it yours alone: it holds the whole workspace and its
+secret key. Copy the `backups` folder to another disk or computer from time
+to time: a backup on the same disk does not survive the disk.
 
 **Nightly, with cron** (Linux and macOS): run `crontab -e` and add a line
 that backs up at 2 in the morning, with the path to your `datum` folder:
 
 ```
-0 2 * * * cd /home/you/datum && docker compose run --rm -T -v ./backups:/backups datum bin/datum backup /backups/$(date +\%Y-\%m-\%d-\%H\%M\%S)
+0 2 * * * cd /home/you/datum && umask 077 && docker compose exec -T datum bin/datum backup - > backups/datum-$(date +\%Y-\%m-\%d-\%H\%M\%S).tar
 ```
 
 **To restore** a backup, stop datum, restore, and start it again. The
 restore checks every file against the backup's checksums first and changes
 nothing if one is missing or damaged; `--replace` deletes the data that is
 there now, so be sure. A backup from an older version of datum is brought up
-to date as it is restored. Use the name of the backup's folder:
+to date as it is restored. Give it the backup's file:
 
 ```sh
 docker compose stop datum
-docker compose run --rm -v ./backups:/backups datum bin/datum restore /backups/2026-11-30-020000 --replace
+docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
 docker compose start datum
 ```
 
 **On a new computer**, or after deleting the volume, the restore needs no
-`--replace`: install datum as above but do not open it yet, copy the
-`backups` folder over, run the `restore` line without `--replace`, and then
-`docker compose up -d`. Everyone stays signed in: the backup brings the
-secret key with it.
+`--replace`: fetch datum and build it with `docker compose build` but do not
+start it yet, copy the `backups` folder over, run the `restore` line
+without `--replace`, and then `docker compose up -d`. Everyone stays signed
+in: the backup brings the secret key with it.
 
 ## Updating to a new version
 

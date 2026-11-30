@@ -79,8 +79,8 @@ bin/datum agent add --name N --owner E --role editor   # add an agent for a pers
 bin/icons                      # the app's icons from tokens.css (needs rsvg-convert)
 bin/rails search:rebuild       # build the search index again (M13), to repair it
 bin/datum demo                 # add the sample workspace (M15); bin/datum demo remove deletes it
-bin/datum backup <dir>         # copy every database and stored file, safely while datum runs
-bin/datum restore <dir>        # put a backup into an empty DATUM_DATA and migrate (--replace)
+bin/datum backup <dir>         # copy every database and stored file, safely while datum runs (- : a tar on stdout)
+bin/datum restore <dir>        # put a backup into an empty DATUM_DATA and migrate (--replace; - : a tar on stdin)
 bin/datum member password --email E   # a lost password; the new one on stdin
 bash scripts/docker-check.sh   # build the image and run docs/INSTALL.md's commands (slow; by hand)
 ```

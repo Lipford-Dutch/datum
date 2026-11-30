@@ -92,6 +92,33 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_match(/holds no manifest.json: it is not a datum backup/, restore(@scratch, data: @scratch.join("empty"))[2])
   end
 
+  # M15: Docker's backup is an archive on standard output, written by the
+  # shell that runs the command, so it belongs to whoever ran it.
+  test "a backup sent as a tar archive on standard output restores from standard input; its files stay private inside it" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("INSERT INTO rows VALUES ('kept')")
+    @data.join("secret_key_base").write("s3cret")
+    out, err = StringIO.new("".b), StringIO.new
+    assert_equal 0, Datum::Backup.new([ "-" ], data: @data, stdout: out, stderr: err).run, err.string
+    assert_match(/\ABacked up 1 databases and 0 files\.\n\z/, err.string, "what it says goes to standard error, not into the archive")
+    archive = @scratch.join("backup.tar")
+    archive.binwrite(out.string)
+    listing, = Open3.capture2("tar", "-tvf", archive.to_s)
+    assert_match(/^-rw------- .* \.\/secret_key_base$/, listing)
+    assert_match(/^drwx------ .* \.\/$/, listing)
+
+    restored = @scratch.join("restored")
+    status, = restore_from(StringIO.new(out.string), data: restored)
+    assert_equal 0, status
+    assert_equal [ "kept" ], SQLite3::Database.new(restored.join("production.sqlite3").to_s).execute("SELECT title FROM rows").flatten
+    assert_equal "s3cret", restored.join("secret_key_base").read
+
+    damaged = out.string.dup
+    damaged[damaged.size / 2, 64] = "x" * 64
+    assert_equal 1, restore_from(StringIO.new(damaged), data: @scratch.join("other")).first
+    assert_equal [ 1, "datum: standard input is not a datum backup's archive.\n" ], restore_from(StringIO.new("not a tar"), data: @scratch.join("other")).values_at(0, 2)
+  end
+
   test "the real commands: a backup from an older version restores, and its migrations run" do
     old = @scratch.join("old")
     *, previous, latest = ActiveRecord::Base.connection_pool.migration_context.migrations.map(&:version).sort
@@ -110,6 +137,11 @@ class BackupRestoreTest < ActiveSupport::TestCase
     def backup(target, data: @data)
       out, err = StringIO.new, StringIO.new
       [ Datum::Backup.new([ target.to_s ], data: data, stdout: out, stderr: err).run, out.string, err.string ]
+    end
+
+    def restore_from(input, data:)
+      out, err = StringIO.new, StringIO.new
+      [ Datum::Restore.new([ "-" ], data: data, stdin: input, stdout: out, stderr: err, migrate: -> { true }).run, out.string, err.string ]
     end
 
     def restore(source, *flags, data:)
