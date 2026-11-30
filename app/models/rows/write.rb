@@ -20,6 +20,12 @@
 # value its field refuses is left out and reported, and the rest are written.
 # Many rows are added (create_rows) or cleared (clear) a chunk at a time, in
 # one transaction and a few statements per chunk.
+#
+# A public form (M8) writes as itself, not a member: Rows::Write.new(nil,
+# form: view). Access lets it add rows to its own table and nothing else,
+# the change log names the form (changes.form_id), the new rows have no
+# member as their creator, and the signal's "by" is null. It may only add
+# rows: every other write refuses it.
 class Rows::Write
   # A write that changed nothing still succeeds. problems are sentences; a
   # conflict means a value changed since the member read it (expected:).
@@ -28,11 +34,12 @@ class Rows::Write
     def ok? = problems.empty?
   end
 
-  attr_reader :member
+  attr_reader :member, :form
 
-  def initialize(member)
+  def initialize(member, form: nil)
     @member = member
-    @access = Access.new(member)
+    @form = form
+    @access = Access.new(member, form: form)
   end
 
   # The Action Cable stream a table's changes go out on (TableChannel).
@@ -67,6 +74,7 @@ class Rows::Write
   # so far after each chunk. System fields are not cleared.
   def clear(table, ids, keys)
     raise ArgumentError, "not a table" unless table&.table?
+    only_adds!
 
     done_rows = 0
     ids.each_slice(CHUNK).sum do |chunk|
@@ -162,6 +170,7 @@ class Rows::Write
   # For Fields::Shape, inside its transaction: a deleted field's values out
   # of every row of the table, each one logged.
   def remove_field(table, field)
+    only_adds!
     allow! :edit, table
     Bulk.new(table, log: log).remove(field)
   end
@@ -170,6 +179,7 @@ class Rows::Write
   # once ({ row id => stored value or nil }), each change logged. old: the
   # values before; files: true when the old or new values are attachments.
   def replace_field(table, field, new_values, old:, files: false)
+    only_adds!
     allow! :edit, table
     Bulk.new(table, log: log).replace(field, new_values.reject { |id, value| same?(old[id], value) }, old: old, files: files)
   end
@@ -195,16 +205,21 @@ class Rows::Write
         results = taken.zip(rows).to_h do |i, row|
           [ i, Result.new(row: row, changed: row.values, problems: [], conflict: false, refused: casts[i][2]) ]
         end
-        casts.each_index.map { |i| results[i] || refused(nil, casts[i][1]) }
+        casts.each_index.map { |i| results[i] || refused(nil, casts[i][1]).with(refused: casts[i][2]) }
       end
     end
 
-    def log = @log ||= Log.new(member)
+    def log = @log ||= Log.new(member, form: form)
 
     def notifier = @notifier ||= Notifier.new(member)
 
     def allow!(level, page, trashed: false)
       raise Access::Denied, "#{member&.name || "Nobody"} may not change #{page.name}" unless access.allow?(level, page, trashed: trashed)
+    end
+
+    # A public form adds rows and does nothing else, even to its own table.
+    def only_adds!
+      raise Access::Denied, "A form only adds rows" if form
     end
 
     def table_of(row)
@@ -223,6 +238,7 @@ class Rows::Write
       result = Page.transaction do
         Page.uncached do
           page.reload
+          form&.reload # a link switched off a moment ago is off
           allow! level, page, trashed: trashed
           yield
         end

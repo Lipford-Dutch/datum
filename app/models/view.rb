@@ -1,6 +1,8 @@
-# A saved way of showing one table: a layout (grid now; board, calendar and
-# form arrive in M7 and M8) with its own filters, sorts, grouping, hidden
-# fields, field order and widths. Everyone sees a view the same way; changing
+# A saved way of showing one table: a layout (View::Layouts: grid and form;
+# board and calendar arrive in M7) with its own filters, sorts, grouping,
+# hidden fields, field order and widths. A form keeps its settings in
+# form_settings (View::Form) and, when its public link is on, the digest of
+# the link's token. Everyone sees a view the same way; changing
 # one goes through Views::Edit, which asks Access.
 #
 # Filters, sorts and grouping are in Rows::Query's shape and are checked by
@@ -9,7 +11,9 @@
 # When a field is deleted or retyped, or a choice removed, fit_to_fields!
 # drops the parts that no longer fit, so every view stays valid.
 class View < ApplicationRecord
-  LAYOUTS = %w[grid].freeze
+  include ActionText::Attachable # an embedded view in a page body (Embeds)
+
+  LAYOUTS = View::Layouts.names.freeze
   DEFAULT_NAME = "All rows"
   NAME_MAXIMUM = 100
   WIDTHS = 60..800
@@ -23,6 +27,7 @@ class View < ApplicationRecord
   attribute :hidden_fields, :json, default: -> { [] }
   attribute :field_order, :json, default: -> { [] }
   attribute :field_widths, :json, default: -> { {} }
+  attribute :form_settings, :json, default: -> { {} }
 
   normalizes :name, with: -> { it.to_s.squish }
 
@@ -30,6 +35,7 @@ class View < ApplicationRecord
   validates :layout, inclusion: { in: LAYOUTS, message: "is not a view layout" }
   validates :frozen_fields, inclusion: { in: FROZEN, message: "must be a whole number from #{FROZEN.min} to #{FROZEN.max}" }
   validate :query_fits_table
+  validate :form_fits
 
   before_validation :tidy_field_lists
 
@@ -37,6 +43,20 @@ class View < ApplicationRecord
 
   # The settings a member can change, as the grid sends them.
   SETTINGS = %w[name filters sorts group_by hidden_fields field_order field_widths frozen_fields].freeze
+
+  # A form's settings, and the form that link opens if it is switched on.
+  def form = View::Form.new(self)
+  def form? = layout == "form"
+  def public_link? = form_token_digest.present?
+
+  def self.find_form(token)
+    where(layout: "form").where.not(form_token_digest: nil).find_by(form_token_digest: Share.digest(token)) if token.present?
+  end
+
+  # In the editor an embed shows as a small card; shown, it is drawn live (EmbedsHelper).
+  def to_attachable_partial_path = "embeds/card"
+  def attachable_content_type = Embeds::CONTENT_TYPE
+  def attachable_plain_text_representation(_caption = nil) = "[an embedded view]"
 
   def as_json(*)
     { id: id, name: name, layout: layout, position: position, filters: filters, sorts: sorts, group_by: group_by,
@@ -64,6 +84,8 @@ class View < ApplicationRecord
     hide = Array(settings.delete("hide")).map(&:to_s)
     show = Array(settings.delete("show")).map(&:to_s)
     self.hidden_fields = (hidden_fields - show + hide).uniq if hide.any? || show.any?
+    form_changes = settings.delete("form")
+    self.form_settings = form.apply(form_changes) if form_changes.is_a?(Hash) && form?
     move = settings.delete("move_field")
     move_field(move["field"].to_s, before: move["before"].presence&.to_s) if move.is_a?(Hash)
     assign_attributes(settings.slice(*SETTINGS))
@@ -125,6 +147,10 @@ class View < ApplicationRecord
       Rows::Query.new(table, member: nil, **query).problems.empty?
     rescue StandardError
       false
+    end
+
+    def form_fits
+      form.problems.each { errors.add(:base, it) } if form?
     end
 
     def query_fits_table

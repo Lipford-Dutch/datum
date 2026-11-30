@@ -7,7 +7,7 @@
 
 <%= render "pages/title", page: @page, editable: @editable %>
 <%= render "tables/views", table: @page, views: @views, current: @view, editable: @editable %>
-<%= render "tables/grid", table: @page, view: @view, members: @members, editable: @editable %>
+<%= render View::Layouts.fetch(@view.layout).partial, table: @page, view: @view, members: @members, editable: @editable %>
 
 <details class="section table-fields" id="fields">
   <summary class="section__title">Fields</summary>

@@ -534,9 +534,10 @@ Rules that hold the design together:
   UTC; long text as at most 60 characters before and after. A table's log
   says a field was added, renamed, moved, retyped, its choices or options
   changed, or deleted. Who made a change is named in one place,
-  `Activity::Sentences.actor_name`: a member by name, and a change with no
-  member as "Someone", where M8's public form and M12's rules name theirs. Times in the panel are absolute (`2026-11-29 14:02`,
-  UTC; `DESIGN.md` §2). The public form actor waits for M8.
+  `Activity::Sentences.actor_name`: a member by name, a public form as
+  "Public form: <name>" (M8), and a change with neither as "Someone", where
+  M12's rules name theirs. Times in the panel are absolute (`2026-11-29 14:02`,
+  UTC; `DESIGN.md` §2).
 - **Live.** After a comment, a change to a row or a change to a table's
   fields commits, `Activity::Signal` sends a small `reload_frame` signal
   naming the panel's list, no content: on the page's own stream when the page
@@ -757,6 +758,114 @@ Rules that hold the design together:
   page. The table page lost M4's paged list of rows; its field list stays,
   folded under the grid, as the full form for each field.
 
+### Forms and embedded views (settled in M8)
+
+- **Layouts are a registry.** `View::Layouts` (`app/models/view/layouts.rb`)
+  has one line per layout: its name, label, the partial that draws it on the
+  table page and the partial that draws it embedded in a body (none: the
+  embed is a link to open the view). `View::LAYOUTS` is read from it, the
+  table page renders the layout's partial, and the view tabs offer "Add a
+  …" for each layout after the grid. M7 adds board and calendar with one
+  line each. A view's layout is fixed when it is made (`Views::Edit#create`
+  takes `layout`).
+- **A form** is a view with layout `form`; its settings are JSON in
+  `views.form_settings` (`View::Form`): title, introduction and the message
+  after sending (plain text), and the fields shown, in order, each with its
+  own label, help text and required flag. Until a member changes the list,
+  every field a member fills in appears, in table order. System fields and
+  computed fields (a type answering `computed?`, M6) never appear. Each part
+  changes on its own through `Views::Edit#update` (`form: { title… }`,
+  `form: { field: { key, shown, label, help, required } }`,
+  `form: { move: { field, direction } }`), so two members changing different
+  fields both keep theirs. A duplicate keeps the settings, never the link.
+- **Sending** is `Forms::Submission`: only the fields on the form are taken,
+  the form's own checks run first (required, 200 KB of text), then one row is
+  created through `Rows::Write`, so casting and validation are the field
+  types'. Problems come back by field key as sentences (`Rows::Write`'s
+  refused result now carries `refused` by key, as a partial write's does) and
+  the form shows them beside their fields, with what was typed (files are
+  never kept: the form says to choose them again). Each field uses the row
+  page's input (`rows/_input`, which now takes a label, a required marker, an
+  id prefix and `aria-describedby`), so a new type's input appears on forms
+  without changes here.
+- **Members** who may edit the table send it from its tab or from a page
+  that embeds it (`POST /pages/:table/views/:view/submission`); the row is
+  theirs in the log. A viewer sees the form disabled. The form sits in a
+  Turbo Frame (`form_<id>`): sent, it shows its message in place; refused,
+  the server answers 422 with the form page, whose frame Turbo takes.
+- **Public forms.** `POST|DELETE /pages/:table/views/:view/form_link`
+  switches a link on (a new one replaces the old) or off; the token is
+  `?token=` (masked in the log), shown once with "Copy link", and only its
+  SHA-256 digest is kept (`views.form_token_digest`). `/public/form?token=`
+  shows the form and nothing else, signed out, in the public layout (no
+  sidebar, no scripts, `noindex`): a public form offers only the types in
+  `View::Form::PUBLIC_TYPES`, so never a person field (it would list the
+  members) nor a link field (another table's rows), and files only when the
+  form's settings allow them. Select fields show their choices.
+- **The form actor.** A public form acts as itself, never as a member:
+  `Access.new(nil, form: view)` may edit the form's table only (adding a row
+  is editing it) and nothing else, never views anything, and only while the
+  link is on and neither the table nor any page above it is restricted; a
+  trashed table is refused as for anyone. `Rows::Write.new(nil, form: view)`
+  re-reads the form inside its transaction (a link switched off a moment ago
+  is off) and refuses every write but adding rows. A switched-off,
+  regenerated or unknown link answers 404, as does a form whose table is
+  trashed or restricted. How it is recorded is in §5.
+- **Abuse limits on a public form.** Besides the public link limits (300 a
+  minute per address, 600 per link), sending is limited to 10 per address and,
+  separately, 100 per form in 10 minutes (429); a request over 1 MB (plus the
+  files a form takes) is refused before it is read (413); a honeypot input
+  hidden from people makes a robot's submission look sent while nothing is
+  written. Files are off by default; when allowed, at most 3 per submission,
+  10 MB each, of PNG, JPEG, GIF, WebP, PDF, plain text or CSV as read from
+  the file's own bytes (Marcel), never the type the browser claims; only new
+  files are taken, never a signed id of a stored one. A file sent is
+  attached to the row and served only to members who may view the table;
+  nothing about it is shown back to the public.
+- **CSRF.** The public form must work without a session, so
+  `Public::FormsController#create` alone skips Rails' token check
+  (`skip_forgery_protection only: :create`); the form is rendered without a
+  token and without starting a session or cookie. It is safe because the
+  request is acted on as the form: no session or cookie is read, the token in
+  the URL is what grants anything, and a forged post from another site can do
+  only what anyone holding the link can do by posting it. Every other write
+  keeps its check: `test/integration/csrf_test.rb` reads the route list and
+  sends a forged request to every non-GET route.
+- **Embedded views** are Action Text attachments: `View` is attachable
+  (content type `application/vnd.datum.view`), so the body stores
+  `<action-text-attachment sgid content-type>` and nothing else (a few
+  hundred bytes; `Embeds.strip` drops the editor's `content` copy when the
+  body is saved, so no table name is stored). A member who may edit a page
+  adds one with "Insert a view" below the editor: a dialog lists the tables
+  they may view (200 at a time, found by name), then a table's views, and
+  puts the attachment at the caret (`embed_picker_controller.js`, Lexxy's
+  `contents.insertHtml`). Saving a body that adds an embed of a table the
+  member may not view is refused with a sentence, as a forged mention is.
+- **Drawn live, after the sanitiser.** Action Text sanitises a body after
+  rendering its attachments, which would strip a live grid or form; so
+  `action_text/contents/_content` renders the body as usual with each embed
+  as a small card, and `EmbedsHelper` then replaces each embed with
+  `embeds/_embed`, drawn for whoever is looking through the request's own
+  Access (`Embeds.state`): a member who may view the table gets the layout's
+  embed partial (a grid is M5's grid with no side panel, in a 400px frame of
+  its own scroll, opening a row as its page; a form is the form); a layout
+  without one (M7's, until it adds one) is a link to open the view; a reader
+  who may not view the table sees "A table you cannot see" and nothing of its
+  name; a deleted view or trashed table, "This view is no longer available".
+  The signed id is not sent back. In the editor an embed is the card, for
+  that member, so the editor never runs a grid inside Lexical; a body with
+  embeds therefore opens shown, with "Edit the body" (`?edit=body`) for the
+  editor and "Done editing" back. Several embeds on a page, and a table's
+  own grid in one of its rows, work like any other.
+- **Through a public page link** the page renders through the link's Access,
+  with `public/overrides/embeds/_embed`: an embed of a table under the same
+  link is a plain list of its first 20 rows (the view's filters and sorts, no
+  person fields, no forms, no scripts); any other is the placeholder.
+- **Bounded.** The page sends a grid's frame, not its rows: the grid reads a
+  block of 200 as JSON, as on its tab. Five embeds of a 10,000 row table
+  read no rows with the page, and one block each after
+  (`test/integration/embeds_test.rb`); through a public link, 20 each.
+
 ### Formula language (v1)
 
 - Field references in braces: `{Qty}`. Text in double quotes. Numbers, `TRUE`, `FALSE`.
@@ -874,11 +983,24 @@ A sketch; each milestone settles its own tables.
 | `sessions` | A signed-in browser: member, address, user agent, `last_active_at` |
 | `invites`, `password_resets` | One-time links: token digest, role or member, who made it, `expires_at`, `used_at`, `revoked_at` |
 | `tokens` | An agent's API tokens, stored hashed |
-| `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id`, `body_version`, `trashed_at`. The body is Action Text; a row's attachment fields hold files attached to it |
+| `pages` | Every page: `parent_id`, `kind` (page, table, row), `title`, `position`, `vals` (JSON, rows only), `created_by_id` (null only for a row sent through a public form), `body_version`, `trashed_at`. The body is Action Text; a row's attachment fields hold files attached to it; an embedded view is an attachment naming the view |
 | `fields` | A table's fields: `table_id`, `key` (the key in `vals`), `name`, `type`, `position`, `primary`, `options` (select choices, decimals, symbol, include time; later link target, formula text) |
 | `links` | One row per link: field, from row, to row |
-| `views` | A table's views: name, layout, position, filters, sorts, group_by, hidden_fields, field_order, field_widths, frozen_fields (M5); layout options later |
-| `changes` | The change log: page, field key, old value, new value (JSON), member, time. On a table, field definitions |
+| `views` | A table's views: name, layout, position, filters, sorts, group_by, hidden_fields, field_order, field_widths, frozen_fields (M5); a form's `form_settings` (JSON) and `form_token_digest` (its public link, null when off) (M8) |
+| `changes` | The change log: page, field key, old value, new value (JSON), member or form, time. On a table, field definitions |
+
+**Who made a change (M8).** A change is made by a member (`member_id`) or by
+a public form (`form_id`, the form view), never neither: `member_id` may be
+null and a check constraint (`changes_have_an_actor`) requires one of the
+two. `form_id` has no foreign key: a form can be deleted and its rows'
+history stays, read as "Public form: a deleted form". A row sent through a
+public form has no creator (`pages.created_by_id` null, allowed only for
+rows: the model requires it for pages and tables). Nothing may assume a
+change has a member: who made it is named only by
+`Activity::Sentences.actor_name` ("Public form: Job requests"), a change's
+live signal has `by: null`, and notifications from it have no actor. A
+member's form is logged as that member. M12's rules can add their own actor
+column the same way.
 | `comments` | Comments on a page: member, rich text body (mentions are attachments naming members), `edited_at`, `deleted_at` |
 | `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; removed after 90 days |
 | `shares` | A page shared with a member at a level, or a public link (token digest, `revoked_at`); `pages.restricted` says which pages the member shares decide |

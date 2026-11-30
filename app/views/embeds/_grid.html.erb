@@ -1,0 +1,2 @@
+<%# An embedded grid: M5's grid in a bounded frame with its own scroll; a row opens as its page. %>
+<%= render "tables/grid", table: table, view: view, members: embed_members, editable: embed_access.allow?(:edit, table), embedded: true %>

@@ -1,0 +1,36 @@
+<%# An embedded view on a page seen through a public link: shown only when its
+    table is under the same public link (Access, asked as the link), as a
+    plain list of its first rows, read only, without person fields. A form is
+    not offered here: public pages have no forms. %>
+<% state = Embeds.state(view, embed_access) %>
+<% if state == :shown && !view.form? %>
+  <% fields = view.table.fields.reject { it.type == "person" } %>
+  <% rows = Rows::Query.new(view.table, member: nil, access: embed_access, filters: view.filters, sorts: view.sorts, limit: EmbedsHelper::PUBLIC_ROWS).result %>
+  <section class="embed" aria-label="<%= view.table.name %>, <%= view.name %>">
+    <p class="embed__head"><%= link_to view.table.name, public_path_for(view.table) %> <span class="muted">· <%= view.name %></span></p>
+    <div class="rows-scroll" tabindex="0" role="region" aria-label="Rows of <%= view.table.name %>">
+      <table class="rows-table">
+        <thead><tr><% fields.each do |field| %><th scope="col"><%= field.name %></th><% end %></tr></thead>
+        <tbody>
+          <% rows.rows.each do |row| %>
+            <tr>
+              <% fields.each do |field| %>
+                <% type = field.value_type %>
+                <% if field.primary? %>
+                  <th scope="row"><%= link_to row.name, public_path_for(row) %></th>
+                <% elsif field.type == "attachment" %>
+                  <td><%= pluralize(Array(type.read(row)).size, "file") if type.read(row).present? %></td>
+                <% else %>
+                  <td><%= type.format(type.read(row)) %></td>
+                <% end %>
+              <% end %>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted label"><%= rows.total > rows.rows.size ? "The first #{rows.rows.size} of #{pluralize(rows.total, "row")}." : pluralize(rows.total, "row") %></p>
+  </section>
+<% else %>
+  <p class="embed embed__placeholder">A table you cannot see</p>
+<% end %>

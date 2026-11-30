@@ -50,11 +50,15 @@ Rails.application.routes.draw do
       resources :comments, only: %i[ create edit update destroy ]
       resource :activity, only: :show
       resources :mentions, only: :index
+      resources :embeds, only: :index # M8: the picker for putting a view in a body
       # M5: a table's views (each with its own URL) and the grid's batch of cells.
       resources :views, only: %i[ show create update destroy ] do
         scope module: :views do
           resource :duplicate, only: :create
           resource :move, only: :update
+          # M8: sending a form, and its public link.
+          resource :submission, only: :create
+          resource :form_link, only: %i[ create destroy ]
         end
       end
       resource :cells, only: :update
@@ -87,6 +91,8 @@ Rails.application.routes.draw do
   namespace :public do
     resources :pages, only: :show
     resources :files, only: :show
+    # M8: a form's public link, signed out: the form, and sending it.
+    resource :form, only: %i[ show create ]
   end
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.

@@ -16,8 +16,12 @@ export default class extends Controller {
       types: this.typesValue, editable: this.editableValue, memberId: this.memberValue, icons,
       el: {
         toolbar: this.toolbarTarget, viewport: this.viewportTarget, count: this.countTarget, status: this.statusTarget,
-        hint: this.hintTarget, panel: this.panelTarget, panelFrame: this.panelFrameTarget, panelLink: this.panelLinkTarget,
-        panelTitle: this.panelTitleTarget, panelClose: this.panelCloseTarget
+        hint: this.hintTarget,
+        // An embedded grid (M8) has no side panel; a row opens as its page.
+        ...(this.hasPanelTarget && {
+          panel: this.panelTarget, panelFrame: this.panelFrameTarget, panelLink: this.panelLinkTarget,
+          panelTitle: this.panelTitleTarget, panelClose: this.panelCloseTarget
+        })
       }
     })
   }

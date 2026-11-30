@@ -10,7 +10,9 @@
 # refused with a sentence.
 #
 # A mention added to a body must name a member who may view the page (M10,
-# Mentions); a member newly mentioned is notified (Notifier).
+# Mentions); a member newly mentioned is notified (Notifier). An embedded
+# view added to a body must be of a table the member may view (M8, Embeds),
+# and is stored as its reference alone.
 module Page::Body
   extend ActiveSupport::Concern
 
@@ -55,6 +57,11 @@ module Page::Body
       errors.add(:base, refusal)
       return false
     end
+    if (refusal = Embeds.refusal(session&.member, Embeds.in(html) - Embeds.in(body)))
+      errors.add(:base, refusal)
+      return false
+    end
+    html = Embeds.strip(html)
 
     transaction do
       current = self.class.uncached { self.class.where(id: id).pick(:body_version) }
