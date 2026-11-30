@@ -131,6 +131,23 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "board and calendar views (M7) are listed like any view, and rows read through them" do
+    due = add_field(@jobs.table, "Due", "date")
+    Rows::Write.new(members(:owner)).update(@jobs.roof, { due.key => "2026-11-10" })
+    edit = Views::Edit.new(members(:owner), @jobs.table)
+    board = edit.create("layout" => "board", "group_by" => { "field" => @jobs.status.key, "direction" => "asc" }).view
+    calendar = edit.create("layout" => "calendar", "date_field" => due.key, "filters" => [ { "field" => due.key, "op" => "is_not_empty" } ]).view
+    views = api(:get, @table, token: @token).dig("data", "views")
+    assert_equal %w[grid board calendar], views.map { it["layout"] }
+    assert_equal due.key, views.last["date_field"]
+
+    by_board = api(:get, "#{@table}/rows", token: @token, params: { view: board.id })
+    assert_response :success
+    assert_equal %w[Roof Fence], by_board["data"].map { it["title"] }, "grouped by Status: Open first"
+    by_calendar = api(:get, "#{@table}/rows", token: @token, params: { view: calendar.id })
+    assert_equal [ [ "Roof" ], 1 ], [ by_calendar["data"].map { it["title"] }, by_calendar["total"] ], "the calendar view's filter"
+  end
+
   test "rows: one or many added, read, changed by the fields sent, trashed; logged as the agent, marked with its owner" do
     one = api(:post, "#{@table}/rows", token: @token, params: { values: { "Name" => "Deck", @jobs.price.key => "12.50", "status" => "Done" } })
     assert_response :created

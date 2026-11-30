@@ -373,7 +373,7 @@ curl -s "$DATUM/api/v1/pages/$ROW/comments" -H "Authorization: Bearer $TOKEN" -H
 
 ### GET /api/v1/tables/:id
 
-A table with its fields (key, name, type, options, and the filter `operators` each takes) and its views.
+A table with its fields (key, name, type, options, and the filter `operators` each takes) and its views: grids, forms, boards (grouped by a single select, with `card_fields`) and calendars (`date_field`, `end_date_field`). Any of them can be read through with `view=` on the rows.
 
 ```sh
 curl -s "$DATUM/api/v1/tables/$TABLE" -H "Authorization: Bearer $TOKEN"
