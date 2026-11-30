@@ -7,6 +7,7 @@ require "rails/all"
 Bundler.require(*Rails.groups)
 
 require_relative "../lib/datum/version"
+require_relative "../lib/datum/public_form_limit"
 
 module Datum
   # The folder that holds every SQLite database and every stored file.
@@ -34,6 +35,9 @@ module Datum
     # Files are streamed through the app (never a redirect to a bare file URL),
     # so FileAccess decides every request for one.
     config.active_storage.resolve_model_to_route = :rails_storage_proxy
+
+    # M8: a public form's body over its limit is refused before Rails reads it.
+    config.middleware.insert_before ActionDispatch::Cookies, Datum::PublicFormLimit
 
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")

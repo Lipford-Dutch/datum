@@ -18,6 +18,12 @@ class View::Form
 
   DEFAULT_MESSAGE = "Thank you. Your answers have been sent."
 
+  # A change of the wrong shape (a list where text goes, a word where true
+  # or false goes): refused whole with a sentence, nothing stored.
+  class Invalid < StandardError; end
+
+  BOOLEANS = [ true, false, "true", "false", "1", "0" ].freeze
+
   # A field as this form shows it.
   Entry = Data.define(:field, :label, :help, :required) do
     def key = field.key
@@ -31,7 +37,9 @@ class View::Form
 
   def settings = view.form_settings.is_a?(Hash) ? view.form_settings : {}
 
-  def title = settings["title"].presence || view.table.name
+  # The title falls back to the view's name, never the table's, so a public
+  # form says only what its settings say.
+  def title = settings["title"].presence || view.name
   def intro = settings["intro"].to_s
   def message = settings["message"].presence || DEFAULT_MESSAGE
   def public_files? = settings["public_files"] == true
@@ -63,8 +71,9 @@ class View::Form
   # required } changes one field's entry (shown: false takes it off, true
   # puts it back at the end); move: { field, direction: up | down } moves
   # one entry. So two members changing different fields both keep theirs.
+  # Raises Invalid when a change has the wrong shape.
   def apply(changes)
-    changes = changes.to_h.stringify_keys
+    changes = check_shape(changes)
     result = settings.deep_dup
     %w[title intro message].each { |name| result[name] = changes[name].to_s.strip if changes.key?(name) }
     result["public_files"] = ActiveModel::Type::Boolean.new.cast(changes["public_files"]) == true if changes.key?("public_files")
@@ -91,6 +100,44 @@ class View::Form
   end
 
   private
+    def check_shape(changes)
+      raise Invalid, "The form's settings must be names and values." unless changes.is_a?(Hash)
+
+      changes = changes.to_h.stringify_keys
+      { "title" => "The title", "intro" => "The introduction", "message" => "The message after sending" }.each do |name, label|
+        text!(changes, name, label)
+      end
+      boolean!(changes, "public_files", "Whether the public form takes files")
+      if changes.key?("field")
+        field = hash!(changes["field"], "A field's settings")
+        raise Invalid, "A field's settings must name the field." unless field["key"].is_a?(String)
+
+        text!(field, "label", "A label")
+        text!(field, "help", "A help text")
+        boolean!(field, "required", "Whether a field is required")
+        boolean!(field, "shown", "Whether a field is on the form")
+      end
+      if changes.key?("move")
+        move = hash!(changes["move"], "A move")
+        raise Invalid, "A move must name a field and go up or down." unless move["field"].is_a?(String) && move["direction"].in?(%w[up down])
+      end
+      changes
+    end
+
+    def text!(hash, name, label)
+      raise Invalid, "#{label} must be text." if hash.key?(name) && !(hash[name].nil? || hash[name].is_a?(String))
+    end
+
+    def boolean!(hash, name, label)
+      raise Invalid, "#{label} must be true or false." if hash.key?(name) && !BOOLEANS.include?(hash[name])
+    end
+
+    def hash!(value, label)
+      raise Invalid, "#{label} must be names and values." unless value.is_a?(Hash)
+
+      value.to_h.stringify_keys
+    end
+
     # Every field a member could fill in: not set by datum, not computed.
     def takeable
       view.table.fields.reject { it.value_type.system? || it.value_type.try(:computed?) }

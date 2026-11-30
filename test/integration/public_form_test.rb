@@ -31,7 +31,7 @@ class PublicFormTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "noindex, nofollow", response.headers["X-Robots-Tag"]
     assert_select "meta[name=robots][content='noindex, nofollow']"
-    assert_select "h2", "Jobs"
+    assert_select "h2", "Job requests"
     assert_select "input[name='values[#{@jobs.name.key}]']"
     assert_select "select[name='values[#{@jobs.status.key}]'] option", %w[Empty Open Done].size
     assert_select "[name='values[#{@lead.key}]']", 0, "no person field: it would list the members"
@@ -40,6 +40,7 @@ class PublicFormTest < ActionDispatch::IntegrationTest
     assert_select "nav.sidebar, script", 0
     MEMBER_NAMES.each { assert_no_match it, response.body }
     assert_no_match "Roof", response.body, "no rows"
+    assert_no_match ">Jobs<", response.body, "not the table's name either"
     assert_nil response.headers["Set-Cookie"], "no session or cookie is started"
   end
 
@@ -82,6 +83,22 @@ class PublicFormTest < ActionDispatch::IntegrationTest
     ActionController::Base.allow_forgery_protection = false
   end
 
+  test "only rows added count against the form: junk, refused sends and the honeypot cannot lock it" do
+    40.times do |i|
+      address = { "REMOTE_ADDR" => "10.1.#{i / 200}.#{i % 200 + 1}" }
+      post @url, params: { values: { @jobs.name.key => "x", @jobs.price.key => "lots" } }, env: address
+      post @url, params: { values: { @jobs.name.key => "x" }, Forms::Submission::HONEYPOT => "spam" }, env: address
+    end
+    stub_rows_limit(3) do
+      3.times { |i| post @url, params: { values: { @jobs.name.key => "real #{i}" } }, env: { "REMOTE_ADDR" => "10.2.0.#{i + 1}" } }
+      assert_equal 3, @jobs.table.live_rows.where("title LIKE 'real %'").count, "40 junk attempts did not use the form up"
+      post @url, params: { values: { @jobs.name.key => "fourth" } }, env: { "REMOTE_ADDR" => "10.3.0.1" }
+      assert_response :too_many_requests
+      assert_match "Too many forms sent", response.body
+      assert_not @jobs.table.live_rows.exists?(title: "fourth")
+    end
+  end
+
   test "sending is limited per address and, separately, per form" do
     Public::FormsController::SENDS_BY_ADDRESS.times { post @url, params: { values: { @jobs.name.key => "x" } } }
     post @url, params: { values: { @jobs.name.key => "one too many" } }
@@ -91,7 +108,7 @@ class PublicFormTest < ActionDispatch::IntegrationTest
     assert_response :success, "reading the form is not sending it"
 
     Rails.cache.clear
-    Public::FormsController::SENDS_BY_FORM.times { |i| post @url, params: { values: { @jobs.name.key => "y" } }, env: { "REMOTE_ADDR" => "10.0.0.#{i + 1}" } }
+    Public::FormsController::ROWS_BY_FORM.times { |i| post @url, params: { values: { @jobs.name.key => "y" } }, env: { "REMOTE_ADDR" => "10.0.0.#{i + 1}" } }
     post @url, params: { values: { @jobs.name.key => "from elsewhere" } }, env: { "REMOTE_ADDR" => "10.9.9.9" }
     assert_response :too_many_requests
     assert_not @jobs.table.live_rows.exists?(title: "from elsewhere")
@@ -103,10 +120,19 @@ class PublicFormTest < ActionDispatch::IntegrationTest
     assert_not @jobs.table.live_rows.exists?(title: "Cheap pills")
   end
 
-  test "a request over the size limit is refused before it is read" do
-    post @url, params: { values: { @jobs.name.key => "x" * (Public::FormsController::MAXIMUM_BYTES + 1) } }
+  test "a request over the size limit is refused, with a sentence, before Rails reads it" do
+    post @url, params: { values: { @jobs.name.key => "x" * (Forms::Submission::MAXIMUM_REQUEST_BYTES + 1) } }
     assert_response :content_too_large
+    assert_match "This form is too large to send.", response.body
+    post @url, params: { values: { @jobs.name.key => "x" * 5.megabytes } }
+    assert_response :content_too_large, "urlencoded, not Rails' 400"
+    post @url, params: { values: { @jobs.name.key => "y", @photos.key => [ Rack::Test::UploadedFile.new(StringIO.new("z" * 2.megabytes), "text/plain", original_filename: "big.txt") ] } }
+    assert_response :content_too_large, "multipart, from a form that takes no files"
     assert_equal 2, @jobs.table.live_rows.count
+
+    Views::Edit.new(members(:owner), @jobs.table).update(@form, "form" => { "public_files" => "true" })
+    post @url, params: { values: { @jobs.name.key => "y", @photos.key => [ "", Rack::Test::UploadedFile.new(StringIO.new("z" * 2.megabytes), "text/plain", original_filename: "notes.txt") ] } }
+    assert_redirected_to public_form_path(token: @token, sent: 1), "a form that takes files takes a bigger request"
   end
 
   test "files, when the form takes them, are limited, and never served back to the public" do
@@ -213,6 +239,16 @@ class PublicFormTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def stub_rows_limit(value)
+      old = Public::FormsController::ROWS_BY_FORM
+      Public::FormsController.send(:remove_const, :ROWS_BY_FORM)
+      Public::FormsController.const_set(:ROWS_BY_FORM, value)
+      yield
+    ensure
+      Public::FormsController.send(:remove_const, :ROWS_BY_FORM)
+      Public::FormsController.const_set(:ROWS_BY_FORM, old)
+    end
+
     def fixture_png
       Rack::Test::UploadedFile.new(Rails.root.join("public/icon.png"), "image/png", true)
     end

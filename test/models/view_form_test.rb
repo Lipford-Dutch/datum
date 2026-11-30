@@ -14,7 +14,7 @@ class ViewFormTest < ActiveSupport::TestCase
     assert_equal [ "Form 2", "form" ], [ @form.name, @form.layout ]
     assert_equal %w[Name Price Status Lead], @form.form.entries.map(&:label)
     assert_equal %w[Name Price Status], @form.form.entries(public: true).map(&:label), "a person field would list the members"
-    assert_equal "Jobs", @form.form.title
+    assert_equal "Form 2", @form.form.title, "the view's name, never the table's"
     assert_equal View::Form::DEFAULT_MESSAGE, @form.form.message
   end
 
@@ -55,7 +55,26 @@ class ViewFormTest < ActiveSupport::TestCase
   test "settings that are too long are refused with a sentence" do
     result = @edit.update(@form, "form" => { "title" => "x" * 201, "field" => { "key" => @jobs.price.key, "help" => "y" * 2_001 } })
     assert_equal [ "The title is longer than 200 characters.", "A help text is longer than 2000 characters." ], result.problems
-    assert_equal "Jobs", @form.reload.form.title
+    assert_equal "Form 2", @form.reload.form.title
+  end
+
+  test "settings of the wrong shape are refused whole with a sentence, and nothing is stored" do
+    {
+      { "title" => { "a" => "x" } } => "The title must be text.",
+      { "intro" => [ "x" ] } => "The introduction must be text.",
+      { "public_files" => "yes" } => "Whether the public form takes files must be true or false.",
+      { "field" => "f1" } => "A field's settings must be names and values.",
+      { "field" => { "key" => [ "f1" ] } } => "A field's settings must name the field.",
+      { "field" => { "key" => @jobs.price.key, "required" => "sometimes" } } => "Whether a field is required must be true or false.",
+      { "field" => { "key" => @jobs.price.key, "label" => { "x" => "y" } } } => "A label must be text.",
+      { "move" => { "field" => @jobs.price.key, "direction" => "sideways" } } => "A move must name a field and go up or down."
+    }.each do |change, sentence|
+      result = @edit.update(@form, "form" => change.merge("message" => "Thanks"))
+      assert_equal [ sentence ], result.problems, change.inspect
+    end
+    assert_equal [ [ "Form 2", View::Form::DEFAULT_MESSAGE ], {} ], [ [ @form.reload.form.title, @form.form.message ], @form.form_settings ]
+    assert_equal [ "The form's settings must be names and values." ], @edit.update(@form, "form" => "x").problems
+    assert @edit.update(@form, "form" => { "public_files" => "1", "title" => "Fine" }).ok?, "a refusal is not kept for the next change"
   end
 
   test "a duplicate keeps the form's settings but not its public link" do

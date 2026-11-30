@@ -73,6 +73,66 @@ class EmbedsTest < ActionDispatch::IntegrationTest
     assert_equal [ "This page would show a view of a table you cannot see. Remove it, and save." ], response.parsed_body["errors"] || [ response.parsed_body["error"] ]
   end
 
+  test "an embed is decided by what its reference resolves to, not by the tag's content type" do
+    Sharing.new(members(:owner), @jobs.table).restrict
+    bare = %(<action-text-attachment sgid="#{@grid.attachable_sgid}"></action-text-attachment>)
+    disguised = %(<action-text-attachment sgid="#{@grid.attachable_sgid}" content-type="image/png"></action-text-attachment>)
+    [ bare, disguised ].each do |html|
+      save_body html
+      assert_response :unprocessable_entity
+      assert_equal "This page would show a view of a table you cannot see. Remove it, and save.", response.parsed_body["error"]
+    end
+
+    sign_in_as members(:owner)
+    save_body bare
+    assert_response :success
+    assert_includes Page.find(@page.id).body.body.to_html, %(content-type="#{Embeds::CONTENT_TYPE}"), "the stored tag is normalised"
+  end
+
+  test "a mention is decided by what it refers to too" do
+    Sharing.new(members(:owner), @page).restrict
+    sign_in_as members(:owner)
+    save_body %(<p>For <action-text-attachment sgid="#{members(:viewer).attachable_sgid}"></action-text-attachment></p>)
+    assert_response :unprocessable_entity
+    assert_equal "Vera Viewer cannot see this page, so they cannot be mentioned here.", response.parsed_body["error"]
+  end
+
+  test "a body holds only stored files, mentions and views; anything else is refused with a sentence" do
+    [ %(<action-text-attachment url="https://elsewhere.example/x.png" content-type="image/png"></action-text-attachment>),
+      %(<action-text-attachment content-type="text/html" content="&lt;b&gt;hi&lt;/b&gt;"></action-text-attachment>),
+      %(<action-text-attachment sgid="forged" content-type="#{Embeds::CONTENT_TYPE}"></action-text-attachment>),
+      %(<action-text-attachment sgid="#{@jobs.roof.to_sgid(for: "attachable")}"></action-text-attachment>) ].each do |html|
+      save_body "<p>Hi</p>#{html}"
+      assert_response :unprocessable_entity, html
+      assert_match "datum cannot keep here", response.parsed_body["error"]
+    end
+    assert_predicate Page.find(@page.id).body, :blank?
+  end
+
+  test "a page already holding tags without their content type opens, for its editors too" do
+    mention = %(<action-text-attachment sgid="#{members(:viewer).attachable_sgid}"></action-text-attachment>)
+    @page.update!(body: ActionText::Content.new("<p>Hi #{mention}</p>#{%(<action-text-attachment sgid="#{@grid.attachable_sgid}"></action-text-attachment>)}"))
+    get page_path(@page)
+    assert_response :success
+    assert_select ".embed--grid [data-grid-table-value='#{@jobs.table.id}']"
+    get page_path(@page, edit: "body")
+    assert_response :success
+    assert_select "lexxy-editor"
+
+    save_body Page.find(@page.id).body.body.to_html
+    assert_response :success, "saved again, the tags are normalised"
+    assert_includes Page.find(@page.id).body.body.to_html, %(content-type="#{Mentions::CONTENT_TYPE}")
+  end
+
+  test "an embed of a view deleted since stays in the body, which can still be saved" do
+    save_body embed(@form)
+    Views::Edit.new(members(:owner), @jobs.table).delete(@form)
+    save_body "<p>More</p>#{Page.find(@page.id).body.body.to_html}"
+    assert_response :success
+    get page_path(@page)
+    assert_select "p.embed__placeholder", "This view is no longer available."
+  end
+
   test "a deleted view, or a trashed table, shows a plain placeholder" do
     save_body "#{embed(@form)}#{embed(@grid)}"
     Views::Edit.new(members(:owner), @jobs.table).delete(@form)

@@ -8,22 +8,18 @@
 #   :hidden  they may not view the table ("A table you cannot see").
 # A body may add an embed only of a view whose table the saving member may
 # view, so a copied reference cannot be pasted in by someone who cannot see
-# it (one already in the body stays).
+# it (one already in the body stays). Which attachments are views is read
+# from what their signed ids resolve to (Page::Body::Attachments), never
+# from the tag's content type.
 module Embeds
   CONTENT_TYPE = "application/vnd.datum.view".freeze
   PICKER_SIZE = 200 # tables listed at once in the picker
 
-  # The views embedded in html (or rich text), each once.
-  def self.in(content)
-    html = content.respond_to?(:body) ? content.body&.to_html : content
-    return [] unless html.to_s.include?(CONTENT_TYPE)
+  # Whether a page's body embeds a view, by what its attachments refer to.
+  def self.any?(rich_text)
+    return false if rich_text.nil? || rich_text.body.nil?
 
-    ActionText::Content.new(html.to_s).attachables.grep(View).uniq
-  end
-
-  def self.any?(content)
-    html = content.respond_to?(:body) ? content.body&.to_html : content
-    html.to_s.include?(CONTENT_TYPE)
+    rich_text.body.attachables.any?(View) || rich_text.body.to_html.include?(CONTENT_TYPE) # a view deleted since
   end
 
   # The view a stored reference names, or nil when it is gone.
@@ -48,18 +44,5 @@ module Embeds
     return if views.all? { access.allow?(:view, it.table) }
 
     "This page would show a view of a table you cannot see. Remove it, and save."
-  end
-
-  # The body as stored: an embed keeps its reference and nothing else (the
-  # editor's copy of how it looked is dropped, so no table name is kept).
-  def self.strip(html)
-    return html unless html.to_s.include?(CONTENT_TYPE)
-
-    fragment = ActionText::Fragment.wrap(html.to_s)
-    fragment.find_all("#{ActionText::Attachment.tag_name}[content-type='#{CONTENT_TYPE}']").each do |node|
-      node.remove_attribute("content")
-      node.children.remove
-    end
-    fragment.to_html
   end
 end

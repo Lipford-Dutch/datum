@@ -77,6 +77,7 @@ class View < ApplicationRecord
   #   remove_filters: [{ field, op, value }] (each removes one that is the same)
   def apply(settings)
     settings = settings.to_h.stringify_keys
+    @form_shape_problem = nil
     apply_sorts(settings.delete("remove_sorts"), settings.delete("add_sorts"))
     apply_filters(settings.delete("remove_filters"), settings.delete("add_filters"))
     widths = settings.delete("field_widths")
@@ -84,8 +85,14 @@ class View < ApplicationRecord
     hide = Array(settings.delete("hide")).map(&:to_s)
     show = Array(settings.delete("show")).map(&:to_s)
     self.hidden_fields = (hidden_fields - show + hide).uniq if hide.any? || show.any?
-    form_changes = settings.delete("form")
-    self.form_settings = form.apply(form_changes) if form_changes.is_a?(Hash) && form?
+    if settings.key?("form") && form?
+      begin
+        self.form_settings = form.apply(settings.delete("form"))
+      rescue View::Form::Invalid => invalid
+        @form_shape_problem = invalid.message
+      end
+    end
+    settings.delete("form")
     move = settings.delete("move_field")
     move_field(move["field"].to_s, before: move["before"].presence&.to_s) if move.is_a?(Hash)
     assign_attributes(settings.slice(*SETTINGS))
@@ -150,7 +157,10 @@ class View < ApplicationRecord
     end
 
     def form_fits
-      form.problems.each { errors.add(:base, it) } if form?
+      return unless form?
+
+      errors.add(:base, @form_shape_problem) if @form_shape_problem
+      form.problems.each { errors.add(:base, it) }
     end
 
     def query_fits_table

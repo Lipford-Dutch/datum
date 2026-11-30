@@ -12,24 +12,25 @@
 # from another site can do only what anyone holding the link can do by
 # posting it themselves. Every member endpoint keeps its CSRF check.
 #
-# Abuse: on top of the public link limits (Public::BaseController), sending
-# is limited per address and, separately, per form, so rotating
-# X-Forwarded-For does not get round it; a request body over the size limit
-# is refused before it is read; robots filling the honeypot are thanked and
-# ignored; files are off unless the form takes them, and never shown back.
+# Abuse: on top of the public link limits (Public::BaseController), every
+# attempt to send counts against its address; only rows actually added
+# count against the form, so a stranger sending junk, refused values or the
+# honeypot cannot use up a form's limit (many addresses sending real rows
+# can: that is what the limit is for). A request body over the size limit
+# is refused before Rails reads it (Datum::PublicFormLimit); robots filling
+# the honeypot are thanked and ignored; files are off unless the form takes
+# them, and never shown back.
 class Public::FormsController < Public::BaseController
-  SENDS_BY_ADDRESS = 10 # sends from one address in SENDS_WITHIN
-  SENDS_BY_FORM = 100   # sends through one form in SENDS_WITHIN
+  SENDS_BY_ADDRESS = 10 # attempts to send from one address in SENDS_WITHIN
+  ROWS_BY_FORM = 100    # rows one form adds in SENDS_WITHIN
   SENDS_WITHIN = 10.minutes
-  MAXIMUM_BYTES = 1.megabyte # a request without files
 
   layout "public"
 
   skip_forgery_protection only: :create
   rate_limit to: SENDS_BY_ADDRESS, within: SENDS_WITHIN, only: :create, name: "form_address", with: -> { refuse_sends }
-  rate_limit to: SENDS_BY_FORM, within: SENDS_WITHIN, only: :create, name: "form", by: -> { Share.digest(params[:token]) }, with: -> { refuse_sends }
   before_action :html_only, :set_form
-  before_action :refuse_oversized, only: :create
+  before_action :refuse_full_form, only: :create
 
   def show
     @sent = params[:sent].present?
@@ -39,6 +40,7 @@ class Public::FormsController < Public::BaseController
     @values = plain(params[:values])
     result = Forms::Submission.new(@form, member: nil).call(@values, params[Forms::Submission::HONEYPOT])
     if result.ok?
+      count_row if result.row
       redirect_to public_form_path(token: params[:token], sent: 1), status: :see_other
     else
       @values = {} unless @values.is_a?(Hash)
@@ -62,11 +64,17 @@ class Public::FormsController < Public::BaseController
       raise ActiveRecord::RecordNotFound unless request.format.html? || request.format == Mime::ALL
     end
 
-    def refuse_oversized
-      limit = MAXIMUM_BYTES + (@form.form.public_files? ? Forms::Submission::MAXIMUM_FILES * Forms::Submission::MAXIMUM_FILE_BYTES : 0)
-      return unless request.content_length.to_i > limit
+    # Rows added through this form in the current window, counted in the
+    # cache as the rate limits are. Two sends at the very end of a window can
+    # each pass the check; the limit is a brake, not an exact count.
+    def rows_key = "public-form-rows:#{@form.id}"
 
-      render plain: "This form is too large to send. Shorten what you wrote, or send fewer or smaller files.", status: 413
+    def refuse_full_form
+      refuse_sends if Rails.cache.read(rows_key, raw: true).to_i >= ROWS_BY_FORM
+    end
+
+    def count_row
+      Rails.cache.increment(rows_key, 1, expires_in: SENDS_WITHIN)
     end
 
     def refuse_sends

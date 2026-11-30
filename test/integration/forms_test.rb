@@ -25,7 +25,7 @@ class FormsTest < ActionDispatch::IntegrationTest
     sign_in_as members(:editor)
     get page_view_path(@jobs.table, @form)
     assert_response :success
-    assert_select "turbo-frame#form_#{@form.id} h2", "Jobs"
+    assert_select "turbo-frame#form_#{@form.id} h2", "Job requests"
     assert_select "label", "Price"
     assert_select "select[name='values[#{@lead.key}]'] option", text: "Vera Viewer"
 
@@ -55,6 +55,37 @@ class FormsTest < ActionDispatch::IntegrationTest
 
     post page_view_submission_path(@jobs.table, @form), params: { values: { @jobs.name.key => "Porch", @jobs.price.key => "lots", @jobs.status.key => "Open" } }
     assert_select "#form_#{@form.id}_problem_#{@jobs.price.key}", "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50."
+  end
+
+  test "next to the public link, the settings show exactly what a stranger sees" do
+    sign_in_as members(:editor)
+    get page_view_path(@jobs.table, @form)
+    assert_select ".form-settings__preview" do
+      assert_select "h2", "Job requests"
+      assert_select "[name='values[#{@jobs.name.key}]']"
+      assert_select "[name='values[#{@lead.key}]']", 0, "no person field on the public form"
+      assert_select "fieldset[disabled]"
+      assert_select "input[type=submit]", 0
+    end
+    assert_select "[id='form_#{@form.id}']", 1, "the preview has ids of its own"
+  end
+
+  test "form settings of the wrong shape answer 422 with a sentence" do
+    sign_in_as members(:editor)
+    patch page_view_path(@jobs.table, @form), params: { view: { form: { title: { a: "x" } } } }, as: :json
+    assert_response :unprocessable_entity
+    assert_equal [ "The title must be text." ], response.parsed_body["errors"]
+    assert_equal({}, @form.reload.form_settings)
+  end
+
+  test "a row page and its activity answer HTML only" do
+    sign_in_as members(:editor)
+    [ page_path(@jobs.roof), page_activity_path(@jobs.roof), page_path(@jobs.table), page_path(pages(:handbook)) ].each do |path|
+      get path, headers: { "Accept" => "application/json" }
+      assert_response :not_acceptable, path
+    end
+    get page_path(@jobs.roof), headers: { "Accept" => "text/vnd.turbo-stream.html, text/html, application/xhtml+xml" }
+    assert_response :success, "Turbo following a redirect still gets the page"
   end
 
   test "a viewer sees the form but cannot send it" do

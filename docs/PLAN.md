@@ -777,7 +777,12 @@ Rules that hold the design together:
   changes on its own through `Views::Edit#update` (`form: { title… }`,
   `form: { field: { key, shown, label, help, required } }`,
   `form: { move: { field, direction } }`), so two members changing different
-  fields both keep theirs. A duplicate keeps the settings, never the link.
+  fields both keep theirs. A change of the wrong shape (a list or object
+  where text goes, anything but true or false for a flag, a move that is
+  not up or down) is refused whole with a sentence (422) and stores nothing.
+  The title falls back to the view's name, never the table's, and the
+  settings show, beside the public link's switch, the public form exactly as
+  a stranger sees it. A duplicate keeps the settings, never the link.
 - **Sending** is `Forms::Submission`: only the fields on the form are taken,
   the form's own checks run first (required, 200 KB of text), then one row is
   created through `Rows::Write`, so casting and validation are the field
@@ -812,11 +817,18 @@ Rules that hold the design together:
   regenerated or unknown link answers 404, as does a form whose table is
   trashed or restricted. How it is recorded is in §5.
 - **Abuse limits on a public form.** Besides the public link limits (300 a
-  minute per address, 600 per link), sending is limited to 10 per address and,
-  separately, 100 per form in 10 minutes (429); a request over 1 MB (plus the
-  files a form takes) is refused before it is read (413); a honeypot input
-  hidden from people makes a robot's submission look sent while nothing is
-  written. Files are off by default; when allowed, at most 3 per submission,
+  minute per address, 600 per link), every attempt to send counts against
+  its address, 10 in 10 minutes; only rows actually added count against the
+  form, 100 in 10 minutes (both 429). So junk, refused values and honeypot
+  hits from many addresses cannot lock a form. The trade, accepted: real
+  rows sent from many addresses can use a form's limit up for the rest of
+  the window, which is what the limit is for (it stops a flood of rows), and
+  two sends at the very end of a window can both pass the check. A request
+  over 1 MB, plus the files the form takes, is refused with a sentence (413)
+  by `Datum::PublicFormLimit`, a Rack middleware for that one path, before
+  Rails reads or parses it: on its Content-Length, or for a body sent in
+  chunks by reading it only up to the limit. A honeypot input hidden from
+  people makes a robot's submission look sent while nothing is written. Files are off by default; when allowed, at most 3 per submission,
   10 MB each, of PNG, JPEG, GIF, WebP, PDF, plain text or CSV as read from
   the file's own bytes (Marcel), never the type the browser claims; only new
   files are taken, never a signed id of a stored one. A file sent is
@@ -834,13 +846,26 @@ Rules that hold the design together:
 - **Embedded views** are Action Text attachments: `View` is attachable
   (content type `application/vnd.datum.view`), so the body stores
   `<action-text-attachment sgid content-type>` and nothing else (a few
-  hundred bytes; `Embeds.strip` drops the editor's `content` copy when the
-  body is saved, so no table name is stored). A member who may edit a page
+  hundred bytes; the editor's `content` copy is dropped when the body is
+  saved, so no table name is stored). A member who may edit a page
   adds one with "Insert a view" below the editor: a dialog lists the tables
   they may view (200 at a time, found by name), then a table's views, and
   puts the attachment at the caret (`embed_picker_controller.js`, Lexxy's
   `contents.insertHtml`). Saving a body that adds an embed of a table the
   member may not view is refused with a sentence, as a forged mention is.
+- **What a body may hold** is decided when it is saved, by what each
+  attachment's signed id resolves to, never by an attribute the browser
+  sent (`Page::Body::Attachments`): a stored file (M2/M9's rule), a mention
+  of a member (M10's) or a view (this one's), each new one checked by its
+  rule. Anything else (an image from another site, HTML pasted as an
+  attachment, a forged or unknown reference, a row) is refused with a
+  sentence; a reference already stored whose thing was deleted since stays,
+  so the page can still be edited. Every stored tag is normalised to carry
+  the content type of what it refers to. Rendering finds embeds by what
+  Action Text drew for them (the view's card), not by the tag, and an
+  attachment's content type falls back to what it refers to
+  (`config/initializers/action_text_attachments.rb`), so no stored tag can
+  make a page fail to open.
 - **Drawn live, after the sanitiser.** Action Text sanitises a body after
   rendering its attachments, which would strip a live grid or form; so
   `action_text/contents/_content` renders the body as usual with each embed
@@ -856,7 +881,12 @@ Rules that hold the design together:
   that member, so the editor never runs a grid inside Lexical; a body with
   embeds therefore opens shown, with "Edit the body" (`?edit=body`) for the
   editor and "Done editing" back. Several embeds on a page, and a table's
-  own grid in one of its rows, work like any other.
+  own grid in one of its rows, work like any other. A grid, embedded or on
+  its tab, that hears of rows someone else added outside the lines on screen
+  says "1 new row" under it, with Show to go there, and counts them.
+- **HTML only.** A page (`GET /pages/:id`) and its activity answer 406 to a
+  request that does not take HTML (`HtmlOnly`), rather than failing on a
+  missing template; a Turbo request that also takes a stream takes HTML.
 - **Through a public page link** the page renders through the link's Access,
   with `public/overrides/embeds/_embed`: an embed of a table under the same
   link is a plain list of its first 20 rows (the view's filters and sorts, no

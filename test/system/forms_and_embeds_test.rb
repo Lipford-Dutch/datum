@@ -46,6 +46,16 @@ class FormsAndEmbedsTest < ApplicationSystemTestCase
     end
     assert_equal page_path(pages(:handbook)), current_path, "the form sent in place"
     within(".embed--grid") { assert_selector "[role=gridcell]", text: "Porch" }
+
+    # Rows someone else adds below the small frame are counted and said.
+    name = @jobs.name.key
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 15.times.map { { name => "Extra #{it + 1}" } })
+    within(".embed--grid") do
+      assert_selector ".grid-footer__count", text: "18 rows"
+      assert_selector ".grid-footer__status", text: /\d+ new rows/
+      click_on "Show"
+      assert_selector "[role=gridcell]", text: "Extra 15"
+    end
   end
 
   test "a public form works signed out in a fresh browser and shows no member names" do
@@ -54,7 +64,7 @@ class FormsAndEmbedsTest < ApplicationSystemTestCase
 
     using_session(:visitor) do
       visit public_form_path(token: token)
-      assert_selector "h2", text: "Jobs"
+      assert_selector "h2", text: "Job requests"
       assert_no_field lead.name
       [ "Olive Owner", "Eddie Editor", "Vera Viewer" ].each { assert_no_text it }
 

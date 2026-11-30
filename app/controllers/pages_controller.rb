@@ -5,6 +5,9 @@
 class PagesController < ApplicationController
   include PageAccess
   include TablePage
+  include HtmlOnly
+
+  html_only only: :show
 
   def show
     @page = find_page(:view, params[:id])

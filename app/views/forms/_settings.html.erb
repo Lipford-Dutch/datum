@@ -92,6 +92,12 @@
   <% if Access.decider(table) %>
     <p class="flash flash--alert">This table is restricted, so its public form is off: the link opens nothing until the table is open to every member again.</p>
   <% end %>
+  <section class="form-settings__preview" aria-labelledby="form-preview-title">
+    <h4 id="form-preview-title" class="section__title">What a stranger sees through the link</h4>
+    <p class="hint">Exactly this, and nothing else from the workspace.</p>
+    <%= render "forms/form", view: view, url: page_view_path(table, view), again: page_view_path(table, view),
+          public: true, fillable: false, sent: false, preview: true %>
+  </section>
   <% if view.public_link? %>
     <p>The public link is on: anyone holding it can send this form, signed out. Rows they send are logged as "Public form: <%= view.name %>".</p>
     <div class="inline-form">

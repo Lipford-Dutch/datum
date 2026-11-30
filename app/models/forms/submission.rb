@@ -20,6 +20,15 @@ class Forms::Submission
   MAXIMUM_FILE_BYTES = 10.megabytes
   SAFE_TYPES = %w[image/png image/jpeg image/gif image/webp application/pdf text/plain text/csv].freeze
   HONEYPOT = "leave_empty"
+  MAXIMUM_REQUEST_BYTES = 1.megabyte # a whole request to send a form, files aside
+
+  # The largest request sending view may be (Datum::PublicFormLimit): the
+  # text, plus its files when it takes them. nil (no such form, or its link
+  # off): the smallest, since nothing will be taken anyway.
+  def self.request_limit(view)
+    files = view&.form&.public_files?
+    MAXIMUM_REQUEST_BYTES + (files ? MAXIMUM_FILES * MAXIMUM_FILE_BYTES : 0)
+  end
 
   Result = Data.define(:row, :problems, :base) do
     def ok? = problems.empty? && base.empty?
