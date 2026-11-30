@@ -42,7 +42,9 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     Selenium::WebDriver::Chrome::Service.driver_path = ENV["CHROMEDRIVER_PATH"]
   end
 
-  driven_by :selenium, using: :headless_chrome, screen_size: [ 1280, 800 ] do |options|
+  DESKTOP = [ 1280, 800 ].freeze
+
+  driven_by :selenium, using: :headless_chrome, screen_size: DESKTOP do |options|
     options.binary = ENV["CHROME_BIN"] if ENV["CHROME_BIN"].present?
     options.add_argument("--no-sandbox") if ENV["CI"]
     options.add_argument("--disable-dev-shm-usage")
@@ -54,6 +56,10 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   end
 end
 
+# Select All in a text box: Command-A on macOS, where Control-A moves to the
+# start of the line (M15: the macOS run typed into the middle of the text).
+SELECT_ALL = RUBY_PLATFORM.include?("darwin") ? :command : :control
+
 # Signing in through the real form.
 module SystemSignIn
   def sign_in_as(member, password: SessionTestHelper::PASSWORD)
@@ -63,6 +69,21 @@ module SystemSignIn
     click_on "Sign in"
     # The first request of a run also warms the server up (assets, the editor), so allow it longer.
     assert_link "Account", wait: 30
+  end
+
+  # The page laid out at exactly width x height on every platform: the
+  # window is resized, and Chrome is told the viewport's size as well, since
+  # macOS will not make a window narrower than about 500px, even headless,
+  # and a phone's 360 then lays out as something wider (M15: the macOS run).
+  # Back at the desktop size the override is cleared, so the session is as
+  # every other test expects it.
+  def viewport(width, height)
+    page.current_window.resize_to(width, height)
+    if [ width, height ] == ApplicationSystemTestCase::DESKTOP
+      page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+    else
+      page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: width, height: height, deviceScaleFactor: 1, mobile: false)
+    end
   end
 
   def assert_no_sideways_scroll

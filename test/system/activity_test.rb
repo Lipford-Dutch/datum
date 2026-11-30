@@ -34,7 +34,7 @@ class ActivityTest < ApplicationSystemTestCase
     jobs = create_jobs_table
     comment!(members(:editor), jobs.roof, "<p>A long word: #{"x" * 80} and #{mention(members(:owner))}</p>")
     sign_in_as members(:owner)
-    page.current_window.resize_to(360, 740)
+    viewport(360, 740)
     visit page_path(jobs.roof)
 
     assert_selector "#activity .comment__body", text: "@Olive Owner"
@@ -47,6 +47,6 @@ class ActivityTest < ApplicationSystemTestCase
     assert_selector ".notification__link", text: "Eddie Editor mentioned you on Roof in Jobs"
     assert_no_sideways_scroll
   ensure
-    page.current_window.resize_to(1280, 800)
+    viewport(1280, 800)
   end
 end

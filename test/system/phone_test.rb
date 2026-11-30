@@ -218,30 +218,30 @@ class PhoneTest < ApplicationSystemTestCase
 
   test "turning a tablet into a phone's width never drops what was typed: a cell edit is saved, a refused one keeps the grid, a row open beside it carries its text" do
     sign_in_as members(:editor)
-    page.current_window.resize_to(1180, 820)
+    viewport(1180, 820)
     visit page_path(@jobs.table)
     price = ->(row) { find("[role=row][data-row='#{row.id}'] [aria-colindex='2']") }
 
     price.(@jobs.roof).double_click
-    find(".grid-editor input").send_keys([ :control, "a" ], :backspace, "1500")
-    page.current_window.resize_to(820, 1180)
+    find(".grid-editor input").send_keys([ SELECT_ALL, "a" ], :backspace, "1500")
+    viewport(820, 1180)
     assert_selector ".row-card", text: "Roof"
     wait_for { @jobs.roof.reload.values[@jobs.price.key].to_d == 1500 }
 
-    page.current_window.resize_to(1180, 820)
+    viewport(1180, 820)
     price.(@jobs.fence).double_click
-    find(".grid-editor input").send_keys([ :control, "a" ], :backspace, "lots")
-    page.current_window.resize_to(820, 1180)
+    find(".grid-editor input").send_keys([ SELECT_ALL, "a" ], :backspace, "lots")
+    viewport(820, 1180)
     assert_selector ".grid-editor__problem, .grid-problem"
     assert_selector "[role=grid]"
     assert_no_selector ".row-card"
     send_keys :escape
 
-    page.current_window.resize_to(1180, 820)
+    viewport(1180, 820)
     find("[role=row][data-row='#{@jobs.fence.id}']").hover
     click_on "Open Fence"
     within(".row-panel") { fill_in "Price", with: "999" }
-    page.current_window.resize_to(820, 1180)
+    viewport(820, 1180)
     assert_current_path page_path(@jobs.fence)
     assert_field "Price", with: "999"
     assert_text "Your changes from before are here and are not saved yet."
@@ -311,7 +311,7 @@ class PhoneTest < ApplicationSystemTestCase
     add_field(@jobs.table, "Per day", "formula", { "formula" => "{Price} / 0" })
     sign_in_as members(:editor)
     page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
-    page.current_window.resize_to(1024, 768)
+    viewport(1024, 768)
     visit page_path(@jobs.table)
     assert_selector "[role=grid] [role=gridcell]", text: "Roof"
     assert_no_selector ".row-card"

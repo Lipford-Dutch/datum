@@ -143,7 +143,7 @@ class BoardTest < ApplicationSystemTestCase
     assert_stayed
 
     # A phone: the columns are one screen wide and a swipe brings the next one.
-    page.driver.browser.manage.window.resize_to(360, 740)
+    viewport(360, 740)
     visit page_view_path(@jobs.table, @board)
     assert_column "Open", [], count: 0
     stay_put
@@ -151,7 +151,7 @@ class BoardTest < ApplicationSystemTestCase
     wait_for { page.evaluate_script("document.querySelector('.board-columns').scrollLeft") > 150 }
     assert_stayed
 
-    page.driver.browser.manage.window.resize_to(1280, 800)
+    viewport(1280, 800)
     visit page_view_path(@jobs.table, calendar, month: "2026-11")
     assert_selector "[role=gridcell][data-day='2026-11-10']"
     stay_put
@@ -161,7 +161,7 @@ class BoardTest < ApplicationSystemTestCase
     assert_stayed
   ensure
     page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
-    page.driver.browser.manage.window.resize_to(1280, 800)
+    viewport(1280, 800)
   end
 
   test "dragging a card changes its field at once; a refused drag goes back with the server's sentence; another session sees the move" do
@@ -191,7 +191,7 @@ class BoardTest < ApplicationSystemTestCase
 
   test "a viewer gets the board read-only, and at a phone's width it scrolls sideways a column at a time" do
     sign_in_as members(:viewer)
-    page.driver.browser.manage.window.resize_to(360, 740)
+    viewport(360, 740)
     visit page_view_path(@jobs.table, @board)
     assert_column "Open", %w[Roof], count: 1
     assert_no_button "Add a row to Open"
@@ -202,7 +202,7 @@ class BoardTest < ApplicationSystemTestCase
     assert_no_sideways_scroll
     assert_equal "mandatory", page.evaluate_script("getComputedStyle(document.querySelector('.board-columns')).scrollSnapType").split.last
   ensure
-    page.driver.browser.manage.window.resize_to(1280, 800)
+    viewport(1280, 800)
   end
 
   private

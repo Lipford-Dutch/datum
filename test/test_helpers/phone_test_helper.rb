@@ -59,7 +59,7 @@ module PhoneTestHelper
   # to wait for after a resize (a layout drawn by script).
   def assert_phone_ready(name, ready: nil)
     SIZES.each do |width, height|
-      page.current_window.resize_to(width, height)
+      viewport(width, height)
       assert_selector(*Array(ready)) if ready
       problems = []
       # A resize lays the page out again; ask until it settles.
@@ -80,10 +80,10 @@ module PhoneTestHelper
   end
 
   def phone_size
-    page.current_window.resize_to(*SIZES.first)
+    viewport(*SIZES.first)
   end
 
   def desktop_size
-    page.current_window.resize_to(1280, 800)
+    viewport(1280, 800)
   end
 end

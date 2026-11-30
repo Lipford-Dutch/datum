@@ -45,6 +45,14 @@ jobs:
           bundler-cache: true
       - name: Acceptance
         run: bash scripts/accept.sh
+      # M15: what a failing system test saw, to look at without a Mac.
+      - name: Screenshots of failing system tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-screenshots
+          path: tmp/screenshots
+          if-no-files-found: ignore
 
   # M15: the Docker image and the install guide's commands, by hand only
   # (a few minutes): scripts/docker-check.sh.
