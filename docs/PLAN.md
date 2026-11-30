@@ -1762,8 +1762,9 @@ Rules that hold the design together:
     check looks at today onward: a date set to a day already gone never
     fires, a rule made or switched on does not fire for every past date, and
     days missed while datum was down are still checked. Days are in the
-    workspace's zone (`Datum.time_zone`); a date with a time counts on its
-    day there.
+    workspace's zone, read from `Datum.time_zone`, the one place formulas
+    read it, so a rule follows it when it becomes a workspace setting; a
+    date with a time counts on its day there.
 - **Actions** (`Rules::Actions::*`, run by `Rules::Runner`):
   - *Set a field* of the same row to a fixed value (not a link, a file or a
     field datum sets), cast by the field's type when saved (a choice by its
@@ -1794,6 +1795,11 @@ Rules that hold the design together:
   finished runs after 30 days. 5,000 rows added with a rule on create queue
   5,000 runs and one job in the write; a notify run costs about 4 ms here,
   so they drain in about 20 s (`test/models/rule_limits_test.rb`).
+  An import (M13) adds its rows through `create_rows`, so "a row is
+  created" fires for imported rows like any other: a 10,000-row import with
+  such a rule queues 10,000 runs (the default rate lets every one run) and
+  one job, and the import's own time is unchanged in kind. A rule's write is
+  indexed for search like any write, by the write path.
 - **The rule actor.** A rule writes as itself: `Rows::Write.new(nil, rule:,
   depth:)`. The change log names it (`changes.rule_id`; the check
   constraint `changes_have_an_actor` takes it; no foreign key, so a deleted

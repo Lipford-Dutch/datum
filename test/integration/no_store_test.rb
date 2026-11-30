@@ -8,7 +8,9 @@ class NoStoreTest < ActionDispatch::IntegrationTest
   test "a member's pages and JSON are sent no-store" do
     jobs = create_jobs_table
     sign_in_as members(:editor)
-    [ root_path, page_path(pages(:handbook)), page_path(jobs.table), "/pages/#{jobs.table.id}/rows.json", notifications_path ].each do |path|
+    rule = create_rule(jobs.table, trigger: "created", action: "set_field", set_field: jobs.price.key, set_value: "1") # M12
+    [ root_path, page_path(pages(:handbook)), page_path(jobs.table), "/pages/#{jobs.table.id}/rows.json", notifications_path,
+      page_rules_path(jobs.table), page_rule_path(jobs.table, rule) ].each do |path|
       get path
       assert_response :success, path
       assert_equal "no-store", response.headers["Cache-Control"], path

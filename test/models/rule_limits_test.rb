@@ -91,4 +91,29 @@ class RuleLimitsTest < ActiveSupport::TestCase
     assert_equal [ RunRulesJob::BATCH ] * (5_000 / RunRulesJob::BATCH), batches
     assert_equal 5_000, Notification.where(member: members(:editor), kind: "rule").count
   end
+
+  test "a 10,000-row import with a rule on create: one job, a run for every row, and the import stays fast" do
+    import = upload_import("Name,Qty\n" + (1..10_000).map { "Row #{it},#{it}\n" }.join)
+    import.start!
+    table = import.reload.table
+    rule = create_rule(table, trigger: "created", action: "set_field", set_field: table.fields.reload.find { it.name == "Qty" }.key, set_value: "0")
+    started = Time.current
+    assert_enqueued_jobs 1, only: RunRulesJob do
+      perform_enqueued_jobs(only: BulkTaskJob)
+    end
+    assert_operator Time.current - started, :<, 60, "the import only queues the runs"
+    assert_equal [ "done", 10_000 ], [ import.reload.state, import.imported ]
+    assert_equal 10_000, runs_of(rule).where(state: "queued").count, "every imported row has its run"
+    assert_equal table.live_rows.pluck(:id).sort, runs_of(rule).pluck(:row_id).sort
+  end
+
+  test "a value a rule sets is searchable: its write goes through the write path, which indexes it" do
+    note = add_field(@table, "Note", "text")
+    create_rule(@table, trigger: "changed", watch_field: @jobs.status.key, op: "is", value: "Done", action: "set_field",
+      set_field: note.key, set_value: "quokka inspection booked")
+    @write.update(Page.find(@jobs.roof.id), { @jobs.status.key => "Done" })
+    assert_empty Search.new(members(:owner)).find("quokka").rows.items
+    run_rules
+    assert_equal [ "Roof" ], Search.new(members(:owner)).find("quokka").rows.items.map { it.page.title }
+  end
 end
