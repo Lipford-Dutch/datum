@@ -1,0 +1,13 @@
+<%# One result: the page's title (a row with its table) and a snippet around the word found. %>
+<li class="search-item">
+  <%= link_to page_path(item.page), class: "search-item__link", data: { search_target: "result" } do %>
+    <span class="search-item__title"><%= item.page.name %></span>
+    <% if item.table %><span class="search-item__table label muted">in <%= item.table.name %></span><% end %>
+  <% end %>
+  <% if item.snippet %>
+    <p class="search-item__snippet label muted">
+      <% if item.field %><span class="search-item__field"><%= item.field %>:</span><% end %>
+      <%= item.snippet[0] %><mark><%= item.snippet[1] %></mark><%= item.snippet[2] %>
+    </p>
+  <% end %>
+</li>

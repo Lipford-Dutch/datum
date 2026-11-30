@@ -1,0 +1,103 @@
+<%# The preview, before anything is made: the first rows, a guessed type per
+    column with a control to change it, the header row, the primary field and
+    the columns to skip. "Save choices" keeps them; the import starts only
+    once nothing stops it. %>
+<% columns = import.columns %>
+<p class="muted">
+  <%= pluralize(import.row_count, "row") %> to import, in <%= pluralize(columns.size, "column") %>.
+  Nothing is made until you create the table.
+</p>
+<% unless import.dates_read? %>
+  <p class="flash" role="status">This workbook has no styles, so its dates read as the numbers Excel keeps them as (46085 is 2026-03-04). Save it again from Excel, or as CSV, to import them as dates.</p>
+<% end %>
+
+<% if problems.any? %>
+  <div class="flash flash--alert" role="alert">
+    <ul class="errors"><% problems.each do |problem| %><li><%= problem %></li><% end %></ul>
+  </div>
+<% end %>
+
+<%# Text saves as it is typed (autosave), so a reload or a rotation keeps it;
+    a select or box submits the form, which draws the preview again. %>
+<%= form_with model: import, url: import_path(import), method: :patch, scope: :import, class: "import-preview section",
+      data: { controller: "autosave", autosave_status_value: "import-save-status", action: "change->autosave#redraw" } do |form| %>
+  <div class="import-preview__settings">
+    <div class="field">
+      <%= form.label :name, "Name of the new table" %>
+      <%= form.text_field :name, value: import.name, class: "input", maxlength: Page::TITLE_MAXIMUM, data: { action: "input->autosave#change" } %>
+    </div>
+    <div class="field">
+      <%= form.label :header, "Header row" %>
+      <%= form.select :header, options_for_select([ [ "No header row: name the fields Field 1, Field 2…", 0 ] ] +
+            import.header_choices.each_with_index.map { |(line, cells), index| [ "Row #{line}: #{cells.reject(&:blank?).join(", ").truncate(60)}", index + 1 ] }, import.header),
+            {}, class: "input" %>
+    </div>
+    <div class="field">
+      <%= form.label :primary, "Primary field (each row's title)" %>
+      <%= form.select :primary, options_for_select(columns.each_with_index.map { |column, index| [ column["name"], index ] }, import.primary), {}, class: "input" %>
+    </div>
+  </div>
+
+  <div class="import-preview__scroll">
+    <table class="import-preview__table">
+      <thead>
+        <tr>
+          <% columns.each_with_index do |column, index| %>
+            <% id = "import_column_#{index}" %>
+            <th scope="col" class="import-preview__column">
+              <div class="field">
+                <label for="<%= id %>_name">Field name</label>
+                <input type="text" id="<%= id %>_name" name="import[columns][<%= index %>][name]" value="<%= column["name"] %>" class="input" maxlength="<%= Field::NAME_MAXIMUM %>" data-action="input->autosave#change">
+              </div>
+              <% if index == import.primary %>
+                <p class="hint">The primary field: text.</p>
+              <% else %>
+                <div class="field">
+                  <label for="<%= id %>_type">Type</label>
+                  <select id="<%= id %>_type" name="import[columns][<%= index %>][type]" class="input">
+                    <%= options_for_select(Import::TYPES.map { [ Field.type_class(it).label, it ] }, column["type"]) %>
+                  </select>
+                  <% if column["guessed"] != column["type"] %><p class="hint">datum guessed <%= Field.type_class(column["guessed"]).label.downcase %>.</p><% end %>
+                </div>
+                <% if column["type"] == "date" %>
+                  <div class="field">
+                    <label for="<%= id %>_date_format">Dates are written</label>
+                    <select id="<%= id %>_date_format" name="import[columns][<%= index %>][date_format]" class="input">
+                      <%= options_for_select([ [ "Choose…", "" ] ] + Import::DATE_FORMATS.map { |key, label| [ label, key ] }, column["date_format"]) %>
+                    </select>
+                    <% if column["date_format"].blank? %><p class="hint">Every date here reads either way. Which is it?</p><% end %>
+                  </div>
+                <% end %>
+                <input type="hidden" name="import[columns][<%= index %>][skip]" value="0">
+                <label class="import-preview__skip checkbox-line" for="<%= id %>_skip">
+                  <input type="checkbox" id="<%= id %>_skip" name="import[columns][<%= index %>][skip]" value="1" <%= "checked" if column["skip"] %>>
+                  Skip this column
+                </label>
+              <% end %>
+            </th>
+          <% end %>
+        </tr>
+      </thead>
+      <tbody>
+        <% import.preview_rows.each do |line, cells| %>
+          <tr>
+            <% cells.each_with_index do |cell, index| %>
+              <td class="<%= "import-preview__skipped" if columns[index]&.dig("skip") && index != import.primary %>"><%= cell.truncate(80) %></td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">The first <%= pluralize(import.preview_rows.size, "row") %> below the header.</p>
+  <div class="inline-form">
+    <%= form.submit "Save choices", class: "button" %>
+    <p id="import-save-status" class="hint" role="status"></p>
+  </div>
+<% end %>
+
+<div class="section inline-form">
+  <%= button_to "Create the table and import #{pluralize(import.row_count, "row")}", import_start_path(import),
+        class: "button button--primary", disabled: problems.any? %>
+  <%= link_to "Cancel", import.parent ? page_path(import.parent) : root_path, class: "button button--quiet" %>
+</div>

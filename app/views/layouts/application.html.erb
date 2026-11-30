@@ -19,10 +19,12 @@
           <%= icon "menu" %>
         </button>
         <%= link_to "datum", root_path, class: "wordmark", data: { sidebar_target: "outside" } %>
+        <%= render "searches/box" if Current.member %>
 
         <nav class="app-nav" aria-label="Account" data-sidebar-target="outside">
           <%= render "notifications/bell", count: Notifications::Inbox.new(Current.member).unread_count if Current.member %>
           <%= link_to "Members", members_path, class: "app-nav__link" if Current.member&.owner? %>
+          <%= link_to "Export", exports_path, class: "app-nav__link" if Current.member&.owner? %>
           <%= link_to "Account", account_path, class: "app-nav__link" %>
           <%# A whole page load: nothing of this document (Turbo's memory included) survives signing out. %>
           <%= button_to "Sign out", session_path, method: :delete, class: "button button--quiet", form_class: "app-nav__form", form: { data: { turbo: false } } %>

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_024920) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_025148) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -74,9 +74,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_024920) do
     t.integer "member_id"
     t.datetime "created_at", null: false
     t.integer "form_id"
+    t.integer "import_id"
     t.index ["form_id"], name: "index_changes_on_form_id"
     t.index ["member_id"], name: "index_changes_on_member_id"
     t.index ["page_id", "created_at"], name: "index_changes_on_page_id_and_created_at"
+    t.index ["page_id", "import_id"], name: "index_changes_on_page_id_and_import_id", where: "import_id IS NOT NULL"
     t.check_constraint "member_id IS NOT NULL OR form_id IS NOT NULL", name: "changes_have_an_actor"
   end
 
@@ -145,6 +147,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_024920) do
     t.datetime "created_at", null: false
     t.index ["created_at"], name: "index_idempotency_keys_on_created_at"
     t.index ["member_id", "key"], name: "index_idempotency_keys_on_member_id_and_key", unique: true
+  end
+
+  create_table "imports", force: :cascade do |t|
+    t.integer "member_id", null: false
+    t.integer "parent_id"
+    t.integer "table_id"
+    t.integer "bulk_task_id"
+    t.string "filename", null: false
+    t.string "format", null: false
+    t.string "state", default: "preview", null: false
+    t.text "settings", default: "{}", null: false
+    t.text "preview", default: "{}", null: false
+    t.integer "total", default: 0, null: false
+    t.integer "rows_done", default: 0, null: false
+    t.integer "imported", default: 0, null: false
+    t.text "report", default: "[]", null: false
+    t.integer "refused_count", default: 0, null: false
+    t.string "message"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["member_id"], name: "index_imports_on_member_id"
+    t.index ["table_id"], name: "index_imports_on_table_id"
   end
 
   create_table "invites", force: :cascade do |t|
@@ -321,6 +345,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_024920) do
     t.index ["created_by_id"], name: "index_webhooks_on_created_by_id"
   end
 
+  create_table "workspace_exports", force: :cascade do |t|
+    t.integer "member_id", null: false
+    t.string "state", default: "queued", null: false
+    t.string "token_digest", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "used_at"
+    t.datetime "revoked_at"
+    t.string "message"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["member_id"], name: "index_workspace_exports_on_member_id"
+    t.index ["token_digest"], name: "index_workspace_exports_on_token_digest", unique: true
+  end
+
   create_table "workspaces", force: :cascade do |t|
     t.integer "week_start", default: 0, null: false
     t.datetime "created_at", null: false
@@ -339,6 +377,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_024920) do
   add_foreign_key "delivery_attempts", "deliveries", on_delete: :cascade
   add_foreign_key "fields", "pages", column: "table_id"
   add_foreign_key "idempotency_keys", "members"
+  add_foreign_key "imports", "members"
   add_foreign_key "invites", "members"
   add_foreign_key "invites", "members", column: "created_by_id"
   add_foreign_key "links", "fields", on_delete: :cascade
@@ -361,4 +400,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_024920) do
   add_foreign_key "tokens", "members"
   add_foreign_key "views", "pages", column: "table_id"
   add_foreign_key "webhooks", "members", column: "created_by_id"
+  add_foreign_key "workspace_exports", "members"
+
+  # Virtual tables defined in this database.
+  # Note that virtual tables may not work with other database engines. Be careful if changing database.
+  create_virtual_table "search_index", "fts5", ["title", "body", "content=''", "contentless_delete=1", "tokenize='unicode61 remove_diacritics 2'", "prefix='2 3'"]
 end

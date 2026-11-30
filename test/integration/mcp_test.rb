@@ -59,8 +59,8 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_equal @agent.id, Comment.last.member_id
 
     search = call("search", "q" => "deck")
-    assert search["isError"]
-    assert_match "Search is not available yet", search.dig("content", 0, "text")
+    assert_not search["isError"]
+    assert_equal [ [ "row", "Deck" ] ], search.dig("structuredContent", "data").map { it.values_at("kind", "title") }
   end
 
   test "a refusal comes back as a tool error with the API's sentence" do

@@ -1,0 +1,27 @@
+/* Importing a file (M13): the preview's columns, the progress and the report;
+   and the link to export a view. Tokens only. */
+.import-preview { display: grid; gap: var(--space-4); }
+.import-preview__settings { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.import-preview__settings .field { flex: 1 1 240px; max-width: 400px; }
+.import-preview__scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.import-preview__table { border-collapse: collapse; min-width: 100%; }
+.import-preview__table th, .import-preview__table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.import-preview__column { min-width: 180px; background: var(--surface-200); font-weight: 400; }
+.import-preview__column .field + .field, .import-preview__column .field + .import-preview__skip { margin-top: var(--space-2); }
+.import-preview__skip { display: flex; align-items: center; gap: var(--space-1); font: var(--type-label); }
+.import-preview__skipped { color: var(--ink-muted); text-decoration: line-through; }
+.import-progress { display: grid; gap: var(--space-4); max-width: 720px; }
+.import-progress__summary { margin: 0; font: var(--type-heading); }
+.import-progress__bar { width: 100%; height: var(--space-2); accent-color: var(--brand); }
+.import-report { border-collapse: collapse; width: 100%; }
+.import-report caption { text-align: left; padding-bottom: var(--space-2); }
+.import-report th, .import-report td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.import-notice { margin: var(--space-2) 0; }
+.view-export { margin: var(--space-2) 0 0; }
+.import-report__scroll { overflow-x: auto; }

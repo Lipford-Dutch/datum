@@ -31,6 +31,17 @@ export default class extends Controller {
     if (!this.stopped) this.save()
   }
 
+  // A choice that changes what the form shows (an import's select or box,
+  // M13): the whole form is sent the ordinary way and drawn again. A text
+  // input's change event is its own save's, not this.
+  redraw(event) {
+    if (event.target.matches("input[type=text], textarea")) return
+
+    clearTimeout(this.timer)
+    this.timer = null
+    this.element.requestSubmit()
+  }
+
   keepMine() {
     this.versionTarget.value = this.theirVersion
     this.conflictTarget.hidden = true

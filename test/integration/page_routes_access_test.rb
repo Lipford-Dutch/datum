@@ -11,7 +11,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
     pages/embeds pages/views/submissions pages/views/form_links
     pages/fields/link_rows pages/formulas
-    pages/views/boards pages/views/calendars ].freeze
+    pages/views/boards pages/views/calendars pages/views/exports ].freeze
   # Signed out, through a public link's token; never a member's controls.
   PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
   # Signed out, through a form's public link (M8): test/integration/public_form_test.rb.
@@ -20,7 +20,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     members/reset_links accounts accounts/passwords rails/health
     notifications notifications/bells notifications/readings workspaces
     accounts/agents accounts/agents/deactivations accounts/agents/tokens webhooks webhooks/resends
-    pwa ].freeze # M14: the manifest, service worker and offline page, the same for everyone (web_app_test.rb)
+    pwa imports imports/starts imports/cancellations imports/reports exports exports/downloads searches ].freeze # M14: the manifest, service worker and offline page, the same for everyone (web_app_test.rb)
   # M11: signed in by an agent's token, never a session: test/integration/api_routes_access_test.rb.
   TOKEN_CONTROLLERS = %w[ api/v1/pages api/v1/tables api/v1/fields api/v1/rows api/v1/comments api/v1/searches mcp ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
@@ -28,7 +28,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions
     pages/views/submissions pages/views/form_links
     pages/fields/link_rows pages/formulas
-    pages/views/boards pages/views/calendars ].freeze
+    pages/views/boards pages/views/calendars pages/views/exports ].freeze
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.

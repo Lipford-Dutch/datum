@@ -1,0 +1,9 @@
+<% content_for :title, "Import #{@import.filename} · datum" %>
+
+<h1 class="page-title">Import <%= @import.filename %></h1>
+
+<% if @import.preview? %>
+  <%= render "imports/preview", import: @import, problems: @problems %>
+<% else %>
+  <%= render "imports/progress", import: @import %>
+<% end %>

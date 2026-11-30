@@ -43,11 +43,16 @@ class Rows::Write
     def ok? = problems.empty?
   end
 
-  attr_reader :member, :form
+  attr_reader :member, :form, :import
 
-  def initialize(member, form: nil)
+  # import (M13): the Import these writes belong to. Their changes carry its
+  # id, so the log shows the import as one event; M11's webhooks and M12's
+  # rules can tell an import's rows by it in after_write (and batch or rate
+  # limit them there).
+  def initialize(member, form: nil, import: nil)
     @member = member
     @form = form
+    @import = import
     @access = Access.new(member, form: form)
   end
 
@@ -99,6 +104,7 @@ class Rows::Write
         fields = table.fields.reload.to_a
         clearable = fields.select { clearable?(it) }.map(&:key) & keys
         rows, cleared, olds = Bulk.new(table, log: log).clear(chunk, clearable, fields)
+        Search::Index.rows(table, rows, fields: fields) if Search::Text.affected?(fields, clearable) # M13
         batch = Recalc.new(member, plans: plans, later: @later)
         rows.each do |row|
           after_write(:changed, row, cleared.fetch(row.id), batch: batch, table: table)
@@ -141,6 +147,7 @@ class Rows::Write
       tasks = later.map { |key, ops| link_task(row, key, ops) }
       if changed.any?
         write_values(row, fields, changed)
+        Search::Index.rows(table, [ row ], fields: fields) if Search::Text.affected?(fields, changed.keys) # M13
         edits = changed.to_h { |key, value| [ key, [ current[key], value ] ] }
         logged(row, fields, edits)
         changed = changed.merge(after_write(:changed, row, changed))
@@ -223,7 +230,7 @@ class Rows::Write
   def remove_field(table, field, check: true)
     only_adds!
     allow! :edit, table if check
-    Bulk.new(table, log: (log if member)).remove(field)
+    Bulk.new(table, log: (log if member)).remove(field).tap { Search::Index.table(table) if Search::Text.searched?(field) }
   end
 
   # For Fields::Shape, inside its transaction: field's value in many rows at
@@ -332,6 +339,7 @@ class Rows::Write
         taken = casts.each_index.select { |i| partial || casts[i][1].empty? }
         numbers = autonumbers(fields, taken.size)
         rows = Insert.new(table, fields, member).call(taken.each_with_index.map { |i, k| casts[i][0].compact.merge(numbers[k]) })
+        Search::Index.rows(table, rows, fields: fields) # M13
         change_ids = log.created(rows)
         batch = Recalc.new(member, plans: plans, later: @later)
         batch.links = Links.new(log: log, recalc: batch)
@@ -350,7 +358,7 @@ class Rows::Write
       end
     end
 
-    def log = @log ||= Log.new(member, form: form)
+    def log = @log ||= Log.new(member, form: form, import: import)
 
     # M11: the deliveries a write queues, in its transaction, once its
     # values (recalculated ones too) are final. Only the rows written fire

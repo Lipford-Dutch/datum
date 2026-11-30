@@ -8,11 +8,13 @@
 #
 # Each kind is a class in KINDS, made with the task, that does one chunk of
 # items and answers how much it changed, and words its own messages
-# (Rows::Clear for "clear", Rows::Recalculation for "recalculate";
-# M13's import is another). Every change of state
+# (Rows::Clear for "clear", Rows::Recalculation for "recalculate",
+# Import::Run for "import"). A kind may also answer finish (after its last
+# chunk, before the task is done; it must be safe to do twice) and
+# self.after_stop (once the task has stopped for good). Every change of state
 # goes out as { event: "task", task } on the table's stream.
 class BulkTask < ApplicationRecord
-  KINDS = { "clear" => "Rows::Clear", "recalculate" => "Rows::Recalculation", "link" => "Rows::LinkChanges" }.freeze
+  KINDS = { "clear" => "Rows::Clear", "recalculate" => "Rows::Recalculation", "link" => "Rows::LinkChanges", "import" => "Import::Run" }.freeze
   STATES = %w[queued running done stopped].freeze
   CHUNK = 200
   # A task left queued or running this long, with no progress, was lost
@@ -53,6 +55,7 @@ class BulkTask < ApplicationRecord
       update!(done: done + chunk.size, count: count + changed)
       announce
     end
+    work.finish if work.respond_to?(:finish)
     update!(state: "done")
     announce
   end
@@ -60,8 +63,10 @@ class BulkTask < ApplicationRecord
   # It cannot go on (no longer allowed, or failing every time): it says so
   # in the kind's words, and may be asked to go on later.
   def stop(reason = nil)
-    update!(state: "stopped", message: KINDS.fetch(kind).constantize.stopped_message(self, reason))
+    work = KINDS.fetch(kind).constantize
+    update!(state: "stopped", message: work.stopped_message(self, reason))
     announce
+    work.after_stop(self) if work.respond_to?(:after_stop)
   end
 
   def finished? = state == "done"

@@ -8,6 +8,7 @@ require_relative "test_helpers/activity_test_helper"
 require_relative "test_helpers/computed_test_helper"
 require_relative "test_helpers/api_test_helper"
 require_relative "test_helpers/webhook_test_helper"
+require_relative "test_helpers/import_test_helper"
 
 module ActiveSupport
   class TestCase

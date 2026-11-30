@@ -66,6 +66,7 @@ module Page::Body
       self.body_version = current + 1
       saved = save
       Notifier.new(session&.member).mentioned_in_body(self, added) if saved
+      Search::Index.page(self) if saved # M13: in the same transaction
       saved
     end
   end

@@ -1,0 +1,31 @@
+<% content_for :title, "Search · datum" %>
+
+<h1 class="page-title">Search</h1>
+<%= form_with url: search_path, method: :get, class: "inline-form search-page__form", html: { role: "search" } do %>
+  <%= label_tag :search_page_q, "Search pages and rows", class: "visually-hidden" %>
+  <%= search_field_tag :q, @query, id: "search_page_q", class: "input input--short", autocomplete: "off", autofocus: @query.blank? %>
+  <%= submit_tag "Search", class: "button", name: nil %>
+<% end %>
+
+<% if @query.strip.blank? %>
+  <p class="muted section">Type a word from a page's title or text, or from a row's fields.</p>
+<% elsif @result.empty? %>
+  <p class="section" role="status">Nothing found for “<%= @query.strip.truncate(60) %>”.</p>
+<% else %>
+  <% [ [ "pages", "Pages", @result.pages ], [ "rows", "Rows", @result.rows ] ].each do |name, label, group| %>
+    <% next if group.total.zero? || (@group && @group != name) %>
+    <section class="section" aria-labelledby="search_<%= name %>">
+      <h2 id="search_<%= name %>" class="section__title"><%= label %> (<%= group.total.to_fs(:delimited) %>)</h2>
+      <ul class="search-results__list search-results__list--page"><%= render partial: "searches/item", collection: group.items, as: :item %></ul>
+      <div class="inline-form">
+        <% if group.offset.positive? %>
+          <%= link_to "Earlier #{label.downcase}", search_path(q: @query, group: name, offset: [ group.offset - Search::PER_GROUP, 0 ].max), class: "button" %>
+        <% end %>
+        <% if group.more? %>
+          <%= link_to "More #{label.downcase}", search_path(q: @query, group: name, offset: group.offset + group.items.size), class: "button" %>
+        <% end %>
+        <% if @group %><%= link_to "Pages and rows", search_path(q: @query), class: "button button--quiet" %><% end %>
+      </div>
+    </section>
+  <% end %>
+<% end %>

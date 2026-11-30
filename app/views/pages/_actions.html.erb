@@ -3,6 +3,7 @@
   <% if page.page? %>
     <%= button_to "Add a page inside", pages_path, params: { parent_id: page.id }, class: "button" %>
     <%= button_to "Add a table inside", tables_path, params: { parent_id: page.id }, class: "button" %>
+    <%= link_to "Import a file inside", new_import_path(parent_id: page.id), class: "button" %>
   <% end %>
   <% unless page.row? %>
     <div data-controller="dialog">

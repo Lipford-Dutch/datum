@@ -1,0 +1,23 @@
+<% content_for :title, "Import a file · datum" %>
+
+<h1 class="page-title">Import a file</h1>
+<p class="muted">
+  A CSV, TSV or Excel (.xlsx) file becomes a new table<% if @parent %> inside <%= @parent.name %><% end %>.
+  You see the first rows and the field types datum guesses before anything is made.
+  Up to <%= Import::Source::MAXIMUM_BYTES / 1.megabyte %> MB and <%= Import::MAXIMUM_ROWS.to_fs(:delimited) %> rows.
+</p>
+
+<% if @problem %>
+  <div class="flash flash--alert" role="alert"><%= @problem %></div>
+<% end %>
+
+<%= form_with url: imports_path, multipart: true, class: "form section" do |form| %>
+  <%= hidden_field_tag :parent_id, @parent&.id %>
+  <div class="field">
+    <%= label_tag :file, "File" %>
+    <%= file_field_tag :file, accept: ".csv,.tsv,.tab,.txt,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          class: "input", required: true %>
+    <p class="hint">Only the first sheet of a workbook is read, and only its values: formulas, macros and links in it are not.</p>
+  </div>
+  <%= form.submit "Preview", class: "button button--primary" %>
+<% end %>

@@ -41,6 +41,11 @@ M14 done (2026-11-29): the phone layout below 960px (`phone.css`,
 `app/javascript/phone.js`), the grid as a list of rows on a phone
 (`grid/list.js`), and the installable web app (`PwaController`, the
 service worker, `bin/icons`).
+M13 done (2026-11-29): importing CSV, TSV and Excel files into a
+new table (`Import`, `Import::Run` as a `BulkTask` through `Rows::Write`), any
+view to CSV (`Export::View`), the whole workspace as files for owners
+(`WorkspaceExport`, `Export::Workspace`), and search over pages and rows with
+SQLite FTS5 (`Search`, `Search::Index`), filtered through `Access` in the query.
 The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
@@ -60,6 +65,7 @@ bin/datum version              # the datum command line
 bin/datum member add --name N --email E --role owner   # add a member; password on stdin
 bin/datum agent add --name N --owner E --role editor   # add an agent for a person; prints its API token
 bin/icons                      # the app's icons from tokens.css (needs rsvg-convert)
+bin/rails search:rebuild       # build the search index again (M13), to repair it
 ```
 `DATUM_DATA=<dir>` puts every SQLite database and stored file in `<dir>`;
 unset, development and test use `storage/`. `DATUM_TIME_ZONE=<zone>` (such as

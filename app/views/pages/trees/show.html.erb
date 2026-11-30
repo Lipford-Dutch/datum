@@ -22,6 +22,7 @@
 
   <% if can_add %>
     <%= button_to "Add a table", tables_path, class: "sidebar__link sidebar__button", form_class: "sidebar__add" %>
+    <%= link_to "Import a file", new_import_path, class: "sidebar__link" %>
     <%= link_to trash_path, class: "sidebar__link" do %>
       <%= icon "trash-2" %> Trash
     <% end %>

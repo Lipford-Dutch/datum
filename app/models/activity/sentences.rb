@@ -35,6 +35,8 @@ class Activity::Sentences
 
   def for(change)
     actor = self.class.actor_name(change)
+    return import_sentence(actor, change) if change.import_id
+
     @page.table? ? definition_sentence(actor, change) : value_sentence(actor, change)
   end
 
@@ -51,6 +53,23 @@ class Activity::Sentences
   end
 
   private
+    # --- An import (M13): its changes show as one entry. "Sam imported 9,998
+    # rows from jobs.csv" on the table, "Sam imported this row from jobs.csv"
+    # on a row.
+
+    def import_sentence(actor, change)
+      import = imports[change.import_id]
+      file = import&.filename || "a file"
+      return "#{actor} imported this row from #{file}" unless @page.table?
+      return "#{actor} started importing #{file}" unless import&.state == "done"
+
+      "#{actor} imported #{ActionController::Base.helpers.pluralize(import.imported, "row")} from #{file}"
+    end
+
+    def imports
+      @imports ||= Import.where(id: @changes.filter_map(&:import_id).uniq).index_by(&:id)
+    end
+
     # --- A row: one field's value.
 
     def value_sentence(actor, change)
