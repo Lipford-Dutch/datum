@@ -14,7 +14,11 @@ rules. Terms are defined in `../CONTEXT.md`.
 - **Computed looks computed.** Formula, lookup and rollup fields use
   `--accent` on their icon and header so people can tell typed values from
   calculated ones.
-- **Borders, not shadows.** Structure comes from hairlines and outlines.
+- **Borders first; shadows only for lift.** Structure comes from hairlines,
+  outlines and quiet surface steps (`--surface-0` on elevated cards, inputs,
+  panels and overlays; `--surface-100` on the canvas; `--surface-200` on
+  chrome wells). Subtle shadow tokens (`--shadow-*`) are reserved for cards
+  and floating overlays (popovers, menus, dialogs and drag ghosts).
 - **Dense but readable.** 14px body, tight cell padding, smooth at 10,000 rows.
 - **Light and dark from day one.** Every color is a token with both values;
   never hard-code a hex in a view or component.
@@ -45,10 +49,10 @@ view, board, form, rule, share.
 
 ## 3. Color
 
-Contrast checked 2026-11-29: text tokens pass 4.5:1 on `surface-100`,
-`surface-200` and `selection` in both themes, except `danger` on `selection`
-in dark (4.4:1), so show errors on an unselected ground. `line-strong` holds
-3:1 on all three grounds in both themes.
+Contrast checked 2026-11-29: text tokens pass 4.5:1 on `surface-0`,
+`surface-100`, `surface-200` and `selection` in both themes, except `danger`
+on `selection` in dark (4.4:1), so show errors on an unselected ground.
+`line-strong` holds 3:1 on all grounds in both themes.
 
 Each color token has a light and a dark value and a stated use, listed in
 `tokens.css`. Views and stylesheets use the tokens, never a hex value.

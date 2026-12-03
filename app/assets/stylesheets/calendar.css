@@ -21,7 +21,18 @@
 .calendar-day + .calendar-day { border-left: 1px solid var(--line); }
 .calendar-day--outside { background: var(--surface-200); }
 .calendar-day--outside .calendar-day__number { color: var(--ink-muted); }
-.calendar-day--today .calendar-day__number { color: var(--brand); font-weight: 600; }
+.calendar-day--today .calendar-day__number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 var(--space-1);
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
+}
 .calendar-day--drop { background: var(--selection); }
 .calendar-day:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .calendar-day__number { align-self: flex-end; padding: 0 var(--space-1); }
@@ -35,16 +46,19 @@
   align-items: baseline;
   width: 100%;
   min-width: 0;
-  padding: 0 var(--space-1);
-  border: 1px solid var(--line-strong);
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brand);
   border-radius: var(--radius-sm);
-  background: var(--surface-200);
+  background: var(--surface-0);
   color: var(--ink);
   font: var(--type-label);
   text-align: start;
   cursor: pointer;
   user-select: none;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
+.calendar-entry:hover { border-color: var(--line-strong); border-left-color: var(--brand); }
 .calendar-entry .card__title { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-entry .card__field { display: none; }
 .calendar-grid--week .calendar-entry .card__field, .calendar-undated .calendar-entry .card__field, .calendar-list .calendar-entry .card__field { display: block; flex-basis: 100%; }

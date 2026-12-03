@@ -16,11 +16,13 @@
   padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--surface-100);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
   user-select: none;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
-.card:hover { border-color: var(--line-strong); }
+.card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
 .card__title { font-weight: 600; overflow-wrap: anywhere; }
 .card__field { display: block; min-width: 0; color: var(--ink-muted); font: var(--type-label); overflow-wrap: anywhere; }
 .card__value .chip + .chip { margin-left: var(--space-1); }
@@ -33,6 +35,7 @@
   pointer-events: none;
   border-color: var(--brand);
   background: var(--selection);
+  box-shadow: var(--shadow-popover);
   list-style: none;
 }
 

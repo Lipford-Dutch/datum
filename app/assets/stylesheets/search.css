@@ -12,9 +12,10 @@
   max-height: 70vh;
   overflow-y: auto;
   padding: var(--space-2);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--surface-100);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-popover);
 }
 .search-results__empty { margin: 0; padding: var(--space-2); }
 .search-results__group { margin: var(--space-2) var(--space-2) var(--space-1); }

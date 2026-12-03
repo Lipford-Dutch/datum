@@ -12,9 +12,10 @@
   padding: var(--space-6);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: var(--surface-100);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-sm);
 }
-.form-card__title { margin: 0; font: var(--type-title); overflow-wrap: anywhere; }
+.form-card__title { margin: 0; font: var(--type-title); letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .form-card__intro p { margin: 0 0 var(--space-2); }
 .form-card__form { display: grid; gap: var(--space-4); }
 .form-card__form > .button { justify-self: start; }
@@ -52,7 +53,7 @@
 p.embed__placeholder { margin: var(--space-4) 0; }
 .embed .grid { margin-top: 0; }
 .grid--embedded .grid-viewport { height: min(50vh, 400px); min-height: 200px; }
-.embed .form-card { padding: var(--space-4); border: 0; }
+.embed .form-card { padding: var(--space-4); border: 0; box-shadow: none; }
 .embed-card {
   display: inline-block;
   padding: var(--space-1) var(--space-2);
