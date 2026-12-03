@@ -4,6 +4,7 @@
     <%= link_to page_path(page), id: dom_id(page, :tree_item), class: "tree__link", role: "treeitem", tabindex: -1,
           draggable: editable.to_s, aria: { expanded: "false", owns: Page::Broadcasts.branch_id(page) },
           data: { tree_target: "item", page_id: page.id, move_url: (page_move_path(page) if editable) } do %>
+      <%= icon(page.table? ? "list-checks" : "text-align-start", class_name: "icon tree__icon") %>
       <span class="tree__name" data-page-name="<%= page.id %>"><%= page.name %></span>
     <% end %>
     <% if editable && page.page? %>

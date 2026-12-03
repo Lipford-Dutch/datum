@@ -21,10 +21,16 @@
   <turbo-frame id="<%= Page::Broadcasts::SHARED_BRANCH %>" src="<%= shared_with_you_path %>" target="_top"></turbo-frame>
 
   <% if can_add %>
-    <%= button_to "Add a table", tables_path, class: "sidebar__link sidebar__button", form_class: "sidebar__add" %>
-    <%= link_to "Import a file", new_import_path, class: "sidebar__link" %>
-    <%= link_to trash_path, class: "sidebar__link" do %>
-      <%= icon "trash-2" %> Trash
-    <% end %>
+    <div class="sidebar__footer">
+      <%= button_to tables_path, class: "sidebar__link sidebar__button", form_class: "sidebar__add" do %>
+        <%= icon "list-checks" %><span>Add a table</span>
+      <% end %>
+      <%= link_to new_import_path, class: "sidebar__link" do %>
+        <%= icon "paperclip" %><span>Import a file</span>
+      <% end %>
+      <%= link_to trash_path, class: "sidebar__link" do %>
+        <%= icon "trash-2" %><span>Trash</span>
+      <% end %>
+    </div>
   <% end %>
 </turbo-frame>

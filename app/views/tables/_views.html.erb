@@ -7,17 +7,27 @@
   </ul>
   <% if editable %>
     <div class="view-tabs__build desktop-only">
-      <%= button_to "Add a view", page_views_path(table), class: "button button--quiet", form_class: "view-tabs__form" %>
-      <%# "Add a form" (M8) for each layout that needs nothing chosen first; a
-          board and a calendar ask for their field (M7, tables/_new_layouts). %>
-      <% View::Layouts::ALL.values.drop(1).reject { it.name.in?(%w[board calendar]) }.each do |layout| %>
-        <%= button_to "Add a #{layout.label.downcase}", page_views_path(table), params: { layout: layout.name },
-              class: "button button--quiet", form_class: "view-tabs__form" %>
-      <% end %>
-      <%= render "tables/new_layouts", table: table %>
-      <details class="view-tabs__options">
+      <details class="menu view-tabs__add" data-controller="menu" data-action="keydown.esc@window->menu#close click@window->menu#clickOutside">
+        <summary class="button button--quiet view-tabs__trigger">
+          <%= icon "plus", class_name: "icon icon--sm" %>
+          <span>Add view</span>
+        </summary>
+        <div class="menu__panel view-tabs__add-panel">
+          <%= button_to "Add a view", page_views_path(table), class: "menu__item", form_class: "menu__form" %>
+          <%# "Add a form" (M8) for each layout that needs nothing chosen first; a
+              board and a calendar ask for their field (M7, tables/_new_layouts). %>
+          <% View::Layouts::ALL.values.drop(1).reject { it.name.in?(%w[board calendar]) }.each do |layout| %>
+            <%= button_to "Add a #{layout.label.downcase}", page_views_path(table), params: { layout: layout.name },
+                  class: "menu__item", form_class: "menu__form" %>
+          <% end %>
+          <div class="menu__divider" role="separator"></div>
+          <%= render "tables/new_layouts", table: table %>
+        </div>
+      </details>
+
+      <details class="menu view-tabs__options" data-controller="menu" data-action="keydown.esc@window->menu#close click@window->menu#clickOutside">
         <summary class="button button--quiet">View options</summary>
-        <div class="view-tabs__panel">
+        <div class="view-tabs__panel menu__panel--end">
           <%= form_with model: current, url: page_view_path(table, current), method: :patch, class: "inline-form" do |form| %>
             <%= form.label :name, "Name of this view", class: "visually-hidden", for: "view_name" %>
             <%= form.text_field :name, id: "view_name", class: "input input--short", maxlength: View::NAME_MAXIMUM, autocomplete: "off" %>

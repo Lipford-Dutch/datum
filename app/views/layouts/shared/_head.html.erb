@@ -2,6 +2,12 @@
 <%# viewport-fit=cover: installed, the app runs to the screen's edges and keeps clear of notches through the safe-area insets (application.css). %>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<%= javascript_tag nonce: true do %>
+  try {
+    var t = localStorage.getItem("datum:theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch (e) {}
+<% end %>
 <%= render "layouts/shared/web_app" %>
 <%= csrf_meta_tags %>
 <%= csp_meta_tag %>

@@ -4,6 +4,12 @@
  */
 
 /* Sidebar */
+#sidebar_tree {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 .sidebar__head {
   display: flex;
   align-items: center;
@@ -16,11 +22,17 @@
   font: var(--type-label);
 }
 .sidebar__add { margin: 0; }
+.sidebar__footer {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: auto;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
 .sidebar__link {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-4);
+  gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-md);
   color: var(--ink-muted);
@@ -55,6 +67,9 @@
 .tree__toggle .icon { width: 16px; height: 16px; transition: rotate 0.1s; }
 .tree__row:has([aria-expanded="true"]) .tree__toggle .icon { rotate: 90deg; }
 .tree__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   flex: 1;
   min-width: 0;
   padding: var(--space-1) var(--space-1);
@@ -62,6 +77,12 @@
   color: var(--ink);
   text-decoration: none;
 }
+.tree__icon {
+  width: 15px;
+  height: 15px;
+  color: var(--ink-muted);
+}
+.tree__link[aria-current="page"] .tree__icon { color: var(--brand); }
 .tree__name {
   display: block;
   overflow: hidden;
@@ -121,10 +142,13 @@
 .page-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-1);
   margin-left: auto;
 }
 .page-actions form { margin: 0; }
+.page-actions__trigger { gap: var(--space-1); padding: var(--space-1) var(--space-2); }
+.page-actions__more { min-width: 36px; padding: var(--space-1) var(--space-2); }
 
 .page-form { display: grid; gap: var(--space-2); }
 .page-title__input {

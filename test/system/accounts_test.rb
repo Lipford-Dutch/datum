@@ -22,7 +22,7 @@ class AccountsTest < ApplicationSystemTestCase
 
     assert_text "You are the owner"
     assert_no_sideways_scroll
-    click_on "Sign out"
+    sign_out
 
     assert_selector "h1", text: "Sign in"
     assert_no_sideways_scroll
@@ -37,7 +37,7 @@ class AccountsTest < ApplicationSystemTestCase
     assert_field "Title", with: "Handbook"
     visit page_path(pages(:projects))
     assert_field "Title", with: "Projects"
-    click_on "Sign out"
+    sign_out
     assert_selector "h1", text: "Sign in"
 
     page.go_back
@@ -51,6 +51,7 @@ class AccountsTest < ApplicationSystemTestCase
 
   test "an owner invites someone, who joins with the copied link" do
     sign_in_as members(:owner)
+    open_account_menu
     click_on "Members"
     select "Viewer", from: "Role"
     click_on "Create invite link"
@@ -58,7 +59,7 @@ class AccountsTest < ApplicationSystemTestCase
     link = find(".link-box input").value
     click_on "Copy link"
     assert_selector "button", text: /Copied|Ctrl\+C/
-    click_on "Sign out"
+    sign_out
     assert_button "Sign in" # signed out before the link is opened, not while it opens (M15: the macOS run)
 
     visit link
@@ -70,6 +71,7 @@ class AccountsTest < ApplicationSystemTestCase
     click_on "Join and sign in"
 
     assert_text "Welcome to datum, Nina New"
+    open_account_menu
     assert_no_link "Members"
   end
 end

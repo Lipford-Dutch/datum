@@ -100,7 +100,10 @@ class PagesTest < ApplicationSystemTestCase
 
     fill_in "Title", with: "Team handbook"
     assert_selector ".save-status", text: "Saved"
-    within(".page-actions") { click_on "Add a page inside" }
+    within(".page-actions") do
+      find("summary", text: "Add").click
+      click_on "Add a page inside"
+    end
     assert_field "Title", with: ""
 
     # The open branch reloads itself on the signal; nothing is clicked.
@@ -149,6 +152,7 @@ class PagesTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
     visit page_path(pages(:handbook))
 
+    find("summary[aria-label='Page actions']").click
     click_on "Move to…"
     within("dialog") do
       click_on "Projects"
@@ -175,6 +179,7 @@ class PagesTest < ApplicationSystemTestCase
       }).observe(frame, { childList: true, subtree: true })
     JS
 
+    find("summary[aria-label='Page actions']").click
     click_on "Move to…"
 
     within("dialog") { assert_link "Plans" }
@@ -183,6 +188,7 @@ class PagesTest < ApplicationSystemTestCase
   test "a page goes to the trash and comes back" do
     sign_in_as members(:editor)
     visit page_path(pages(:plans))
+    find("summary[aria-label='Page actions']").click
     click_on "Move to trash"
 
     assert_text "Plans is in the trash."

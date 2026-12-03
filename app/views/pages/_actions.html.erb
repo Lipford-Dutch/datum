@@ -1,23 +1,40 @@
 <%# The page's own controls, for a member who may edit it. A row moves within its table, from the grid. %>
-<div class="page-actions">
+<div class="page-actions"<%= ' data-controller="dialog"'.html_safe unless page.row? %>>
   <% if page.page? %>
-    <%= button_to "Add a page inside", pages_path, params: { parent_id: page.id }, class: "button" %>
-    <%= button_to "Add a table inside", tables_path, params: { parent_id: page.id }, class: "button" %>
-    <%= link_to "Import a file inside", new_import_path(parent_id: page.id), class: "button" %>
+    <details class="menu" data-controller="menu" data-action="keydown.esc@window->menu#close click@window->menu#clickOutside">
+      <summary class="button button--quiet page-actions__trigger">
+        <%= icon "plus", class_name: "icon icon--sm" %>
+        <span>Add</span>
+      </summary>
+      <div class="menu__panel menu__panel--end" role="menu">
+        <%= button_to "Add a page inside", pages_path, params: { parent_id: page.id }, class: "menu__item", role: "menuitem", form_class: "menu__form" %>
+        <%= button_to "Add a table inside", tables_path, params: { parent_id: page.id }, class: "menu__item", role: "menuitem", form_class: "menu__form" %>
+        <%= link_to "Import a file inside", new_import_path(parent_id: page.id), class: "menu__item", role: "menuitem" %>
+      </div>
+    </details>
   <% end %>
-  <% unless page.row? %>
-    <div data-controller="dialog">
-      <button type="button" class="button" aria-haspopup="dialog" data-action="dialog#open">Move to…</button>
-      <dialog class="dialog" aria-labelledby="move-title" data-dialog-target="dialog">
-        <h2 id="move-title" class="dialog__title">Move <span data-page-name="<%= page.id %>"><%= page.name %></span></h2>
-        <turbo-frame id="page_move" data-src="<%= edit_page_move_path(page) %>" data-dialog-target="frame" target="_top">
-          <p class="muted">Loading…</p>
-        </turbo-frame>
-        <button type="button" class="button button--quiet dialog__close" data-action="dialog#close">Cancel</button>
-      </dialog>
+
+  <%= link_to "Rules", page_rules_path(page), class: "button button--quiet" if page.table? %>
+  <%= link_to page.row? ? "Sharing" : (Access.decider(page) ? "Share · restricted" : "Share"), page_sharing_path(page), class: "button button--quiet" %>
+
+  <details class="menu" data-controller="menu" data-action="keydown.esc@window->menu#close click@window->menu#clickOutside">
+    <summary class="button button--quiet page-actions__more" aria-label="Page actions" title="Page actions">⋯</summary>
+    <div class="menu__panel menu__panel--end" role="menu">
+      <% unless page.row? %>
+        <button type="button" class="menu__item" role="menuitem" aria-haspopup="dialog" data-action="menu#close dialog#open">Move to…</button>
+        <div class="menu__divider" role="separator"></div>
+      <% end %>
+      <%= button_to "Move to trash", page_path(page), method: :delete, class: "menu__item menu__item--danger", role: "menuitem", form_class: "menu__form" %>
     </div>
+  </details>
+
+  <% unless page.row? %>
+    <dialog class="dialog" aria-labelledby="move-title" data-dialog-target="dialog">
+      <h2 id="move-title" class="dialog__title">Move <span data-page-name="<%= page.id %>"><%= page.name %></span></h2>
+      <turbo-frame id="page_move" data-src="<%= edit_page_move_path(page) %>" data-dialog-target="frame" target="_top">
+        <p class="muted">Loading…</p>
+      </turbo-frame>
+      <button type="button" class="button button--quiet dialog__close" data-action="dialog#close">Cancel</button>
+    </dialog>
   <% end %>
-  <%= link_to "Rules", page_rules_path(page), class: "button" if page.table? %>
-  <%= link_to page.row? ? "Sharing" : (Access.decider(page) ? "Share · restricted" : "Share"), page_sharing_path(page), class: "button" %>
-  <%= button_to "Move to trash", page_path(page), method: :delete, class: "button button--danger" %>
 </div>

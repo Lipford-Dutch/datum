@@ -27,12 +27,27 @@
 .view-tabs__tab:hover { color: var(--ink); }
 .view-tabs__tab[aria-current="page"] { border-bottom-color: var(--brand); color: var(--ink); }
 .view-tabs__form { margin: 0; }
-.view-tabs__options { position: relative; }
+.view-tabs__trigger { gap: var(--space-1); padding: var(--space-1) var(--space-2); }
+.view-tabs__add-panel { min-width: 240px; }
+.view-tabs__sub-trigger { justify-content: space-between; }
+.view-tabs__sub-trigger::after { content: "▸"; color: var(--ink-muted); font: var(--type-label); }
+.view-tabs__sub[open] > .view-tabs__sub-trigger::after { content: "▾"; }
+.view-tabs__sub-body {
+  margin: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+}
+.view-tabs__sub-body form { margin: 0; }
+.view-tabs__options { position: relative; margin-left: auto; }
 .view-tabs__options summary { list-style: none; }
 .view-tabs__options summary::-webkit-details-marker { display: none; }
 .view-tabs__panel {
   position: absolute;
-  z-index: 10;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 25;
   display: grid;
   gap: var(--space-2);
   width: max-content;

@@ -285,6 +285,7 @@ class GridTest < ApplicationSystemTestCase
     assert_no_selector "[role=columnheader]", text: "Price"
     wait_for { @jobs.table.default_view.reload.hidden_fields == [ @jobs.price.key ] }
 
+    find(".view-tabs__add > summary").click
     click_on "Add a view"
     assert_selector ".view-tabs [aria-current=page]", text: "Grid 2"
     assert_selector "[role=columnheader]", text: "Price"

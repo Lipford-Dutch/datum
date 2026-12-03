@@ -123,7 +123,7 @@
     min-width: 44px;
     min-height: 44px;
   }
-  .popup__item, .dialog__place { display: flex; justify-content: flex-start; }
+  .popup__item, .dialog__place, .sidebar__link { display: flex; justify-content: flex-start; }
   .tree__toggle { width: 44px; height: 44px; }
   .tree__link { display: flex; align-items: center; min-height: 44px; }
   .list__main > a, .field--check a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }

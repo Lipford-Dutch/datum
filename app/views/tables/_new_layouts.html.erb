@@ -1,9 +1,9 @@
 <%# M7: adding a board (choosing its single select field, or adding one) or a calendar (choosing its date fields). %>
 <% selects = table.fields.select { it.type == "single_select" } %>
 <% dates = table.fields.select { View.dated_by?(it) } %>
-<details class="view-tabs__options">
-  <summary class="button button--quiet">Add a board</summary>
-  <div class="view-tabs__panel">
+<details class="view-tabs__sub">
+  <summary class="menu__item view-tabs__sub-trigger">Add a board</summary>
+  <div class="view-tabs__sub-body">
     <%= form_with url: page_views_path(table), method: :post, class: "stack-form" do |form| %>
       <%= hidden_field_tag "view[layout]", "board", id: nil %>
       <% if selects.any? %>
@@ -21,9 +21,9 @@
     <% end %>
   </div>
 </details>
-<details class="view-tabs__options">
-  <summary class="button button--quiet">Add a calendar</summary>
-  <div class="view-tabs__panel">
+<details class="view-tabs__sub">
+  <summary class="menu__item view-tabs__sub-trigger">Add a calendar</summary>
+  <div class="view-tabs__sub-body">
     <% if dates.any? %>
       <%= form_with url: page_views_path(table), method: :post, class: "stack-form" do |form| %>
         <%= hidden_field_tag "view[layout]", "calendar", id: nil %>

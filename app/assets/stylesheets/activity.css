@@ -76,9 +76,6 @@
 .notification__excerpt { font: var(--type-label); }
 
 @media (max-width: 960px) {
-  /* With the bell, an owner's header can be wider than a phone: let it wrap. */
-  .app-header { flex-wrap: wrap; }
-  .app-nav { flex-wrap: wrap; justify-content: flex-end; }
   .comment-form lexxy-toolbar button { min-width: 44px; min-height: 44px; }
   .activity__filter { min-height: 44px; display: inline-flex; align-items: center; }
   .comment__actions .button { min-height: 44px; }

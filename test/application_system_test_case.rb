@@ -69,7 +69,16 @@ module SystemSignIn
     fill_in "Password", with: password
     click_on "Sign in"
     # The first request of a run also warms the server up (assets, the editor), so allow it longer.
-    assert_link "Account", wait: 30
+    assert_selector "summary[aria-label='Account menu']", wait: 30
+  end
+
+  def open_account_menu
+    find("summary[aria-label='Account menu']").click unless has_selector?(".header-menu[open]", wait: 0)
+  end
+
+  def sign_out
+    open_account_menu
+    click_on "Sign out"
   end
 
   # The one way a system test changes the screen's size, so the page is laid
