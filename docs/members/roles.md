@@ -71,6 +71,8 @@ Two things narrow it for every role but owner:
 | Tick **Allow private addresses** on a webhook or a webhook rule | ✓ | ✗ | ✗ |
 | Add, change and delete the workspace's webhooks; see deliveries; **Send again** | ✓ | ✓ | ✗ |
 
+A delivery names a row of a table, so the list shows a member only the deliveries of tables they may view, and a webhook can be limited only to tables its maker may view.
+
 ## Agents and tokens
 
 | | Owner | Editor | Viewer |

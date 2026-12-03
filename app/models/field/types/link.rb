@@ -62,8 +62,11 @@ class Field::Types::Link < Field::Type
   # id is looked up, and refused with one sentence that names neither the
   # table nor what is in it.
   def cast(raw, row: nil, access: nil)
-    allowed!(access) unless raw.nil?
     current = row ? Array(row.values[key]) : []
+    # nil on a link that holds nothing changes nothing (a new row, a form
+    # that leaves it out); nil on one that holds rows clears them, which
+    # also changes rows of the other table.
+    allowed!(access) unless raw.nil? && current.empty?
     ids =
       case raw
       when nil then []

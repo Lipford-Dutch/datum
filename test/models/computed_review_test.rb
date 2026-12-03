@@ -135,8 +135,8 @@ class ComputedReviewTest < ActiveSupport::TestCase
   end
 
   test "changing the time zone works out what reads the time again, through a task" do
-    today = add_field(@shop.jobs, "Today", "formula", { "formula" => "TODAY()" })
     travel_to Time.utc(2026, 11, 30, 0, 43) do
+      today = add_field(@shop.jobs, "Today", "formula", { "formula" => "TODAY()" })
       assert_equal "2026-11-30", value(@shop.fence, today)
       perform_enqueued_jobs do
         assert_difference -> { BulkTask.where(kind: "recalculate", table_id: @shop.jobs.id).count }, 1 do

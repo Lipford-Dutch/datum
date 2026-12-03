@@ -23,7 +23,11 @@ module Datum
       return @app.call(env) if length
 
       buffered = read_at_most(env["rack.input"], limit) or return too_large
-      @app.call(env.merge("rack.input" => buffered, "CONTENT_LENGTH" => buffered.size.to_s))
+      begin
+        @app.call(env.merge("rack.input" => buffered, "CONTENT_LENGTH" => buffered.size.to_s))
+      ensure
+        buffered.close! if buffered.respond_to?(:close!) # the app has read it; the file goes now, not at GC
+      end
     end
 
     private
@@ -40,10 +44,18 @@ module Datum
         buffer = Tempfile.new("public-form", binmode: true)
         while (chunk = input.read(CHUNK))
           buffer.write(chunk)
-          return if buffer.size > limit
+          return discard(buffer) if buffer.size > limit
         end
         buffer.rewind
         buffer
+      rescue StandardError
+        discard(buffer)
+        raise
+      end
+
+      def discard(buffer)
+        buffer&.close!
+        nil
       end
 
       def too_large

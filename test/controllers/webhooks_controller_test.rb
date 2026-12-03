@@ -112,4 +112,35 @@ class WebhooksControllerTest < ActionDispatch::IntegrationTest
     delete webhook_path(owners)
     assert_not Webhook.exists?(owners.id)
   end
+
+  test "an editor sees no delivery for a table they may not view, cannot send one again, and cannot name such a table (#54)" do
+    jobs = create_jobs_table
+    hidden = Page.add_table(created_by: members(:owner), title: "Payroll")
+    Sharing.new(members(:owner), hidden).restrict
+    owners = create_webhook(@listener.url)
+    perform_enqueued_jobs(at: Time.current) do
+      Rows::Write.new(members(:owner)).create(jobs.table, jobs.name.key => "Shed")
+      Rows::Write.new(members(:owner)).create(hidden, hidden.fields.first.key => "Olive, 4,000")
+    end
+    secret = owners.deliveries.find { it.payload.dig("table", "id") == hidden.id }
+    assert secret, "the owner's webhook hears the restricted table"
+
+    sign_in_as members(:editor)
+    get webhook_path(owners)
+    assert_select ".delivery", 1
+    assert_select "##{ActionView::RecordIdentifier.dom_id(secret)}", 0
+    post webhook_delivery_resend_path(owners, secret)
+    assert_response :not_found
+
+    assert_no_difference -> { Webhook.count } do
+      resolving("hooks.example.com" => [ "93.184.216.34" ]) do
+        post webhooks_path, params: { webhook: { url: "https://hooks.example.com/a", events: Webhook::EVENTS, tables: "some", table_ids: [ hidden.id ] } }
+      end
+    end
+    assert_equal "One of the tables chosen is not a table", flash[:alert]
+
+    sign_in_as members(:owner)
+    get webhook_path(owners)
+    assert_select ".delivery", 2
+  end
 end

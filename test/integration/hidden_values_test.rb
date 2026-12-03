@@ -307,4 +307,11 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
     payload = Delivery.where(url: "http://hooks.example.test/x").last.payload.to_json
     HIDDEN.each { |hidden| assert_not_includes payload, hidden, "the editor's webhook rule sends #{hidden}" }
   end
+
+  test "a link to rows the member cannot see is not cleared by sending nothing for it" do
+    row = Page.find(@shop.deck.id)
+    patch page_values_path(row), params: { values: { @shop.key("Customer") => nil } }, as: :json
+    assert_equal [ @shop.acme.id ], @shop.value(@shop.deck, "Customer")
+    assert_includes Array(Page.find(@shop.acme.id).values[@shop.key("Jobs")]), @shop.deck.id, "the hidden table's row keeps its side of the link"
+  end
 end

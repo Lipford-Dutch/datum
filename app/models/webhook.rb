@@ -104,7 +104,11 @@ class Webhook < ApplicationRecord
       return if table_ids.nil?
       return errors.add(:base, "Choose at least one table, or every table") unless table_ids.is_a?(Array) && table_ids.any? && table_ids.all?(Integer)
 
-      errors.add(:base, "One of the tables chosen is not a table") if Page.where(id: table_ids, kind: "table").count != table_ids.uniq.size
+      tables = Page.where(id: table_ids, kind: "table").to_a
+      # A table its maker may not view reads as no table at all: the answer
+      # never says which ids are tables they cannot see.
+      tables = tables.select { Access.new(created_by).allow?(:view, it) } if created_by && (new_record? || will_save_change_to_table_ids?)
+      errors.add(:base, "One of the tables chosen is not a table") if tables.size != table_ids.uniq.size
     end
 
     def private_by_owner

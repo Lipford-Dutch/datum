@@ -24,7 +24,8 @@ class WebhooksController < ApplicationController
   end
 
   def show
-    @deliveries = @webhook.deliveries.includes(:tries).order(created_at: :desc, id: :desc).limit(DELIVERIES_SHOWN).to_a
+    recent = @webhook.deliveries.includes(:tries).order(created_at: :desc, id: :desc).limit(DELIVERIES_SHOWN).to_a
+    @deliveries = recent.select { it.shown_to?(Current.member) }
   end
 
   # Switching it on or off, or a new secret.

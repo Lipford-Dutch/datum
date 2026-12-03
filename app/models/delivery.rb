@@ -73,6 +73,14 @@ class Delivery < ApplicationRecord
     enqueue_after_commit
   end
 
+  # Whether member may see this delivery listed: it names a row of a table,
+  # so only those who may view that table. One whose table is gone for good
+  # names nothing they could open.
+  def shown_to?(member)
+    table = Page.find_by(id: payload&.dig("table", "id"), kind: "table")
+    table.nil? || Access.new(member).allow?(:view, table)
+  end
+
   def secret = webhook ? webhook.signing_secret : Webhooks::Secrets.decrypt(secret_ciphertext)
 
   private

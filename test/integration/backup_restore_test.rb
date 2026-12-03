@@ -137,6 +137,31 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_includes versions, latest
   end
 
+  # SQLite's backup step answers with a result code and never raises: a
+  # full disk gave the same code for ever, and the backup never ended.
+  test "a backup that cannot be written stops with its reason" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    step = SQLite3::Backup.instance_method(:step)
+    SQLite3::Backup.define_method(:step) { |*| SQLite3::Constants::ErrorCode::IOERR }
+    err = StringIO.new
+    status = Timeout.timeout(20) { Datum::Backup.new([ @scratch.join("backup").to_s ], data: @data, stdout: StringIO.new, stderr: err).run }
+    assert_equal 1, status
+    assert_match(/the backup could not be written: copying production.sqlite3 failed/, err.string)
+  ensure
+    SQLite3::Backup.define_method(:step, step) if step
+  end
+
+  test "an archive on standard output is staged beside the data, and nothing of it is left there" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    staged = []
+    seen = -> { staged.concat(@data.join("backup-staging").glob("*/backup/*").map { it.basename.to_s }) }
+    out = StringIO.new("".b)
+    assert_equal 0, Datum::Backup.new([ "-" ], data: @data, stdout: out, stderr: StringIO.new, progress: seen).run
+    assert_includes staged, "production.sqlite3"
+    assert_not @data.join("backup-staging").exist?
+    assert_equal 0, restore_from(out.string, data: @scratch.join("restored")).first, "the staging folder is not in the archive's way"
+  end
+
   private
     def backup(target, data: @data)
       out, err = StringIO.new, StringIO.new
