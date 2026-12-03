@@ -44,16 +44,17 @@
         </div>
       <% end %>
     </div>
-    <%= form.submit "Save", class: "button button--primary" %>
+    <div class="row-form__actions">
+      <%= form.submit "Save", class: "button button--primary" %>
+    </div>
   <% end %>
 <% else %>
   <h1 class="page-title"><span data-page-name="<%= @page.id %>"><%= @page.name %></span></h1>
   <dl class="row-values">
     <% fields.reject(&:primary?).each do |field| %>
-      <% type = field.value_type %>
-      <div class="row-value">
-        <dt class="label muted"><%= field.name %></dt>
-        <dd><%= render "rows/value", field: field, row: @page %></dd>
+      <div class="row-value<%= " row-value--computed" if field.computed? %>">
+        <dt class="row-value__label label muted"><%= field_type_icon(field) %><span><%= field.name %></span></dt>
+        <dd class="row-value__control"><%= render "rows/value", field: field, row: @page %></dd>
       </div>
     <% end %>
   </dl>

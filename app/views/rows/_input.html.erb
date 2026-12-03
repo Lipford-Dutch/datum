@@ -2,97 +2,140 @@
     A form (M8) passes its own label, whether it is required, an id prefix (several
     forms on one page) and the id of the help or problem that describes the input. %>
 <% type = field.value_type %>
+<% in_form = local_assigns[:prefix].present? %>
 <% id = "#{local_assigns[:prefix]}value_#{field.key}" %>
 <% name = "values[#{field.key}]" %>
 <% label = local_assigns[:label] || field.name %>
 <% label = "#{label} (required)" if local_assigns[:required] %>
+<% label_content = in_form ? label : safe_join([ field_type_icon(field), tag.span(label) ]) %>
 <% extra = { aria: { describedby: local_assigns[:describedby], invalid: (true if local_assigns[:invalid]) }.compact } %>
 <%# The phone's keyboard follows the type (M14). A form (it has a prefix) may fill in the sender's own
     address, phone and website; a row page is about someone else, so it never autofills them. %>
-<% filled = local_assigns[:prefix] ? { "email" => "email", "phone" => "tel", "url" => "url" }[field.type] : "off" %>
+<% filled = in_form ? { "email" => "email", "phone" => "tel", "url" => "url" }[field.type] : "off" %>
 <% case field.type %>
 <% when "autonumber", "created_time", "updated_time" %>
-  <div class="field row-value">
-    <span class="label"><%= label %></span>
-    <span><%= type.format(type.read(row)).presence || "Empty" %></span>
+  <% formatted = type.format(type.read(row)) %>
+  <div class="field row-value row-value--readonly">
+    <span class="row-value__label label"><%= label_content %></span>
+    <div class="row-value__control">
+      <span class="<%= "muted" if formatted.blank? %>"><%= formatted.presence || "Empty" %></span>
+    </div>
   </div>
 <% when "lookup", "rollup", "formula" %>
-  <div class="field row-value">
-    <span class="label"><%= field.name %></span>
-    <% if (sentence = value_error(field, row)) %>
-      <span class="row-value__error">Error: <%= sentence %></span>
-    <% else %>
-      <span><%= shown_value(field, row).presence || "Empty" %></span>
-    <% end %>
+  <div class="field row-value row-value--computed">
+    <span class="row-value__label label"><%= in_form ? field.name : safe_join([ field_type_icon(field), tag.span(field.name) ]) %></span>
+    <div class="row-value__control">
+      <% if (sentence = value_error(field, row)) %>
+        <span class="row-value__error">Error: <%= sentence %></span>
+      <% elsif (shown = shown_value(field, row)).present? %>
+        <span class="row-value__computed<%= " row-value__number" if field.type == "rollup" %>"><%= shown %></span>
+      <% else %>
+        <span class="row-value__computed row-value__computed--empty">Empty</span>
+      <% end %>
+    </div>
   </div>
 <% when "link" %>
-  <%= render "rows/link_input", field: field, row: row, name: name, id: id %>
+  <%= render "rows/link_input", field: field, row: row, name: name, id: id, in_form: in_form %>
 <% when "multi_select" %>
-  <fieldset class="field row-value" <%= tag.attributes(extra) %>>
-    <legend class="label"><%= label %></legend>
-    <%= hidden_field_tag "#{name}[]", "", id: nil %>
-    <% chosen = Array(value) %>
-    <% type.choices.each do |choice| %>
-      <div class="field--check">
-        <%= check_box_tag "#{name}[]", choice["id"], chosen.include?(choice["id"]) || chosen.include?(choice["name"]), id: "#{id}_#{choice["id"]}" %>
-        <%= label_tag "#{id}_#{choice["id"]}", choice_chip(choice) %>
-      </div>
-    <% end %>
-    <% if type.choices.empty? %><p class="hint">This field has no choices yet.</p><% end %>
-  </fieldset>
-<% when "attachment" %>
-  <fieldset class="field row-value">
-    <legend class="label"><%= label %></legend>
-    <%= hidden_field_tag "#{name}[]", "", id: nil %>
-    <%# Shown again after a refusal (M14): the files the member sent, kept, uploaded already (direct upload). %>
-    <% kept = @submitted&.key?(field.key) ? type.blobs(Array(value).grep(String)) : type.blobs(type.read(row)) %>
-    <% kept.each_with_index do |blob, index| %>
-      <div class="field--check">
-        <%= check_box_tag "#{name}[]", blob.signed_id, true, id: "#{id}_#{index}" %>
-        <%= label_tag "#{id}_#{index}", "Keep #{blob.filename}" %>
-        <%= link_to "Download", rails_blob_path(blob, disposition: "attachment"), aria: { label: "Download #{blob.filename}" } %>
-      </div>
-    <% end %>
-    <%= label_tag "#{id}_new", "Add files", class: "label" %>
-    <%# Uploaded first (direct upload: the form then sends the files' ids), so a value refused elsewhere never loses them. %>
-    <%= file_field_tag "#{name}[]", multiple: true, id: "#{id}_new", class: "input", direct_upload: !local_assigns[:prefix], **extra %>
-  </fieldset>
-<% when "checkbox" %>
-  <div class="field field--check row-value">
-    <%= hidden_field_tag name, "false", id: nil %>
-    <%= check_box_tag name, "true", value.to_s == "true", id: id, **extra %>
-    <%= label_tag id, label %>
+  <div class="field row-value" role="group" <%= tag.attributes(aria: (extra[:aria] || {}).merge(labelledby: "#{id}_label")) %>>
+    <span class="row-value__label label" id="<%= id %>_label"><%= label_content %></span>
+    <div class="row-value__control">
+      <%= hidden_field_tag "#{name}[]", "", id: nil %>
+      <% chosen = Array(value) %>
+      <% if type.choices.any? %>
+        <div class="row-value__choices">
+          <% type.choices.each do |choice| %>
+            <div class="field--check">
+              <%= check_box_tag "#{name}[]", choice["id"], chosen.include?(choice["id"]) || chosen.include?(choice["name"]), id: "#{id}_#{choice["id"]}" %>
+              <%= label_tag "#{id}_#{choice["id"]}", choice_chip(choice) %>
+            </div>
+          <% end %>
+        </div>
+      <% else %>
+        <p class="hint">This field has no choices yet.</p>
+      <% end %>
+    </div>
   </div>
+<% when "attachment" %>
+  <div class="field row-value" role="group" aria-labelledby="<%= id %>_label">
+    <span class="row-value__label label" id="<%= id %>_label"><%= label_content %></span>
+    <div class="row-value__control">
+      <%= hidden_field_tag "#{name}[]", "", id: nil %>
+      <%# Shown again after a refusal (M14): the files the member sent, kept, uploaded already (direct upload). %>
+      <% kept = @submitted&.key?(field.key) ? type.blobs(Array(value).grep(String)) : type.blobs(type.read(row)) %>
+      <% kept.each_with_index do |blob, index| %>
+        <div class="field--check">
+          <%= check_box_tag "#{name}[]", blob.signed_id, true, id: "#{id}_#{index}" %>
+          <%= label_tag "#{id}_#{index}", "Keep #{blob.filename}" %>
+          <%= link_to "Download", rails_blob_path(blob, disposition: "attachment"), aria: { label: "Download #{blob.filename}" } %>
+        </div>
+      <% end %>
+      <%= label_tag "#{id}_new", "Add files", class: "label" %>
+      <%# Uploaded first (direct upload: the form then sends the files' ids), so a value refused elsewhere never loses them. %>
+      <%= file_field_tag "#{name}[]", multiple: true, id: "#{id}_new", class: "input", direct_upload: !in_form, **extra %>
+    </div>
+  </div>
+<% when "checkbox" %>
+  <% if in_form %>
+    <div class="field field--check row-value">
+      <%= hidden_field_tag name, "false", id: nil %>
+      <%= check_box_tag name, "true", value.to_s == "true", id: id, **extra %>
+      <%= label_tag id, label %>
+    </div>
+  <% else %>
+    <div class="field row-value row-value--checkbox">
+      <%= label_tag id, label_content, class: "row-value__label" %>
+      <div class="row-value__control">
+        <div class="field--check">
+          <%= hidden_field_tag name, "false", id: nil %>
+          <%= check_box_tag name, "true", value.to_s == "true", id: id, **extra %>
+        </div>
+      </div>
+    </div>
+  <% end %>
 <% else %>
   <div class="field row-value">
-    <%= label_tag id, label %>
-    <% case field.type %>
-    <% when "long_text" %>
-      <%= text_area_tag name, value, id: id, rows: 4, class: "input", **extra %>
-    <% when "number", "currency", "percent" %>
-      <%# M14: no decimal keypad: iOS's has no minus key, and these fields can be negative. The text keyboard's
-          numbers ("123") have the sign, the point and the comma; the server casts what is typed. %>
-      <%= text_field_tag name, value, id: id, inputmode: "text", autocomplete: "off", autocapitalize: "off", spellcheck: false,
-            class: "input input--short input--number", **extra %>
-    <% when "date" %>
-      <% if type.options["include_time"] %>
-        <%= datetime_local_field_tag name, value, id: id, step: 1, class: "input input--short", **extra %>
-        <p class="hint">In UTC.</p>
+    <%= label_tag id, label_content, class: "row-value__label" %>
+    <div class="row-value__control">
+      <% case field.type %>
+      <% when "long_text" %>
+        <%= text_area_tag name, value, id: id, rows: 4, class: "input", **extra %>
+      <% when "number", "currency", "percent" %>
+        <%# M14: no decimal keypad: iOS's has no minus key, and these fields can be negative. The text keyboard's
+            numbers ("123") have the sign, the point and the comma; the server casts what is typed. %>
+        <% prefix_adornment = field.type == "currency" ? field.options.fetch("symbol", "$").to_s.presence : nil %>
+        <% suffix_adornment = field.type == "percent" ? "%" : nil %>
+        <% if prefix_adornment || suffix_adornment %>
+          <div class="input-adorned">
+            <% if prefix_adornment %><span class="input-adorned__addon" aria-hidden="true"><%= prefix_adornment %></span><% end %>
+            <%= text_field_tag name, value, id: id, inputmode: "text", autocomplete: "off", autocapitalize: "off", spellcheck: false,
+                  class: "input input--number input-adorned__input", **extra %>
+            <% if suffix_adornment %><span class="input-adorned__addon" aria-hidden="true"><%= suffix_adornment %></span><% end %>
+          </div>
+        <% else %>
+          <%= text_field_tag name, value, id: id, inputmode: "text", autocomplete: "off", autocapitalize: "off", spellcheck: false,
+                class: "input input--short input--number", **extra %>
+        <% end %>
+      <% when "date" %>
+        <% if type.options["include_time"] %>
+          <%= datetime_local_field_tag name, value, id: id, step: 1, class: "input input--short", **extra %>
+          <p class="hint">In UTC.</p>
+        <% else %>
+          <%= date_field_tag name, value, id: id, class: "input input--short", **extra %>
+        <% end %>
+      <% when "single_select" %>
+        <%= select_tag name, options_for_select(type.choices.map { [ it["name"], it["id"] ] }, value), include_blank: "Empty", id: id, class: "input", **extra %>
+      <% when "person" %>
+        <%= select_tag name, options_for_select(person_choices(field, row), value.to_s.presence&.to_i), include_blank: "Nobody", id: id, class: "input", **extra %>
+      <% when "url" %>
+        <%= url_field_tag name, value, id: id, class: "input", inputmode: "url", autocomplete: filled, **extra %>
+      <% when "email" %>
+        <%= email_field_tag name, value, id: id, class: "input", inputmode: "email", autocomplete: filled, **extra %>
+      <% when "phone" %>
+        <%= telephone_field_tag name, value, id: id, class: "input input--short", inputmode: "tel", autocomplete: filled, **extra %>
       <% else %>
-        <%= date_field_tag name, value, id: id, class: "input input--short", **extra %>
+        <%= text_field_tag name, value, id: id, class: "input", autocomplete: "off", **extra %>
       <% end %>
-    <% when "single_select" %>
-      <%= select_tag name, options_for_select(type.choices.map { [ it["name"], it["id"] ] }, value), include_blank: "Empty", id: id, class: "input", **extra %>
-    <% when "person" %>
-      <%= select_tag name, options_for_select(person_choices(field, row), value.to_s.presence&.to_i), include_blank: "Nobody", id: id, class: "input", **extra %>
-    <% when "url" %>
-      <%= url_field_tag name, value, id: id, class: "input", inputmode: "url", autocomplete: filled, **extra %>
-    <% when "email" %>
-      <%= email_field_tag name, value, id: id, class: "input", inputmode: "email", autocomplete: filled, **extra %>
-    <% when "phone" %>
-      <%= telephone_field_tag name, value, id: id, class: "input input--short", inputmode: "tel", autocomplete: filled, **extra %>
-    <% else %>
-      <%= text_field_tag name, value, id: id, class: "input", autocomplete: "off", **extra %>
-    <% end %>
+    </div>
   </div>
 <% end %>

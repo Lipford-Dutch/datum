@@ -58,8 +58,13 @@ export default class extends Controller {
     let box = this.boxes.find(other => other.value === String(row.id))
     if (!box) {
       const id = `${this.prefixValue}_${row.id}`
-      box = element("input", { type: "checkbox", name: this.nameValue, value: String(row.id), id })
-      this.chosenTarget.append(element("div", { className: "field--check" }, box, element("label", { for: id, text: row.title || "Untitled" })))
+      box = element("input", { type: "checkbox", name: this.nameValue, value: String(row.id), id, className: "link-chip__check" })
+      this.chosenTarget.append(
+        element("span", { className: "link-chip field--check" },
+          box,
+          element("label", { for: id, className: "link-chip__label", text: row.title || "Untitled" })
+        )
+      )
     }
     box.checked = true
   }

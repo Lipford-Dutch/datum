@@ -4,7 +4,8 @@
  * Tokens only.
  */
 
-.grid-head__icon--computed { color: var(--accent); }
+.grid-head__icon--computed,
+.field-icon.field-icon--computed { color: var(--accent); }
 
 /* A linked row's chip opens the row. */
 .chip--link { color: var(--ink); text-decoration: none; }
@@ -47,7 +48,23 @@
 .formula-editor__preview th, .formula-editor__preview td { padding: var(--space-1) var(--space-2); border-top: 1px solid var(--line); text-align: start; }
 
 /* The row page */
-.row-value__error { color: var(--danger); }
+.row-value__computed {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-200);
+  color: var(--ink);
+  font: var(--type-body);
+  overflow-wrap: anywhere;
+}
+.row-value__computed--empty {
+  color: var(--ink-muted);
+}
+.row-value__error { color: var(--danger); font-weight: 500; }
 
 /* A panel holding the formula editor never runs off the screen. */
 .popup--panel:has(.formula-editor) { max-height: calc(100vh - 16px); overflow: auto; }

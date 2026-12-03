@@ -1,43 +1,59 @@
-<%# A link field on the row form: untick a linked row to remove it, or name rows of the other table by title to add them. %>
+<%# A link field on the row form: untick a linked row to remove it, or pick / name rows of the other table to add them. %>
 <% reading = reading_for(row.parent, [ row ]) %>
 <% value = reading.json(field, row) %>
 <% target = field.value_type.target %>
-<fieldset class="field row-value">
-  <legend class="label"><%= field.name %></legend>
-  <% if !reading.sources.allowed?(field) %>
-    <%# The linked table is hidden from this member: no rows to name, nothing to send (a form too, M8). %>
-    <p class="muted"><%= value && value["trashed"] || (value ? reading.hidden_rows(value["hidden"]) : "Links to rows you cannot see.") %></p>
-  <% else %>
-    <%= hidden_field_tag "#{name}[]", "", id: nil %>
-    <%# M14: search and pick the other table's rows (link_picker_controller.js, the grid's link_rows endpoint). %>
-    <div data-controller="link-picker" data-link-picker-url-value="<%= page_field_link_rows_path(row.parent, field, format: :json) %>"
-         data-link-picker-name-value="<%= name %>[]" data-link-picker-many-value="<%= field.value_type.many? %>"
-         data-link-picker-table-value="<%= target&.name %>" data-link-picker-prefix-value="<%= id %>">
-      <div data-link-picker-target="chosen">
-        <% Array(value && value["rows"]).each do |linked| %>
-          <div class="field--check">
-            <%= check_box_tag "#{name}[]", linked["id"], true, id: "#{id}_#{linked["id"]}" %>
-            <%= label_tag "#{id}_#{linked["id"]}", linked["title"].presence || "Untitled" %>
-            <%= link_to "Open", page_path(linked["id"]), class: "field--check__open", aria: { label: "Open #{linked["title"].presence || "Untitled"}" } %>
+<% in_form = local_assigns[:in_form] %>
+<div class="field row-value" role="group" aria-labelledby="<%= id %>_label">
+  <span class="row-value__label label" id="<%= id %>_label"><%= in_form ? field.name : safe_join([ field_type_icon(field), tag.span(field.name) ]) %></span>
+  <div class="row-value__control">
+    <% if !reading.sources.allowed?(field) %>
+      <%# The linked table is hidden from this member: no rows to name, nothing to send (a form too, M8). %>
+      <p class="muted row-value__note"><%= value && value["trashed"] || (value ? reading.hidden_rows(value["hidden"]) : "Links to rows you cannot see.") %></p>
+    <% else %>
+      <%= hidden_field_tag "#{name}[]", "", id: nil %>
+      <%# M14: search and pick the other table's rows (link_picker_controller.js, the grid's link_rows endpoint). %>
+      <div class="link-field" data-controller="link-picker" data-link-picker-url-value="<%= page_field_link_rows_path(row.parent, field, format: :json) %>"
+           data-link-picker-name-value="<%= name %>[]" data-link-picker-many-value="<%= field.value_type.many? %>"
+           data-link-picker-table-value="<%= target&.name %>" data-link-picker-prefix-value="<%= id %>">
+        <div class="link-field__row">
+          <div class="link-field__chips" data-link-picker-target="chosen">
+            <% Array(value && value["rows"]).each do |linked| %>
+              <% title = linked["title"].presence || "Untitled" %>
+              <span class="link-chip field--check">
+                <%= check_box_tag "#{name}[]", linked["id"], true, id: "#{id}_#{linked["id"]}", class: "link-chip__check" %>
+                <%= label_tag "#{id}_#{linked["id"]}", title, class: "link-chip__label" %>
+                <%= link_to page_path(linked["id"]), class: "link-chip__open", aria: { label: "Open #{title}" }, title: "Open #{title}" do %>
+                  <%= icon "maximize-2", class_name: "icon link-chip__icon" %>
+                <% end %>
+              </span>
+            <% end %>
           </div>
-        <% end %>
+          <% if target %>
+            <button type="button" class="button button--quiet link-field__choose" aria-haspopup="dialog" data-action="link-picker#open">
+              <%= icon "plus", class_name: "icon icon--sm" %>
+              <span>Choose rows of <%= target.name %></span>
+            </button>
+          <% end %>
+        </div>
       </div>
+      <% if value && value["more"].to_i.positive? %>
+        <p class="hint">And <%= pluralize(value["more"], "more row") %>, kept as they are. Open the grid to change them.</p>
+        <% Array(row.values[field.key]).drop(Computed::Reading::SHOWN).each do |kept| %>
+          <%= hidden_field_tag "#{name}[]", kept, id: nil %>
+        <% end %>
+      <% end %>
       <% if target %>
-        <button type="button" class="button" aria-haspopup="dialog" data-action="link-picker#open">Choose rows of <%= target.name %></button>
-      <% end %>
-    </div>
-    <% if value && value["more"].to_i.positive? %>
-      <p class="hint">And <%= pluralize(value["more"], "more row") %>, kept as they are. Open the grid to change them.</p>
-      <% Array(row.values[field.key]).drop(Computed::Reading::SHOWN).each do |kept| %>
-        <%= hidden_field_tag "#{name}[]", kept, id: nil %>
+        <%# What the member typed comes back when the form is refused. %>
+        <% typed = Array(@submitted&.dig(field.key)).map(&:to_s).grep_v(/\A\d*\z/).join(", ") %>
+        <details class="link-field__by-title" <%= "open" if typed.present? %>>
+          <summary class="link-field__by-title-toggle muted label">Add by title</summary>
+          <div class="link-field__by-title-body">
+            <%= label_tag "#{id}_add", "Add rows of #{target.name} by title", class: "visually-hidden" %>
+            <%= text_field_tag "#{name}[]", typed, id: "#{id}_add", class: "input", autocomplete: "off",
+                  placeholder: field.value_type.many? ? "Titles, separated by commas" : "A title" %>
+          </div>
+        </details>
       <% end %>
     <% end %>
-    <% if target %>
-      <%= label_tag "#{id}_add", "Add rows of #{target.name} by title", class: "label" %>
-      <%# What the member typed comes back when the form is refused. %>
-      <% typed = Array(@submitted&.dig(field.key)).map(&:to_s).grep_v(/\A\d*\z/).join(", ") %>
-      <%= text_field_tag "#{name}[]", typed, id: "#{id}_add", class: "input", autocomplete: "off",
-            placeholder: field.value_type.many? ? "Titles, separated by commas" : "A title" %>
-    <% end %>
-  <% end %>
-</fieldset>
+  </div>
+</div>

@@ -17,6 +17,12 @@ module FieldsHelper
   # Every icon the grid draws, as templates it copies.
   def grid_icons = (TYPE_ICONS.values + GRID_ICONS).uniq
 
+  # A field's type icon for row property sheets (DESIGN.md §1, §6).
+  def field_type_icon(field)
+    classes = [ "icon field-icon", ("field-icon--computed" if field.computed?) ].compact.join(" ")
+    icon(TYPE_ICONS.fetch(field.type, "type"), class_name: classes)
+  end
+
   # [label, type] for a select of every field type, in the registry's order.
   # A retype never goes to a link or a computed type (M6).
   def field_type_options(retype: false)

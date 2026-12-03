@@ -6,11 +6,15 @@
   <% @fields.reject(&:primary?).each do |field| %>
     <% type = field.value_type %>
     <% value = type.read(@page) %>
-    <div class="row-value">
-      <dt class="label muted"><%= field.name %></dt>
-      <dd>
-        <% if field.link? || field.computed? %>
-          <span><%= shown_value(field, @page, table: @page.parent).presence || "Empty" %></span>
+    <div class="row-value<%= " row-value--computed" if field.computed? %>">
+      <dt class="row-value__label label muted"><%= field_type_icon(field) %><span><%= field.name %></span></dt>
+      <dd class="row-value__control">
+        <% if field.computed? %>
+          <% shown = shown_value(field, @page, table: @page.parent) %>
+          <span class="row-value__computed<%= " row-value__number" if field.type == "rollup" %><%= " row-value__computed--empty" if shown.blank? %>"><%= shown.presence || "Empty" %></span>
+        <% elsif field.link? %>
+          <% shown = shown_value(field, @page, table: @page.parent) %>
+          <span class="<%= "muted" if shown.blank? %>"><%= shown.presence || "Empty" %></span>
         <% elsif value.nil? || value == [] %>
           <span class="muted">Empty</span>
         <% elsif type.is_a?(Field::Types::Choices) %>
