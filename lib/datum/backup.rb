@@ -29,6 +29,7 @@ module Datum
     DATABASES = "*.sqlite3".freeze
     FILES = "files".freeze
     SECRET = "secret_key_base".freeze
+    STAGING = "backup-staging".freeze
 
     USAGE = "Usage: bin/datum backup <folder> (a new or empty folder), or bin/datum backup - (a tar archive on standard output)".freeze
 
@@ -47,14 +48,14 @@ module Datum
 
     private
       # The backup as a tar archive on standard output (bin/datum backup -):
-      # written to a folder of its own first, then sent, then removed. Docker
+      # written to a folder of its own first (staging), then sent, then removed. Docker
       # uses it: the file is made by the shell that runs the command, so it
       # belongs to that user, whatever user datum runs as in the container.
       # Written by RubyGems' own tar code, not a tar program: the same archive
       # everywhere, with no extended attributes (macOS's tar adds some that
       # its own tar then cannot restore). Folders are 0700, files 0600.
       def stream
-        Dir.mktmpdir("datum-backup") do |stage|
+        Dir.mktmpdir("datum-backup", staging) do |stage|
           folder = Pathname.new(stage).join("backup")
           status = write_to(folder, report: @stderr)
           return status unless status.zero?
@@ -73,6 +74,20 @@ module Datum
         end
         @stdout.flush
         0
+      ensure
+        Dir.rmdir(@staging) if @staging&.directory? && @staging.empty?
+      end
+
+      # Where the copy waits before it is sent: beside the data, on the disk
+      # that already holds it and was sized for it (in a container the
+      # temporary folder is the image's own small layer). Nothing in it is
+      # ever part of a backup. The temporary folder when that cannot be made.
+      def staging
+        @staging = @data.join(STAGING)
+        FileUtils.mkdir_p(@staging, mode: 0o700)
+        @staging.to_s
+      rescue SystemCallError
+        @staging = nil
       end
 
       def write_to(target, report:)
@@ -100,12 +115,33 @@ module Datum
         from.busy_timeout = 5_000
         to = SQLite3::Database.new(destination.to_s)
         backup = SQLite3::Backup.new(to, "main", from, "main")
-        nil until backup.step(-1) == SQLite3::Constants::ErrorCode::DONE
+        copy_pages(backup, source)
         backup.finish
         to.close
         from.close
         @progress&.call
         entry(destination, target)
+      end
+
+      BUSY_TRIES = 100
+
+      # step answers with a result code and never raises: done ends it, a
+      # database busy with a writer is tried again for a while, and anything
+      # else (a full disk, a failed write) stops the backup with its reason.
+      def copy_pages(backup, source)
+        codes = SQLite3::Constants::ErrorCode
+        busy = 0
+        loop do
+          case code = backup.step(-1)
+          when codes::DONE then return
+          when codes::OK then next
+          when codes::BUSY, codes::LOCKED
+            raise SQLite3::BusyException, "#{source.basename} stayed busy" if (busy += 1) > BUSY_TRIES
+
+            sleep 0.1
+          else raise SQLite3::Exception, "copying #{source.basename} failed (SQLite result #{code})"
+          end
+        end
       end
 
       # The stored files not yet copied (skip: paths already in the backup).

@@ -80,7 +80,7 @@ class Computed::Plan
     field = field(key)
     case field&.type
     when "link" then [ field.options["table"] ].compact
-    when "lookup", "rollup" then [ link_target(field.options["link"]) ].compact
+    when "lookup", "rollup" then shown_from(field, seen)
     when "formula" then (@formulas[key]&.dependencies || []).flat_map { foreign_tables(it, seen) }.uniq
     else []
     end
@@ -113,4 +113,16 @@ class Computed::Plan
     def broken_value(sentence) = { "error" => sentence, "kind" => "formula", "root" => sentence }
 
     def link_target(key) = field(key)&.options&.dig("table")
+
+    # A lookup or rollup shows a field of its link's table. Through a link
+    # to this same table that field is one of ours, and may itself come from
+    # another table (a formula of a lookup): its tables count too, as
+    # Computed::Sources counts them when the value is read.
+    def shown_from(field, seen)
+      target = link_target(field.options["link"])
+      return [] unless target
+      return [ target ] unless target == table.id
+
+      [ target ] + foreign_tables(field.options["field"], seen)
+    end
 end

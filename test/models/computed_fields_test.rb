@@ -174,4 +174,23 @@ class ComputedFieldsTest < ActiveSupport::TestCase
     end
     assert due.persisted?
   end
+
+  # A lookup through a link to this same table shows one of this table's
+  # own fields, which may itself come from another table.
+  test "a formula of a lookup through this table's own link is read again, never sent, when what it shows comes from another table" do
+    shout = add_field(@shop.jobs, "Shout", "formula", { "formula" => "UPPER({Customer phone})" })
+    related = add_field(@shop.jobs, "Related", "link", { "table" => @shop.jobs.id, "many" => false })
+    echo = add_field(@shop.jobs, "Related shout", "lookup", { "link" => related.key, "field" => shout.key })
+    label = add_field(@shop.jobs, "Label", "formula", { "formula" => "CONCAT({Related shout}, {#{@shop.fields["Job name"].name}})" })
+    assert Rows::Write.new(members(:owner)).update(Page.find(@shop.deck.id), { related.key => [ @shop.fence.id ] }).ok?
+    assert_equal "555 0100Deck", Page.find(@shop.deck.id).values[label.key]
+    assert Computed::Plan.new(@shop.jobs, @shop.jobs.fields.reload.to_a).foreign?(label.key)
+
+    broadcasts = capture_broadcasts(Rows::Write.stream(@shop.jobs)) do
+      write_values(@shop, @shop.deck, { "Job name" => "Decking" })
+      Rows::Write.new(members(:owner)).update(Page.find(@shop.acme.id), { @shop.key("Phone") => "555 0111" })
+    end
+    assert_equal "555 0111Decking", Page.find(@shop.deck.id).values[label.key]
+    assert_no_match(/555 01/, broadcasts.to_json, "#{echo.name} comes from Customers, so no listener is sent it")
+  end
 end

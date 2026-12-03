@@ -32,6 +32,19 @@ class PublicFormLimitTest < ActiveSupport::TestCase
     assert_equal 200, status
   end
 
+  test "the temporary file a chunked body is read into is gone when the request ends, refused or not" do
+    files = []
+    made = Tempfile.method(:new)
+    Tempfile.define_singleton_method(:new) { |*args, **options| made.call(*args, **options).tap { files << it } }
+    begin
+      @limit.call(env(StringIO.new("x" * 1_000)))
+      @limit.call(env(StringIO.new("x" * (Forms::Submission::MAXIMUM_REQUEST_BYTES + 1))))
+    ensure
+      Tempfile.singleton_class.remove_method(:new)
+    end
+    assert_equal [ 2, [ nil, nil ] ], [ files.size, files.map(&:path) ], "each was closed and removed, not left for the garbage collector"
+  end
+
   private
     def env(input)
       { "REQUEST_METHOD" => "POST", "PATH_INFO" => "/public/form", "QUERY_STRING" => "token=nothing", "rack.input" => input }
