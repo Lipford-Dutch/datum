@@ -44,13 +44,30 @@
   padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--surface-100);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-card);
   white-space: normal;
+}
+.embed--link { padding: var(--space-2) var(--space-4); }
+.embed__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 .embed__head { margin: 0; font: var(--type-label); }
 .embed__table { font-weight: 600; }
+@media (min-width: 961px) {
+  .embed__open {
+    min-height: 30px;
+    padding: 2px 10px;
+    font: var(--type-label);
+    font-weight: 500;
+  }
+}
 .embed__placeholder { color: var(--ink-muted); font: var(--type-label); }
-p.embed__placeholder { margin: var(--space-4) 0; }
+p.embed__placeholder { margin: var(--space-4) 0; background: var(--surface-100); box-shadow: none; }
 .embed .grid { margin-top: 0; }
 .grid--embedded .grid-viewport { height: min(50vh, 400px); min-height: 200px; }
 .embed .form-card { padding: var(--space-4); border: 0; box-shadow: none; }

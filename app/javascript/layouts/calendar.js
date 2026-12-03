@@ -262,11 +262,13 @@ export class Calendar extends LayoutHost {
         ? "This calendar has no date field to place rows by. Choose one above (Choose a date field)."
         : "This calendar has no date field yet." }))
       this.el.undated.replaceChildren()
+      this.el.undated.closest(".calendar-undated")?.classList.add("calendar-undated--empty")
       return
     }
     if (this.problem) {
       this.el.body.replaceChildren(element("p", { className: "muted", role: "status", text: this.problem }))
       this.el.undated.replaceChildren()
+      this.el.undated.closest(".calendar-undated")?.classList.add("calendar-undated--empty")
       return
     }
     // Drawn again whole, then focus goes back to the day or entry that had it.
@@ -423,7 +425,9 @@ export class Calendar extends LayoutHost {
       }
       return line
     })
-    if (items.length === 0) items.push(element("li", { className: "muted label", text: "Every row has a date." }))
+    const empty = items.length === 0
+    this.el.undated.closest(".calendar-undated")?.classList.toggle("calendar-undated--empty", empty)
+    if (empty) items.push(element("li", { className: "muted label", text: "Every row has a date." }))
     if (this.undated.length < this.undatedTotal) {
       items.push(element("li", {}, element("button", { type: "button", className: "button button--quiet", text: `Show more (${this.undatedTotal - this.undated.length})`,
         onclick: () => this.loadUndated() })))

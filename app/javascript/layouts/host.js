@@ -117,9 +117,11 @@ export class LayoutHost {
     const values = this.cardFields.map(field => {
       const value = row.values[field.key]
       if (value === null || value === undefined || value === false || (Array.isArray(value) && value.length === 0)) return null
+      const cell = cellFor(field)
       const holder = element("span", { className: "card__value", title: field.name })
-      cellFor(field).draw(holder, value, field, this.ctx, row)
-      return element("span", { className: "card__field" }, element("span", { className: "visually-hidden", text: `${field.name}: ` }), holder)
+      cell.draw(holder, value, field, this.ctx, row)
+      const fieldClass = cell.numeric ? "card__field card__field--numeric" : "card__field"
+      return element("span", { className: fieldClass }, element("span", { className: "visually-hidden", text: `${field.name}: ` }), holder)
     })
     return [ title, ...values ]
   }

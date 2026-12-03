@@ -3,15 +3,21 @@
 <% state = Embeds.state(view, embed_access) %>
 <% if state == :shown %>
   <% layout = View::Layouts::ALL[view.layout] %>
-  <section class="embed embed--<%= view.layout %>" aria-label="<%= view.table.name %>, <%= view.name %>">
-    <p class="embed__head">
-      <%= link_to view.table.name, page_path(view.table), class: "embed__table" %>
-      <span class="muted"> · </span><%= link_to view.name, page_view_path(view.table, view) %>
-    </p>
+  <section class="embed embed--<%= view.layout %><%= " embed--link" unless layout&.embed %>" aria-label="<%= view.table.name %>, <%= view.name %>">
     <% if layout&.embed %>
+      <p class="embed__head">
+        <%= link_to view.table.name, page_path(view.table), class: "embed__table" %>
+        <span class="muted"> · </span><%= link_to view.name, page_view_path(view.table, view) %>
+      </p>
       <%= render layout.embed, view: view, table: view.table, index: index %>
     <% else %>
-      <p><%= link_to "Open #{view.name}", page_view_path(view.table, view), class: "button" %></p>
+      <div class="embed__bar">
+        <p class="embed__head">
+          <%= link_to view.table.name, page_path(view.table), class: "embed__table" %>
+          <span class="muted"> · </span><%= link_to view.name, page_view_path(view.table, view) %>
+        </p>
+        <%= link_to "Open #{view.name}", page_view_path(view.table, view), class: "button embed__open" %>
+      </div>
     <% end %>
   </section>
 <% elsif state == :hidden %>

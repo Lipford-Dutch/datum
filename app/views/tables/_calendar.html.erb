@@ -4,7 +4,7 @@
       calendar_week_start_value: Workspace.current.week_start } do %>
   <div class="grid-toolbar" data-calendar-target="toolbar"></div>
   <div class="calendar-head">
-    <div class="calendar-head__nav">
+    <div class="calendar-head__nav" role="group" aria-label="Navigate">
       <button type="button" class="button" data-action="calendar#previous" data-calendar-target="previous">Previous</button>
       <button type="button" class="button" data-action="calendar#today">Today</button>
       <button type="button" class="button" data-action="calendar#next" data-calendar-target="next">Next</button>
@@ -17,7 +17,7 @@
   </div>
   <div class="layout-frame">
     <div class="calendar-body" data-calendar-target="body" aria-label="Calendar of <%= table.name %>"></div>
-    <aside class="calendar-undated" aria-labelledby="calendar-undated-title">
+    <aside class="calendar-undated calendar-undated--empty" aria-labelledby="calendar-undated-title">
       <h3 id="calendar-undated-title" class="calendar-undated__title">No date</h3>
       <ul class="calendar-undated__list" data-calendar-target="undated"></ul>
     </aside>
