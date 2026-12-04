@@ -23,16 +23,18 @@ saying what the view does ("This view: 1 filter · sorted by Due.").
 
 ## Adding and arranging views
 
-Editors and owners have these buttons after the tabs (on a larger screen):
+Editors and owners have **+ Add view** after the tabs and **View options** on
+the right (on a larger screen):
 
-- **Add a view**: a new grid, called "All rows" at first.
-- **Add a form**: see [Forms](forms.md).
-- **Add a board**: choose the single select field whose choices become the
-  columns (**Columns by**), then **Add the board**. If the table has no
-  single select field, give a name and choices for a new one instead.
-- **Add a calendar**: choose the date field rows sit on (**Rows on the day
-  in**), and optionally an end date field (**Until the day in**), then
-  **Add the calendar**. The table needs a date field first.
+- Under **+ Add view**:
+    - **Add a view**: a new grid, called "All rows" at first.
+    - **Add a form**: see [Forms](forms.md).
+    - **Add a board**: choose the single select field whose choices become the
+      columns (**Columns by**), then **Add the board**. If the table has no
+      single select field, give a name and choices for a new one instead.
+    - **Add a calendar**: choose the date field rows sit on (**Rows on the day
+      in**), and optionally an end date field (**Until the day in**), then
+      **Add the calendar**. The table needs a date field first.
 - **View options**, for the view you are on: rename it (**Rename**),
   **Duplicate** it, **Move left**, **Move right**, or **Delete** it. A
   table always keeps at least one view. Deleting a view deletes no rows.
@@ -125,7 +127,8 @@ field, a row spans from its date to its end date.
 - **Drag an entry** to another day to change its date. Its end date moves
   by as many days, and its time of day stays.
 - **Drag the end** of a spanning entry to change its end date.
-- Rows with no date are listed beside the calendar under **No date**. Drag
+- Rows with no date are listed under **No date** (beside the calendar when
+  there are undated rows, or tucked below when every row has a date). Drag
   one onto a day, or press **Set a date**.
 - Click an empty day (or press ++enter++ on it) for **Add a row on this
   day**. On a busy day, click "+3 more" to list all its rows; each has a

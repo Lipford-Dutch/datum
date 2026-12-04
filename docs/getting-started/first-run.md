@@ -84,8 +84,8 @@ Press **Remove the sample workspace** to finish.
 from one address or for one email, datum says "Too many attempts.
 Try again in a few minutes."
 
-A sign-in lasts until you press **Sign out** (top right), or until you have
-not used datum for 30 days.
+A sign-in lasts until you open the **Account menu** (top right) and press
+**Sign out**, or until you have not used datum for 30 days.
 
 Forgot your password? There is no email reset. Ask an owner for a reset link
 (see [Members](../members/index.md#resetting-a-password)). If you are the only
@@ -93,7 +93,9 @@ owner, see [A lost owner password](../INSTALL.md#a-lost-owner-password).
 
 ## Your account
 
-**Account**, at the top right, shows your email and role and lets you:
+Open the **Account menu** at the top right to switch your theme (**System**,
+**Light**, **Dark**), reach **Members** and **Export** (owners only), sign out,
+or open **Account**. **Account** shows your email and role and lets you:
 
 - change your **Name** (**Save name**);
 - change your **Password** (**Change password**). This signs you out

@@ -9,7 +9,7 @@ and one row per deal.
 You need to be an editor or owner.
 
 - **At the top level:** press **Add a table** in the sidebar.
-- **Inside a page:** open the page and press **Add a table inside**.
+- **Inside a page:** open the page and choose **+ Add** → **Add a table inside**.
 - **From a spreadsheet:** press **Import a file** (see
   [Import and export](import-export.md)).
 

@@ -6,8 +6,10 @@ for the people who use datum every day, not for programmers.
 ## How datum is laid out
 
 - **The header**, along the top: the datum logo (back to the home page),
-  the **Search** box, the bell for **Notifications**, and on the right
-  **Members** and **Export** (owners only), **Account** and **Sign out**.
+  the **Search** box (press `/` to jump to it), the bell for
+  **Notifications**, and your **Account menu** on the right with **Account**,
+  **Members** and **Export** (owners only), a **Theme** switcher (System,
+  Light, Dark), and **Sign out**.
 - **The sidebar**, on the left: every page you may see, in a tree. Tables
   are pages too. Below the tree: **Add a table**, **Import a file** and
   **Trash** (editors and owners).

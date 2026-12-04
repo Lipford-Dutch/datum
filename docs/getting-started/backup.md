@@ -18,8 +18,9 @@ a backup.
 
 ### In the app
 
-An owner presses **Export** in the header, then **Download a backup**. datum
-makes the backup in the background, while it goes on running, and shows a
+An owner opens the **Account menu** (top right), presses **Export**, then
+**Download a backup**. datum makes the backup in the background, while it goes
+on running, and shows a
 one-time download link once: it opens the file when it is ready, works
 once, and expires after 24 hours. The file is a `.tar`, the same as
 `bin/datum backup -` writes, and restores the same way.

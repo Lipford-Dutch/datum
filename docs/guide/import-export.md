@@ -9,7 +9,7 @@ You need to be an editor or owner. A file can be up to 10 MB and 10,000
 rows.
 
 1. Press **Import a file** in the sidebar (for a table at the top level), or
-   **Import a file inside** on a page (for a table inside it).
+   **+ Add** → **Import a file inside** on a page (for a table inside it).
 2. Choose the **File** and press **Preview**.
 3. Check the preview:
     - **Name of the new table**;
@@ -59,8 +59,8 @@ spreadsheet does not run them as formulas.
 ## Exporting the whole workspace
 
 Owners can take everything out of datum as plain files, to read elsewhere or
-keep. Press **Export** in the header, then **Export the workspace**. The zip
-holds:
+keep. Open the **Account menu** (top right), press **Export**, then **Export
+the workspace**. The zip holds:
 
 - every page as HTML and Markdown, with its files;
 - every table as CSV, with a JSON file of its fields, views, links and

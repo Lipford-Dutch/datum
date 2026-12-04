@@ -8,7 +8,7 @@ in too, without an account: customers sending an enquiry, staff on the road.
 
 ## Making a form
 
-1. Open the table and press **Add a form** after the view tabs.
+1. Open the table, open **+ Add view** after the view tabs, and press **Add a form**.
 2. The new form view opens. Below the form, open **Form settings**.
 
 A new form shows every field a form can take, in the table's order. Fields

@@ -32,7 +32,7 @@ You need to be an editor or owner.
 - **At the top level:** press the **+** beside **Pages** at the top of the
   sidebar.
 - **Inside a page:** hover a page in the sidebar and press its **+**, or open
-  the page and press **Add a page inside**.
+  the page and choose **+ Add** → **Add a page inside**.
 
 The new page opens with the title "Untitled". Type a title; it saves by
 itself. A title can be up to 255 characters.
@@ -48,7 +48,8 @@ Click the title at the top of the page and type. It saves as you type.
 **By dragging**, in the sidebar: drag a page onto another page to put it
 inside, or onto the top or bottom edge of a page to put it before or after.
 
-**With the Move dialog:** open the page and press **Move to…**.
+**With the Move dialog:** open the page, open the **⋯** menu (top right), and
+press **Move to…**.
 
 - **Move up** and **Move down** change its place among the pages beside it.
 - Under **Move into another page**, click through the places (starting at
@@ -71,7 +72,8 @@ To move a page you need to be able to edit it and the place you move it to.
 
 ## Deleting a page
 
-Open the page and press **Move to trash**. The page goes to the
+Open the page, open the **⋯** menu (top right), and press **Move to trash**.
+The page goes to the
 [trash](trash.md) with everything inside it, and can be restored for 30
 days.
 
@@ -81,10 +83,10 @@ it. If a page inside is restricted away from you, datum refuses.
 ## What you see on a page
 
 - **The breadcrumb** at the top: the pages above this one that you may see.
-- **The buttons** (editors and owners): **Add a page inside**, **Add a
-  table inside**, **Import a file inside**, **Move to…**, **Share** (or
-  **Share · restricted**), and **Move to trash**. A table also has
-  **Rules**.
+- **The actions** (editors and owners): **+ Add** (**Add a page inside**,
+  **Add a table inside**, **Import a file inside**), **Share** (or
+  **Share · restricted**), and **⋯** (**Move to…**, **Move to trash**). A
+  table also has **Rules**.
 - **The title** and **the body**: see [Writing in a page](writing.md).
 - **Activity**: comments and the change log. See
   [Comments, mentions and notifications](comments.md).

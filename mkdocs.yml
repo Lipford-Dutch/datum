@@ -12,6 +12,9 @@ copyright: datum is MIT licensed.
 
 theme:
   name: material
+  font:
+    text: IBM Plex Sans
+    code: IBM Plex Mono
   logo: assets/datum-mark-white.svg
   favicon: assets/favicon.svg
   icon:

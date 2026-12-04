@@ -13,7 +13,7 @@ The full list is in the [roles reference](roles.md). Which pages each member
 sees can be narrowed further with [restricted pages](sharing.md).
 
 Everything on this page is done by an **owner**, under **Members** in the
-header. Nobody else sees that link.
+**Account menu** (top right). Nobody else sees that link.
 
 ## Inviting someone
 
