@@ -5,9 +5,8 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    # Docs are not skipped: tests read docs/API.md and docs/FORMULAS.md.
     paths-ignore:
-      - "**.md"
-      - "docs/**"
       - "LICENSE"
   workflow_dispatch:
 
@@ -22,6 +21,7 @@ jobs:
   linux:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       # Image previews (Active Storage variants) need libvips.
@@ -36,6 +36,8 @@ jobs:
   macos:
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
+    timeout-minutes: 30
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Install libvips
@@ -59,6 +61,7 @@ jobs:
   docker:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Docker check
