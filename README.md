@@ -51,7 +51,7 @@ docker compose up -d --build
 ```
 
 then open <http://localhost:3000>. The full documentation, including a
-user guide for your team, is at <https://datum.kodade.com/docs/>. The
+user guide for your team, is at <https://lipfordutch.com/datum/docs/>. The
 [install guide](docs/INSTALL.md)
 covers HTTPS, backups, updates and a lost password, for someone who is not a
 developer. To run it from source and work on it, see

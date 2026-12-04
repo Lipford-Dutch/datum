@@ -3,7 +3,7 @@
 # The check CI runs: mkdocs build --strict (.github/workflows/docs.yml).
 site_name: datum
 site_description: A self-hosted database for people who think in tables.
-site_url: https://datum.kodade.com/docs/
+site_url: https://lipfordutch.com/datum/docs/
 repo_url: https://github.com/Lipford-Dutch/datum
 repo_name: Lipford-Dutch/datum
 edit_uri: edit/main/docs/
