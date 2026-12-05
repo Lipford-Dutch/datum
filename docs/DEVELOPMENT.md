@@ -84,7 +84,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r docs/requirements.txt && mkdocs serve
 ```
 
-then open <http://127.0.0.1:8000/docs/>. `mkdocs build --strict` must pass,
+then open <http://127.0.0.1:8000/datum/docs/>. `mkdocs build --strict` must pass,
 with no broken links or missing pages; the `docs` workflow runs it on every
 pull request that touches the docs. The site at
 <https://lipfordutch.com/datum/docs/> is rebuilt from `main`. `PLAN.md`,
