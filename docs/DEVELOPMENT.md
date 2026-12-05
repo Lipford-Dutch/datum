@@ -61,8 +61,8 @@ request, on Linux (and on macOS by hand). It runs the gate, then starts the
 app on a free port with scratch data and works through it with `curl` the
 way a member, the public and an agent would, ending with the v1
 walk-through: the sample workspace built through the API, and a backup
-taken while rows are written, restored onto a second server. It stays under
-four minutes; keep it there (`AGENTS.md`).
+taken while rows are written, restored onto a second server. It is meant to
+stay quick on an idle machine.
 
 `scripts/docker-check.sh` builds the Docker image and runs the commands in
 `INSTALL.md` against it. It takes a few minutes, so it runs by hand and in

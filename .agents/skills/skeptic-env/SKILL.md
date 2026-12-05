@@ -13,6 +13,8 @@ working, with `scripts/accept.sh` ending `accept: PASS`.
 ## Stack and commands
 
 ```bash
+# On systems where Ruby gems live in the user directory (if bundle is missing or cannot write):
+# export GEM_HOME="$HOME/.local/share/gem/ruby/3.4.0" PATH="$HOME/.local/share/gem/ruby/3.4.0/bin:$PATH"
 bin/setup --skip-server        # gems and databases (Ruby from .ruby-version; any 3.4 works)
 bash scripts/accept.sh         # the gate (rubocop, brakeman, tests, system tests) and the live checks
 bin/rails test path/to/file_test.rb
@@ -103,3 +105,4 @@ scratch folders and remove only what you made, never by glob.
 
 - 2026-12-03, a three-model read of `410621d` (not a run of the app): nine
   findings, seven fixed in #58 (`ad52b0f`).
+- 2026-12-05, main at f151d0b, worklog/reports/datum-review-2026-12-05.md, issues #60 to #68.
