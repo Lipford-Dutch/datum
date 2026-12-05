@@ -15,6 +15,18 @@ class TimeZoneBootTest < ActiveSupport::TestCase
     assert_equal "America/New_York", out.strip
   end
 
+  test "the test suite ignores DATUM_TIME_ZONE and TZ from the caller's shell" do
+    Dir.mktmpdir do |data|
+      env = { "DATUM_TIME_ZONE" => "Pacific/Pago_Pago", "TZ" => "Pacific/Kiritimati", "RAILS_ENV" => "test", "DATUM_DATA" => data }
+      out, err, status = Open3.capture3(
+        env, RbConfig.ruby, "-Itest", "-e", 'require "test_helper"; puts Datum.default_time_zone.tzinfo.name',
+        chdir: Rails.root.to_s
+      )
+      assert status.success?, err
+      assert_equal "Etc/UTC", out.lines.first&.strip
+    end
+  end
+
   private
     def boot(zone)
       Dir.mktmpdir do |data|
