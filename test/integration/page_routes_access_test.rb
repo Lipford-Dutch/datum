@@ -35,7 +35,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.
-  EDIT_SCREENS = %w[ pages/moves#edit pages/fields#new pages/fields#edit pages/fields/retypes#edit pages/sharings#show pages/embeds#index
+  EDIT_SCREENS = %w[ trashes#show pages/moves#edit pages/fields#new pages/fields#edit pages/fields/retypes#edit pages/sharings#show pages/embeds#index
     pages/rules#index pages/rules#show ].freeze
   # A viewer may comment: commenting is not editing (M10).
   VIEWER_WRITES = %w[ pages/comments#create ].freeze

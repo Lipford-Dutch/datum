@@ -4,7 +4,7 @@
 class TrashesController < ApplicationController
   include PageAccess
 
-  require_role :editor, only: :destroy
+  require_role :editor
 
   def show
     @pages = access.trashed.includes(:parent).order(trashed_at: :desc).to_a

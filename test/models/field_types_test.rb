@@ -51,6 +51,7 @@ class FieldTypesTest < ActiveSupport::TestCase
     [ "number", {}, "1e-400", "Thing is too small to store." ],
     [ "number", {}, "Infinity", "Thing is not a number: write it like 1234.5 or 1,234.5." ],
     [ "number", {}, "1234567890123456", "Thing is too large." ],
+    [ "number", {}, "-1e20", "Thing is too small." ],
     [ "number", {}, "0.1234567890123456", "Thing has more than 15 digits." ],
     [ "number", {}, true, "Thing is not a number: write it like 1234.5 or 1,234.5." ],
     [ "currency", {}, "£5", "Thing is not a number: write it like 1234.50, 1,234.50 or $1,234.50." ],

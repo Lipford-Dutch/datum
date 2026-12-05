@@ -1,6 +1,6 @@
 # Builds the documentation site (mkdocs.yml, docs/) on pull requests that
 # change it. --strict fails on any broken link or missing page. Kept apart
-# from ci.yml, which ignores docs-only changes.
+# from ci.yml so docs checks report on their own.
 name: Docs
 
 on:

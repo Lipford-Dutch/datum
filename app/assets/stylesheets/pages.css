@@ -160,6 +160,7 @@
   color: var(--ink);
   font: inherit;
 }
+.page-title__input:not(:focus) { text-overflow: ellipsis; }
 .page-title__input::placeholder { color: var(--ink-muted); }
 .save-status {
   min-height: 16px;

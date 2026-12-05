@@ -107,6 +107,15 @@ class Access
     end
   end
 
+  # Whether this member or link would be allowed to view page if it were not
+  # in the trash: used by Embeds.state so a trashed table the reader may not
+  # view stays :hidden instead of revealing it was moved to the trash.
+  def grants_view?(page)
+    checked!
+    path = page ? page.path : []
+    whole?(path) && grants?(:view, path)
+  end
+
   # May this member edit every page under page: what moving it to the trash,
   # or deleting it for good, needs besides editing the page itself. Owners
   # always may. One query, walked down from the page.

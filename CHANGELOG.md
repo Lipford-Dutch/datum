@@ -43,3 +43,14 @@ The first version: every feature marked v1 in `docs/PLAN.md` §3.
   docs' examples and screenshots follow it, and `script/screenshots` makes
   the screenshots again. A board column with more cards than fit no longer
   squeezes its cards on a phone.
+- **Hardening and fixes:** oversized public form uploads are refused before
+  multipart parsing writes temporary files; unrouted `/api` paths, unsupported
+  methods and empty API `POST` bodies return the JSON error shape; lookup and
+  rollup fields accept link and target fields by name or key; invalid
+  `DATUM_TRUSTED_PROXIES`, `DATUM_URL` or read-only data folders print plain
+  sentences instead of tracebacks or raw SQLite codes; `bin/datum backup`
+  clears stale `backup-staging/` folders and `bin/datum restore -` stages
+  under the data folder and refuses backups missing this environment's
+  database; huge Excel cells give a clear refusal; viewers get 404 on the
+  trash page; hidden trashed table embeds stay hidden; development code
+  reloads keep `Formula` intact.

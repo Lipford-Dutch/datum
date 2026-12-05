@@ -15,7 +15,9 @@ require "zip"
 #     MAXIMUM_SHARED_CHARACTERS;
 #   - a row stops at its first cell past the column limit, read from the
 #     cell's reference: rows are never padded out to a far column;
-#   - a cell's text stops at MAXIMUM_CELL characters.
+#   - a cell's text is capped at MAXIMUM_CELL characters; libxml2's own
+#     10 MB text-node limit stops an enormous single text node before it
+#     can fill memory, and datum refuses it with a sentence naming the cell.
 # A workbook without styles reads its dates as the numbers Excel keeps
 # them as (styled? is false, and the preview says so).
 class Import::Xlsx
@@ -92,7 +94,12 @@ class Import::Xlsx
     end
   rescue TooWide
     raise Import::Refused, "The file has more than #{columns} columns. A table can take #{columns} fields from one file."
-  rescue Zip::Error, Nokogiri::XML::SyntaxError, ArgumentError, RangeError
+  rescue Nokogiri::XML::SyntaxError => error
+    if error.message.match?(/Text node too long|Huge input lookup/i)
+      raise Import::Refused, "A cell in the workbook holds more text than datum reads from one cell. Shorten it, or save the file as CSV, and try again."
+    end
+    raise Import::Refused, "The file could not be read as an Excel workbook (.xlsx)."
+  rescue Zip::Error, ArgumentError, RangeError
     raise Import::Refused, "The file could not be read as an Excel workbook (.xlsx)."
   end
 
@@ -156,7 +163,8 @@ class Import::Xlsx
             value = node.value
             characters += value.length
             too_much_text! if characters > MAXIMUM_SHARED_CHARACTERS
-            text << value if text.length < MAXIMUM_CELL
+            room = MAXIMUM_CELL - text.length
+            text << (value.length <= room ? value : value[0, room]) if room > 0
           elsif type == element
             case node.local_name
             when "si" then text = +""
@@ -244,7 +252,10 @@ class Import::Xlsx
             cell[:capture] = true if cell && !node.empty_element?
           end
         when READER::TYPE_TEXT, READER::TYPE_SIGNIFICANT_WHITESPACE, READER::TYPE_CDATA
-          cell[:text] << node.value if cell && cell[:capture] && cell[:text].length < MAXIMUM_CELL
+          if cell && cell[:capture] && (room = MAXIMUM_CELL - cell[:text].length) > 0
+            value = node.value
+            cell[:text] << (value.length <= room ? value : value[0, room])
+          end
         when READER::TYPE_END_ELEMENT
           case node.local_name
           when "v", "t" then cell[:capture] = false if cell

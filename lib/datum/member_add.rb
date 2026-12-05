@@ -19,6 +19,13 @@ module Datum
 
       member = ::Member.new(**options, password: password, password_confirmation: password)
       save(member)
+    rescue ActiveRecord::StatementInvalid, SQLite3::Exception => error
+      if readonly_error?(error)
+        @stderr.puts "datum: #{Datum.data_path} is read-only. Make the data folder writable and try again."
+      else
+        @stderr.puts "datum: could not save the member: #{error.message}"
+      end
+      1
     end
 
     private
@@ -62,6 +69,10 @@ module Datum
       rescue ActiveRecord::RecordNotUnique
         @stderr.puts "datum: Email is already used by a member."
         1
+      end
+
+      def readonly_error?(error)
+        error.is_a?(SQLite3::ReadOnlyException) || error.cause.is_a?(SQLite3::ReadOnlyException) || error.message.include?("readonly")
       end
   end
 end

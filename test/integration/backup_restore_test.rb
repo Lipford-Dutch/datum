@@ -151,6 +151,19 @@ class BackupRestoreTest < ActiveSupport::TestCase
     SQLite3::Backup.define_method(:step, step) if step
   end
 
+  test "a backup hitting a read-only data folder explains why instead of printing a raw SQLite code" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    step = SQLite3::Backup.instance_method(:step)
+    SQLite3::Backup.define_method(:step) { |*| 1544 } # SQLITE_READONLY_DIRECTORY
+    err = StringIO.new
+    status = Datum::Backup.new([ @scratch.join("backup").to_s ], data: @data, stdout: StringIO.new, stderr: err).run
+    assert_equal 1, status
+    assert_match(/read-only/i, err.string)
+    assert_no_match(/SQLite result 1544/, err.string)
+  ensure
+    SQLite3::Backup.define_method(:step, step) if step
+  end
+
   test "an archive on standard output is staged beside the data, and nothing of it is left there" do
     SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
     staged = []
@@ -162,6 +175,63 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_equal 0, restore_from(out.string, data: @scratch.join("restored")).first, "the staging folder is not in the archive's way"
   end
 
+  test "a backup clears stale staging folders from killed runs without touching a running backup's folder" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    staging = @data.join("backup-staging")
+    stale_legacy = staging.join("datum-backup-legacy")
+    stale_legacy.join("backup").mkpath
+    stale_legacy.join("backup/production.sqlite3").write("stale")
+    stale_killed = staging.join("datum-backup-killed")
+    stale_killed.mkpath
+    stale_killed.join(".lock").write("")
+
+    ready, go = Queue.new, Queue.new
+    out1 = StringIO.new("".b)
+    first = Thread.new do
+      Datum::Backup.new([ "-" ], data: @data, stdout: out1, stderr: StringIO.new, progress: -> {
+        ready << true
+        go.pop
+      }).run
+    end
+    ready.pop
+
+    out2 = StringIO.new("".b)
+    status2 = Datum::Backup.new([ "-" ], data: @data, stdout: out2, stderr: StringIO.new).run
+    assert_equal 0, status2
+    assert_not stale_legacy.exist?, "stale staging folder without lock should be removed"
+    assert_not stale_killed.exist?, "stale staging folder with unlocked .lock should be removed"
+    assert_equal 1, staging.children.count(&:directory?), "the running backup's staging folder must stay untouched"
+
+    go << true
+    assert_equal 0, first.value
+    assert_not staging.exist?, "backup-staging is removed once the last backup finishes"
+  ensure
+    go&.push(true)
+    first&.join
+  end
+
+  test "restoring an archive stages under the data folder, removes staging, and refuses a backup missing this environment's database" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    out = StringIO.new("".b)
+    assert_equal 0, Datum::Backup.new([ "-" ], data: @data, stdout: out, stderr: StringIO.new).run
+
+    # Wrong environment: backup has production.sqlite3, restore expects development.sqlite3
+    wrong_env = @scratch.join("wrong-env")
+    status, _stdout, err = restore_from(out.string, data: wrong_env, environment: "development")
+    assert_equal 1, status
+    assert_match(/holds no development\.sqlite3 database for the development environment/, err)
+    assert_not wrong_env.exist?, "nothing is left behind when restore refuses"
+
+    # Staging happens inside @data/restore-staging and is cleaned up afterwards
+    staged_under_data = false
+    restored = @scratch.join("staged-restore")
+    status = Datum::Restore.new([ "-" ], data: restored, stdin: StringIO.new(out.string), stdout: StringIO.new, stderr: StringIO.new,
+      environment: "production", migrate: -> { staged_under_data = restored.join("restore-staging").directory?; true }).run
+    assert_equal 0, status
+    assert staged_under_data, "archive restore should stage inside the data folder"
+    assert_not restored.join("restore-staging").exist?, "restore-staging must be removed when restore ends"
+  end
+
   private
     def backup(target, data: @data)
       out, err = StringIO.new, StringIO.new
@@ -170,7 +240,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
 
     # Restores from bytes sent through a real pipe, as a shell's < does (a
     # pipe cannot seek: a StringIO would hide that).
-    def restore_from(bytes, data:)
+    def restore_from(bytes, data:, environment: "production")
       out, err = StringIO.new, StringIO.new
       reader, writer = IO.pipe
       [ reader, writer ].each(&:binmode)
@@ -179,15 +249,15 @@ class BackupRestoreTest < ActiveSupport::TestCase
       ensure
         writer.close
       end
-      status = Datum::Restore.new([ "-" ], data: data, stdin: reader, stdout: out, stderr: err, migrate: -> { true }).run
+      status = Datum::Restore.new([ "-" ], data: data, stdin: reader, stdout: out, stderr: err, environment: environment, migrate: -> { true }).run
       sender.join
       reader.close
       [ status, out.string, err.string ]
     end
 
-    def restore(source, *flags, data:)
+    def restore(source, *flags, data:, environment: "production")
       out, err = StringIO.new, StringIO.new
-      [ Datum::Restore.new([ source.to_s, *flags ], data: data, stdout: out, stderr: err, migrate: -> { true }).run, out.string, err.string ]
+      [ Datum::Restore.new([ source.to_s, *flags ], data: data, stdout: out, stderr: err, environment: environment, migrate: -> { true }).run, out.string, err.string ]
     end
 
     # Runs a command from the app in development against its own data folder.

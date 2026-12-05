@@ -58,6 +58,10 @@ workspace's time zone as a setting (`Workspace#time_zone`), views in the API
 `scripts/docker-check.sh`, `docs/INSTALL.md` and `docs/DEVELOPMENT.md`.
 Every row marked v1 in `docs/PLAN.md` §3 is built; version 0.1.0, not yet
 tagged (the maintainers tag it after a sceptical review).
+Skeptical review round 1 (2026-12-05, main at `f151d0b`): fixed all nine bugs
+(#60–#68) and thirteen weaknesses; branch protection, CI triggers, macOS
+`continue-on-error`, and raw-body idempotency comparison remain open for the
+maintainers.
 The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1

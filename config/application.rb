@@ -6,6 +6,7 @@ require "rails/all"
 # you've limited to :test, :development, or :production.
 Bundler.require(*Rails.groups)
 
+require_relative "../lib/formula"
 require_relative "../lib/datum/version"
 require_relative "../lib/datum/data_path"
 require_relative "../lib/datum/public_form_limit"
@@ -26,7 +27,7 @@ module Datum
     # Common ones are `templates`, `generators`, or `middleware`, for example.
     # lib/formula is a standalone library and lib/datum backs bin/datum; both
     # are loaded with a plain require, never by Zeitwerk.
-    config.autoload_lib(ignore: %w[assets tasks formula datum])
+    config.autoload_lib(ignore: %w[assets tasks formula formula.rb datum])
 
     # Configuration for the application, engines, and railties goes here.
     #
@@ -37,8 +38,9 @@ module Datum
     # so FileAccess decides every request for one.
     config.active_storage.resolve_model_to_route = :rails_storage_proxy
 
-    # M8: a public form's body over its limit is refused before Rails reads it.
-    config.middleware.insert_before ActionDispatch::Cookies, Datum::PublicFormLimit
+    # M8: a public form's body over its limit is refused before Rack::MethodOverride
+    # or Rails reads or parses it into a temporary file.
+    config.middleware.insert_before Rack::MethodOverride, Datum::PublicFormLimit
     # M11: Rails' own refusals under /api and /mcp, in their JSON shapes.
     config.middleware.use Datum::ApiErrors
     # M15: the visitor's address believes X-Forwarded-For only from trusted
@@ -46,7 +48,12 @@ module Datum
     # Tests stand a documentation address, 192.0.2.10, in for a proxy, so both
     # a proxied request and a direct one with a forged header can be sent.
     proxies = Rails.env.test? ? { "DATUM_TRUSTED_PROXIES" => "192.0.2.10" }.merge(ENV.to_h.compact_blank) : ENV
-    config.middleware.swap ActionDispatch::RemoteIp, Datum::RemoteIp, Datum::Deployment.new(proxies).trusted_proxies
+    trusted_proxies = begin
+      Datum::Deployment.new(proxies).trusted_proxies
+    rescue ArgumentError => error
+      abort "datum cannot start: #{error.message}"
+    end
+    config.middleware.swap ActionDispatch::RemoteIp, Datum::RemoteIp, trusted_proxies
 
     # M15: Rails 8 limits every regular expression to 1 second (against
     # ReDoS). Decoding a large form or API body runs a regexp over all of

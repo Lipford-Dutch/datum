@@ -105,6 +105,23 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "lookup and rollup fields accept link and target fields by name or key" do
+    shop = create_shop
+    credit = add_field(shop.customers, "Credit", "number")
+    link_key = shop.key("Customer")
+    phone_key = shop.key("Phone")
+
+    lookup = api(:post, "/api/v1/tables/#{shop.jobs.id}/fields", token: @token,
+      params: { name: "Client phone", type: "lookup", options: { link: "customer", field: "phone" } })
+    assert_response :created
+    assert_equal({ "link" => link_key, "field" => phone_key }, lookup.dig("data", "options").slice("link", "field"))
+
+    rollup = api(:post, "/api/v1/tables/#{shop.jobs.id}/fields", token: @token,
+      params: { name: "Total credit", type: "rollup", options: { link: "Customer", field: "Credit", function: "sum" } })
+    assert_response :created
+    assert_equal({ "link" => link_key, "field" => credit.key, "function" => "sum" }, rollup.dig("data", "options").slice("link", "field", "function"))
+  end
+
   test "rows: listed with filters, sorts, a view and paging, each list saying its total" do
     api(:post, "#{@table}/rows", token: @token, params: { values: { "Name" => "Gate", "Price" => 80, "Status" => "Open" } })
     listed = api(:get, "#{@table}/rows", token: @token, params: { sort: "-Price" })

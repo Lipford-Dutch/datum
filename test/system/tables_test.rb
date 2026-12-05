@@ -32,4 +32,18 @@ class TablesTest < ApplicationSystemTestCase
     assert_selector "[role=gridcell]", text: "$1,300.00"
     assert_no_sideways_scroll
   end
+
+  test "closing the Add view menu with Escape also collapses nested layout details" do
+    jobs = create_jobs_table
+    sign_in_as members(:editor)
+    visit page_path(jobs.table)
+
+    find("summary", text: "Add view").click
+    find("summary", text: "Add a board").click
+    assert_selector "details[open] > summary", text: "Add a board"
+
+    send_keys :escape
+    assert_no_selector "details[open] > summary", text: "Add view"
+    assert_no_selector "details[open] > summary", text: "Add a board", visible: :all
+  end
 end

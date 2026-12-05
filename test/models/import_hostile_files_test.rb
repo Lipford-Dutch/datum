@@ -99,6 +99,31 @@ class ImportHostileFilesTest < ActiveSupport::TestCase
     assert_equal 0, Import.count
   end
 
+  test "a valid workbook with a huge cell is refused with a sentence about the cell, not as unreadable" do
+    huge_sheet = ->(zip) do
+      zip.write(%(<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>))
+      zip.write(%(<row r="1"><c r="A1" t="inlineStr"><is><t>Name</t></is></c></row>))
+      zip.write(%(<row r="2"><c r="A2" t="inlineStr"><is><t>))
+      110.times { zip.write("a" * 100_000) } # 11 MB inline text node, under MAXIMUM_EXPANDED
+      zip.write(%(</t></is></c></row></sheetData></worksheet>))
+    end
+    file = uploaded(xlsx([ [ "Name" ] ], extra: { "xl/worksheets/sheet1.xml" => huge_sheet }), "huge-cell.xlsx")
+    import, grown, took = measured { read_now(file) }
+    assert_equal "refused", import.state
+    assert_match(/cell.*more text/i, import.message)
+    assert_bounds "huge inline cell", grown, took, QUICK, QUICK_MEMORY
+  end
+
+  test "a workbook cell over MAXIMUM_CELL is capped at MAXIMUM_CELL characters" do
+    long_text = "b" * (Import::Xlsx::MAXIMUM_CELL + 5_000)
+    rows = %(<row r="1"><c r="A1" t="inlineStr"><is><t>Name</t></is></c></row>) +
+           %(<row r="2"><c r="A2" t="inlineStr"><is><t>#{long_text}</t></is></c></row>)
+    file = uploaded(xlsx([ [ "Name" ] ], extra: { "xl/worksheets/sheet1.xml" => sheet(rows) }), "long-cell.xlsx")
+    read = []
+    Import::Xlsx.new(file.path).each_row(columns: 10) { |row| read << row }
+    assert_equal Import::Xlsx::MAXIMUM_CELL, read.second.last.first.length
+  end
+
   private
     def read_now(file)
       import = Import.upload(members(:owner), parent: nil, file: file)

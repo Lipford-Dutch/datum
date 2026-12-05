@@ -1,4 +1,7 @@
 ENV["RAILS_ENV"] ||= "test"
+# The suite expects the default UTC workspace time zone regardless of what
+# the caller's shell sets; tests that exercise DATUM_TIME_ZONE set it themselves.
+ENV.delete("DATUM_TIME_ZONE")
 require_relative "../config/environment"
 require "rails/test_help"
 require_relative "test_helpers/session_test_helper"

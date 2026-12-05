@@ -314,4 +314,27 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
     assert_equal [ @shop.acme.id ], @shop.value(@shop.deck, "Customer")
     assert_includes Array(Page.find(@shop.acme.id).values[@shop.key("Jobs")]), @shop.deck.id, "the hidden table's row keeps its side of the link"
   end
+
+  test "a direct write's live signal withholds link, lookup, rollup and foreign formula values and asks subscribers to reread" do
+    link_key = @shop.key("Customer")
+    lookup_key = @shop.key("Customer phone")
+    broadcasts = capture_broadcasts(Rows::Write.stream(@shop.jobs)) do
+      Rows::Write.new(members(:owner)).create(@shop.jobs, { @shop.key("Qty") => 2, link_key => [ @shop.acme.id ] })
+    end
+    created = broadcasts.find { it["event"] == "created" }
+    assert created, "expected a created signal"
+    assert_equal true, created["reread"]
+    assert_not created["changed"].key?(link_key), "link value must not be broadcast on the table stream"
+    assert_not created["changed"].key?(lookup_key), "lookup value must not be broadcast on the table stream"
+    assert_not created["changed"].key?(@lead.key), "foreign formula value must not be broadcast on the table stream"
+    HIDDEN.each { |hidden| assert_not_includes created.to_json, hidden }
+  end
+
+  test "the rule trigger picker hides fields backed by a table the member cannot see" do
+    settings = Rules::Settings.new(@shop.jobs, members(:editor), {})
+    watchable_keys = settings.watchable.map(&:key)
+    assert_includes watchable_keys, @shop.key("Qty")
+    assert_not_includes watchable_keys, @shop.key("Customer phone"), "lookup into hidden table must not appear in watchable"
+    assert_not_includes watchable_keys, @lead.key, "formula reading hidden table must not appear in watchable"
+  end
 end

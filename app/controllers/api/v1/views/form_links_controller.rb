@@ -10,4 +10,7 @@ class Api::V1::Views::FormLinksController < Api::V1::BaseController
   end
 
   def destroy = render_data(Api::Views.new(current_agent).switch_off_form_link(params[:view_id]))
+
+  private
+    def body_required? = false
 end
