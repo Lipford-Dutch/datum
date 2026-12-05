@@ -5,7 +5,7 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   close(event) {
     if (!this.element.open) return
-    this.element.open = false
+    this.collapse()
     if (event?.type === "keydown") {
       this.element.querySelector("summary")?.focus()
     }
@@ -14,7 +14,12 @@ export default class extends Controller {
   clickOutside(event) {
     if (!this.element.open) return
     if (!this.element.contains(event.target)) {
-      this.element.open = false
+      this.collapse()
     }
+  }
+
+  collapse() {
+    this.element.open = false
+    this.element.querySelectorAll("details[open]").forEach((nested) => { nested.open = false })
   }
 }
