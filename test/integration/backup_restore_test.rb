@@ -210,6 +210,28 @@ class BackupRestoreTest < ActiveSupport::TestCase
     first&.join
   end
 
+  test "restoring an archive stages under the data folder, removes staging, and refuses a backup missing this environment's database" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    out = StringIO.new("".b)
+    assert_equal 0, Datum::Backup.new([ "-" ], data: @data, stdout: out, stderr: StringIO.new).run
+
+    # Wrong environment: backup has production.sqlite3, restore expects development.sqlite3
+    wrong_env = @scratch.join("wrong-env")
+    status, _stdout, err = restore_from(out.string, data: wrong_env, environment: "development")
+    assert_equal 1, status
+    assert_match(/holds no development\.sqlite3 database for the development environment/, err)
+    assert_not wrong_env.exist?, "nothing is left behind when restore refuses"
+
+    # Staging happens inside @data/restore-staging and is cleaned up afterwards
+    staged_under_data = false
+    restored = @scratch.join("staged-restore")
+    status = Datum::Restore.new([ "-" ], data: restored, stdin: StringIO.new(out.string), stdout: StringIO.new, stderr: StringIO.new,
+      environment: "production", migrate: -> { staged_under_data = restored.join("restore-staging").directory?; true }).run
+    assert_equal 0, status
+    assert staged_under_data, "archive restore should stage inside the data folder"
+    assert_not restored.join("restore-staging").exist?, "restore-staging must be removed when restore ends"
+  end
+
   private
     def backup(target, data: @data)
       out, err = StringIO.new, StringIO.new
@@ -218,7 +240,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
 
     # Restores from bytes sent through a real pipe, as a shell's < does (a
     # pipe cannot seek: a StringIO would hide that).
-    def restore_from(bytes, data:)
+    def restore_from(bytes, data:, environment: "production")
       out, err = StringIO.new, StringIO.new
       reader, writer = IO.pipe
       [ reader, writer ].each(&:binmode)
@@ -227,15 +249,15 @@ class BackupRestoreTest < ActiveSupport::TestCase
       ensure
         writer.close
       end
-      status = Datum::Restore.new([ "-" ], data: data, stdin: reader, stdout: out, stderr: err, migrate: -> { true }).run
+      status = Datum::Restore.new([ "-" ], data: data, stdin: reader, stdout: out, stderr: err, environment: environment, migrate: -> { true }).run
       sender.join
       reader.close
       [ status, out.string, err.string ]
     end
 
-    def restore(source, *flags, data:)
+    def restore(source, *flags, data:, environment: "production")
       out, err = StringIO.new, StringIO.new
-      [ Datum::Restore.new([ source.to_s, *flags ], data: data, stdout: out, stderr: err, migrate: -> { true }).run, out.string, err.string ]
+      [ Datum::Restore.new([ source.to_s, *flags ], data: data, stdout: out, stderr: err, environment: environment, migrate: -> { true }).run, out.string, err.string ]
     end
 
     # Runs a command from the app in development against its own data folder.
