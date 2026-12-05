@@ -6,6 +6,7 @@ require "rails/all"
 # you've limited to :test, :development, or :production.
 Bundler.require(*Rails.groups)
 
+require_relative "../lib/formula"
 require_relative "../lib/datum/version"
 require_relative "../lib/datum/data_path"
 require_relative "../lib/datum/public_form_limit"
@@ -26,7 +27,7 @@ module Datum
     # Common ones are `templates`, `generators`, or `middleware`, for example.
     # lib/formula is a standalone library and lib/datum backs bin/datum; both
     # are loaded with a plain require, never by Zeitwerk.
-    config.autoload_lib(ignore: %w[assets tasks formula datum])
+    config.autoload_lib(ignore: %w[assets tasks formula formula.rb datum])
 
     # Configuration for the application, engines, and railties goes here.
     #
