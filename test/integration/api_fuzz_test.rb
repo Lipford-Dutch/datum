@@ -131,6 +131,24 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     assert_equal "text/html", response.media_type, "other paths keep Rails' own page"
   end
 
+  test "unrouted /api paths and unsupported HTTP methods answer the JSON 404 error shape" do
+    [
+      -> { get "/api/v1/nope", headers: auth },
+      -> { put "/api/v1/pages", headers: auth },
+      -> { delete "/api/v1/tables/#{@jobs.table.id}", headers: auth },
+      -> { get "/api/v2/pages", headers: auth },
+      -> { get "/api", headers: auth }
+    ].each_with_index do |request, i|
+      request.call
+      assert_response :not_found, "request #{i}"
+      assert_equal "application/json", response.media_type, "request #{i}"
+      assert_equal "1", response.headers["Datum-Api-Version"], "request #{i}"
+      assert_equal 404, response.parsed_body.dig("error", "status"), "request #{i}"
+      assert response.parsed_body.dig("error", "message").present?, "request #{i}"
+      assert_kind_of Array, response.parsed_body.dig("error", "problems"), "request #{i}"
+    end
+  end
+
   test "MCP: wrong messages give JSON-RPC errors, never a 500" do
     [ "[]", "{}", "1", "{bad", { jsonrpc: "2.0", id: {}, method: "ping" }.to_json, { jsonrpc: "1.0", id: 1, method: "ping" }.to_json,
       { jsonrpc: "2.0", id: 1, method: 5 }.to_json, { jsonrpc: "2.0", id: 1, method: "tools/call", params: [] }.to_json,
