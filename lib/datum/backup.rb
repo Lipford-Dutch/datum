@@ -30,6 +30,7 @@ module Datum
     FILES = "files".freeze
     SECRET = "secret_key_base".freeze
     STAGING = "backup-staging".freeze
+    LOCK = ".lock".freeze
 
     USAGE = "Usage: bin/datum backup <folder> (a new or empty folder), or bin/datum backup - (a tar archive on standard output)".freeze
 
@@ -41,6 +42,8 @@ module Datum
 
     def run
       return usage unless @argv.size == 1
+
+      clear_stale_staging
       return stream if @argv.first == "-"
 
       write_to(Pathname.new(@argv.first).expand_path, report: @stdout)
@@ -56,18 +59,20 @@ module Datum
       # its own tar then cannot restore). Folders are 0700, files 0600.
       def stream
         Dir.mktmpdir("datum-backup", staging) do |stage|
-          folder = Pathname.new(stage).join("backup")
-          status = write_to(folder, report: @stderr)
-          return status unless status.zero?
+          with_stage_lock(stage) do
+            folder = Pathname.new(stage).join("backup")
+            status = write_to(folder, report: @stderr)
+            return status unless status.zero?
 
-          @stdout.binmode if @stdout.respond_to?(:binmode)
-          Gem::Package::TarWriter.new(@stdout) do |tar|
-            folder.glob("**/*").sort.each do |path|
-              name = path.relative_path_from(folder).to_s
-              if path.directory?
-                tar.mkdir(name, 0o700)
-              else
-                tar.add_file_simple(name, 0o600, path.size) { |io| path.open("rb") { IO.copy_stream(it, io) } }
+            @stdout.binmode if @stdout.respond_to?(:binmode)
+            Gem::Package::TarWriter.new(@stdout) do |tar|
+              folder.glob("**/*").sort.each do |path|
+                name = path.relative_path_from(folder).to_s
+                if path.directory?
+                  tar.mkdir(name, 0o700)
+                else
+                  tar.add_file_simple(name, 0o600, path.size) { |io| path.open("rb") { IO.copy_stream(it, io) } }
+                end
               end
             end
           end
@@ -75,7 +80,50 @@ module Datum
         @stdout.flush
         0
       ensure
-        Dir.rmdir(@staging) if @staging&.directory? && @staging.empty?
+        remove_empty_staging(@staging)
+      end
+
+      def with_stage_lock(stage)
+        lock = File.open(File.join(stage, LOCK), File::CREAT | File::RDWR, 0o600)
+        lock.flock(File::LOCK_EX | File::LOCK_NB)
+        yield
+      ensure
+        lock&.close
+      end
+
+      # Remove staging folders left by backups that were killed hard (SIGKILL,
+      # OOM) without touching any folder whose .lock is held by a live backup.
+      def clear_stale_staging
+        root = @data.join(STAGING)
+        return unless root.directory?
+
+        root.children.each do |entry|
+          next unless entry.directory?
+
+          sweep_staging_entry(entry)
+        end
+        remove_empty_staging(root)
+      rescue SystemCallError
+        nil
+      end
+
+      def sweep_staging_entry(entry)
+        lock_path = entry.join(LOCK)
+        if lock_path.file?
+          File.open(lock_path, File::RDWR) do |lock|
+            FileUtils.rm_rf(entry) if lock.flock(File::LOCK_EX | File::LOCK_NB)
+          end
+        elsif entry.join("backup").exist? || (Time.now - entry.mtime) > 10
+          FileUtils.rm_rf(entry)
+        end
+      rescue SystemCallError
+        nil
+      end
+
+      def remove_empty_staging(dir)
+        Dir.rmdir(dir) if dir&.directory?
+      rescue SystemCallError
+        nil
       end
 
       # Where the copy waits before it is sent: beside the data, on the disk

@@ -162,6 +162,41 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_equal 0, restore_from(out.string, data: @scratch.join("restored")).first, "the staging folder is not in the archive's way"
   end
 
+  test "a backup clears stale staging folders from killed runs without touching a running backup's folder" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    staging = @data.join("backup-staging")
+    stale_legacy = staging.join("datum-backup-legacy")
+    stale_legacy.join("backup").mkpath
+    stale_legacy.join("backup/production.sqlite3").write("stale")
+    stale_killed = staging.join("datum-backup-killed")
+    stale_killed.mkpath
+    stale_killed.join(".lock").write("")
+
+    ready, go = Queue.new, Queue.new
+    out1 = StringIO.new("".b)
+    first = Thread.new do
+      Datum::Backup.new([ "-" ], data: @data, stdout: out1, stderr: StringIO.new, progress: -> {
+        ready << true
+        go.pop
+      }).run
+    end
+    ready.pop
+
+    out2 = StringIO.new("".b)
+    status2 = Datum::Backup.new([ "-" ], data: @data, stdout: out2, stderr: StringIO.new).run
+    assert_equal 0, status2
+    assert_not stale_legacy.exist?, "stale staging folder without lock should be removed"
+    assert_not stale_killed.exist?, "stale staging folder with unlocked .lock should be removed"
+    assert_equal 1, staging.children.count(&:directory?), "the running backup's staging folder must stay untouched"
+
+    go << true
+    assert_equal 0, first.value
+    assert_not staging.exist?, "backup-staging is removed once the last backup finishes"
+  ensure
+    go&.push(true)
+    first&.join
+  end
+
   private
     def backup(target, data: @data)
       out, err = StringIO.new, StringIO.new
