@@ -5,9 +5,8 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    # Docs are not skipped: tests read docs/API.md and docs/FORMULAS.md.
-    paths-ignore:
-      - "LICENSE"
+    # Nothing is skipped: tests read docs/API.md and docs/FORMULAS.md, and
+    # main requires the linux job, so every pull request must get one.
   workflow_dispatch:
 
 concurrency:
@@ -37,7 +36,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 30
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Install libvips

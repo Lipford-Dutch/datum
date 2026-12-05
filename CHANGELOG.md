@@ -4,7 +4,7 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-05)
 
 The first version: every feature marked v1 in `docs/PLAN.md` §3.
 
