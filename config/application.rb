@@ -37,8 +37,9 @@ module Datum
     # so FileAccess decides every request for one.
     config.active_storage.resolve_model_to_route = :rails_storage_proxy
 
-    # M8: a public form's body over its limit is refused before Rails reads it.
-    config.middleware.insert_before ActionDispatch::Cookies, Datum::PublicFormLimit
+    # M8: a public form's body over its limit is refused before Rack::MethodOverride
+    # or Rails reads or parses it into a temporary file.
+    config.middleware.insert_before Rack::MethodOverride, Datum::PublicFormLimit
     # M11: Rails' own refusals under /api and /mcp, in their JSON shapes.
     config.middleware.use Datum::ApiErrors
     # M15: the visitor's address believes X-Forwarded-For only from trusted

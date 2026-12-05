@@ -50,3 +50,31 @@ class PublicFormLimitTest < ActiveSupport::TestCase
       { "REQUEST_METHOD" => "POST", "PATH_INFO" => "/public/form", "QUERY_STRING" => "token=nothing", "rack.input" => input }
     end
 end
+
+class PublicFormLimitStackTest < ActionDispatch::IntegrationTest
+  test "an oversized multipart upload to a public form is refused before Rack writes a RackMultipart temp file" do
+    boundary = "----DatumLimitBoundary"
+    oversized = "x" * (Forms::Submission::MAXIMUM_REQUEST_BYTES + 1)
+    body = [
+      "--#{boundary}",
+      'Content-Disposition: form-data; name="values[f1]"; filename="big.bin"',
+      "Content-Type: application/octet-stream",
+      "",
+      oversized,
+      "--#{boundary}--",
+      ""
+    ].join("\r\n")
+
+    before = Dir.glob(File.join(Dir.tmpdir, "RackMultipart*"))
+    post "/public/form?token=nothing",
+      params: body,
+      headers: { "CONTENT_TYPE" => "multipart/form-data; boundary=#{boundary}" }
+    after = Dir.glob(File.join(Dir.tmpdir, "RackMultipart*"))
+    created = after - before
+
+    assert_response :content_too_large
+    assert_empty created, "oversized multipart body should never be parsed into a RackMultipart temp file"
+  ensure
+    (created || []).each { |path| File.delete(path) if File.exist?(path) }
+  end
+end
