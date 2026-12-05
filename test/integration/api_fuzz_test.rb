@@ -105,6 +105,9 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
       assert_includes [ 400, 422 ], response.status, raw
       assert response.parsed_body.dig("error", "message"), raw
     end
+    post "/api/v1/tables/#{@jobs.table.id}/rows", params: "", headers: auth.merge("Content-Type" => "application/json")
+    assert_response :unprocessable_entity
+    assert_equal "The body must be a JSON object.", response.parsed_body.dig("error", "message")
     %w[0 abc 99999999999999999999 -1 1.5].each do |id|
       get "/api/v1/rows/#{id}", headers: auth
       assert_response :not_found, id

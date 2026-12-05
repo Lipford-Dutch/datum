@@ -20,7 +20,9 @@ class Field::Types::Number < Field::Type
     return nil if number.nil?
 
     number = number.round(decimals, BigDecimal::ROUND_HALF_UP) if decimals
-    invalid "is too large" if number.abs >= BigDecimal(10)**DIGITS
+    if number.abs >= BigDecimal(10)**DIGITS
+      invalid(number.negative? ? "is too small" : "is too large")
+    end
     invalid "has more than #{DIGITS} digits" if number.nonzero? && number.n_significant_digits > DIGITS
     stored(number).tap { invalid "is too small to store" unless decimal(it) == number }
   end

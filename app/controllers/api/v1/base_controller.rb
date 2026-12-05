@@ -56,11 +56,15 @@ class Api::V1::BaseController < ActionController::API
       if raw.strip.present?
         @parsed_body = JSON.parse(raw)
         return render_error(Api::Error.invalid([ "The body must be a JSON object." ])) unless @parsed_body.is_a?(Hash)
+      elsif request.post? && body_required?
+        return render_error(Api::Error.invalid([ "The body must be a JSON object." ]))
       end
       render_error(Api::Error.invalid([ "The request holds a null character, which datum does not take." ], status: 400)) if null_byte?(request.query_parameters) || null_byte?(@parsed_body) || request.path.include?("\0")
     rescue JSON::ParserError
       render_error(Api::Error.invalid([ "The body is not valid JSON." ], status: 400))
     end
+
+    def body_required? = true
 
     def null_byte?(value)
       case value

@@ -33,7 +33,7 @@ module Embeds
   def self.state(view, access)
     return :gone unless view&.table&.table?
     return :shown if access.allow?(:view, view.table)
-    return :gone if view.table.path.any?(&:trashed?)
+    return :gone if view.table.path.any?(&:trashed?) && access.grants_view?(view.table)
 
     :hidden
   end

@@ -145,6 +145,20 @@ class EmbedsTest < ActionDispatch::IntegrationTest
     assert_select "p.embed__placeholder", { text: "This view is no longer available.", count: 2 }
   end
 
+  test "an embed of a restricted table in the trash stays hidden rather than revealing it was trashed" do
+    secret = Page.add_table(created_by: members(:owner), title: "Payroll")
+    view = secret.views.first
+    Sharing.new(members(:owner), secret).restrict
+    sign_in_as members(:owner)
+    save_body embed(view)
+    secret.trash
+
+    sign_in_as members(:editor)
+    assert_equal :hidden, Embeds.state(view, Access.new(members(:editor)))
+    get page_path(@page)
+    assert_select "p.embed__placeholder", "A table you cannot see"
+  end
+
   test "the picker lists the tables the member may view, then a table's views" do
     secret = Page.add_table(created_by: members(:owner), title: "Payroll")
     Sharing.new(members(:owner), secret).restrict

@@ -57,6 +57,8 @@ class TrashesControllerTest < ActionDispatch::IntegrationTest
     pages(:handbook).trash
 
     sign_in_as members(:viewer)
+    get trash_path
+    assert_response :not_found
     delete trash_path
     assert_response :not_found
     assert_equal 2, Page.trashed.count
