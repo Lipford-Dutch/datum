@@ -33,18 +33,25 @@ module Field::Types::Through
 
   private
     # [link field, linked field] from options as submitted (link and field
-    # keys, or through: "link key:field key"), or the current ones.
+    # keys or names, or through: "link key:field key"), or the current ones.
     def through(raw, current)
       raw = options_hash(raw)
-      link_key, field_key = raw["through"].to_s.split(":", 2) if raw["through"].present?
-      link_key ||= raw["link"].presence || current["link"]
-      field_key ||= raw["field"].presence || current["field"]
-      link = field.table && field.table.fields.find { it.key == link_key.to_s && it.link? }
+      link_ref, field_ref = raw["through"].to_s.split(":", 2) if raw["through"].present?
+      link_ref ||= raw["link"].presence || current["link"]
+      field_ref ||= raw["field"].presence || current["field"]
+      link = field.table && find_through_field(field.table.fields.select(&:link?), link_ref)
       invalid "needs a link field of this table to read through" unless link
       table = link.value_type.target
       invalid "reads through #{link.name}, whose table was deleted" unless table
-      target = table.fields.find { it.key == field_key.to_s }
+      target = find_through_field(table.fields, field_ref)
       invalid "needs a field of #{table.name} to read" unless target
       [ link, target ]
+    end
+
+    def find_through_field(fields, ref)
+      return unless ref.is_a?(String) || ref.is_a?(Symbol)
+
+      text = ref.to_s
+      fields.find { it.key == text } || fields.find { it.name.downcase == text.squish.downcase }
     end
 end
