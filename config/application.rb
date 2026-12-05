@@ -48,7 +48,12 @@ module Datum
     # Tests stand a documentation address, 192.0.2.10, in for a proxy, so both
     # a proxied request and a direct one with a forged header can be sent.
     proxies = Rails.env.test? ? { "DATUM_TRUSTED_PROXIES" => "192.0.2.10" }.merge(ENV.to_h.compact_blank) : ENV
-    config.middleware.swap ActionDispatch::RemoteIp, Datum::RemoteIp, Datum::Deployment.new(proxies).trusted_proxies
+    trusted_proxies = begin
+      Datum::Deployment.new(proxies).trusted_proxies
+    rescue ArgumentError => error
+      abort "datum cannot start: #{error.message}"
+    end
+    config.middleware.swap ActionDispatch::RemoteIp, Datum::RemoteIp, trusted_proxies
 
     # M15: Rails 8 limits every regular expression to 1 second (against
     # ReDoS). Decoding a large form or API body runs a regexp over all of

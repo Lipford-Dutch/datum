@@ -26,6 +26,12 @@ Rails.application.configure do
 
   # M15: where datum is served from (Datum::Deployment, docs/INSTALL.md).
   deployment = Datum::Deployment.new
+  begin
+    deployment.url
+    deployment.trusted_proxies
+  rescue ArgumentError => error
+    abort "datum cannot start: #{error.message}"
+  end
 
   # M15: with no SECRET_KEY_BASE given, the secret key the image's first start
   # made in the data folder (bin/docker-entrypoint), so every process reads

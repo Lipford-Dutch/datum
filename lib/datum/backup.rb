@@ -187,7 +187,11 @@ module Datum
             raise SQLite3::BusyException, "#{source.basename} stayed busy" if (busy += 1) > BUSY_TRIES
 
             sleep 0.1
-          else raise SQLite3::Exception, "copying #{source.basename} failed (SQLite result #{code})"
+          else
+            if (code & 0xff) == codes::READONLY
+              raise SQLite3::ReadOnlyException, "#{@data} is read-only (SQLite needs a writable data folder to read a WAL database)"
+            end
+            raise SQLite3::Exception, "copying #{source.basename} failed (SQLite result #{code})"
           end
         end
       end

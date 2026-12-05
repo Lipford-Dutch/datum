@@ -151,6 +151,19 @@ class BackupRestoreTest < ActiveSupport::TestCase
     SQLite3::Backup.define_method(:step, step) if step
   end
 
+  test "a backup hitting a read-only data folder explains why instead of printing a raw SQLite code" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    step = SQLite3::Backup.instance_method(:step)
+    SQLite3::Backup.define_method(:step) { |*| 1544 } # SQLITE_READONLY_DIRECTORY
+    err = StringIO.new
+    status = Datum::Backup.new([ @scratch.join("backup").to_s ], data: @data, stdout: StringIO.new, stderr: err).run
+    assert_equal 1, status
+    assert_match(/read-only/i, err.string)
+    assert_no_match(/SQLite result 1544/, err.string)
+  ensure
+    SQLite3::Backup.define_method(:step, step) if step
+  end
+
   test "an archive on standard output is staged beside the data, and nothing of it is left there" do
     SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
     staged = []
