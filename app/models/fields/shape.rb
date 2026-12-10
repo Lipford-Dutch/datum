@@ -304,6 +304,8 @@ class Fields::Shape
     # panel hears of it (M10).
     def log(field, before, after, on: table)
       Change.create!(page: on, field_key: field.key, old_value: before, new_value: after, member: member, import_id: @import&.id)
+      kind = before.nil? ? "field.created" : after.nil? ? "field.deleted" : "field.updated"
+      Event.record!(kind: kind, page: on, table: on, member: member, payload: { "field_key" => field.key, "field_name" => field.name, "field_type" => field.type })
       Activity::Signal.new(on).send_after_commit
     end
 end

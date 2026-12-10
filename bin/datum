@@ -1,14 +1,25 @@
 #!/usr/bin/env ruby
-# datum's command line. `version` and `help` stay plain Ruby: they must not
-# load Rails, so they answer at once and work without a database. Commands
-# that need the database load Rails themselves; backup and restore load only
-# the gems (M15).
+# datum's command line. `version`, `help`, and all remote API/MCP commands stay
+# plain Ruby stdlib: they must not load Rails, so they answer in <50ms and work
+# without a database. Local admin commands that need the database load Rails
+# themselves; backup and restore load only the gems (M15).
 require_relative "../lib/datum/version"
 
 USAGE = <<~TEXT
-  Usage: bin/datum <command>
+  Usage: bin/datum <command> [options]
 
-  Commands:
+  Remote commands (pure Ruby, use --url, --token, --profile or DATUM_URL/DATUM_TOKEN):
+    auth             Manage saved profiles: login, list, use, remove, status
+    pages            Pages: list, read, create, update, body, trash
+    tables           Tables: read <id>
+    rows             Rows: list, read, create, update, trash
+    views            Views: read, export, board, calendar
+    search           Search pages and rows: search <query>
+    events           Poll workspace events: events [--after ID] [--kind K] [--table ID]
+    api              Raw API call: api <METHOD> <PATH> [--data JSON] [--query K=V]
+    mcp              MCP stdio bridge (remote HTTP, or --local --agent <name|id>)
+
+  Local admin commands:
     version          Print the datum version
     member add       Add a member: --name N --email E --role owner|editor|viewer,
                      with the password on standard input
@@ -31,6 +42,15 @@ TEXT
 def unknown(group)
   warn "datum: unknown #{group} command \"#{ARGV[1]}\"\n\n#{USAGE}"
   exit 2
+end
+
+# Identify command even if global flags precede it (e.g. --profile prod pages list).
+first_cmd = ARGV.find { |a| !a.start_with?("-") }
+
+if %w[auth pages tables rows views search events api mcp].include?(ARGV.first) ||
+   (%w[auth pages tables rows views search events api mcp].include?(first_cmd) && ARGV.first&.start_with?("--url", "--token", "--profile", "--json"))
+  require_relative "../lib/datum/cli/runner"
+  exit Datum::Cli::Runner.new(ARGV).run
 end
 
 case ARGV.first

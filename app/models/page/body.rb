@@ -40,8 +40,10 @@ module Page::Body
   # true, or false with errors (too large, or a file the member may not
   # use); raises Stale. The check reads uncached inside the IMMEDIATE
   # transaction, so of two saves from the same version only the first gets
-  # through. session: where the save comes from, for the files it may use.
-  def update_body(html, version:, session: Current.session)
+  # through. session: where the save comes from, for the files it may use;
+  # member: who is saving (defaults to session&.member; agents pass member
+  # with session: nil).
+  def update_body(html, version:, session: Current.session, member: session&.member)
     # Refuse an oversized body before parsing it; the validation covers other writers.
     if html.to_s.bytesize > MAXIMUM_BYTES
       errors.add(:base, too_long_message)
@@ -50,7 +52,7 @@ module Page::Body
     # Every attachment is decided by what it refers to (Attachments). Only
     # mentions and embeds added here are checked: one already in the body
     # stays even if its member or table is out of reach since.
-    attachments = Attachments.new(self, html, session: session)
+    attachments = Attachments.new(self, html, session: session, member: member)
     if (refusal = attachments.problem)
       errors.add(:base, refusal)
       return false
@@ -65,8 +67,9 @@ module Page::Body
       self.body = html
       self.body_version = current + 1
       saved = save
-      Notifier.new(session&.member).mentioned_in_body(self, added) if saved
+      Notifier.new(member).mentioned_in_body(self, added) if saved
       Search::Index.page(self) if saved # M13: in the same transaction
+      Event.record!(kind: "page.body_updated", page: self, table: (parent if row?), member: member, payload: { "body_version" => body_version }) if saved
       saved
     end
   end

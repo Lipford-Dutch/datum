@@ -5,12 +5,15 @@
 class Api::RateLimit
   WINDOW = 60 # seconds
 
-  # [allowed, seconds until the window ends]
+  # [allowed, seconds until the window ends, remaining requests, limit]
   def self.hit(token, limit: Datum.api_rate_limit, now: Time.current)
     window = now.to_i / WINDOW
     key = "api:token:#{token.id}:#{window}"
     count = DiskFull.cache.increment(key, 1, expires_in: WINDOW * 2)
     count ||= DiskFull.cache.write(key, 1, expires_in: WINDOW * 2) && 1
-    [ count.to_i <= limit, WINDOW - (now.to_i % WINDOW) ] # M15: nil (a full disk) is no count, and refuses nothing
+    used = count.to_i
+    remaining = [ limit - used, 0 ].max
+    reset = WINDOW - (now.to_i % WINDOW)
+    [ used <= limit, reset, remaining, limit ] # M15: nil (a full disk) is no count, and refuses nothing
   end
 end

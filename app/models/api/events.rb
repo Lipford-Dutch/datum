@@ -1,0 +1,112 @@
+# Pull event feed through the API (v0.2.0: GET /api/v1/events?after=).
+# Every event is Access-checked and redacted at read time so an agent never
+# learns of restricted pages, tables, or hidden linked fields.
+class Api::Events < Api::Base
+  BATCH = 200
+  DEFAULT_LIMIT = 100
+  MAXIMUM_LIMIT = 500
+
+  def list(params)
+    params = input(params).only!(%w[after limit kind table_id])
+    after = params.integer("after", range: 0..10**18) || 0
+    limit = params.integer("limit", range: 1..MAXIMUM_LIMIT) || DEFAULT_LIMIT
+    kinds = parse_kinds(params)
+    table = params.key?("table_id") ? find_table(:view, params["table_id"]) : nil
+
+    scope = Event.includes(:member).order(:id)
+    scope = scope.where(table_id: table.id) if table
+    scope = scope.where(kind: kinds) if kinds
+
+    pages_cache = {}
+    allowed_cache = {}
+    fields_cache = {}
+    shown = Computed::Shown.new(access)
+
+    items = []
+    has_more = false
+    cursor = after
+
+    loop do
+      batch = scope.where("id > ?", cursor).limit(BATCH).to_a
+      break if batch.empty?
+
+      cursor = batch.last.id
+      load_pages(batch, pages_cache)
+
+      batch.each do |event|
+        next unless visible?(event, pages_cache, allowed_cache)
+
+        if items.size >= limit
+          has_more = true
+          break
+        end
+        items << serialize(event, fields_cache, shown)
+      end
+
+      break if has_more || batch.size < BATCH
+    end
+
+    {
+      "data" => items,
+      "after" => after,
+      "next_after" => items.last ? items.last["id"] : after,
+      "has_more" => has_more,
+      "limit" => limit
+    }
+  end
+
+  private
+    def parse_kinds(params)
+      return nil unless params.key?("kind")
+
+      raw = params.string("kind", required: true)
+      list = raw.split(",").map(&:strip).reject(&:empty?).uniq
+      refuse!([ { "message" => "kind must name one or more event kinds.", "field" => "kind" } ]) if list.empty?
+      unknown = list - Event::KINDS
+      if unknown.any?
+        refuse!([ { "message" => "#{unknown.first.truncate(40)} is not an event kind. Kinds: #{Event::KINDS.join(", ")}.", "field" => "kind" } ])
+      end
+      list
+    end
+
+    def load_pages(batch, pages_cache)
+      ids = batch.flat_map { [ it.page_id, it.table_id ] }.compact.uniq - pages_cache.keys
+      return if ids.empty?
+
+      found = Page.where(id: ids).index_by(&:id)
+      ids.each { |id| pages_cache[id] = found[id] }
+    end
+
+    def visible?(event, pages_cache, allowed_cache)
+      target_id = event.kind == "row.deleted" && event.table_id ? event.table_id : event.page_id
+      return allowed_cache[target_id] if allowed_cache.key?(target_id)
+
+      page = pages_cache[target_id]
+      allowed_cache[target_id] = !!(page && access.allow?(:view, page))
+    end
+
+    def serialize(event, fields_cache, shown)
+      payload = redact_payload(event, fields_cache, shown)
+      {
+        "id" => event.id,
+        "kind" => event.kind,
+        "page_id" => event.page_id,
+        "table_id" => event.table_id,
+        "actor" => json.member(event.member),
+        "payload" => payload,
+        "created_at" => event.created_at&.utc&.iso8601
+      }
+    end
+
+    def redact_payload(event, fields_cache, shown)
+      payload = event.payload.is_a?(Hash) ? event.payload.deep_dup : {}
+      if event.table_id && payload["fields"].is_a?(Array)
+        table_fields = fields_cache[event.table_id] ||= Field.where(table_id: event.table_id).index_by(&:key)
+        payload["fields"] = payload["fields"].select do |key|
+          field = table_fields[key]
+          field.nil? || shown.allowed?(field)
+        end
+      end
+      payload
+    end
+end
