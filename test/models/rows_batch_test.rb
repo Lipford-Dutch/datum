@@ -48,7 +48,7 @@ class RowsBatchTest < ActiveSupport::TestCase
       Rows::Write.new(members(:editor)).create_rows(@jobs.table, 450.times.map { { @jobs.name.key => "Row #{it}", @jobs.price.key => it.to_s } } + [ { @jobs.price.key => "lots" } ])
     end
 
-    assert_operator statements, :<, 60, "450 rows in 3 chunks"
+    assert_operator statements, :<, 65, "450 rows in 3 chunks"
     assert_equal [ true ] * 450 + [ false ], results.map(&:ok?)
     assert_equal [ "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50." ], results.last.problems
     rows = @jobs.table.live_rows.ordered.to_a.last(450)

@@ -14,7 +14,11 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_equal "application/json", response.media_type
     assert_equal({ "jsonrpc" => "2.0", "id" => 1 }, answer.slice("jsonrpc", "id"))
     assert_equal "2025-06-18", answer.dig("result", "protocolVersion")
-    assert_equal({ "tools" => { "listChanged" => false } }, answer.dig("result", "capabilities"))
+    assert_equal({
+      "tools" => { "listChanged" => false },
+      "resources" => { "subscribe" => false, "listChanged" => false },
+      "prompts" => { "listChanged" => false }
+    }, answer.dig("result", "capabilities"))
     assert_equal "datum", answer.dig("result", "serverInfo", "name")
     assert_equal "2025-06-18", rpc("initialize", { protocolVersion: "1999-01-01" }).dig("result", "protocolVersion"), "an unknown version gets the newest"
 
@@ -24,12 +28,19 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_equal({}, rpc("ping")["result"])
 
     tools = rpc("tools/list").dig("result", "tools")
-    assert_equal %w[list_pages read_page read_table list_rows read_row create_row update_row add_comment search], tools.map { it["name"] }
+    assert_operator tools.size, :>=, 27
+    %w[list_pages read_page create_page update_page update_page_body trash_page read_table add_field update_field delete_field preview_formula list_rows read_row create_row update_row trash_row batch_rows create_view update_view delete_view read_board read_calendar list_comments add_comment list_events list_members list_attachments search list_rules create_rule update_rule toggle_rule delete_rule].each do |name|
+      assert_includes tools.map { it["name"] }, name
+    end
     tools.each do |tool|
       assert_match(/\A[A-Z].+\.\z/, tool["description"], tool["name"])
       assert_equal "object", tool.dig("inputSchema", "type")
       assert_equal false, tool.dig("inputSchema", "additionalProperties")
       assert (tool.dig("inputSchema", "required") - tool.dig("inputSchema", "properties").keys).empty?, tool["name"]
+      annotations = tool["annotations"]
+      assert_kind_of Hash, annotations, tool["name"]
+      assert_equal false, annotations["openWorldHint"], tool["name"]
+      %w[readOnlyHint destructiveHint idempotentHint].each { |hint| assert_includes [ true, false ], annotations[hint], "#{tool["name"]} #{hint}" }
     end
   end
 
@@ -78,7 +89,7 @@ class McpTest < ActionDispatch::IntegrationTest
     end
     assert_match "is not an argument of read_row", call("read_row", "id" => 1, "colour" => "red").dig("content", 0, "text")
     assert_match "id is needed", call("read_row").dig("content", 0, "text")
-    assert_equal(-32_601, rpc("resources/list").dig("error", "code"))
+    assert_equal(-32_601, rpc("unknown/method").dig("error", "code"))
     assert_equal(-32_602, rpc("tools/call", { name: "drop_tables" }).dig("error", "code"))
   end
 

@@ -26,6 +26,7 @@ class Comments::Write
 
       comment = Comment.create!(page: page, member: member, body: html)
       notifier.comment_posted(comment, mentioned: Mentions.in(html))
+      Event.record!(kind: "comment.created", page: page, table: (page.parent if page.row?), member: member, payload: { "comment_id" => comment.id })
       Result.new(comment: comment, problems: [])
     end
   end
@@ -42,6 +43,7 @@ class Comments::Write
 
       comment.update!(body: html, edited_at: Time.current)
       notifier.mentioned(comment.page, Mentions.in(html) - before, comment: comment)
+      Event.record!(kind: "comment.updated", page: comment.page, table: (comment.page.parent if comment.page.row?), member: member, payload: { "comment_id" => comment.id })
       Result.new(comment: comment, problems: [])
     end
   end
@@ -54,6 +56,7 @@ class Comments::Write
       unless comment.deleted?
         comment.body = nil
         comment.update!(deleted_at: Time.current)
+        Event.record!(kind: "comment.deleted", page: comment.page, table: (comment.page.parent if comment.page.row?), member: member, payload: { "comment_id" => comment.id })
       end
       Result.new(comment: comment, problems: [])
     end

@@ -27,7 +27,10 @@ module TokenAuthentication
       @current_token = Token.authenticate(text)
       return refuse_token(REFUSED) unless @current_token
 
-      allowed, retry_after = Api::RateLimit.hit(@current_token)
+      allowed, retry_after, remaining, limit = Api::RateLimit.hit(@current_token)
+      response.headers["RateLimit-Limit"] = limit.to_s
+      response.headers["RateLimit-Remaining"] = remaining.to_s
+      response.headers["RateLimit-Reset"] = retry_after.to_s
       unless allowed
         response.headers["Retry-After"] = retry_after.to_s
         return refuse_token(format(LIMITED, retry_after), status: 429)

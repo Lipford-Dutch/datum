@@ -11,5 +11,30 @@
         <%= link_to "Download", flash[:link], class: "button button--primary", data: { turbo: false } %>
       <% end %>
     </div>
+    <% if flash[:link_kind] == "agent_token" %>
+      <% base_url = request.base_url %>
+      <% token_value = flash[:link] %>
+      <% claude_snippet = %(claude mcp add --transport http datum "#{base_url}/mcp" --header "Authorization: Bearer #{token_value}") %>
+      <% mcp_json = JSON.pretty_generate("mcpServers" => { "datum" => { "url" => "#{base_url}/mcp", "headers" => { "Authorization" => "Bearer #{token_value}" } } }) %>
+      <% cli_snippet = %(bin/datum auth login --url "#{base_url}" --token "#{token_value}") %>
+      <% curl_snippet = %(curl -s "#{base_url}/api/v1/skill.md" -H "Authorization: Bearer #{token_value}") %>
+      <details class="link-box__snippets">
+        <summary>Connect an AI agent or CLI</summary>
+        <% [
+          [ "Claude Code (HTTP MCP)", claude_snippet, 2 ],
+          [ "Codex / OpenCode / MCP JSON", mcp_json, 8 ],
+          [ "datum CLI", cli_snippet, 2 ],
+          [ "curl (workspace handbook)", curl_snippet, 2 ]
+        ].each do |label, snippet, rows| %>
+          <div class="link-box__snippet" data-controller="clipboard">
+            <div class="link-box__snippet-head">
+              <strong><%= label %></strong>
+              <button type="button" class="button" data-action="clipboard#copy" data-clipboard-target="button">Copy</button>
+            </div>
+            <textarea class="input" readonly rows="<%= rows %>" aria-label="<%= label %>" data-clipboard-target="source"><%= snippet %></textarea>
+          </div>
+        <% end %>
+      </details>
+    <% end %>
   </div>
 <% end %>

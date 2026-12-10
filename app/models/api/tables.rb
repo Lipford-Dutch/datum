@@ -50,6 +50,22 @@ class Api::Tables < Api::Base
     { "data" => { "id" => field.id, "key" => field.key, "deleted" => true } }
   end
 
+  # Checks a formula expression against table's fields without saving it, and
+  # previews its value on up to 5 rows.
+  def preview_formula(table_id, params)
+    table = find_table(:view, table_id)
+    params = input(params).only!(%w[formula field_id name])
+    formula = params.string("formula", required: true)
+    field =
+      if params.key?("field_id") && !params["field_id"].nil?
+        table.fields.find_by(id: params.integer("field_id", range: 1..10**18), type: "formula") || raise(Api::Error.not_found("There is no such field, or you do not have access to it."))
+      else
+        table.fields.new(name: params.string("name", maximum: Field::NAME_MAXIMUM)&.squish.presence || "Preview", type: "formula")
+      end
+    check = Computed::Check.new(table, field, formula, access: access)
+    { "data" => check.result.merge(preview: check.preview(5)).deep_stringify_keys }
+  end
+
   private
     def shape(table) = Fields::Shape.new(member, table)
 

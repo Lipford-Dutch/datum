@@ -67,12 +67,16 @@ appear in the log.
 - **The version** is in the path, `/api/v1`, and in every answer's
   `Datum-Api-Version: 1` header. A change that breaks a client will be
   `/api/v2`; v1 only gains fields.
-- **One error shape**, with the sentences the web shows; each problem names
-  the field (by key) or the row (by its place in the request) when it is
-  about one:
+- **Rate-limit headers.** Every authenticated `/api` and `/mcp` response
+  carries IETF `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`
+  headers (plus `Retry-After` on `429`).
+- **One error shape**, with the sentences the web shows, a machine-readable
+  `code`, and a `retryable` boolean; each problem names the field (by key) or
+  the row (by its place in the request) when it is about one:
 
   ```json
-  { "error": { "status": 422, "message": "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50.",
+  { "error": { "status": 422, "code": "validation_error", "retryable": false,
+               "message": "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50.",
                "problems": [ { "message": "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50.", "field": "f2" } ] } }
   ```
 
@@ -297,6 +301,36 @@ curl -s -X PATCH "$DATUM/api/v1/pages/$PAGE" -H "Authorization: Bearer $TOKEN" -
       "text": ""
     },
     "body_version": 0
+  }
+}
+```
+
+### PUT /api/v1/pages/:id/body
+
+Replaces a page's (or row's) body with Markdown (`markdown`) or sanitized HTML (`html`). Send `body_version` (or `If-Match`) for optimistic locking; a stale version answers `409`.
+
+```sh
+curl -s -X PUT "$DATUM/api/v1/pages/$PAGE/body" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"markdown":"# Notes\n\nReady for review.","body_version":0}'
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 12,
+    "kind": "page",
+    "title": "Shop notes",
+    "parent_id": null,
+    "position": 4,
+    "restricted": false,
+    "trashed": false,
+    "created_at": "2026-11-30T03:14:02Z",
+    "updated_at": "2026-11-30T03:14:02Z",
+    "body": {
+      "html": "<h1>Notes</h1>\n<p>Ready for review.</p>",
+      "text": "Notes\nReady for review."
+    },
+    "body_version": 1
   }
 }
 ```
@@ -1163,6 +1197,334 @@ curl -s "$DATUM/mcp" -H "Authorization: Bearer $TOKEN" -H "Content-Type: applica
 ```
 
 
+## Discovery, Events, Batch Rows, Rules, Members & Webhooks API
+
+Public zero-PII discovery endpoints (toggleable via `DATUM_DISCOVERY=0`):
+`GET /llms.txt` and `GET /.well-known/datum.json`.
+
+### GET /api/v1/skill.md
+
+Dynamic, Access-scoped workspace handbook listing visible tables, field keys, choices, filter operators, views, and copy-paste examples.
+
+```sh
+curl -s "$DATUM/api/v1/skill.md" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+
+### GET /api/v1/openapi.json
+
+Generated OpenAPI 3.1.0 schema covering every `/api/v1` route.
+
+```sh
+curl -s "$DATUM/api/v1/openapi.json" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "datum API",
+    "version": "0.1.0"
+  },
+  "paths": {}
+}
+```
+
+### GET /api/v1/events
+
+Pull event feed for NAT-bound agents and poll triggers (`after`, `limit`, `kind`, `table_id`). Events are Access-filtered and redacted at read time; retained for 30 days.
+
+```sh
+curl -s "$DATUM/api/v1/events?after=0&limit=50" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": [],
+  "after": 0,
+  "next_after": 0,
+  "has_more": false,
+  "limit": 50
+}
+```
+
+### POST /api/v1/tables/:table_id/rows/batch
+
+Batch-updates existing rows (`rows`) and/or adds new rows (`add`) up to 500 total, partially saving valid cells and reporting any refused values.
+
+```sh
+curl -s "$DATUM/api/v1/tables/$TABLE/rows/batch" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"rows":[{"id":'"$ROW"',"values":{"Price":1350}}],"add":[{"values":{"Name":"Signage","Price":200}}]}'
+```
+
+`200`
+```json
+{
+  "data": {
+    "rows": [],
+    "added": [],
+    "saved": 3,
+    "refused": []
+  },
+  "fields": []
+}
+```
+
+### GET /api/v1/tables/:table_id/rules
+
+Lists automation rules on a table.
+
+```sh
+curl -s "$DATUM/api/v1/tables/$TABLE/rules" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": [],
+  "total": 1,
+  "offset": 0,
+  "limit": 100
+}
+```
+
+### POST /api/v1/tables/:table_id/rules
+
+Creates an automation rule on a table.
+
+```sh
+curl -s "$DATUM/api/v1/tables/$TABLE/rules" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"trigger":"created","action":"set_field","set_field":"Status","set_value":"Open"}'
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 2,
+    "table_id": 17,
+    "name": "When a row is added, set Status to Open",
+    "trigger": "created",
+    "action": "set_field",
+    "enabled": true
+  }
+}
+```
+
+### GET /api/v1/rules/:id
+
+Reads one automation rule.
+
+```sh
+curl -s "$DATUM/api/v1/rules/$RULE" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 1,
+    "table_id": 17,
+    "trigger": "created",
+    "action": "set_field",
+    "enabled": true
+  }
+}
+```
+
+### PATCH /api/v1/rules/:id
+
+Updates an automation rule's settings.
+
+```sh
+curl -s -X PATCH "$DATUM/api/v1/rules/$RULE" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"trigger":"created","action":"set_field","set_field":"Status","set_value":"Open"}'
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 1,
+    "table_id": 17,
+    "trigger": "created",
+    "action": "set_field",
+    "enabled": true
+  }
+}
+```
+
+### PATCH /api/v1/rules/:rule_id/switch
+
+Switches an automation rule on (`"enabled": true`) or off (`"enabled": false`).
+
+```sh
+curl -s -X PATCH "$DATUM/api/v1/rules/$RULE/switch" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"enabled":false}'
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 1,
+    "enabled": false
+  }
+}
+```
+
+### DELETE /api/v1/rules/:id
+
+Deletes an automation rule.
+
+```sh
+curl -s -X DELETE "$DATUM/api/v1/rules/$RULE" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 1,
+    "deleted": true
+  }
+}
+```
+
+### GET /api/v1/members
+
+Lists active workspace members (`id`, `name`, `kind`, `role`, `owner`). Never exposes email addresses.
+
+```sh
+curl -s "$DATUM/api/v1/members" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": [],
+  "total": 4,
+  "offset": 0,
+  "limit": 100
+}
+```
+
+### GET /api/v1/webhooks
+
+Lists webhooks (editors and owners only).
+
+```sh
+curl -s "$DATUM/api/v1/webhooks" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": [],
+  "total": 1,
+  "offset": 0,
+  "limit": 100
+}
+```
+
+### POST /api/v1/webhooks
+
+Creates a webhook and returns its signing `secret` once.
+
+```sh
+curl -s "$DATUM/api/v1/webhooks" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"url":"https://example.com/hook","events":["row.created"]}'
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 2,
+    "url": "https://example.com/hook",
+    "events": ["row.created"],
+    "enabled": true,
+    "secret": "whsec_..."
+  }
+}
+```
+
+### GET /api/v1/webhooks/:id
+
+Reads one webhook (without its secret).
+
+```sh
+curl -s "$DATUM/api/v1/webhooks/$WEBHOOK" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 1,
+    "url": "https://example.com/hook",
+    "enabled": true
+  }
+}
+```
+
+### PATCH /api/v1/webhooks/:id
+
+Updates a webhook's URL, events, tables, or enabled state.
+
+```sh
+curl -s -X PATCH "$DATUM/api/v1/webhooks/$WEBHOOK" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"events":["row.created","row.updated"]}'
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 1,
+    "url": "https://example.com/hook",
+    "events": ["row.created", "row.updated"],
+    "enabled": true
+  }
+}
+```
+
+### DELETE /api/v1/webhooks/:id
+
+Deletes a webhook.
+
+```sh
+curl -s -X DELETE "$DATUM/api/v1/webhooks/$WEBHOOK" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 1,
+    "deleted": true
+  }
+}
+```
+
+### POST /api/v1/webhooks/:webhook_id/ping
+
+Sends a signed `webhook.ping` test event to the webhook and reports the result.
+
+```sh
+curl -s -X POST "$DATUM/api/v1/webhooks/$WEBHOOK/ping" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "webhook_id": 1,
+    "ok": false,
+    "status": null,
+    "error": "example.com cannot be found.",
+    "duration_ms": 1
+  }
+}
+```
+
 ## Webhooks
 
 An owner adds a webhook under **Webhooks**: a URL, which tables (all, or a
@@ -1231,7 +1593,26 @@ X-Datum-Signature: sha256=5d0f…
   fc00::/7, and the IPv6 ranges that reach IPv4 hosts through translation:
   NAT64 64:ff9b::/96 and 64:ff9b:1::/48, 6to4 2002::/16, Teredo 2001::/32) are refused unless the
   owner ticks **Allow private addresses** for that webhook, off by default,
-  for a service of their own on the same machine or network. Link-local
+  for a service of their own on the same machine or network, or the operator
+  explicitly allow-lists CIDRs via `DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS` (e.g.
+  `100.64.0.0/10` for Tailscale). Link-local
   (169.254/16, where cloud servers keep their metadata; fe80::/10),
   unspecified, multicast and reserved addresses are always refused. At most
   64 KB of an answer is read.
+
+## Remote CLI (`bin/datum`) & MCP stdio bridge
+
+`bin/datum` runs remote commands (`auth`, `pages`, `tables`, `rows`, `views`,
+`search`, `events`, `api`, `mcp`) in pure Ruby stdlib without booting Rails:
+
+```sh
+bin/datum auth login --url "$DATUM" --token "$TOKEN"
+bin/datum pages list
+bin/datum rows list "$TABLE" --limit 20
+bin/datum events --after 0
+bin/datum mcp                       # stdio <-> HTTP MCP bridge
+bin/datum mcp --local --agent "Sync bot"  # in-process stdio MCP
+```
+
+Profiles are stored in `~/.config/datum/profiles.json` (mode `0600`) with
+strict token-origin pinning.

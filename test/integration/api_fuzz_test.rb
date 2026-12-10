@@ -9,7 +9,8 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     [ "GET", "/api/v1/pages" ] => %w[parent_id offset limit extra],
     [ "POST", "/api/v1/pages" ] => %w[title parent_id kind extra],
     [ "GET", "/api/v1/pages/:id" ] => %w[extra],
-    [ "PATCH", "/api/v1/pages/:id" ] => %w[title parent_id before_id sharing_confirmed switch_off_links extra],
+    [ "PATCH", "/api/v1/pages/:id" ] => %w[title parent_id before_id sharing_confirmed switch_off_links body body_version extra],
+    [ "PUT", "/api/v1/pages/:id/body" ] => %w[markdown html body_version extra],
     [ "DELETE", "/api/v1/pages/:id" ] => %w[extra],
     [ "GET", "/api/v1/pages/:page_id/comments" ] => %w[offset limit extra],
     [ "POST", "/api/v1/pages/:page_id/comments" ] => %w[text extra],
@@ -32,7 +33,25 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     [ "GET", "/api/v1/views/:view_id/calendar" ] => %w[from to offset limit extra],
     [ "GET", "/api/v1/views/:view_id/export" ] => %w[extra],
     [ "POST", "/api/v1/views/:view_id/form_link" ] => %w[extra],
-    [ "DELETE", "/api/v1/views/:view_id/form_link" ] => %w[extra]
+    [ "DELETE", "/api/v1/views/:view_id/form_link" ] => %w[extra],
+    # v0.2.0: batch rows, rules, members, webhooks, events, skill.md, openapi.json.
+    [ "POST", "/api/v1/tables/:table_id/rows/batch" ] => %w[rows add extra],
+    [ "GET", "/api/v1/tables/:table_id/rules" ] => %w[offset limit extra],
+    [ "POST", "/api/v1/tables/:table_id/rules" ] => %w[name trigger action watch_field op value set_field set_value extra],
+    [ "GET", "/api/v1/rules/:id" ] => %w[extra],
+    [ "PATCH", "/api/v1/rules/:id" ] => %w[name trigger action watch_field op value set_field set_value version extra],
+    [ "DELETE", "/api/v1/rules/:id" ] => %w[extra],
+    [ "PATCH", "/api/v1/rules/:rule_id/switch" ] => %w[enabled extra],
+    [ "GET", "/api/v1/members" ] => %w[offset limit extra],
+    [ "GET", "/api/v1/webhooks" ] => %w[offset limit extra],
+    [ "POST", "/api/v1/webhooks" ] => %w[url events table_ids allow_private extra],
+    [ "GET", "/api/v1/webhooks/:id" ] => %w[extra],
+    [ "PATCH", "/api/v1/webhooks/:id" ] => %w[url events table_ids allow_private enabled extra],
+    [ "DELETE", "/api/v1/webhooks/:id" ] => %w[extra],
+    [ "POST", "/api/v1/webhooks/:webhook_id/ping" ] => %w[extra],
+    [ "GET", "/api/v1/events" ] => %w[after limit kind table_id extra],
+    [ "GET", "/api/v1/skill.md" ] => %w[extra],
+    [ "GET", "/api/v1/openapi.json" ] => %w[extra]
   }.freeze
 
   setup do
@@ -42,9 +61,16 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     add_field(@jobs.table, "Due", "date")
     edit = Views::Edit.new(members(:owner), @jobs.table)
     @views = %w[grid board calendar form].to_h { [ it, edit.create("layout" => it).view ] }
+    @rule = Rules::Edit.new(members(:owner), @jobs.table).create("trigger" => "created", "action" => "set_field", "set_field" => @jobs.status.key, "set_value" => "Done").rule
+    @old_resolver = Webhooks::Address.resolver
+    Webhooks::Address.resolver = ->(_host) { [ "93.184.216.34" ] }
+    @webhook = Webhook.create!(created_by: members(:owner), url: "https://example.com/hook")
   end
 
-  teardown { ENV.delete("DATUM_API_RATE_LIMIT") }
+  teardown do
+    Webhooks::Address.resolver = @old_resolver
+    ENV.delete("DATUM_API_RATE_LIMIT")
+  end
 
   test "every API route is fuzzed here" do
     routes = Rails.application.routes.routes.filter_map do |route|
@@ -185,8 +211,8 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     def auth = { "Authorization" => "Bearer #{@token}" }
 
     def send_fuzz(verb, path, params)
-      path = path.sub(":table_id", @jobs.table.id.to_s).sub(":page_id", @jobs.roof.id.to_s)
-      id = { "/tables/" => @jobs.table.id, "/rows/" => @jobs.roof.id, "/fields/" => @jobs.status.id, "/views/" => @views["grid"].id }.find { |part, _| path.include?(part) }&.last || pages(:handbook).id
+      path = path.sub(":table_id", @jobs.table.id.to_s).sub(":page_id", @jobs.roof.id.to_s).sub(":rule_id", @rule.id.to_s).sub(":webhook_id", @webhook.id.to_s)
+      id = { "/tables/" => @jobs.table.id, "/rows/" => @jobs.roof.id, "/fields/" => @jobs.status.id, "/views/" => @views["grid"].id, "/rules/" => @rule.id, "/webhooks/" => @webhook.id }.find { |part, _| path.include?(part) }&.last || pages(:handbook).id
       path = path.sub(":id", id.to_s)
       layout = { "/board" => "board", "/calendar" => "calendar", "/form_link" => "form" }.find { |part, _| path.end_with?(part) }&.last || "grid"
       path = path.sub(":view_id", @views[layout].id.to_s)

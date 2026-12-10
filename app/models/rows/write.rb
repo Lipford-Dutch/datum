@@ -115,6 +115,7 @@ class Rows::Write
         rows.each(&:reload) if finish_batch(batch).any?
         webhooks.rows(:changed, table, rows, fields, changes: olds.transform_values { |values| values.transform_values { [ it, nil ] } })
         rules.rows(:changed, table, rows, before: rows.to_h { [ it.id, it.values.merge(olds.fetch(it.id, {})) ] })
+        Event.record_batch!(rows.map { |row| { kind: "row.updated", page_id: row.id, table_id: table.id, member_id: member&.id, payload: { "fields" => cleared.fetch(row.id).keys } } })
         @signal = Signal.new(table, :changed, rows: rows, fields: fields, changed: clearable.to_h { [ it, nil ] }, by: member) if rows.any?
         cleared.values.sum(&:size)
       end
@@ -156,6 +157,7 @@ class Rows::Write
         changed = changed.merge(after_write(:changed, row, changed))
         webhooks.rows(:changed, table, [ row ], fields, changes: { row.id => edits })
         rules.rows(:changed, table, [ row ], before: { row.id => current })
+        Event.record!(kind: "row.updated", page: row, table: table, member: member, payload: { "fields" => edits.keys })
       end
       done(row, fields, changed, (:changed if changed.any?)).with(tasks: tasks)
     end
@@ -167,6 +169,7 @@ class Rows::Write
       row.trash
       after_write(:trashed, row, {})
       webhooks.rows(:trashed, row.parent, [ row ], row.parent.fields.to_a)
+      Event.record!(kind: "row.deleted", page: row, table: row.parent, member: member)
       done(row, [], {}, :trashed)
     end
   end
@@ -177,6 +180,7 @@ class Rows::Write
       row.restore
       after_write(:restored, row, {})
       webhooks.rows(:restored, row.parent, [ row.reload ], row.parent.fields.to_a)
+      Event.record!(kind: "row.restored", page: row, table: row.parent, member: member)
       done(row, [], {}, :restored)
     rescue Page::Tree::InvalidMove => error
       refused(row, [ "#{error.message}." ])
@@ -355,6 +359,7 @@ class Rows::Write
         rows.each(&:reload) if finish_batch(batch).any?
         webhooks.rows(:created, table, rows, fields)
         rules.rows(:created, table, rows)
+        Event.record_batch!(rows.map { |row| { kind: "row.created", page_id: row.id, table_id: table.id, member_id: member&.id, payload: { "fields" => row.values.keys } } })
         @signal = Signal.new(table, :created, rows: rows, fields: fields, by: member) if rows.any?
         results = taken.zip(rows).to_h do |i, row|
           [ i, Result.new(row: row, changed: row.values, problems: [], conflict: false, refused: casts[i][2]) ]

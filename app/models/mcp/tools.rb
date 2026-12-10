@@ -1,6 +1,7 @@
-# The MCP server's tools (M11): each a name, a sentence a model can act on,
-# a precise input schema, and a call into the same Api objects the REST API
-# uses, so a tool can do exactly what the API can and no more.
+# The MCP server's tools (M11, expanded in v0.2.0): each a name, a sentence a
+# model can act on, MCP annotations, a precise input schema, and a call into
+# the same Api objects the REST API uses, so a tool can do exactly what the API
+# can and no more.
 module Mcp::Tools
   ID = { "type" => "integer", "minimum" => 1 }.freeze
   PAGING = {
@@ -20,37 +21,184 @@ module Mcp::Tools
                  "properties" => { "field" => { "type" => "string" }, "direction" => { "type" => "string", "enum" => %w[asc desc] } } }
   }.freeze
   VALUES = { "type" => "object", "description" => "Field values by field key (\"f12\") or name (\"Price\"), each in the field type's JSON form: text as a string, a number as a number, a checkbox true or false, a date \"2026-11-29\", a select by choice name, a person by member id, a link as a list of row ids." }.freeze
+  VIEW_SETTINGS = {
+    "name" => { "type" => "string", "maxLength" => 100 },
+    "filters" => FILTER,
+    "sorts" => SORT,
+    "group_by" => { "type" => %w[object null], "description" => "Grouping object {field, direction} or null." },
+    "hidden_fields" => { "type" => "array", "items" => { "type" => "string" } },
+    "field_order" => { "type" => "array", "items" => { "type" => "string" } },
+    "card_fields" => { "type" => "array", "items" => { "type" => "string" } },
+    "date_field" => { "type" => %w[string null] },
+    "end_date_field" => { "type" => %w[string null] },
+    "form" => { "type" => "object" }
+  }.freeze
+  RULE_SETTINGS = {
+    "name" => { "type" => "string", "maxLength" => 100 },
+    "trigger" => { "type" => "string", "enum" => Rule::TRIGGERS },
+    "action" => { "type" => "string", "enum" => Rule::ACTIONS },
+    "runs_per_hour" => { "type" => %w[integer string] },
+    "watch_field" => { "type" => "string", "description" => "Field key or name for changed trigger." },
+    "op" => { "type" => "string" },
+    "value" => {},
+    "date_field" => { "type" => "string", "description" => "Date field key or name for date trigger." },
+    "offset_days" => { "type" => %w[integer string] },
+    "offset_side" => { "type" => "string", "enum" => %w[before after] },
+    "offset" => { "type" => %w[integer string] },
+    "set_field" => { "type" => "string", "description" => "Field key or name for set_field action." },
+    "set_value" => {},
+    "notify" => { "type" => "string", "description" => "\"member:<id>\" or \"field:<key>\" for notify action." },
+    "message" => { "type" => "string" },
+    "url" => { "type" => "string" },
+    "allow_private" => { "type" => "boolean" },
+    "version" => { "type" => "string" }
+  }.freeze
 
-  Tool = Data.define(:name, :description, :properties, :required, :call)
+  Tool = Data.define(:name, :description, :properties, :required, :annotations, :call) do
+    def self.define(name, description, properties, required, read_only: false, destructive: false, idempotent: false, &call)
+      new(
+        name: name, description: description, properties: properties, required: required,
+        annotations: { "readOnlyHint" => read_only, "destructiveHint" => destructive, "idempotentHint" => idempotent, "openWorldHint" => false }.freeze,
+        call: call
+      )
+    end
+  end
 
   LIST = [
-    Tool.new("list_pages", "Lists the pages and tables you may see, by parent and then position, with each one's id, kind (page or table), title and parent_id. Give parent_id to list one page's children, or \"top\" for the top level.",
-      { "parent_id" => { "type" => %w[integer string], "description" => "A page id, or \"top\"." } }.merge(PAGING), [],
-      ->(member, args) { Api::Pages.new(member).list(args) }),
-    Tool.new("read_page", "Reads one page by id: its title, kind, parent and body as text and HTML.",
-      { "id" => ID }, %w[id], ->(member, args) { Api::Pages.new(member).read(args["id"]) }),
-    Tool.new("read_table", "Reads a table by id: its fields (each with its key, name, type, options and the filter operators it takes) and its saved views. Read this before list_rows, create_row or update_row to learn the field names.",
-      { "id" => ID }, %w[id], ->(member, args) { Api::Tables.new(member).read(args["id"]) }),
-    Tool.new("list_rows", "Lists a table's rows with their values, filtered, sorted and paged, and says the total. Give view to use a saved view's filters and sorts.",
-      { "table_id" => ID, "view" => ID.merge("description" => "A view id from read_table."), "filter" => FILTER, "sort" => SORT }.merge(PAGING), %w[table_id],
-      ->(member, args) { Api::Rows.new(member).list(args["table_id"], args.except("table_id")) }),
-    Tool.new("read_row", "Reads one row by id: its values by field key, the field names, and its version.",
-      { "id" => ID }, %w[id], ->(member, args) { Api::Rows.new(member).read(args["id"]) }),
-    Tool.new("create_row", "Adds a row to a table with the values given; fields left out stay blank. Answers the row as saved.",
-      { "table_id" => ID, "values" => VALUES }, %w[table_id values],
-      ->(member, args) { Api::Rows.new(member).create(args["table_id"], args.slice("values")) }),
-    Tool.new("update_row", "Changes some values of a row; only the fields given change. Give version (from read_row) to refuse the change if someone edited the row since.",
-      { "id" => ID, "values" => VALUES, "version" => { "type" => "string", "pattern" => "^[0-9]{1,25}$", "description" => "The row's version when you read it." } }, %w[id values],
-      ->(member, args) { Api::Rows.new(member).update(args["id"], args.slice("values"), version: args["version"]) }),
-    Tool.new("add_comment", "Adds a comment, in plain text, to a page, table or row by its id.",
-      { "page_id" => ID, "text" => { "type" => "string", "minLength" => 1, "maxLength" => Api::Comments::MAXIMUM_TEXT } }, %w[page_id text],
-      ->(member, args) { Api::Comments.new(member).create(args["page_id"], args.slice("text")) }),
-    Tool.new("search", "Searches page titles, page bodies and row values you may see for the words given.",
+    # --- Pages ---
+    Tool.define("list_pages", "Lists the pages and tables you may see, by parent and then position, with each one's id, kind (page or table), title and parent_id. Give parent_id to list one page's children, or \"top\" for the top level.",
+      { "parent_id" => { "type" => %w[integer string], "description" => "A page id, or \"top\"." } }.merge(PAGING), [], read_only: true, idempotent: true) { |member, args| Api::Pages.new(member).list(args) },
+
+    Tool.define("read_page", "Reads one page by id: its title, kind, parent, body as text and HTML, and body_version.",
+      { "id" => ID }, %w[id], read_only: true, idempotent: true) { |member, args| Api::Pages.new(member).read(args["id"]) },
+
+    Tool.define("create_page", "Creates a new page or table (kind: \"page\" or \"table\") at the top level or under parent_id.",
+      { "title" => { "type" => "string", "maxLength" => Page::TITLE_MAXIMUM },
+        "kind" => { "type" => "string", "enum" => %w[page table], "description" => "Default \"page\"." },
+        "parent_id" => { "type" => %w[integer null], "description" => "Parent page id, or null for top level." } }, [], read_only: false) { |member, args| Api::Pages.new(member).create(args) },
+
+    Tool.define("update_page", "Renames or moves a page, table, or row (title, parent_id, before_id).",
+      { "id" => ID,
+        "title" => { "type" => "string", "maxLength" => Page::TITLE_MAXIMUM },
+        "parent_id" => { "type" => %w[integer null] },
+        "before_id" => { "type" => %w[integer string null] },
+        "sharing_confirmed" => { "type" => "boolean" },
+        "switch_off_links" => { "type" => "boolean" } }, %w[id], idempotent: true) { |member, args| Api::Pages.new(member).update(args["id"], args.except("id")) },
+
+    Tool.define("update_page_body", "Replaces a page or row body with Markdown or sanitized HTML. Give body_version (from read_page) for optimistic locking (returns 409 conflict if stale).",
+      { "id" => ID,
+        "markdown" => { "type" => "string", "description" => "Body as Markdown (mutually exclusive with html)." },
+        "html" => { "type" => "string", "description" => "Body as HTML, sanitized before saving (mutually exclusive with markdown)." },
+        "body_version" => { "type" => "integer", "minimum" => 0, "description" => "Current body_version from read_page for optimistic locking." } }, %w[id], idempotent: true) { |member, args| Api::Pages.new(member).update_body(args["id"], args.except("id")) },
+
+    Tool.define("trash_page", "Moves a page, table, or row to the trash (restorable for 30 days).",
+      { "id" => ID }, %w[id], destructive: true, idempotent: true) { |member, args| Api::Pages.new(member).trash(args["id"]) },
+
+    # --- Tables & Fields ---
+    Tool.define("read_table", "Reads a table by id: its fields (each with its key, name, type, options and the filter operators it takes) and its saved views. Read this before list_rows, create_row or update_row to learn the field names.",
+      { "id" => ID }, %w[id], read_only: true, idempotent: true) { |member, args| Api::Tables.new(member).read(args["id"]) },
+
+    Tool.define("add_field", "Adds a new field (column) to a table.",
+      { "table_id" => ID,
+        "name" => { "type" => "string", "minLength" => 1, "maxLength" => Field::NAME_MAXIMUM },
+        "type" => { "type" => "string", "enum" => Field::TYPES },
+        "options" => { "type" => "object", "description" => "Type-specific options (e.g. choices for select, formula for formula, table for link)." } }, %w[table_id name type]) { |member, args| Api::Tables.new(member).add_field(args["table_id"], args.except("table_id")) },
+
+    Tool.define("update_field", "Renames a field, updates its select choices or options, or retypes it.",
+      { "id" => ID,
+        "name" => { "type" => "string", "minLength" => 1, "maxLength" => Field::NAME_MAXIMUM },
+        "choices" => { "type" => "array", "description" => "Full list of select choices (names or {id, name})." },
+        "options" => { "type" => "object" },
+        "type" => { "type" => "string", "enum" => Field::TYPES } }, %w[id], idempotent: true) { |member, args| Api::Tables.new(member).change_field(args["id"], args.except("id")) },
+
+    Tool.define("delete_field", "Deletes a non-primary field from a table and removes its values from rows.",
+      { "id" => ID }, %w[id], destructive: true) { |member, args| Api::Tables.new(member).delete_field(args["id"]) },
+
+    Tool.define("preview_formula", "Checks a formula expression against a table's fields without saving it and previews its result on up to 5 rows.",
+      { "table_id" => ID,
+        "formula" => { "type" => "string", "description" => "Formula text, e.g. \"{Price} * {Qty}\"." },
+        "field_id" => { "type" => %w[integer null], "description" => "Existing formula field id if editing one." },
+        "name" => { "type" => "string", "maxLength" => Field::NAME_MAXIMUM } }, %w[table_id formula], read_only: true, idempotent: true) { |member, args| Api::Tables.new(member).preview_formula(args["table_id"], args.except("table_id")) },
+
+    # --- Rows ---
+    Tool.define("list_rows", "Lists a table's rows with their values, filtered, sorted and paged, and says the total. Give view to use a saved view's filters and sorts.",
+      { "table_id" => ID, "view" => ID.merge("description" => "A view id from read_table."), "filter" => FILTER, "sort" => SORT }.merge(PAGING), %w[table_id], read_only: true, idempotent: true) { |member, args| Api::Rows.new(member).list(args["table_id"], args.except("table_id")) },
+
+    Tool.define("read_row", "Reads one row by id: its values by field key, the field names, and its version.",
+      { "id" => ID }, %w[id], read_only: true, idempotent: true) { |member, args| Api::Rows.new(member).read(args["id"]) },
+
+    Tool.define("create_row", "Adds a row to a table with the values given; fields left out stay blank. Answers the row as saved.",
+      { "table_id" => ID, "values" => VALUES }, %w[table_id values]) { |member, args| Api::Rows.new(member).create(args["table_id"], args.slice("values")) },
+
+    Tool.define("update_row", "Changes some values of a row; only the fields given change. Give version (from read_row) to refuse the change if someone edited the row since.",
+      { "id" => ID, "values" => VALUES, "version" => { "type" => "string", "pattern" => "^[0-9]{1,25}$", "description" => "The row's version when you read it." } }, %w[id values], idempotent: true) { |member, args| Api::Rows.new(member).update(args["id"], args.slice("values"), version: args["version"]) },
+
+    Tool.define("trash_row", "Moves a row to the trash (restorable for 30 days).",
+      { "id" => ID }, %w[id], destructive: true, idempotent: true) { |member, args| Api::Rows.new(member).trash(args["id"]) },
+
+    Tool.define("batch_rows", "Batch-updates existing rows and/or adds new rows in a table (up to 500 total, partial saves with refused values reported).",
+      { "table_id" => ID,
+        "rows" => { "type" => "array", "items" => { "type" => "object", "required" => %w[id values], "properties" => { "id" => ID, "values" => VALUES } } },
+        "add" => { "type" => "array", "items" => { "type" => "object", "required" => %w[values], "properties" => { "values" => VALUES } } } }, %w[table_id]) { |member, args| Api::Rows.new(member).batch(args["table_id"], args.except("table_id")) },
+
+    # --- Views ---
+    Tool.define("create_view", "Creates a saved view (grid, board, calendar, or form) on a table.",
+      { "table_id" => ID, "layout" => { "type" => "string", "enum" => View::LAYOUTS } }.merge(VIEW_SETTINGS), %w[table_id]) { |member, args| Api::Views.new(member).create(args["table_id"], args.except("table_id")) },
+
+    Tool.define("update_view", "Updates a saved view's name, filters, sorts, grouping, or layout settings.",
+      { "id" => ID }.merge(VIEW_SETTINGS), %w[id], idempotent: true) { |member, args| Api::Views.new(member).update(args["id"], args.except("id")) },
+
+    Tool.define("delete_view", "Deletes a saved view from a table.",
+      { "id" => ID }, %w[id], destructive: true) { |member, args| Api::Views.new(member).delete(args["id"]) },
+
+    Tool.define("read_board", "Reads a board view's columns, card counts, and first cards.",
+      { "view_id" => ID }, %w[view_id], read_only: true, idempotent: true) { |member, args| Api::Views.new(member).board(args["view_id"]) },
+
+    Tool.define("read_calendar", "Reads a calendar view's rows dated between from (inclusive) and to (exclusive).",
+      { "view_id" => ID,
+        "from" => { "type" => "string", "description" => "Start date YYYY-MM-DD (inclusive)." },
+        "to" => { "type" => "string", "description" => "End date YYYY-MM-DD (exclusive)." } }.merge(PAGING), %w[view_id from to], read_only: true, idempotent: true) { |member, args| Api::Views.new(member).calendar(args["view_id"], args.except("view_id")) },
+
+    # --- Comments, Events, Members, Attachments, Search ---
+    Tool.define("list_comments", "Lists comments on a page, table, or row, oldest first.",
+      { "page_id" => ID }.merge(PAGING), %w[page_id], read_only: true, idempotent: true) { |member, args| Api::Comments.new(member).list(args["page_id"], args.except("page_id")) },
+
+    Tool.define("add_comment", "Adds a comment, in plain text, to a page, table or row by its id.",
+      { "page_id" => ID, "text" => { "type" => "string", "minLength" => 1, "maxLength" => Api::Comments::MAXIMUM_TEXT } }, %w[page_id text]) { |member, args| Api::Comments.new(member).create(args["page_id"], args.slice("text")) },
+
+    Tool.define("list_events", "Polls workspace events after a cursor id (Access-filtered and redacted).",
+      { "after" => { "type" => "integer", "minimum" => 0, "description" => "Return events with id > after. Default 0." },
+        "limit" => PAGING["limit"],
+        "kind" => { "type" => "string", "description" => "Event kind or comma-separated kinds." },
+        "table_id" => ID }, [], read_only: true, idempotent: true) { |member, args| Api::Events.new(member).list(args) },
+
+    Tool.define("list_members", "Lists active workspace members (id, name, kind, role; never email addresses).",
+      PAGING, [], read_only: true, idempotent: true) { |member, args| Api::Members.new(member).list(args) },
+
+    Tool.define("list_attachments", "Lists files attached to a page body or row attachment fields (metadata only).",
+      { "page_id" => ID }, %w[page_id], read_only: true, idempotent: true) { |member, args| Api::Pages.new(member).attachments(args["page_id"]) },
+
+    Tool.define("search", "Searches page titles, page bodies and row values you may see for the words given.",
       { "q" => { "type" => "string", "minLength" => 1, "maxLength" => 500 },
         "group" => { "type" => "string", "enum" => %w[pages rows], "description" => "Only pages (and tables), or only rows. Default both, pages first." },
         "offset" => PAGING["offset"],
-        "limit" => { "type" => "integer", "minimum" => 1, "maximum" => Search::MAXIMUM_LIMIT, "description" => "How many to return, 1 to #{Search::MAXIMUM_LIMIT}. Default #{Search::MAXIMUM_LIMIT}." } }, %w[q],
-      ->(member, args) { Api::Search.new(member).call(args) })
+        "limit" => { "type" => "integer", "minimum" => 1, "maximum" => Search::MAXIMUM_LIMIT, "description" => "How many to return, 1 to #{Search::MAXIMUM_LIMIT}. Default #{Search::MAXIMUM_LIMIT}." } }, %w[q], read_only: true, idempotent: true) { |member, args| Api::Search.new(member).call(args) },
+
+    # --- Rules ---
+    Tool.define("list_rules", "Lists automation rules on a table.",
+      { "table_id" => ID }.merge(PAGING), %w[table_id], read_only: true, idempotent: true) { |member, args| Api::Rules.new(member).list(args["table_id"], args.except("table_id")) },
+
+    Tool.define("create_rule", "Creates an automation rule on a table (trigger + action).",
+      { "table_id" => ID }.merge(RULE_SETTINGS), %w[table_id trigger action]) { |member, args| Api::Rules.new(member).create(args["table_id"], args.except("table_id")) },
+
+    Tool.define("update_rule", "Updates an automation rule's settings.",
+      { "id" => ID }.merge(RULE_SETTINGS), %w[id trigger action], idempotent: true) { |member, args| Api::Rules.new(member).update(args["id"], args.except("id")) },
+
+    Tool.define("toggle_rule", "Switches an automation rule on or off.",
+      { "id" => ID, "enabled" => { "type" => "boolean" } }, %w[id enabled], idempotent: true) { |member, args| Api::Rules.new(member).switch(args["id"], args.slice("enabled")) },
+
+    Tool.define("delete_rule", "Deletes an automation rule.",
+      { "id" => ID }, %w[id], destructive: true) { |member, args| Api::Rules.new(member).delete(args["id"]) }
   ].freeze
 
   BY_NAME = LIST.index_by(&:name).freeze
@@ -58,8 +206,12 @@ module Mcp::Tools
   # What tools/list answers.
   def self.listing
     LIST.map do |tool|
-      { "name" => tool.name, "description" => tool.description,
-        "inputSchema" => { "type" => "object", "properties" => tool.properties, "required" => tool.required, "additionalProperties" => false } }
+      {
+        "name" => tool.name,
+        "description" => tool.description,
+        "annotations" => tool.annotations,
+        "inputSchema" => { "type" => "object", "properties" => tool.properties, "required" => tool.required, "additionalProperties" => false }
+      }
     end
   end
 end
