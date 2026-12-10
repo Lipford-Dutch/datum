@@ -75,7 +75,7 @@
 .notification__unread { color: var(--brand); }
 .notification__excerpt { font: var(--type-label); }
 
-@media (max-width: 960px) {
+@media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
   .comment-form lexxy-toolbar button { min-width: 44px; min-height: 44px; }
   .activity__filter { min-height: 44px; display: inline-flex; align-items: center; }
   .comment__actions .button { min-height: 44px; }

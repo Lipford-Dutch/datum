@@ -1,8 +1,8 @@
 import { Controller } from "@hotwired/stimulus"
-import { phone } from "phone"
+import { narrow } from "phone"
 import { takeBackGesture } from "history_guard"
 
-// On a phone the sidebar sits behind a button. Open, it holds the focus: the
+// In a narrow window the sidebar sits behind a button. Open, it holds the focus: the
 // rest of the page is inert and Tab goes round the button and the sidebar.
 // It closes on Escape, on the button, on a tap outside it, on choosing a
 // page and on the back gesture: opening it adds a history entry, which the back gesture takes
@@ -17,7 +17,7 @@ export default class extends Controller {
     this.chose = this.chose.bind(this)
     this.tapped = this.tapped.bind(this)
     this.resized = () => { if (!this.media.matches) this.close({ refocus: false }) }
-    this.media = phone()
+    this.media = narrow()
     this.media.addEventListener("change", this.resized)
     window.addEventListener("keydown", this.trap)
     this.element.addEventListener("click", this.chose)

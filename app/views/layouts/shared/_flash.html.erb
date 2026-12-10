@@ -1,4 +1,9 @@
 <% flash.each do |type, message| %>
   <% next unless type.in?(%w[ notice alert ]) %>
-  <div class="flash flash--<%= type %>" role="<%= type == "alert" ? "alert" : "status" %>"><%= message %></div>
+  <div class="flash flash--<%= type %>" role="<%= type == "alert" ? "alert" : "status" %>">
+    <span><%= message %></span>
+    <% if type == "notice" && flash[:undo_trash] %>
+      <%= button_to "Undo", trash_page_restoration_path(flash[:undo_trash]), class: "button button--quiet", form_class: "inline-form" %>
+    <% end %>
+  </div>
 <% end %>

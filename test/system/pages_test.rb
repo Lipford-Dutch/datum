@@ -15,8 +15,17 @@ class PagesTest < ApplicationSystemTestCase
     assert_selector ".save-status", text: "Saved"
     assert_equal "Bring the plans", Page.find_by!(title: "Site visits").body.to_plain_text
 
+    # Read once there is something to read; "Edit" turns to the editor in place, and "Done" back, saved.
     visit current_path
-    assert_selector ".page-form lexxy-editor", text: "Bring the plans"
+    assert_selector ".page-body", text: "Bring the plans"
+    assert_no_selector ".page-form lexxy-editor"
+    click_on "Edit the page"
+    find(".page-form lexxy-editor [contenteditable]", text: "Bring the plans").send_keys(" and the keys")
+    click_on "Done editing the page"
+    assert_selector ".page-body", text: /Bring the plans/
+    assert_no_selector ".page-form lexxy-editor"
+    assert_includes Page.find_by!(title: "Site visits").body.to_plain_text, "and the keys"
+    assert_selector ".body-head a:focus", text: "Edit"
   end
 
   test "an image added to the body is stored and shown" do
@@ -33,10 +42,10 @@ class PagesTest < ApplicationSystemTestCase
     assert_equal [ "icon.png" ], pages(:handbook).reload.body.embeds.blobs.map { it.filename.to_s }
 
     visit current_path
-    assert_selector ".page-form lexxy-editor img"
+    assert_selector ".page-body img"
     assert_equal 200, page.evaluate_async_script(<<~JS)
       const done = arguments[0]
-      fetch(document.querySelector(".page-form lexxy-editor img").src).then(response => done(response.status))
+      fetch(document.querySelector(".page-body img").src).then(response => done(response.status))
     JS
   end
 
@@ -143,7 +152,7 @@ class PagesTest < ApplicationSystemTestCase
       write " and more"
       assert_text "Someone else changed this page while you were writing"
       click_on "Load their version"
-      assert_selector ".page-form lexxy-editor", text: "Editor's notes"
+      assert_selector ".page-body", text: "Editor's notes"
       assert_no_text "Someone else changed this page"
     end
   end

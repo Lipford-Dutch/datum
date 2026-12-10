@@ -1,6 +1,9 @@
 import { openMenu, element } from "grid/menu"
 import { send } from "grid/api"
+import { toast } from "toast"
+import { leaveRow } from "row_forms"
 import { ROW_HEIGHT } from "grid/constants"
+import { addressOf, VERB } from "web_address"
 
 // Rows from the grid, mixed into Grid: adding one at the end or below the
 // active row, the row menu (open, duplicate, delete), dragging a row to a
@@ -23,6 +26,9 @@ export default {
       { label: "Open row", action: () => this.openRow(row.id), keepFocus: true },
       { label: "Open as a page", href: `/pages/${row.id}` }
     ]
+    const field = this.columns.list[this.active.c]?.field
+    const address = field && addressOf(field.type, row.values[field.key])
+    if (address) items.unshift({ label: `${VERB[field.type]} ${row.values[field.key]}`, href: address, newTab: field.type === "url" }, "-")
     if (this.editable) {
       items.push(
         "-",
@@ -95,11 +101,27 @@ export default {
   async deleteRow(row) {
     const answer = await send("DELETE", `/pages/${row.id}`)
     if (!answer.ok) return this.say(`Not deleted: ${answer.errors.join(" ")}`)
-    this.say(`${row.title || "Untitled"} is in the trash.`)
+    const title = row.title || "Untitled"
+    this.say(`${title} is in the trash.`)
+    toast(`${title} is in the trash.`, { label: "Undo", action: () => this.restoreRow(row.id, title) })
+    if (this.el.panel && !this.el.panel.hidden && this.openRowId === row.id) this.closeRow()
     this.source.total = Math.max(0, this.source.total - 1)
     this.updateDisplay()
     await this.refreshVisible()
     this.moveTo(this.active.r, this.active.c)
+  },
+
+  // Undoing a delete: the row comes back from the trash, where it was.
+  async restoreRow(id, title) {
+    const answer = await send("POST", `/trash/pages/${id}/restoration`)
+    if (!answer.ok) return toast(`${title} could not be restored: ${answer.errors.join(" ")}`)
+    if (!this.viewport?.isConnected) return toast(`${title} is restored.`)
+    this.source.total += 1
+    this.updateDisplay()
+    await this.refreshAround(id)
+    this.say(`${title} is restored.`)
+    const line = this.lineOfRow(id)
+    if (line !== null) this.moveTo(line, this.active.c)
   },
 
   // Dragging a row by its handle to a new place (only with no sort or grouping).
@@ -135,10 +157,12 @@ export default {
 
   // The row's page in the side panel; the grid stays as it is. A grid with
   // no panel (embedded in a page) opens the row as its page.
-  openRow(id) {
+  async openRow(id) {
+    if (this.el.panel && !this.el.panel.hidden && !(await leaveRow(this.el.panelFrame))) return
     const { panel, panelFrame, panelLink, panelTitle } = this.el
     if (!panel) return window.Turbo ? window.Turbo.visit(`/pages/${id}`) : window.location.assign(`/pages/${id}`)
     const row = this.source.find(id)
+    this.openRowId = id
     panelTitle.textContent = row?.title || "Untitled"
     panelLink.href = `/pages/${id}`
     panelFrame.src = `/pages/${id}`
@@ -147,14 +171,20 @@ export default {
     this.el.panelClose.focus()
   },
 
-  closeRow() {
+  // Closes the panel once its row's changes are saved.
+  async closeRow() {
+    if (!this.el.panel || this.el.panel.hidden || !(await leaveRow(this.el.panelFrame))) return
+    this.hideRow()
+    this.focus()
+  },
+
+  hideRow() {
     const { panel, panelFrame } = this.el
     if (!panel || panel.hidden) return
     panel.hidden = true
     panelFrame.removeAttribute("src")
     panelFrame.replaceChildren()
     this.element.classList.remove("grid--panel-open")
-    this.focus()
   }
 }
 

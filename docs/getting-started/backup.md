@@ -21,7 +21,7 @@ a backup.
 An owner opens the **Account menu** (top right), presses **Export**, then
 **Download a backup**. datum makes the backup in the background, while it goes
 on running, and shows a
-one-time download link once: it opens the file when it is ready, works
+one-time download link once, with a **Download** button beside it: it opens the file when it is ready, works
 once, and expires after 24 hours. The file is a `.tar`, the same as
 `bin/datum backup -` writes, and restores the same way.
 

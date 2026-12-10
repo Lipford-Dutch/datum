@@ -26,7 +26,7 @@
 .public-main .attachment img { max-width: 100%; height: auto; }
 .public-main .form-card { margin: 0 auto; }
 
-@media (max-width: 960px) {
+@media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
   .public-main { padding: var(--space-4); }
 }
 

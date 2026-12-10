@@ -1,6 +1,6 @@
 /*
  * M14: the phone layout, touch, the installed app's safe areas and reduced
- * motion. One breakpoint, by width alone: (max-width: 960px), the same as
+ * motion. One breakpoint, 960px on a touch screen and 600px with a mouse, the same as
  * PHONE in app/javascript/phone.js and the other stylesheets' @media rules.
  * Phone rules from docs/DESIGN.md §6: 16px inputs, 44px tap targets.
  * Tokens only (tokens.css).
@@ -37,6 +37,17 @@
 
 /* A screen with no hover (touch): what a pointer would reveal by hovering
    is always shown, so nothing depends on hover. */
+/* The sidebar over the page in a narrow window (application.css): below the header, and scrolling. */
+@media (max-width: 960px) {
+  .app-sidebar {
+    align-self: start;
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
+    padding-left: max(var(--space-4), env(safe-area-inset-left));
+    border-right: 1px solid var(--line-strong);
+  }
+}
+
 @media (hover: none) {
   .grid-open, .grid-grip, .tree__add.icon-button, .card__menu { opacity: 1; }
 }
@@ -108,7 +119,7 @@
 }
 .calendar-strip__day--today { color: var(--brand); text-decoration: underline; }
 
-@media (max-width: 960px) {
+@media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
   .phone-only { display: block; }
   .desktop-only { display: none !important; }
   .phone-note { margin: var(--space-4) 0 0; }
@@ -163,15 +174,6 @@
   .board-steps { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
   .board-steps[hidden] { display: none; }
   .board-steps__label { grid-column: 1 / -1; order: -1; margin: 0; font: var(--type-heading); overflow-wrap: anywhere; }
-
-  /* The sidebar covers the page beside it, below the header, and scrolls. */
-  .app-sidebar {
-    align-self: start;
-    max-height: calc(100dvh - 60px);
-    overflow-y: auto;
-    padding-left: max(var(--space-4), env(safe-area-inset-left));
-    border-right: 1px solid var(--line-strong);
-  }
 
   .app-main, .public-main {
     padding-right: max(var(--space-4), env(safe-area-inset-right));

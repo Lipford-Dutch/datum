@@ -62,6 +62,8 @@ Skeptical review round 1 (2026-12-05, main at `f151d0b`): fixed all nine bugs
 (#60–#68) and thirteen weaknesses; branch protection, CI triggers and macOS
 `continue-on-error` remain open for the maintainers.
 Total review (2026-12-10, main at `132f25e`): #72 fixed all fifteen findings.
+Usability, Safari and accessibility (2026-12-10, #73): reading and editing a
+page, per-field row autosave, the workspace's clock (`Clock`), upload limits.
 The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
@@ -93,10 +95,12 @@ mkdocs build --strict          # the docs site from docs/ (pip install -r docs/r
 `DATUM_DATA=<dir>` puts every SQLite database and stored file in `<dir>`;
 unset, development and test use `storage/`. `DATUM_TIME_ZONE=<zone>` (such as
 `America/New_York`) is the time zone a new workspace starts with, for
-`TODAY()`, `NOW()` and the daily recalculation; unset, UTC. Owners change it
+`TODAY()`, `NOW()`, the daily recalculation and every time shown or typed (`Clock`); unset, UTC. Owners change it
 in the app from then on (`Workspace#time_zone`, read by `Datum.time_zone`).
 `DATUM_API_RATE_LIMIT=<n>` is the requests a minute one API token may make;
-unset, 600 (`Datum.api_rate_limit`). `DATUM_TRUSTED_PROXIES` and `DATUM_URL`
+unset, 600 (`Datum.api_rate_limit`). `DATUM_MAX_UPLOAD_MB=<n>`
+is the largest file it takes; unset, 25 (`Datum.max_upload_mb`).
+`DATUM_TRUSTED_PROXIES` and `DATUM_URL`
 say how it is served behind a proxy or over HTTPS (M15, `docs/INSTALL.md`).
 
 ## Pointers

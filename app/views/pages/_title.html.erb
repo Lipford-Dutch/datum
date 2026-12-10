@@ -1,6 +1,6 @@
 <% if editable %>
   <%# The title saves on its own, sending only itself. %>
-  <%= form_with model: page, url: page_path(page), class: "page-form",
+  <%= form_with model: page, url: page_path(page), class: "page-form page-head__title",
         data: { controller: "autosave", autosave_status_value: "save-status",
                 action: "submit->autosave#submit input->autosave#change" } do |form| %>
     <h1 class="page-title">
@@ -10,5 +10,5 @@
   <% end %>
   <p class="save-status" id="save-status" role="status"></p>
 <% else %>
-  <h1 class="page-title"><span data-page-name="<%= page.id %>"><%= page.name %></span></h1>
+  <h1 class="page-title page-head__title"><span data-page-name="<%= page.id %>"><%= page.name %></span></h1>
 <% end %>

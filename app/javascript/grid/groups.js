@@ -11,6 +11,7 @@ export default {
     el.dataset.row = ""
     el.dataset.filled = "true"
     el.setAttribute("aria-expanded", String(open))
+    el.setAttribute("aria-level", "1")
     const cell = document.createElement("div")
     cell.className = "grid-cell grid-cell--group"
     cell.setAttribute("role", "gridcell")

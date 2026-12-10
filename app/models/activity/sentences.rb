@@ -157,7 +157,7 @@ class Activity::Sentences
 
     def date(field, value)
       if field.options["include_time"] == true
-        "#{I18n.l(Time.iso8601(value).utc, format: :long)} UTC"
+        I18n.l(Clock.local(value), format: :long)
       else
         I18n.l(Date.iso8601(value), format: :long)
       end

@@ -66,7 +66,7 @@
 .grid-toolbar p { margin: 0; }
 .grid-toolbar__button--on { border-color: var(--brand); background: var(--selection); color: var(--brand); }
 .grid-toolbar__button--on:hover { border-color: var(--brand); background: var(--selection); }
-@media (min-width: 961px) {
+@media (min-width: 961px), (min-width: 601px) and (not (pointer: coarse)) {
   .grid-toolbar .button {
     min-height: 30px;
     padding: 2px 10px;
@@ -89,6 +89,32 @@
   font: var(--type-body);
   overscroll-behavior: contain;
 }
+
+/* A table's own screen (tables/show): the grid takes what the window leaves,
+   so its last line, "Add a row", is always on screen. An embedded grid
+   keeps the height above. */
+.table-screen { display: flex; flex-direction: column; min-width: 0; }
+@media (min-height: 560px) {
+  .table-screen--grid { height: calc(100dvh - 53px - 2 * var(--space-6)); }
+  .table-screen--grid > .grid { flex: 1; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 320px; }
+  .table-screen--grid .grid-frame { min-height: 0; }
+  .table-screen--grid .grid-main { min-height: 0; }
+  .table-screen--grid .grid-viewport { height: auto; min-height: 0; }
+  .table-screen--grid .row-panel { height: auto; min-height: 0; }
+}
+.grid-main { position: relative; display: flex; flex: 1; min-width: 0; }
+.grid-empty {
+  position: absolute;
+  inset: 33px 0 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+.grid-empty p { margin: 0; }
+.grid-empty .button { pointer-events: auto; }
 
 .grid-head { position: sticky; top: 0; z-index: 3; width: max-content; min-width: 100%; }
 .grid-body { position: relative; }
@@ -119,6 +145,15 @@
 .grid-cell--frozen { position: sticky; z-index: 1; }
 .grid-cell--frozen-last { border-right-color: var(--line-strong); }
 .grid-cell--selected { background: var(--selection); }
+/* The selected range has one brand outline: each edge cell draws its part. */
+.grid-cell--selected {
+  --edge-top: 0px; --edge-bottom: 0px; --edge-left: 0px; --edge-right: 0px;
+  box-shadow: inset var(--edge-left) var(--edge-top) 0 var(--brand), inset var(--edge-right) var(--edge-bottom) 0 var(--brand);
+}
+.grid-cell--edge-top { --edge-top: 2px; }
+.grid-cell--edge-bottom { --edge-bottom: -2px; }
+.grid-cell--edge-left { --edge-left: 2px; }
+.grid-cell--edge-right { --edge-right: -2px; }
 .grid-row:not(.grid-row--group):hover .grid-cell:not(.grid-cell--selected):not(.grid-cell--active) { background: var(--surface-200); }
 .grid-cell--active {
   outline: 2px solid var(--brand);
@@ -153,14 +188,14 @@
 
 /* The header */
 .grid-head__cell {
-  position: relative;
+  position: relative; /* for its edge; a frozen one is sticky, below */
   background: var(--surface-200);
   color: var(--ink-muted);
   font: var(--type-label);
   cursor: pointer;
   user-select: none;
 }
-.grid-head__cell.grid-cell--frozen { z-index: 4; }
+.grid-head__cell.grid-cell--frozen { position: sticky; z-index: 4; }
 .grid-head__cell:focus-visible,
 .grid-head__cell--active { outline: 2px solid var(--brand); outline-offset: -2px; }
 .grid-head__icon { width: 14px; height: 14px; }
@@ -248,6 +283,9 @@
 .grid-row:hover .grid-open, .grid-row:hover .grid-grip,
 .grid-cell--active .grid-open, .grid-cell--active .grid-grip { opacity: 1; }
 .grid-open:hover { color: var(--brand); }
+.grid-link { margin-left: auto; opacity: 1; }
+.grid-cell--end .grid-link { margin-left: 0; }
+.grid-row:hover .grid-link, .grid-cell--active .grid-link { color: var(--brand); }
 
 /* Editors, problems and drop markers, over the cells */
 .grid-editor {
@@ -370,7 +408,6 @@
 .table-fields > summary { cursor: pointer; }
 
 @media (max-width: 960px) {
-  .grid-viewport { height: 60vh; }
   .row-panel {
     position: fixed;
     inset: var(--space-2);

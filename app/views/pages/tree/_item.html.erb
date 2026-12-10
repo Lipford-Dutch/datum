@@ -7,9 +7,11 @@
       <%= icon(page.table? ? "list-checks" : "text-align-start", class_name: "icon tree__icon") %>
       <span class="tree__name" data-page-name="<%= page.id %>"><%= page.name %></span>
     <% end %>
+    <%# For a pointer only, like the arrow: a tree holds its items and nothing else to reach. By keyboard,
+        the page's own "Add" menu does the same. %>
     <% if editable && page.page? %>
-      <%= button_to pages_path, params: { parent_id: page.id }, class: "icon-button tree__add", form_class: "tree__add-form",
-            tabindex: -1, title: "Add a page inside", aria: { label: "Add a page inside #{page.name}" } do %>
+      <%= button_to pages_path, params: { parent_id: page.id }, class: "icon-button tree__add", tabindex: -1,
+            form: { class: "tree__add-form", aria: { hidden: true } }, title: "Add a page inside", aria: { label: "Add a page inside #{page.name}" } do %>
         <%= icon "plus" %>
       <% end %>
     <% end %>

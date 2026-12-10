@@ -18,11 +18,11 @@ class Views::Calendar
   end
 
   # Rows dated from from up to (not including) to, earliest first. With
-  # neither given, this month (in UTC). limit: fewer than PAGE (M14: a day's
+  # neither given, this month on the workspace's clock. limit: fewer than PAGE (M14: a day's
   # list reads 50 at a time); anything else is PAGE.
   def rows(from:, to:, offset: 0, limit: nil)
     need_field!
-    from, to = Date.current.beginning_of_month.iso8601, Date.current.next_month.beginning_of_month.iso8601 if from.blank? && to.blank?
+    from, to = Clock.today.beginning_of_month.iso8601, Clock.today.next_month.beginning_of_month.iso8601 if from.blank? && to.blank?
     within = { "field" => field.key, "end_field" => view.end_field&.key, "from" => from, "to" => to }
     query(filters: view.filters, within: within, offset: offset, limit: page_size(limit))
   end

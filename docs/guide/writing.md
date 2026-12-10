@@ -6,8 +6,9 @@ under **Notes**, below its fields, and a row's is on the row's own page.
 
 ## The editor
 
-Click in the body and type. Editors and owners see the editor; viewers see
-the text only. The body saves by itself as you type, and the status line
+A page with something in it opens to read. Press **Edit** above the text to
+change it, and **Done** when you are finished; an empty page opens ready to
+write in. Viewers only read. The body saves by itself as you type, and the status line
 says how it went.
 
 The toolbar above the text has:
@@ -17,7 +18,11 @@ The toolbar above the text has:
 - **links**: select some text and add a link;
 - quotes and code;
 - **images and files**: use the toolbar's file button, drag a file in, or
-  paste an image.
+  paste an image. A file may be up to 25 MB, unless your install sets
+  another limit.
+
+Type `@` and part of a name to **mention** a member who can see the page;
+they get a notification.
 
 A page's body can be up to 2 MB of text. Past that, datum says "The page is
 too long to save: over 2 MB. Split it into more pages."
@@ -27,9 +32,6 @@ too long to save: over 2 MB. Split it into more pages."
       **checkbox** field in a table instead.
     - No blocks you can drag around, columns or toggles: the body is one
       flowing text.
-    - **Mentions in a page body.** The comment box lists members when you
-      type `@`; the page editor does not yet. To get someone's attention,
-      [mention them in a comment](comments.md#mentioning-someone).
 
 ## If someone else edits at the same time
 
@@ -69,9 +71,7 @@ the table as it is now:
 - A **board** or **calendar** view shows a button, **Open** and its name,
   that takes you to it.
 
-Once a page holds a view, it opens showing the views live, not in the
-editor. Press **Edit the body** to change the text (each view is then a
-card), and **Done editing** when you are finished.
+While you edit the page each view is a card; press **Done** to see it live.
 
 Each reader sees the view as their own access allows. Someone who may not
 see the table sees "A table you cannot see" in its place. If the view or its

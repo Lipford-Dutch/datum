@@ -76,7 +76,7 @@
 .layout--panel-open .board-columns { flex: 1; }
 
 /* A phone: one column across, swiped one at a time */
-@media (max-width: 960px) {
+@media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
   .board-columns { scroll-snap-type: x mandatory; }
   .board-column { width: calc(100vw - 4 * var(--space-4)); }
   .card__menu { opacity: 1; }

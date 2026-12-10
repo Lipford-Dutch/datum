@@ -12,6 +12,7 @@ require_relative "../lib/datum/data_path"
 require_relative "../lib/datum/public_form_limit"
 require_relative "../lib/datum/time_zone"
 require_relative "../lib/datum/api_limits"
+require_relative "../lib/datum/uploads"
 require_relative "../lib/datum/api_errors"
 require_relative "../lib/datum/deployment"
 require_relative "../lib/datum/remote_ip"
@@ -41,6 +42,8 @@ module Datum
     # M8: a public form's body over its limit is refused before Rack::MethodOverride
     # or Rails reads or parses it into a temporary file.
     config.middleware.insert_before Rack::MethodOverride, Datum::PublicFormLimit
+    # A file over the workspace's limit (DATUM_MAX_UPLOAD_MB) is refused as it is read.
+    config.middleware.insert_before Rack::MethodOverride, Datum::UploadLimit
     # M11: Rails' own refusals under /api and /mcp, in their JSON shapes.
     config.middleware.use Datum::ApiErrors
     # M15: the visitor's address believes X-Forwarded-For only from trusted

@@ -27,7 +27,7 @@
   <ul class="list">
     <% @exports.each do |export| %>
       <li class="list__item">
-        <span class="list__main"><%= export.backup? ? "Backup" : "Export" %>, <%= export.created_at.utc.strftime("%Y-%m-%d %H:%M") %> UTC</span>
+        <span class="list__main"><%= export.backup? ? "Backup" : "Export" %>, <%= time_stamp(export.created_at) %></span>
         <span class="muted">
           <%= { "queued" => "Waiting to start", "running" => "Being made", "done" => (export.used_at ? "Downloaded" : export.usable? ? "Ready to download" : "Expired"), "failed" => export.message }.fetch(export.state) %>
         </span>

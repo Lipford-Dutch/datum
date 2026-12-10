@@ -42,6 +42,9 @@ in place, open a field's header menu and choose **Freeze up to here**
   out. A cell that cannot be worked out shows **Error**; click it again to
   see why.
 
+A web address, an email or a phone number has a small icon beside it that
+opens it, emails it or calls it.
+
 A value is saved the moment you leave the cell. If datum refuses it (text
 in a number field, say), the cell goes back and the reason shows beside it.
 
@@ -76,7 +79,7 @@ between datum and Excel, Google Sheets or Numbers.
   and the rest are saved.
 
 !!! note "Not yet"
-    - There is **no undo** in the grid. A change saves at once. To put a
+    - There is **no undo** of a value changed in the grid. A change saves at once. To put a
       value back, look it up in the row's [change log](comments.md#the-change-log)
       and type it again; a deleted row can be restored from the
       [trash](trash.md).
@@ -92,7 +95,7 @@ between datum and Excel, Google Sheets or Numbers.
 - **Drag a row** by the handle before its title to move it. This works only
   when the view has no sort: a sorted view keeps its sort's order.
 - **Delete row**, in the row's menu, moves the row to the
-  [trash](trash.md).
+  [trash](trash.md); **Undo**, in the message that follows, brings it back.
 
 Open a row's menu with a right-click, ++shift+f10++, or the context-menu key.
 It also has **Open row** (the panel beside the grid) and **Open as a page**.
@@ -107,6 +110,7 @@ Click a field's header (or right-click it) for its menu:
 | Item | Does |
 |---|---|
 | **Rename…** | Renames the field |
+| **Edit field…** | Its name and options: a select's choices, a currency's symbol, decimal places |
 | **Edit formula…** | For a formula field: the [formula editor](formulas.md#the-formula-editor) |
 | **Change type…** | See [Changing a field's type](tables-and-fields.md#changing-a-fields-type) |
 | **Hide** | Hides the field in this view |

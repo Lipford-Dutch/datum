@@ -46,7 +46,7 @@ class ActivitySentencesTest < ActiveSupport::TestCase
       [ :percent, "12.5" ] => "Eddie Editor set Margin to 12.5%",
       [ :check, false ] => "Eddie Editor unticked Paid",
       [ :date, "2026-11-29" ] => "Eddie Editor set Start to November 29, 2026",
-      [ :time, "2026-11-29 14:02" ] => "Eddie Editor set Visit to November 29, 2026 14:02 UTC",
+      [ :time, "2026-11-29 14:02" ] => "Eddie Editor set Visit to November 29, 2026 14:02",
       [ :tags, "Roofing, Urgent" ] => "Eddie Editor set Tags to Roofing, Urgent",
       [ :person, members(:viewer).id ] => "Eddie Editor set Lead to Vera Viewer",
       [ :url, "example.com" ] => "Eddie Editor set Site to https://example.com",

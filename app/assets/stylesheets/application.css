@@ -140,12 +140,13 @@ a { color: var(--brand); }
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
 }
+.flash:has(form) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .flash--alert {
   border-color: var(--danger);
   color: var(--danger);
 }
 
-/* Narrow screens: one column, the sidebar slides in behind a button. */
+/* Narrow windows, whatever points at them: one column, the sidebar slides in behind a button. */
 @media (max-width: 960px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
@@ -191,6 +192,36 @@ a { color: var(--brand); }
 }
 
 .label { font: var(--type-label); }
+
+/* A message about what was just done (toast.js), in the top layer. */
+.toasts {
+  position: fixed;
+  inset: auto 0 max(var(--space-6), env(safe-area-inset-bottom)) 0;
+  width: fit-content;
+  max-width: calc(100vw - 2 * var(--space-4));
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-dialog);
+  font: var(--type-body);
+}
+.toast__text { margin: 0; overflow-wrap: anywhere; }
+.toast__action { color: var(--brand); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .toast { animation: toast-in var(--dur-fast) var(--ease-out); }
+}
+@keyframes toast-in { from { opacity: 0; transform: translateY(var(--space-2)); } }
 
 /* Header navigation: notifications bell and account menu. */
 .app-nav {
@@ -473,7 +504,7 @@ select.input { width: auto; }
 .link-box__row .input { flex: 1; min-width: 0; font: var(--type-formula); }
 
 /* Phone: 16px inputs (iOS zooms on smaller) and 44px tap targets. */
-@media (max-width: 960px) {
+@media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
   .input, .button { min-height: 44px; font-size: 16px; }
   .app-nav { gap: 0; }
   .app-nav__link { padding: var(--space-2) var(--space-1); }

@@ -62,6 +62,11 @@ export default {
       const chosen = inRows && c >= range.left && c <= range.right
       cell.classList.toggle("grid-cell--active", active)
       cell.classList.toggle("grid-cell--selected", chosen)
+      // The outside edges of the selection, drawn as one outline.
+      cell.classList.toggle("grid-cell--edge-top", chosen && line === range.top)
+      cell.classList.toggle("grid-cell--edge-bottom", chosen && line === range.bottom)
+      cell.classList.toggle("grid-cell--edge-left", chosen && c === range.left)
+      cell.classList.toggle("grid-cell--edge-right", chosen && c === range.right)
       cell.setAttribute("aria-selected", String(active || chosen))
       cell.tabIndex = active ? 0 : -1
       // The active cell takes typed text itself (an input method, text

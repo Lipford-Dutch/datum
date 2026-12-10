@@ -39,5 +39,5 @@ export function takeCarried(form, row) {
     if (field.type === "checkbox") field.checked = value
     else field.value = value
   })
-  return { files: carried.files }
+  return { files: carried.files, ids: carried.changed.map(([ id ]) => id) }
 }

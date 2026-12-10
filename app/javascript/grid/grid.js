@@ -104,6 +104,10 @@ export class Grid {
     vp.addEventListener("pointerdown", event => this.pointerDown(event))
     vp.addEventListener("dblclick", event => this.doubleClick(event))
     vp.addEventListener("contextmenu", event => this.contextMenu(event))
+    // WebKit copies and pastes only where something is selected or editable,
+    // unless these say the page has it in hand (Safari, a desktop shell).
+    ;[ "beforecopy", "beforepaste" ].forEach(type => vp.addEventListener(type, event => { if (!this.editor) event.preventDefault() }))
+    vp.addEventListener("click", event => this.followLink(event))
     vp.addEventListener("copy", event => this.copy(event))
     vp.addEventListener("paste", event => this.paste(event))
     vp.addEventListener("focusin", event => this.focusIn(event))
@@ -116,6 +120,7 @@ export class Grid {
     this.columns = columnsFor(this.fields, this.view)
     this.window = columnWindow(this.columns, this.viewport.scrollLeft, this.viewport.clientWidth)
     this.sortable = this.editable && this.view.sorts.length === 0 && !this.view.group_by
+    this.viewport.setAttribute("role", this.view.group_by ? "treegrid" : "grid")
     this.keepEditorOnItsField()
     this.clampActive()
     this.toolbar.render()
@@ -154,6 +159,35 @@ export class Grid {
     this.body.style.height = `${this.display.count * ROW_HEIGHT}px`
     this.clampActive()
     this.updateCount()
+    this.showEmpty()
+  }
+
+  // A view with no rows says so where they would be, and what to do about it.
+  showEmpty() {
+    const empty = this.display.count === 0 && Boolean(this.source.fields) && !this.source.failing
+    if (!empty) {
+      this.empty?.remove()
+      this.empty = null
+      return
+    }
+    const filtered = this.view.filters.length > 0
+    const text = filtered ? "No rows match this view's filters." : "No rows yet."
+    if (!this.empty) {
+      this.empty = document.createElement("div")
+      this.empty.className = "grid-empty"
+    }
+    const said = document.createElement("p")
+    said.textContent = text
+    this.empty.replaceChildren(said)
+    if (!filtered && this.editable) {
+      const add = document.createElement("button")
+      add.type = "button"
+      add.className = "button button--primary"
+      add.textContent = "Add the first row"
+      add.addEventListener("click", () => this.addRow())
+      this.empty.append(add)
+    }
+    if (!this.empty.isConnected) this.viewport.after(this.empty)
   }
 
   // The row on a line, or null (a heading, or still loading).

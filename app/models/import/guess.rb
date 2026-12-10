@@ -84,7 +84,8 @@ class Import::Guess
     end
   end
 
-  # value as a stored date (YYYY-MM-DD, or ISO 8601 in UTC with a time) when
+  # value as a stored date (YYYY-MM-DD, with a time as the file has it, which
+  # is the workspace's) when
   # it reads as one in order ("ymd", "mdy" or "dmy"); otherwise nil.
   def self.date(value, order)
     parts = value.strip.match(order == "ymd" ? ISO_DATE : DAY_MONTH) or return
@@ -100,7 +101,7 @@ class Import::Guess
     return date unless order == "ymd" && parts[4]
 
     hour, minute, second = parts[4].to_i, parts[5].to_i, parts[6].to_i
-    "#{date}T#{format("%02d:%02d:%02d", hour, minute, second)}Z" if hour < 24 && minute < 60 && second < 60
+    "#{date}T#{format("%02d:%02d:%02d", hour, minute, second)}" if hour < 24 && minute < 60 && second < 60
   end
 
   private

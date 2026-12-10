@@ -25,7 +25,7 @@ Rails.application.routes.draw do
     scope module: :accounts do
       resources :agents, only: %i[ index create update ] do
         scope module: :agents do
-          resource :deactivation, only: :create
+          resource :deactivation, only: %i[ create destroy ]
           resources :tokens, only: %i[ create destroy ]
         end
       end

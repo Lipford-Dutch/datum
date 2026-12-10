@@ -4,7 +4,7 @@ import { applySettings } from "grid/view_settings"
 import { get, send } from "grid/api"
 import { closePopup, element } from "grid/menu"
 import { phone } from "phone"
-import { carryRowForm } from "carry"
+import { leaveRow, settleRow } from "row_forms"
 
 // The settings that add or take out one item of a list (View::LIST_CHANGES),
 // applied here as the server applies them, so the change shows at once.
@@ -143,11 +143,11 @@ export class LayoutHost {
   }
 
   // On a phone a row opens as its page: one open beside the layout goes
-  // there, with what was typed in it and not saved (carry.js).
-  phoneChanged() {
+  // there, its changes saved (row_forms.js).
+  async phoneChanged() {
     this.toolbar.render()
     if (!this.media.matches || this.el.panel.hidden) return
-    const row = carryRowForm(this.el.panelFrame) || this.returnRow
+    const row = await settleRow(this.el.panelFrame) || this.returnRow
     window.Turbo.visit(`/pages/${row}`)
   }
 
@@ -155,20 +155,24 @@ export class LayoutHost {
 
   // On a phone the row's page opens full screen instead (M14), so the back
   // gesture comes back to the layout.
-  openRow(row) {
+  async openRow(row) {
     if (this.media.matches) return window.Turbo.visit(`/pages/${row.id}`)
+    const opener = document.activeElement
+    if (!this.el.panel.hidden && !(await leaveRow(this.el.panelFrame))) return
     const { panel, panelFrame, panelLink, panelTitle } = this.el
     panelTitle.textContent = row.title || "Untitled"
     panelLink.href = `/pages/${row.id}`
     panelFrame.src = `/pages/${row.id}`
     panel.hidden = false
-    this.returnFocus = document.activeElement
+    this.returnFocus = opener
     this.returnRow = row.id
     this.element.classList.add("layout--panel-open")
     this.el.panelClose.focus()
   }
 
-  closeRow() {
+  // Closes the panel once its row's changes are saved.
+  async closeRow() {
+    if (this.el.panel.hidden || !(await leaveRow(this.el.panelFrame))) return
     const { panel, panelFrame } = this.el
     if (panel.hidden) return
     panel.hidden = true

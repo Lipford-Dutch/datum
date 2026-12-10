@@ -71,8 +71,7 @@
         </div>
       <% end %>
       <%= label_tag "#{id}_new", "Add files", class: "label" %>
-      <%# Uploaded first (direct upload: the form then sends the files' ids), so a value refused elsewhere never loses them. %>
-      <%= file_field_tag "#{name}[]", multiple: true, id: "#{id}_new", class: "input", direct_upload: !in_form, **extra %>
+      <%= file_field_tag "#{name}[]", multiple: true, id: "#{id}_new", class: "input", **extra %>
     </div>
   </div>
 <% when "checkbox" %>
@@ -119,7 +118,7 @@
       <% when "date" %>
         <% if type.options["include_time"] %>
           <%= datetime_local_field_tag name, value, id: id, step: 1, class: "input input--short", **extra %>
-          <p class="hint">In UTC.</p>
+          <p class="hint"><%= Clock.zone.tzinfo.name %> time</p>
         <% else %>
           <%= date_field_tag name, value, id: id, class: "input input--short", **extra %>
         <% end %>
@@ -129,10 +128,13 @@
         <%= select_tag name, options_for_select(person_choices(field, row), value.to_s.presence&.to_i), include_blank: "Nobody", id: id, class: "input", **extra %>
       <% when "url" %>
         <%= url_field_tag name, value, id: id, class: "input", inputmode: "url", autocomplete: filled, **extra %>
+        <%= render "rows/address", field: field, value: value unless in_form %>
       <% when "email" %>
         <%= email_field_tag name, value, id: id, class: "input", inputmode: "email", autocomplete: filled, **extra %>
+        <%= render "rows/address", field: field, value: value unless in_form %>
       <% when "phone" %>
         <%= telephone_field_tag name, value, id: id, class: "input input--short", inputmode: "tel", autocomplete: filled, **extra %>
+        <%= render "rows/address", field: field, value: value unless in_form %>
       <% else %>
         <%= text_field_tag name, value, id: id, class: "input", autocomplete: "off", **extra %>
       <% end %>

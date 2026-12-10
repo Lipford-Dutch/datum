@@ -295,8 +295,8 @@ Rules that hold the design together:
   significant digits rather than refused (`0.30000000000000004` stores 0.3).
   Percent stores the number shown (50 means 50%).
 - **Dates** are `YYYY-MM-DD`; with "include a time", ISO 8601 in UTC to the
-  second, and a time with no offset is read as UTC (members have no time zone
-  yet). Parsing is strict: the date must exist and the time be 00:00 to
+  second, and a time with no offset is one on the workspace's clock
+  (`Clock`, #49). Parsing is strict: the date must exist and the time be 00:00 to
   23:59:59 before anything is built, so nothing rolls forward (`2026-02-30`
   and `24:00` are refused), and the stored UTC year must be 1 to 9999. A
   date-only field takes the date as written and ignores any time and offset.
@@ -538,8 +538,9 @@ Rules that hold the design together:
   changed, or deleted. Who made a change is named in one place,
   `Activity::Sentences.actor_name`: a member by name, a public form as
   "Public form: <name>" (M8), and a change with none as "Someone"; a rule (M12)
-  as "Rule: <name>". Times in the panel are absolute (`2026-11-29 14:02`,
-  UTC; `DESIGN.md` §2).
+  as "Rule: <name>". Times in the panel are absolute (`2026-11-29 14:02`, on
+  the workspace's clock, like every time a member reads: `Clock`, #49;
+  `DESIGN.md` §2).
 - **Live.** After a comment, a change to a row or a change to a table's
   fields commits, `Activity::Signal` sends a small `reload_frame` signal
   naming the panel's list, no content: on the page's own stream when the page
@@ -1197,9 +1198,10 @@ Rules that hold the design together:
   (`2026-11-01T00:00:00-05:00`), which a date-only field reads as the date
   and a field with a time as an instant. `GET …/calendar.json` (`from`, `to`,
   500 rows a page; `undated=1` for rows with no date, 50 a page; no range
-  means this month in UTC). An end date before the date shows the row on its
+  means this month at the workspace). An end date before the date shows the row on its
   date only.
-- **Time zones.** A member's time zone is the browser's. A date-only value is
+- **Time zones.** A member's time zone was the browser's; since #49 (v0.1.1)
+  it is the workspace's, everywhere (`Clock`, `app/javascript/clock.js`). A date-only value is
   a day and never shifts; a value with a time shows on the day and at the
   time it is where the member is. Dragging keeps the time of day there (a
   row dropped from the "No date" list onto a field with a time gets 9:00).
@@ -1416,13 +1418,16 @@ Rules that hold the design together:
 
 ### The phone and the installable app (settled in M14)
 
-- **One breakpoint, by width alone: 960px.** Below it is the phone layout
+- **One breakpoint: 960px on a touch screen, 600px for a mouse** (by width
+  alone until #73: a desktop window beside another lost the grid). Below it is
+  the phone layout
   (`PHONE` in `app/javascript/phone.js`; the stylesheets' `@media
   (max-width: 960px)` rules, which replaced M0 to M10's 720px and M7's
   600px). It is that wide so a large phone in landscape (896 or 932px) gets
   the phone layout too, and a tablet in landscape (1024px and wider) gets
   the desktop one; a tablet in portrait, or a desktop window narrower than
-  960px, gets the phone's. No user agent is read. `phone.css` holds the
+  600px, gets the phone's. Between 600 and 960px a mouse keeps the grid, the
+  sidebar behind its button and a row over the grid. No user agent is read. `phone.css` holds the
   phone rules: 16px inputs, 44px tap targets, the sheets, the safe areas and
   reduced motion; `@media (hover: none)` shows what a pointer would reveal
   by hovering (the grid's open control and grip, a card's menu, the tree's

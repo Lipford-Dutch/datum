@@ -1,6 +1,7 @@
 import { cellFor } from "grid/cells"
 import { columnWindow } from "grid/columns"
 import { ROW_HEIGHT, BUFFER } from "grid/constants"
+import { addressOf, VERB } from "web_address"
 
 // Drawing, mixed into Grid: only the lines on screen (and BUFFER either
 // side) are in the page. A line keeps its element and a row its cells while
@@ -78,6 +79,8 @@ export default {
     el.style.transform = `translateY(${line * ROW_HEIGHT}px)`
     el.style.width = `${this.columns.width}px`
     el.removeAttribute("aria-expanded")
+    if (this.view.group_by) el.setAttribute("aria-level", "2")
+    else el.removeAttribute("aria-level")
     const item = this.display.item(line)
     if (item.group) {
       el.dataset.layout = ""
@@ -145,6 +148,8 @@ export default {
       cell.append(...this.rowControls(row), value, this.openButton(row))
     } else {
       cell.append(value)
+      const address = addressOf(field.type, row.values[field.key])
+      if (address) cell.append(this.linkButton(field, row.values[field.key], address))
     }
     const refused = this.refused.get(`${row.id}:${field.key}`)
     if (refused) {
@@ -152,6 +157,31 @@ export default {
       cell.title = refused
     }
     return cell
+  },
+
+  // Opens what the value is: a page, an email, a call. Beside the value, so
+  // a click on the value itself still only chooses the cell.
+  linkButton(field, value, address) {
+    const link = document.createElement("a")
+    link.className = "grid-open grid-link"
+    link.href = address
+    if (field.type === "url") Object.assign(link, { target: "_blank", rel: "noopener noreferrer" })
+    link.tabIndex = -1
+    link.contentEditable = "false" // the active cell is editable, and a link in editable text does not open
+    link.dataset.link = ""
+    link.setAttribute("aria-label", `${VERB[field.type]} ${value}`)
+    link.title = `${VERB[field.type]} ${value}`
+    link.append(this.icon(field.type === "url" ? "globe" : field.type === "email" ? "mail" : "phone"))
+    return link
+  },
+
+  // Opened here rather than left to the browser, which differs inside an editable cell.
+  followLink(event) {
+    const link = event.target.closest?.("[data-link]")
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return
+    event.preventDefault()
+    if (link.target === "_blank") window.open(link.href, "_blank", "noopener,noreferrer")
+    else window.location.href = link.href
   },
 
   openButton(row) {

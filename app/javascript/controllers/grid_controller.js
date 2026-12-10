@@ -2,13 +2,13 @@ import { Controller } from "@hotwired/stimulus"
 import { Grid } from "grid/grid"
 import { RowList } from "grid/list"
 import { phone } from "phone"
-import { carryRowForm } from "carry"
+import { settleRow } from "row_forms"
 
 // The grid of a table's view. The page gives it the view, the
 // members a person field can name, whether this member may edit, and the
 // field types' names and icons; the fields and rows it reads as JSON. The work is in
-// app/javascript/grid (Grid and the modules it mixes in). On a phone, by the
-// screen's width alone, the same rows are a list of cards instead (RowList,
+// app/javascript/grid (Grid and the modules it mixes in). On a phone (phone.js),
+// the same rows are a list of cards instead (RowList,
 // M14); turning the phone or resizing the window switches between them.
 export default class extends Controller {
   static targets = [ "toolbar", "viewport", "list", "count", "status", "hint", "panel", "panelFrame", "panelLink", "panelTitle", "panelClose", "icon" ]
@@ -23,12 +23,12 @@ export default class extends Controller {
 
   // The width crossed the phone's: nothing typed is lost. An open cell edit
   // is saved first; refused, the grid stays (the cell says why). A row open
-  // beside the grid opens as its page, the list's way, with its unsaved text.
+  // beside the grid opens as its page, the list's way, its changes saved.
   async changeLayout() {
     if (this.media.matches === (this.grid instanceof RowList)) return
     if (this.grid?.settle && !(await this.grid.settle())) return
     if (this.media.matches === (this.grid instanceof RowList)) return
-    const panel = this.hasPanelTarget && !this.panelTarget.hidden ? carryRowForm(this.panelFrameTarget) : null
+    const panel = this.hasPanelTarget && !this.panelTarget.hidden ? await settleRow(this.panelFrameTarget) : null
     if (panel) return window.Turbo.visit(`/pages/${panel}`)
     this.start()
   }
@@ -47,7 +47,7 @@ export default class extends Controller {
   // What was drawn goes, with its listeners: each starts from a fresh element.
   stop() {
     if (!this.grid) return
-    this.grid.closeRow?.()
+    this.grid.hideRow?.()
     this.grid.destroy()
     this.grid = null
     for (const target of [ this.viewportTarget, ...(this.hasListTarget ? [ this.listTarget ] : []) ]) {
@@ -55,12 +55,13 @@ export default class extends Controller {
       ;[ "role", "aria-multiselectable", "aria-readonly", "aria-rowcount", "data-live" ].forEach(name => fresh.removeAttribute(name))
       target.replaceWith(fresh)
     }
+    this.element.querySelector(".grid-empty")?.remove()
     this.toolbarTarget.replaceChildren()
     this.statusTarget.replaceChildren()
   }
 
   startList() {
-    this.viewportTarget.hidden = true
+    this.viewportTarget.hidden = this.viewportTarget.parentElement.hidden = true
     this.grid = new RowList(this.element, {
       tableId: this.tableValue, view: this.viewValue, members: this.membersValue, editable: this.editableValue, memberId: this.memberValue,
       el: { toolbar: this.toolbarTarget, list: this.listTarget, count: this.countTarget, status: this.statusTarget }
@@ -68,7 +69,7 @@ export default class extends Controller {
   }
 
   startGrid() {
-    this.viewportTarget.hidden = false
+    this.viewportTarget.hidden = this.viewportTarget.parentElement.hidden = false
     if (this.hasListTarget) this.listTarget.hidden = true
     const icons = Object.fromEntries(this.iconTargets.map(template => [ template.dataset.icon, template ]))
     this.grid = new Grid(this.element, {

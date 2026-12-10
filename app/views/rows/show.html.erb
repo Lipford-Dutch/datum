@@ -2,20 +2,19 @@
 <% fields = @page.table.fields.to_a %>
 <% primary = fields.find(&:primary?) %>
 <%# The grid opens a row in its side panel, a frame of this page: there the
-    form saves inside the panel, and every link leaves for the whole page. %>
-<% in_panel = turbo_frame_request_id == "row_panel" %>
+    fields save inside the panel, and every link leaves for the whole page. %>
 <turbo-frame id="row_panel" target="_top">
-<% if in_panel && flash[:notice] %><p class="flash" role="status"><%= flash[:notice] %></p><% end %>
-
 <div class="page-head">
   <%= render "pages/breadcrumb", page: @page %>
   <%= render "pages/actions", page: @page if @editable %>
 </div>
 
 <% if @editable %>
-  <%# The form names the values it showed, so only what the member changes is written. %>
+  <%# Each field saves on its own (row_form_controller.js); the form names the values it showed (expected), so
+      only what the member changed is written. Sent whole, by a browser without scripts, it saves the same. %>
   <%= form_with url: page_values_path(@page), method: :patch, multipart: true, class: "row-form", id: "row_values",
-        data: { turbo_frame: ("row_panel" if in_panel), controller: "row-form", row_form_row_value: @page.id } do |form| %>
+        data: { turbo: false, controller: "row-form", row_form_row_value: @page.id,
+                action: "submit->row-form#submit input->row-form#input change->row-form#change focusout->row-form#left" } do |form| %>
     <p class="flash" role="status" data-row-form-target="note" hidden></p>
     <% field_problems = @field_problems || {} %>
     <% if @problems.present? || field_problems.any? %>
@@ -28,24 +27,28 @@
     <% end %>
     <%# Only values this member may write leave the server here (Computed::Shown). %>
     <%= hidden_field_tag :expected, params[:expected].presence || Computed::Shown.new(access).form_values(@page, fields).to_json, id: nil %>
-    <h1 class="page-title">
-      <%= text_field_tag "values[#{primary.key}]", value_input(primary, @page, @submitted), id: "value_#{primary.key}",
-            class: "page-title__input", placeholder: "Untitled", maxlength: Page::TITLE_MAXIMUM, autocomplete: "off",
-            aria: { label: primary.name, invalid: (true if field_problems[primary.key]), describedby: ("problem_#{primary.key}" if field_problems[primary.key]) }.compact %>
-    </h1>
-    <% if field_problems[primary.key] %><p class="form-card__problem" id="problem_<%= primary.key %>"><%= field_problems[primary.key] %></p><% end %>
+    <div data-row-form-target="field" data-key="<%= primary.key %>" data-type="text">
+      <h1 class="page-title">
+        <%= text_field_tag "values[#{primary.key}]", value_input(primary, @page, @submitted), id: "value_#{primary.key}",
+              class: "page-title__input", placeholder: "Untitled", maxlength: Page::TITLE_MAXIMUM, autocomplete: "off",
+              aria: { label: primary.name, invalid: (true if field_problems[primary.key]), describedby: ("problem_#{primary.key}" if field_problems[primary.key]) }.compact %>
+      </h1>
+      <% if field_problems[primary.key] %><p class="form-card__problem" id="problem_<%= primary.key %>"><%= field_problems[primary.key] %></p><% end %>
+    </div>
     <div class="row-values">
       <% fields.reject(&:primary?).each do |field| %>
         <% problem = field_problems[field.key] %>
-        <div class="row-form__field<%= " form-card__field--refused" if problem %>">
+        <%= tag.div class: class_names("row-form__field", "form-card__field--refused": problem),
+              data: { row_form_target: "field", key: field.key, type: field.type } do %>
           <%= render "rows/input", field: field, row: @page, value: value_input(field, @page, @submitted),
                 describedby: ("problem_#{field.key}" if problem), invalid: problem.present? %>
           <% if problem %><p class="form-card__problem" id="problem_<%= field.key %>"><%= problem %></p><% end %>
-        </div>
+        <% end %>
       <% end %>
     </div>
-    <div class="row-form__actions">
-      <%= form.submit "Save", class: "button button--primary" %>
+    <div class="row-form__status">
+      <p class="save-status" role="status" data-row-form-target="status"></p>
+      <noscript><%= form.submit "Save", class: "button button--primary" %></noscript>
     </div>
   <% end %>
 <% else %>
@@ -60,7 +63,6 @@
   </dl>
 <% end %>
 
-<h2 class="section__title section">Notes</h2>
-<%= render "pages/body", page: @page, editable: @editable, empty: "This row has no notes.", own_status: true %>
+<%= render "pages/body", page: @page, editable: @editable, empty: "This row has no notes.", heading: "Notes", own_status: true %>
 <%= render "activity/panel", page: @page %>
 </turbo-frame>

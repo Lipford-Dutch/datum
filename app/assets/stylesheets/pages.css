@@ -124,6 +124,14 @@
   gap: var(--space-2);
   margin-bottom: var(--space-4);
 }
+.page-head__title { flex: 1 1 260px; min-width: 0; }
+.page-head .page-title { margin: 0; }
+.page-head:has(.page-head__title) .breadcrumb { max-width: 40%; }
+.page-head:has(.page-head__title) .breadcrumb__list li::after {
+  content: "/";
+  margin-left: var(--space-1);
+  color: var(--ink-muted);
+}
 .breadcrumb__list {
   display: flex;
   flex-wrap: wrap;
@@ -169,6 +177,11 @@
   font: var(--type-label);
 }
 .page-body { max-width: 760px; overflow-wrap: anywhere; }
+.body-frame { display: block; }
+.body-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); max-width: 760px; margin-bottom: var(--space-2); }
+.body-head .section__title { margin: 0; }
+.body-head__tools { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.table-fields ~ .body-frame, .row-form ~ .body-frame, .row-values ~ .body-frame { margin-top: var(--space-6); }
 .conflict {
   display: grid;
   gap: var(--space-2);
@@ -191,7 +204,10 @@
   box-shadow: var(--shadow-dialog);
   color: var(--ink);
 }
-.dialog::backdrop { background: var(--ink); opacity: 0.3; }
+.dialog::backdrop { overflow: hidden; background: var(--ink); opacity: 0.3; overscroll-behavior: contain; }
+.dialog:modal { overscroll-behavior: contain; }
+.dialog__text { margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
+.dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin: 0; }
 .dialog__title { margin: 0 0 var(--space-4); font: var(--type-heading); overflow-wrap: anywhere; }
 .dialog__row { display: flex; gap: var(--space-2); margin-bottom: var(--space-4); }
 .dialog__row form { margin: 0; }
@@ -266,7 +282,7 @@ lexxy-editor {
   background: var(--surface-100);
 }
 
-@media (max-width: 960px) {
+@media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
   .page-title__input { font-size: max(16px, 1em); }
   .tree__row { min-height: 44px; }
   .tree__add.icon-button { min-width: 44px; min-height: 44px; opacity: 1; }

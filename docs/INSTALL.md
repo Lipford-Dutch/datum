@@ -78,7 +78,9 @@ DATUM_TIME_ZONE=America/New_York
 | `DATUM_PORT` | Where datum listens. `3000` by default, which anyone on your network can reach. `127.0.0.1:3000` takes visitors only from this computer: use it whenever a proxy or tunnel on this computer is in front, so nobody can get round it. |
 | `DATUM_URL` | The address your team opens. Set it when datum is behind HTTPS: `https://...` makes datum use HTTPS only (it sends a visitor who arrived over plain HTTP to the HTTPS address, marks its cookies secure, and tells browsers to keep to HTTPS), serve only that host name, and take live updates only from that address. Leave it out on a home network over plain HTTP. |
 | `DATUM_TRUSTED_PROXIES` | The address of the proxy or tunnel in front of datum, which datum then believes about each visitor's address. datum limits how often one address may try to sign in or send a public form, so behind a proxy it must know the visitor's real address, and must never believe anyone else who claims to say it. Leave it out when nothing is in front: datum then trusts nobody. Behind a proxy or tunnel on this computer it is `172.31.250.1` (below says why). It takes addresses and ranges, comma separated; `loopback` stands for this computer when datum runs without Docker. |
-| `DATUM_TIME_ZONE` | The time zone a new workspace starts with, for formulas that use today's date. After that an owner changes it in datum, under Members → Workspace. |
+| `DATUM_TIME_ZONE` | The time zone a new workspace starts with, for every date and time it shows. After that an owner changes it in datum, under Members → Workspace. |
+| `DATUM_MAX_UPLOAD_MB` | The largest file anyone may add, in megabytes: 25 by default. |
+| `DATUM_API_RATE_LIMIT` | Requests a minute one API token may make: 600 by default. |
 | `DATUM_SUBNET` | The address range of datum's own Docker network, `172.31.250.0/24`. Change it only if it clashes with your network, and then `DATUM_TRUSTED_PROXIES` is its `.1`. |
 
 ## Putting it behind HTTPS

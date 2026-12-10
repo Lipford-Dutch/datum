@@ -88,8 +88,13 @@ module SystemSignIn
   # M15, the macOS run), and the test waits until the page has that width
   # before going on. Back at the desktop size the override is cleared, so the
   # session is as every other test expects it.
-  def viewport(width, height)
+  #
+  # Anything but the desktop size is a phone or a tablet, so it is touched,
+  # not pointed at (the phone layout asks: phone.js); touch: false is a
+  # desktop window that size.
+  def viewport(width, height, touch: [ width, height ] != ApplicationSystemTestCase::DESKTOP)
     page.current_window.resize_to(width, height)
+    page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: touch)
     if [ width, height ] == ApplicationSystemTestCase::DESKTOP
       page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
     else
@@ -97,6 +102,17 @@ module SystemSignIn
       settled { page.evaluate_script("window.innerWidth") == width }
       assert_equal width, page.evaluate_script("window.innerWidth"), "the viewport did not take the width #{width}"
     end
+  end
+
+  # Answers the question asked in datum's own dialog (confirm.js) once the
+  # block has asked it, with the button that says action.
+  def answer_confirm(text = nil, with:)
+    yield
+    within("dialog.dialog--confirm[open]") do
+      assert_text text if text
+      click_on with
+    end
+    assert_no_selector "dialog.dialog--confirm"
   end
 
   # Waits, up to Capybara's wait, until the block is true (layout after a

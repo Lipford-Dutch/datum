@@ -1,5 +1,6 @@
 import { Editor } from "grid/editors/base"
 import { filesOf } from "grid/cells/attachment"
+import { tooLarge } from "uploads"
 
 // A small panel over the cell: the row's files in this field, each with a
 // Remove button, and a way to add more. Each change saves at once; Escape
@@ -74,6 +75,8 @@ export class AttachmentEditor extends Editor {
   }
 
   async save(keep, added) {
+    const problem = tooLarge(added)
+    if (problem) return this.status(problem)
     this.status("Saving…")
     const answer = await this.ctx.saveFiles(this.field, keep, added)
     if (this.done) return

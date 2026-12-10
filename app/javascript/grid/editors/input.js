@@ -1,5 +1,7 @@
 import { Editor, caretToEnd } from "grid/editors/base"
 import { cellFor } from "grid/cells"
+import { onTheClock } from "grid/cells/date"
+import { instant } from "clock"
 
 // One line of text, a web address, an email address, a phone number. The
 // input is always type="text" (email and URL inputs refuse to place the
@@ -66,7 +68,8 @@ export class NumberEditor extends TextEditor {
   }
 }
 
-// The browser's own date (or date and time) input. Times are UTC.
+// The browser's own date (or date and time) input. Times are
+// on the workspace's clock; one left as it was keeps its exact moment.
 export class DateEditor extends TextEditor {
   get withTime() {
     return this.field.options?.include_time === true
@@ -76,8 +79,9 @@ export class DateEditor extends TextEditor {
     super.build()
     this.input.type = this.withTime ? "datetime-local" : "date"
     if (this.withTime) this.input.step = "1"
-    const value = (this.value || "").replace(/Z$/, "")
-    this.input.value = this.withTime ? value.slice(0, 19) : value.slice(0, 10)
+    const value = onTheClock(this.value)
+    this.input.value = this.withTime && value.length === 10 ? `${value}T00:00:00` : value
+    this.built = this.input.value
   }
 
   focus() {
@@ -88,7 +92,9 @@ export class DateEditor extends TextEditor {
     const text = this.input.value
     if (text === "") return { raw: "", value: null }
     if (!this.withTime) return { raw: text, value: text }
-    const full = text.length === 16 ? `${text}:00` : text
-    return { raw: `${full}Z`, value: `${full}Z` }
+    if (text === this.built && this.value) return { raw: this.value, value: this.value }
+    const moment = instant(text.length === 16 ? `${text}:00` : text)
+    if (!moment) return { problem: `${this.field.name} must be a date and time.` }
+    return { raw: moment, value: moment }
   }
 }

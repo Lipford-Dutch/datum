@@ -6,11 +6,11 @@ module AgentsHelper
   end
 
   def token_state(token)
-    used = token.last_used_at ? "last used #{token.last_used_at.utc.strftime("%Y-%m-%d %H:%M")} from #{token.last_used_ip}" : "never used"
-    return "Revoked #{token.revoked_at.utc.strftime("%Y-%m-%d %H:%M")} · #{used}" if token.revoked_at
-    return "Expired #{token.expires_at.utc.strftime("%Y-%m-%d")} · #{used}" unless token.usable?
+    used = token.last_used_at ? "last used #{Clock.stamp(token.last_used_at)} from #{token.last_used_ip}" : "never used"
+    return "Revoked #{Clock.stamp(token.revoked_at)} · #{used}" if token.revoked_at
+    return "Expired #{Clock.day(token.expires_at)} · #{used}" unless token.usable?
 
-    expiry = token.expires_at ? "expires #{token.expires_at.utc.strftime("%Y-%m-%d")}" : "does not expire"
-    "Made #{token.created_at.utc.strftime("%Y-%m-%d")}, #{expiry} · #{used}"
+    expiry = token.expires_at ? "expires #{Clock.day(token.expires_at)}" : "does not expire"
+    "Made #{Clock.day(token.created_at)}, #{expiry} · #{used}"
   end
 end

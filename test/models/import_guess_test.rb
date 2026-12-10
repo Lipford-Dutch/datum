@@ -45,7 +45,7 @@ class ImportGuessTest < ActiveSupport::TestCase
   test "a date reads in the order chosen" do
     assert_equal "2026-04-03", Import::Guess.date("03/04/2026", "dmy")
     assert_equal "2026-03-04", Import::Guess.date("03/04/2026", "mdy")
-    assert_equal "2026-03-04T14:02:00Z", Import::Guess.date("2026-03-04 14:02", "ymd")
+    assert_equal "2026-03-04T14:02:00", Import::Guess.date("2026-03-04 14:02", "ymd")
     assert_nil Import::Guess.date("13/13/2026", "mdy")
   end
 

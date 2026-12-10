@@ -24,7 +24,7 @@
   border-color: var(--brand);
   background: var(--selection);
 }
-@media (min-width: 961px) {
+@media (min-width: 961px), (min-width: 601px) and (not (pointer: coarse)) {
   .calendar-head__nav .button, .calendar-head__modes .button {
     min-height: 30px;
     padding: 2px 10px;
@@ -120,7 +120,7 @@
 }
 .calendar-undated--empty .calendar-undated__list { display: flex; align-items: baseline; }
 
-@media (min-width: 961px) {
+@media (min-width: 961px), (min-width: 601px) and (not (pointer: coarse)) {
   .layout-frame:has(.calendar-undated--empty) { flex-wrap: wrap; }
   .calendar-undated--empty { order: 2; flex: 0 0 100%; width: 100%; }
 }
@@ -132,7 +132,7 @@
 .calendar-list__entries { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .calendar-list .calendar-entry { min-height: 44px; font: var(--type-body); }
 
-@media (max-width: 960px) {
+@media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
   .layout-frame:has(.calendar-body) { flex-direction: column; }
   .calendar-undated { width: 100%; }
 }

@@ -14,10 +14,20 @@ module FileAccess
     prepend_before_action :require_authentication
   end
 
-  # Prepended to Active Storage's direct uploads: each upload is marked with
+  # Prepended to Active Storage's direct uploads: a file over the limit
+  # (Datum.max_upload_bytes) is refused by the size it says it has, the only
+  # size its upload then takes. Each upload is marked with
   # the session it came from, whatever the browser sent, so a body saved in
   # that session may use it before any page holds it (Page::Body).
   module Uploads
+    def create
+      size = params.dig(:blob, :byte_size).to_s
+      return super if size.match?(/\A\d+\z/) && size.to_i <= Datum.max_upload_bytes
+
+      sentence = size.match?(/\A\d+\z/) ? Datum.upload_too_large : "A file needs its size."
+      render json: { error: sentence, errors: [ sentence ] }, status: :unprocessable_entity
+    end
+
     private
       def blob_args
         args = super

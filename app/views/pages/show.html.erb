@@ -2,10 +2,9 @@
 
 <div class="page-head">
   <%= render "pages/breadcrumb", page: @page %>
+  <%= render "pages/title", page: @page, editable: @editable %>
   <%= render "pages/actions", page: @page if @editable %>
 </div>
-
-<%= render "pages/title", page: @page, editable: @editable %>
 <% if Current.member.owner? && Demo.welcome&.id == @page.id %>
   <div class="notice"><p>This is the sample workspace. Remove it when you are done looking: what it made is deleted, and anything you added is named first.</p><%= render "demos/remove" %></div>
 <% end %>

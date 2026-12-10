@@ -91,7 +91,7 @@ class GridTest < ApplicationSystemTestCase
     go_to "Roof", "Name"
     send_keys [ :control, :enter ]
     within(".row-panel") do
-      assert_selector "h2", text: "Roof"
+      assert_selector "h1 input"
       assert_field "Price", with: "1500.25"
     end
     send_keys :escape
@@ -403,7 +403,7 @@ class GridTest < ApplicationSystemTestCase
     assert_selector cell_selector("Roof", "Cost"), text: "1200.00"
 
     find("[role=columnheader]", text: "Cost").click
-    accept_confirm { within("[role=menu]") { click_on "Delete field…" } }
+    answer_confirm(with: "Delete field") { within("[role=menu]") { click_on "Delete field…" } }
     assert_no_selector "[role=columnheader]", text: "Cost"
     assert_not Field.exists?(@jobs.price.id)
   end

@@ -4,14 +4,17 @@
 # Parsing is strict: the date must exist and the time be in range (00:00 to
 # 23:59:59) before anything is built, so nothing rolls forward. A date-only
 # field takes the date as written and ignores any time and offset; a time
-# with no offset is read as UTC. The stored year is 1 to 9999.
+# with no offset is one on the workspace's clock (Clock). The stored year is
+# 1 to 9999.
 class Field::Types::Date < Field::Type
   WRITTEN = /\A(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:(Z)|([+-])(\d{2}):?(\d{2}))?)?\z/i
+
+  STORED_TIME = /\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\z/
 
   def self.operators = %w[= != < <= > >= is_empty is_not_empty]
 
   def self.option_specs
-    [ { name: "include_time", label: "Include a time (UTC)", kind: :boolean, default: false } ]
+    [ { name: "include_time", label: "Include a time", kind: :boolean, default: false } ]
   end
 
   def cast(raw, row: nil)
@@ -29,16 +32,24 @@ class Field::Types::Date < Field::Type
   def format(value)
     return "" if value.nil?
 
-    include_time? ? Time.iso8601(value).utc.strftime("%Y-%m-%d %H:%M:%S").delete_suffix(":00") : value
+    include_time? ? Clock.stamp(value, seconds: true).delete_suffix(":00") : value
   end
 
   def text(value) = value.to_s
+
+  # A stored time becoming a day is the day it falls on at the workspace.
+  def convert(value, from:)
+    return super if value.nil? || include_time?
+
+    text = from.text(value).to_s
+    super(text.match?(STORED_TIME) ? Clock.day(text) : value, from: text.match?(STORED_TIME) ? self : from)
+  end
 
   # What a date or datetime-local input shows, to the second.
   def input(value)
     return "" if value.nil?
 
-    include_time? ? Time.iso8601(value).utc.strftime("%Y-%m-%dT%H:%M:%S") : value
+    include_time? ? Clock.local(value).strftime("%Y-%m-%dT%H:%M:%S") : value
   end
 
   private
@@ -54,6 +65,8 @@ class Field::Types::Date < Field::Type
     def utc_time(date, parts)
       hour, minute, second = parts[4].to_i, parts[5].to_i, parts[6].to_i
       refuse unless hour < 24 && minute < 60 && second < 60
+
+      return Clock.zone.local(date.year, date.month, date.day, hour, minute, second) unless parts[7] || parts[8]
 
       offset = 0
       if parts[8]

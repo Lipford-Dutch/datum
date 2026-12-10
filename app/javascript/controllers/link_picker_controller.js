@@ -67,5 +67,6 @@ export default class extends Controller {
       )
     }
     box.checked = true
+    box.dispatchEvent(new Event("change", { bubbles: true })) // the form saves it (row_form_controller.js)
   }
 }

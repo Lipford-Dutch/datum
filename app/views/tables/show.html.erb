@@ -1,11 +1,12 @@
 <% content_for :title, "#{@page.name} · datum" %>
 
+<%# The table's name, views and rows: on its grid, the height of the window, so "Add a row" is always in sight. %>
+<%= tag.div class: class_names("table-screen", "table-screen--grid": @view.layout == "grid") do %>
 <div class="page-head">
   <%= render "pages/breadcrumb", page: @page %>
+  <%= render "pages/title", page: @page, editable: @editable %>
   <%= render "pages/actions", page: @page if @editable %>
 </div>
-
-<%= render "pages/title", page: @page, editable: @editable %>
 <% if @import %>
   <p class="flash import-notice" role="status">
     Rows are being imported from <%= @import.filename %>.
@@ -14,6 +15,7 @@
 <% end %>
 <%= render "tables/views", table: @page, views: @views, current: @view, editable: @editable %>
 <%= render View::Layouts.fetch(@view.layout).partial, table: @page, view: @view, members: @members, editable: @editable %>
+<% end %>
 <%# M13: anyone who may view the table may export what they see of it; after the grid, so Tab still goes from the tabs into it. %>
 <% unless @view.form? %>
   <p class="view-export"><%= link_to "Export this view to CSV", page_view_export_path(@page, @view), class: "button button--quiet", data: { turbo: false } %></p>
@@ -31,5 +33,4 @@
   <%= render "tables/new_field", table: @page if @editable %>
 </details>
 
-<h2 class="section__title section">Notes</h2>
-<%= render "pages/body", page: @page, editable: @editable, empty: "This table has no notes." %>
+<%= render "pages/body", page: @page, editable: @editable, empty: "This table has no notes.", heading: "Notes" %>

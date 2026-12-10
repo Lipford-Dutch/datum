@@ -25,6 +25,8 @@ function place(element, anchor, point) {
   Object.assign(element.style, { left: `${left + window.scrollX}px`, top: `${top + window.scrollY}px` })
 }
 
+// returnTo: the element to focus after, or a function that finds it (one
+// drawn again while the panel was open).
 function track(element, returnTo, onClose) {
   closePopup()
   const outside = event => {
@@ -38,7 +40,8 @@ function track(element, returnTo, onClose) {
       document.removeEventListener("pointerdown", outside, true)
       element.remove()
       onClose?.()
-      if (refocus && returnTo?.isConnected) returnTo.focus()
+      const back = typeof returnTo === "function" ? returnTo() : returnTo
+      if (refocus && back?.isConnected) back.focus()
     }
   }
   open = popup
@@ -46,7 +49,7 @@ function track(element, returnTo, onClose) {
   return popup
 }
 
-// items: [{ label, action, href, danger }] or "-" for a divider.
+// items: [{ label, action, href, newTab, danger }] or "-" for a divider.
 export function openMenu({ anchor, point, label, items, returnTo, onClose }) {
   const menu = document.createElement("div")
   menu.className = "popup popup--menu"
@@ -62,7 +65,7 @@ export function openMenu({ anchor, point, label, items, returnTo, onClose }) {
       return
     }
     const button = document.createElement(item.href ? "a" : "button")
-    if (item.href) button.href = item.href
+    if (item.href) Object.assign(button, { href: item.href, ...(item.newTab && { target: "_blank", rel: "noopener noreferrer" }) })
     else button.type = "button"
     button.className = "popup__item" + (item.danger ? " popup__item--danger" : "")
     button.setAttribute("role", "menuitem")
@@ -118,7 +121,7 @@ export function openPanel({ anchor, title, build, returnTo, onClose }) {
       event.preventDefault()
       popup.close()
     } else if (event.key === "Tab") {
-      const focusable = [ ...panel.querySelectorAll("button, input, select, a[href]") ].filter(el => !el.disabled)
+      const focusable = [ ...panel.querySelectorAll("button, input, select, textarea, a[href]") ].filter(el => !el.disabled)
       const first = focusable[0], last = focusable[focusable.length - 1]
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }

@@ -7,6 +7,25 @@ module RowsHelper
     field.value_type.input(field.value_type.read(row))
   end
 
+  # What a web address, email address or phone number opens, or nil: only a
+  # web page (http or https), an email or a call, whatever was written
+  # (web_address.js answers the same in the grid).
+  def value_address(field, value)
+    text = value.to_s.strip
+    case field.type
+    when "url"
+      uri = URI.parse(text)
+      text if uri.is_a?(URI::HTTP) && uri.host.present?
+    when "email"
+      "mailto:#{ERB::Util.url_encode(text).sub("%40", "@")}" if text.match?(/\A[^\s@<>"?&]+@[^\s@<>"?&]+\z/)
+    when "phone"
+      number = text.gsub(/[^\d+*#,;]/, "")
+      "tel:#{number.gsub("#", "%23")}" if number.match?(/\d/)
+    end
+  rescue URI::InvalidURIError
+    nil
+  end
+
   # M6: links and computed values read for whoever is reading (access): a
   # linked table they may not view shows a count, never a title or value.
   # One reading per table and set of rows, so a page of rows reads its

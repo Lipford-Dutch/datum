@@ -37,7 +37,7 @@ class PhoneTest < ApplicationSystemTestCase
     sign_in_as members(:owner)
     {
       "home" => [ root_path, "h1" ],
-      "a page" => [ page_path(pages(:handbook)), "lexxy-editor" ],
+      "a page" => [ page_path(pages(:handbook)), ".body-head" ],
       "a table, as a list of rows" => [ page_path(@jobs.table), ".row-card" ],
       "a row" => [ page_path(@jobs.roof), "#row_values" ],
       "a board" => [ page_view_path(@jobs.table, @board), ".card" ],
@@ -132,8 +132,7 @@ class PhoneTest < ApplicationSystemTestCase
     assert_equal "text", find_field("Price")["inputmode"] # a sign can be typed: iOS's decimal keypad has none
     fill_in "Price", with: "1300"
     select "Done", from: "Status"
-    click_on "Save"
-    assert_text "Saved."
+    assert_selector ".save-status", text: /\ASaved\z/
     assert_equal BigDecimal("1300"), @jobs.roof.reload.values[@jobs.price.key].to_d
     assert_equal @jobs.done, @jobs.roof.values[@jobs.status.key]
     assert_equal 1, Change.where(page: @jobs.roof, member: members(:editor), field_key: @jobs.price.key).count
@@ -167,37 +166,35 @@ class PhoneTest < ApplicationSystemTestCase
       assert_no_button "Acme Builders"
       click_on "Baker Homes"
     end
+    assert_selector ".save-status", text: /\ASaved\z/
     assert_checked_field "Baker Homes"
-    click_on "Save"
-    assert_text "Saved."
     linked = Page.find(@jobs.roof.reload.values[customer.key].first)
     assert_equal "Baker Homes", linked.title
   end
 
-  test "a refused value on a row's page is said beside its field, gets the focus, and keeps every typed value and a chosen file" do
+  test "each field of a row's page saves on its own: a refused value is said beside its field and kept, and the rest are saved" do
     photos = add_field(@jobs.table, "Photos", "attachment")
     sign_in_as members(:editor)
     phone_size
     visit page_path(@jobs.roof)
-    fill_in "Price", with: "lots"
+    assert_no_button "Save"
+    fill_in "Price", with: "lots\t"
+    assert_selector ".form-card__problem", text: /Price/
+    assert_equal "true", find_field("Price")["aria-invalid"]
     select "Done", from: "Status"
     attach_file "Add files", Rails.root.join("public/icon.png")
-    click_on "Save"
-
-    assert_selector ".form-card__problem", text: /Price/
-    price = find_field("Price")
-    assert_equal "true", price["aria-invalid"]
-    assert_equal price["id"], page.evaluate_script("document.activeElement.id")
+    assert_checked_field "Keep icon.png"
+    assert_selector ".save-status--problem", text: "Not saved: Price"
     assert_field "Price", with: "lots"
     assert_select "Status", selected: "Done"
-    assert_checked_field "Keep icon.png"
-
-    fill_in "Price", with: "1250"
-    click_on "Save"
-    assert_text "Saved."
     @jobs.roof.reload
-    assert_equal [ 1250, @jobs.done ], [ @jobs.roof.values[@jobs.price.key].to_d, @jobs.roof.values[@jobs.status.key] ]
+    assert_equal [ 1200, @jobs.done ], [ @jobs.roof.values[@jobs.price.key].to_d, @jobs.roof.values[@jobs.status.key] ]
     assert_equal [ "icon.png" ], photos.value_type.blobs(@jobs.roof.values[photos.key]).map { it.filename.to_s }
+
+    fill_in "Price", with: "1250\t"
+    assert_selector ".save-status", text: /\ASaved\z/
+    assert_no_selector ".form-card__problem"
+    assert_equal 1250, @jobs.roof.reload.values[@jobs.price.key].to_d
   end
 
   test "the list of rows keeps its place: open a row far down and come back to it" do
@@ -216,7 +213,7 @@ class PhoneTest < ApplicationSystemTestCase
     assert_in_delta top, page.evaluate_script("document.querySelector('.row-list').scrollTop"), 2
   end
 
-  test "turning a tablet into a phone's width never drops what was typed: a cell edit is saved, a refused one keeps the grid, a row open beside it carries its text" do
+  test "turning a tablet into a phone's width never drops what was typed: a cell edit is saved, a refused one keeps the grid, a row open beside it is saved" do
     sign_in_as members(:editor)
     viewport(1180, 820)
     visit page_path(@jobs.table)
@@ -243,10 +240,7 @@ class PhoneTest < ApplicationSystemTestCase
     within(".row-panel") { fill_in "Price", with: "999" }
     viewport(820, 1180)
     assert_current_path page_path(@jobs.fence)
-    assert_field "Price", with: "999"
-    assert_text "Your changes from before are here and are not saved yet."
-    click_on "Save"
-    assert_text "Saved."
+    assert_field "Price", with: "999.00"
     assert_equal 999, @jobs.fence.reload.values[@jobs.price.key].to_d
   end
 

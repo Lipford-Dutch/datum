@@ -1,0 +1,6 @@
+<%# Beside an address being edited: opening, emailing or calling it. %>
+<% if (address = value_address(field, value)) %>
+  <% verb = { "url" => "Open", "email" => "Email", "phone" => "Call" }[field.type] %>
+  <%= link_to verb, address, class: "row-value__open", aria: { label: "#{verb} #{value}" },
+        **(field.type == "url" ? { rel: "noopener noreferrer", target: "_blank" } : {}) %>
+<% end %>

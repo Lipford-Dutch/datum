@@ -121,7 +121,7 @@ always there. A name that is no field of the table is refused (422).
 | text, long text, URL, email, phone | a string | a string |
 | number, currency, percent | a number, or text as typed (`"1,234.50"`, `"$12"`, `"50%"`) | a number (percent: 50 means 50%) |
 | checkbox | `true` or `false` | `true` or `false` |
-| date | `"2026-11-29"`; with a time, ISO 8601 (`"2026-11-29T14:02:00Z"`) | the same |
+| date | `"2026-11-29"`; with a time, ISO 8601 (`"2026-11-29T14:02:00Z"`; with no offset, a time in the workspace's time zone) | the same |
 | single select | a choice's name (or its id) | the choice's id (`"opt_…"`; the table's fields list the names) |
 | multi select | a list of names or ids | a list of ids |
 | person | a member's id, or their name or email | a member's id |

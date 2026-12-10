@@ -208,7 +208,7 @@ class GridEdgesTest < ApplicationSystemTestCase
     assert_text "2,404 cells selected" # 1,202 rows by Price and Status
 
     perform_enqueued_jobs do # the clear's job runs as the request enqueues it
-      accept_confirm("Clear 2,404 cells?") { send_keys :delete }
+      answer_confirm("Clear 2,404 cells?", with: "Clear") { send_keys :delete }
       assert_text "Cleared 1,204 values.", wait: 30 # the prices of 1,202 rows and two statuses
     end
     assert_equal 0, Page.rows.where(parent_id: @jobs.table.id).where("json_extract(vals, ?) IS NOT NULL OR json_extract(vals, ?) IS NOT NULL",

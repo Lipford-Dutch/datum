@@ -6,6 +6,10 @@
       <input type="text" class="input" readonly value="<%= flash[:link] %>" aria-label="<%= flash[:link_button] ? "Text to copy" : "Link to copy" %>"
              data-clipboard-target="source">
       <button type="button" class="button" data-action="clipboard#copy" data-clipboard-target="button"><%= flash[:link_button] || "Copy link" %></button>
+      <% if flash[:link_download] %>
+        <%# Not through Turbo, which would fetch a link that works only once. %>
+        <%= link_to "Download", flash[:link], class: "button button--primary", data: { turbo: false } %>
+      <% end %>
     </div>
   </div>
 <% end %>

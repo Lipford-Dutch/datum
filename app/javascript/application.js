@@ -2,11 +2,22 @@
 import "history_guard" // first: its back-gesture listener must run before Turbo's (M14)
 import { Turbo } from "@hotwired/turbo-rails"
 import "controllers"
+import { confirmForTurbo } from "confirm"
 
 import "lexxy"
-// M14: a row page's files upload before its form is sent (direct upload), so a refusal keeps them.
-import { start as startActiveStorage } from "@rails/activestorage"
-startActiveStorage()
+import { tooLarge } from "uploads"
+import { toast } from "toast"
+
+// Questions (data-turbo-confirm) are asked in datum's own dialog.
+Turbo.config.forms.confirm = confirmForTurbo
+
+// A file too large for the workspace never starts uploading from an editor.
+document.addEventListener("lexxy:file-accept", event => {
+  const problem = tooLarge([ event.detail.file ])
+  if (!problem) return
+  event.preventDefault()
+  toast(problem)
+})
 
 // A sidebar branch changed. Each open copy reloads itself from the server,
 // which decides through the access check what this member may see. A branch

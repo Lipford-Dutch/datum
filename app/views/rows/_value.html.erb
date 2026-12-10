@@ -1,4 +1,4 @@
-<%# A value as a member reads it. Files are links; web addresses and emails open. %>
+<%# A value as a member reads it. Files are links; web addresses, emails and phone numbers open. %>
 <% type = field.value_type %>
 <% value = type.read(row) %>
 <% if (sentence = value_error(field, row)) %>
@@ -17,10 +17,8 @@
   <% type.blobs(value).each do |blob| %>
     <%= link_to blob.filename.to_s, rails_blob_path(blob, disposition: "attachment"), class: "file-link" %>
   <% end %>
-<% elsif field.type == "url" %>
-  <%= link_to value, value, rel: "noopener noreferrer", target: "_blank" %>
-<% elsif field.type == "email" %>
-  <%= mail_to value %>
+<% elsif (address = value_address(field, value)) %>
+  <%= link_to value, address, **(field.type == "url" ? { rel: "noopener noreferrer", target: "_blank" } : {}) %>
 <% else %>
   <span class="<%= "row-value__number" if type.is_a?(Field::Types::Number) %>"><%= type.format(value) %></span>
 <% end %>

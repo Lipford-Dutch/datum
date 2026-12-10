@@ -70,7 +70,7 @@
 .search-item__field { font-weight: 600; }
 .search-page__form { margin-top: var(--space-4); }
 
-/* A phone (the 960px breakpoint, phone.css): the header has no room for the
+/* A narrow window (the sidebar's breakpoint): the header has no room for the
    box, so a button opens the search page; its results are tap sized. */
 .search-link { display: none; }
 @media (max-width: 960px) {
