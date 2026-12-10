@@ -13,9 +13,10 @@
 class Page::Body::Attachments
   KINDS = [ ActiveStorage::Blob, Member, View ].freeze
 
-  def initialize(page, html, session:)
+  def initialize(page, html, session:, member: session&.member)
     @page = page
     @session = session
+    @member = member || session&.member
     @fragment = ActionText::Fragment.wrap(html.to_s)
     @nodes = @fragment.find_all(ActionText::Attachment.tag_name)
     @resolved = @nodes.to_h { [ it, resolve(it["sgid"]) ] }
@@ -30,7 +31,7 @@ class Page::Body::Attachments
     end
     return files_message unless files_usable?
 
-    Mentions.refusal(@page, mentions_added) || Embeds.refusal(@session&.member, of_kind(View) - stored_of_kind(View))
+    Mentions.refusal(@page, mentions_added) || Embeds.refusal(@member, of_kind(View) - stored_of_kind(View))
   end
 
   # The members newly mentioned, to notify once the body is saved.
@@ -74,7 +75,7 @@ class Page::Body::Attachments
     def stored = @page.body&.body
 
     def files_usable?
-      access = Access.new(@session&.member)
+      access = Access.new(@member)
       of_kind(ActiveStorage::Blob).all? do |blob|
         uploaded_here = @session && blob.metadata[Page::Body::UPLOADED_IN] == @session.id
         uploaded_here || access.allow_file?(blob, held_only: true)

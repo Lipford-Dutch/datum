@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -126,6 +126,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_120000) do
     t.datetime "created_at", null: false
     t.index ["delivery_id"], name: "index_delivery_attempts_on_delivery_id"
     t.index ["webhook_id", "created_at"], name: "index_delivery_attempts_on_webhook_id_and_created_at"
+  end
+
+  create_table "events", force: :cascade do |t|
+    t.string "kind", null: false
+    t.bigint "page_id", null: false
+    t.bigint "table_id"
+    t.bigint "member_id"
+    t.text "payload", default: "{}", null: false
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "index_events_on_created_at"
+    t.index ["kind"], name: "index_events_on_kind"
+    t.index ["table_id"], name: "index_events_on_table_id"
   end
 
   create_table "fields", force: :cascade do |t|

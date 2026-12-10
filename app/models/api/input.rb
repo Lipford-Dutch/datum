@@ -43,8 +43,9 @@ class Api::Input
     number
   end
 
-  def boolean(name)
+  def boolean(name, required: false)
     value = hash[name.to_s]
+    return missing(name) if value.nil? && required
     return nil if value.nil?
     return value if value == true || value == false
     return value == "true" if value.in?(%w[true false])

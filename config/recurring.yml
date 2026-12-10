@@ -23,6 +23,9 @@ production:
   remove_old_notifications:
     class: RemoveOldNotificationsJob
     schedule: every day at 3:30am
+  prune_old_events:
+    class: PruneOldEventsJob
+    schedule: every day at 3:45am
   # M6: formulas that read TODAY() or NOW(), worked out again once the date
   # moves on in the workspace's time zone. M15: the zone is a workspace
   # setting an owner can change, so the job looks every 15 minutes and works

@@ -136,18 +136,40 @@ Rails.application.routes.draw do
         resources :comments, only: %i[ index create ]
       end
       patch "pages/:id" => "pages#update", as: nil
+      put "pages/:id/body" => "pages/bodies#update", as: nil
       resources :tables, only: :show do
         resources :fields, only: :create
-        resources :rows, only: %i[ index create ]
+        resources :rows, only: %i[ index create ] do
+          collection do
+            post :batch, to: "rows/batches#create"
+          end
+        end
+        resources :rules, only: %i[ index create ]
       end
       resources :fields, only: :destroy
       patch "fields/:id" => "fields#update", as: nil
       resources :rows, only: %i[ show destroy ]
       patch "rows/:id" => "rows#update", as: nil
+      resources :rules, only: %i[ show destroy ] do
+        patch "switch" => "rules/switches#update", as: :switch
+      end
+      patch "rules/:id" => "rules#update", as: nil
+      resources :members, only: :index
+      resources :webhooks, only: %i[ index show create destroy ] do
+        post "ping" => "webhooks/pings#create", as: :ping
+      end
+      patch "webhooks/:id" => "webhooks#update", as: nil
       resource :search, only: :show
+      resources :events, only: :index
+      get "skill.md" => "skills#show", as: :skill, format: false
+      get "openapi.json" => "openapis#show", as: :openapi, format: false
     end
   end
   match "mcp" => "mcp#handle", via: %i[ get post delete ], format: false
+
+  # Public zero-PII agent discovery (toggleable via DATUM_DISCOVERY=0).
+  get "llms.txt" => "discovery#llms_txt", as: :llms_txt, format: false
+  get ".well-known/datum.json" => "discovery#well_known", as: :well_known_datum, format: false
 
   # M14: the installable web app. Signed out and the same for everyone.
   get "manifest.webmanifest" => "pwa#manifest", as: :pwa_manifest

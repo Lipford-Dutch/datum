@@ -42,14 +42,64 @@ class Api::Pages < Api::Base
   end
 
   # { title } renames; { parent_id, before_id } moves (before_id: a sibling
-  # to land before, "first", or none for last). A move that changes who can
+  # to land before, "first", or none for last); { body, body_version } updates
+  # the page body (markdown or sanitized HTML). A move that changes who can
   # see the page needs sharing_confirmed: true, as the web's dialog does.
   def update(id, params)
-    params = input(params).only!(%w[title parent_id before_id sharing_confirmed switch_off_links])
+    params = input(params).only!(%w[title parent_id before_id sharing_confirmed switch_off_links body body_version])
     page = find_page(:edit, id)
     rename(page, params.string("title", maximum: Page::TITLE_MAXIMUM)) if params.key?("title")
     move(page, params) if params.key?("parent_id") || params.key?("before_id")
+    if params.key?("body")
+      version = body_version_from(params, page)
+      write_body(page, body_html_from_value(params["body"]), version: version)
+    elsif params.key?("body_version")
+      params.integer("body_version", range: 0..10_000_000)
+    end
     read(page.id)
+  end
+
+  # Replaces a page's body with markdown or sanitized HTML.
+  # { markdown | html, body_version? } (or If-Match version).
+  def update_body(id, params, version: nil)
+    page = find_page(:edit, id)
+    params = input(params).only!(%w[markdown html body_version])
+    has_md = params.key?("markdown")
+    has_html = params.key?("html")
+    refuse!([ "Send either markdown or html, not both." ]) if has_md && has_html
+    refuse!([ "Send markdown or html for the page body." ]) unless has_md || has_html
+
+    html =
+      if has_md
+        Page::Body::Markdown.to_html(params.string("markdown", required: true))
+      else
+        Page::Body::Markdown.sanitize_html(params.string("html", required: true))
+      end
+    expected = params.key?("body_version") ? params.integer("body_version", range: 0..10_000_000, required: true) : (version || page.body_version)
+    write_body(page, html, version: expected)
+    read(page.id)
+  end
+
+  # Attachments (files) held by a page's body or row attachment fields.
+  def attachments(id)
+    page = find_page(:view, id)
+    blobs = []
+    if page.body&.body
+      blobs.concat(page.body.body.attachables.grep(ActiveStorage::Blob))
+    end
+    if page.row? && page.files.attached?
+      blobs.concat(page.files.map(&:blob))
+    end
+    items = blobs.uniq(&:id).map do |blob|
+      {
+        "id" => blob.id,
+        "filename" => blob.filename.to_s,
+        "content_type" => blob.content_type.to_s,
+        "byte_size" => blob.byte_size,
+        "created_at" => blob.created_at&.utc&.iso8601
+      }
+    end
+    { "data" => items, "total" => items.size }
   end
 
   def trash(id)
@@ -117,5 +167,36 @@ class Api::Pages < Api::Base
     def parents_shown(pages)
       ids = pages.filter_map(&:parent_id).uniq
       ids.empty? ? Set.new : access.visible.where(id: ids).pluck(:id).to_set
+    end
+
+    def body_version_from(params, page)
+      params.key?("body_version") ? params.integer("body_version", range: 0..10_000_000, required: true) : page.body_version
+    end
+
+    def body_html_from_value(value)
+      case value
+      when String
+        Page::Body::Markdown.to_html(value)
+      when Hash
+        inner = input(value).only!(%w[markdown html])
+        has_md = inner.key?("markdown")
+        has_html = inner.key?("html")
+        refuse!([ { "message" => "body must have markdown or html, not both.", "field" => "body" } ]) if has_md && has_html
+        refuse!([ { "message" => "body must have markdown or html.", "field" => "body" } ]) unless has_md || has_html
+        has_md ? Page::Body::Markdown.to_html(inner.string("markdown", required: true)) : Page::Body::Markdown.sanitize_html(inner.string("html", required: true))
+      else
+        refuse!([ { "message" => "body must be text or an object with markdown or html.", "field" => "body" } ])
+      end
+    end
+
+    def write_body(page, html, version:)
+      unless page.update_body(html, version: version, session: nil, member: member)
+        refuse!(page.errors.full_messages.map { "#{it}." })
+      end
+    rescue Page::Body::Stale
+      raise Api::Error.invalid(
+        [ "Someone else changed this page while you were writing. Read it again to see their change." ],
+        status: 409, code: "conflict", retryable: true
+      )
     end
 end

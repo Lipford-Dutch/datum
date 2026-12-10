@@ -67,13 +67,27 @@ class Webhooks::Address
     [ uri, addresses.first ]
   end
 
+  def self.allowed_private_cidrs
+    raw = ENV["DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS"].to_s
+    return [] if raw.strip.empty?
+
+    raw.split(",").filter_map do |entry|
+      cidr = entry.strip
+      next if cidr.empty?
+
+      IPAddr.new(cidr)
+    rescue IPAddr::InvalidAddressError, IPAddr::InvalidPrefixError
+      nil
+    end
+  end
+
   def self.refuse!(host, address, allow_private)
     ip = IPAddr.new(address.to_s.sub(/%.*\z/, ""))
     ip = ip.native if ip.ipv4_mapped? || ip.ipv4_compat?
     if ALWAYS_REFUSED.any? { it.include?(ip) }
       raise Refused, "#{host} is at #{ip}, a link-local or reserved address, which webhooks may not reach."
     end
-    if !allow_private && PRIVATE.any? { it.include?(ip) }
+    if !allow_private && PRIVATE.any? { it.include?(ip) } && allowed_private_cidrs.none? { it.include?(ip) }
       raise Refused, "#{host} is at #{ip}, a private address on this machine's network. An owner can allow private addresses for this webhook."
     end
   rescue IPAddr::InvalidAddressError

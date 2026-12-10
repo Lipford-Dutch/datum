@@ -502,6 +502,11 @@ select.input { width: auto; }
 .link-box__label { margin: 0 0 var(--space-2); }
 .link-box__row { display: flex; gap: var(--space-2); }
 .link-box__row .input { flex: 1; min-width: 0; font: var(--type-formula); }
+.link-box__snippets { margin-top: var(--space-3); }
+.link-box__snippets summary { cursor: pointer; font-weight: 500; }
+.link-box__snippet { margin-top: var(--space-3); }
+.link-box__snippet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); }
+.link-box__snippet .input { width: 100%; font: var(--type-formula); resize: vertical; }
 
 /* Phone: 16px inputs (iOS zooms on smaller) and 44px tap targets. */
 @media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
