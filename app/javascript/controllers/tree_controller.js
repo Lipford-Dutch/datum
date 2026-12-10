@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { toast } from "toast"
 
 // The sidebar page tree, following the ARIA tree pattern: one item is in the
 // tab order; Up and Down move, Right expands or goes to the first child, Left
@@ -128,7 +129,7 @@ export default class extends Controller {
     })
     if (!response.ok) {
       const { error } = await response.json().catch(() => ({}))
-      window.alert(error || "That page could not be moved.")
+      toast(error || "That page could not be moved.")
     }
   }
 
@@ -166,8 +167,11 @@ export default class extends Controller {
     this.ensureTabStop()
   }
 
+  // The page shown, or one of its own screens (a view of a table, its
+  // sharing, its rules): everything under the page's address.
   isCurrent(item) {
-    return item.pathname === window.location.pathname
+    const path = window.location.pathname
+    return path === item.pathname || (/^\/pages\/\d+$/.test(item.pathname) && path.startsWith(`${item.pathname}/`))
   }
 
   isExpanded(item) {

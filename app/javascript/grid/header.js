@@ -2,6 +2,7 @@ import { cellFor } from "grid/cells"
 import { MIN_WIDTH, MAX_WIDTH } from "grid/columns"
 import { openMenu, openPanel, element, select, reposition } from "grid/menu"
 import { send, get } from "grid/api"
+import { confirm } from "confirm"
 import { fieldOptions, formulaOptions } from "grid/field_options"
 
 // M12: the warning that the rules naming a field will switch off.
@@ -149,6 +150,7 @@ export default {
     // Sorting from the header puts this field's sort first.
     const sortBy = direction => this.saveView({ add_sorts: [ { field: field.key, direction, first: true } ] })
     const items = [
+      { label: "Edit field…", action: () => this.editFieldPanel(field, anchor) },
       { label: "Rename…", action: () => this.renamePanel(field, anchor) },
       field.type === "formula" && { label: "Edit formula…", action: () => this.formulaPanel(field, anchor) },
       !field.primary && !field.computed && field.type !== "link" && { label: "Change type…", action: () => this.retypePanel(field, anchor) },
@@ -230,7 +232,7 @@ export default {
     if (about.ok && about.data.partner) notes.push(`This also deletes ${about.data.partner.name}, its partner in ${about.data.partner.table}.`)
     if (about.ok && about.data.readers?.length) notes.push(`${about.data.readers.join(", ")} ${about.data.readers.length === 1 ? "reads" : "read"} it and will show an error.`)
     if (about.ok && about.data.rules?.length) notes.push(rulesSwitchedOff(about.data.rules)) // M12
-    if (!window.confirm([ `Delete ${field.name} and its value in every row?`, ...notes, "The change log keeps the old values." ].join(" "))) return
+    if (!await confirm([ `Delete ${field.name} and its value in every row?`, ...notes, "The change log keeps the old values." ].join(" "), { action: "Delete field" })) return
     const answer = await send("DELETE", `/pages/${this.tableId}/fields/${field.id}`)
     if (!answer.ok) return this.say(answer.errors.join(" "))
     this.say(`${field.name} is deleted.`)
@@ -243,7 +245,7 @@ export default {
       const name = element("input", { className: "input", "aria-label": "Name", placeholder: "Name", maxlength: 100, required: true })
       const type = select("Type", Object.entries(this.types).map(([ key, about ]) => [ about.label, key ]), "text")
       const status = element("p", { className: "hint", role: "status" })
-      // A link, lookup, rollup or formula needs more (M6).
+      // What the type needs: a select's choices, a link's table (M6).
       const more = element("div", { className: "popup__more" })
       let extra = { options: () => ({}) }
       type.addEventListener("change", async () => {
@@ -262,6 +264,35 @@ export default {
         answer.data.tasks?.forEach(task => this.watchTask(task))
       } }, name, type, more, element("button", { type: "submit", className: "button button--primary", text: "Add field" }), status)
       body.append(form)
+    } })
+  },
+
+  // A field's name and everything its type can be set to, in one panel.
+  async editFieldPanel(field, anchor) {
+    const about = await get(`/pages/${this.tableId}/fields/${field.id}/edit.json`)
+    if (!about.ok) return this.say(about.errors.join(" "))
+    const now = about.data.field
+    const more = element("div", { className: "popup__more" })
+    const name = element("input", { className: "input", "aria-label": "Name", maxlength: 100, required: true, value: now.name })
+    const extra = await fieldOptions(more, { tableId: this.tableId, type: now.type, name: () => name.value, field: now, formula: about.data.formula || "" })
+    openPanel({ anchor: anchor.isConnected ? anchor : this.viewport, title: `Edit ${now.name}`, returnTo: anchor, build: (body, popup) => {
+      const status = element("p", { className: "hint", role: "status" })
+      const before = JSON.stringify(extra.options())
+      const form = element("form", { className: "popup__form popup__form--stacked", onsubmit: async event => {
+        event.preventDefault()
+        const change = { name: name.value }
+        const options = extra.options()
+        if (extra.choices) Object.assign(change, { choices: extra.choices(), choices_shown: (now.options.choices || []).map(choice => choice.id) })
+        else if (options && JSON.stringify(options) !== before) change.options = options
+        status.textContent = "Saving…"
+        const answer = await send("PATCH", `/pages/${this.tableId}/fields/${field.id}`, { field: change })
+        if (!answer.ok) return (status.textContent = answer.errors.join(" "))
+        popup.close()
+        await this.reloadShape()
+        answer.data.tasks?.forEach(task => this.watchTask(task))
+      } }, name, more, element("button", { type: "submit", className: "button button--primary", text: "Save field" }), status)
+      body.append(element("p", { className: "label muted", text: this.types[now.type]?.label || "" }), form)
+      setTimeout(() => name.select())
     } })
   },
 

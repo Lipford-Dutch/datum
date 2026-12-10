@@ -49,7 +49,7 @@ module FieldsHelper
     notes = []
     notes << pluralize(options["decimals"], "decimal place") if options["decimals"].present?
     notes << "symbol #{options["symbol"]}" if options["symbol"].present?
-    notes << "with a time, in UTC" if options["include_time"] == true
+    notes << "with a time" if options["include_time"] == true
     notes << pluralize(field.value_type.choices.size, "choice") if field.value_type.respond_to?(:choices)
     notes.concat(computed_summary(field))
     notes.map { " · #{it}" }.join

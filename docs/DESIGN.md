@@ -91,7 +91,7 @@ Numbers in number, currency and percent fields use tabular figures
 - **Phone:** same tokens. Browse, edit fields, fill forms, move cards only.
   Inputs are 16px there (iOS zooms the page on anything smaller) and every
   tap target is at least 44px tall, so rows are taller than on a desktop.
-  Below 960px wide (`phone.css`): the grid is a list of row cards, a menu or
+  Below 600px wide, or 960px on a touch screen (`phone.css`): the grid is a list of row cards, a menu or
   panel is a sheet along the bottom, the board shows one column at a time,
   and building tables, fields and views says it needs a larger screen.
   Nothing appears only on hover. Installed, the app keeps clear of notches

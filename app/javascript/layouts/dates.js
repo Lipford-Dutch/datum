@@ -1,7 +1,10 @@
-// Days for the calendar, in the member's own time zone (the browser's). A
-// day is a key, "2026-11-29". A date-only value is its own day and never
-// shifts; a value with a time (stored in UTC) falls on the day it is where
-// the member is, and keeps its time of day when it moves.
+import { instant, wall, zone } from "clock"
+
+// Days for the calendar, on the workspace's clock (clock.js). A day is a
+// key, "2026-11-29". A date-only value is its own day and never shifts; a
+// value with a time (stored in UTC) falls on the day it is at the workspace,
+// and keeps its time of day when it moves. The Dates made here are only for
+// counting days.
 const pad = number => String(number).padStart(2, "0")
 
 export const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
@@ -32,22 +35,17 @@ export function weekStartOf(key, weekStart) {
   return addDays(key, -((fromKey(key).getDay() - weekStart + 7) % 7))
 }
 
-export const today = () => dayKey(new Date())
+export const today = () => wall(new Date()).slice(0, 10)
 
-// A local time as ISO 8601 with its offset: 2026-11-29T14:02:00-05:00.
-export function localISO(date) {
-  const offset = -date.getTimezoneOffset()
-  const sign = offset >= 0 ? "+" : "-"
-  const hours = pad(Math.floor(Math.abs(offset) / 60)), minutes = pad(Math.abs(offset) % 60)
-  return `${dayKey(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${sign}${hours}:${minutes}`
-}
+// The first moment of a day, for the range a calendar asks for: with no
+// offset, so the server reads it on the workspace's clock.
+export const startOf = key => `${key}T00:00:00`
 
 // The day a stored value falls on, or null.
 export function dayOf(value) {
   if (!value) return null
   if (DATE_ONLY.test(value)) return value
-  const moment = new Date(value)
-  return Number.isNaN(moment.getTime()) ? null : dayKey(moment)
+  return wall(value)?.slice(0, 10) ?? null
 }
 
 const includesTime = field => field.options?.include_time === true || field.options?.result_type === "datetime" // a formula that works out a time
@@ -56,12 +54,12 @@ const includesTime = field => field.options?.include_time === true || field.opti
 // day; one with a time keeps the time of day it had (9:00 when it had none).
 export function valueOn(field, value, day) {
   if (!includesTime(field)) return day
-  const old = value && !DATE_ONLY.test(value) ? new Date(value) : null
-  return localISO(old ? fromKey(day, old.getHours(), old.getMinutes(), old.getSeconds()) : fromKey(day, 9))
+  const old = value && !DATE_ONLY.test(value) ? wall(value) : null
+  return instant(`${day}T${old ? old.slice(11) : "09:00:00"}`)
 }
 
 // The time of day to show before a title, for a field with a time.
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone: zone() })
 export function timeOf(field, value) {
   return includesTime(field) && value && !DATE_ONLY.test(value) ? timeFormat.format(new Date(value)) : ""
 }

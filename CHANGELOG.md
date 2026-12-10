@@ -6,6 +6,32 @@ change what an earlier one did.
 
 ## Unreleased
 
+Easier to use, and at home in Safari (#73).
+
+- **Pages** open to read, with **Edit** and **Done** above the text; an empty
+  one opens ready to write. Typing `@` in one mentions a member (#46).
+- **A row** saves each field as it changes, with no Save button. Closing its
+  panel or leaving its page waits for the last save.
+- **The grid** fits the window, so "Add a row" is always in sight; says when a
+  table is empty; keeps the first field's header in place; sets a field up
+  from its header (**Edit field…**, and a select's choices as it is made);
+  opens web addresses, emails and phone numbers; and offers **Undo** after a
+  row is deleted. Copy and paste work in Safari. A desktop window beside
+  another keeps the grid down to 600 pixels wide.
+- **Times** are the workspace's, everywhere (#49). A time written with no
+  offset, through the API or an import, is now one in the workspace's time
+  zone; before, it was read as UTC. Write an offset (`Z`) to keep the old
+  meaning.
+- **Files** are at most 25 MB each, or `DATUM_MAX_UPLOAD_MB`; one never saved
+  into anything is deleted after a day (#53).
+- Questions are asked in datum's own dialog. Menus, filters, the sidebar,
+  grouped grids and phone cards are better with a keyboard and a screen
+  reader. Deactivating a member asks first.
+- A backup or export has a **Download** button; Webhooks are in the account
+  menu (#50); a deactivated agent can be reactivated (#52);
+  `DATUM_API_RATE_LIMIT` reaches a Docker install (#45); a form's title starts
+  as its view's name (#48); **URL** is in capitals (#47).
+
 Security and reliability fixes from a full review of 0.1.0 (#72).
 
 - **Formulas** stop at 100,000 characters of text, and at a limit on their

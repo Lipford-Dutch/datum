@@ -12,7 +12,7 @@ its own **Save** button.
 | Setting | What it does |
 |---|---|
 | **Weeks in calendars start on** | The first day of the week in every [calendar view](../guide/views.md#calendar). Sunday unless changed. |
-| **Time zone, for today's date in formulas** | The time zone `TODAY()` and `NOW()` use in [formulas](../guide/formulas.md), and when the daily recalculation runs. A new workspace starts with `DATUM_TIME_ZONE`, or UTC. Changing it works out every formula that reads today's date again. |
+| **Time zone, for every date and time** | The time zone of every time datum shows or takes, of `TODAY()` and `NOW()` in [formulas](../guide/formulas.md), and of the daily recalculation. A new workspace starts with `DATUM_TIME_ZONE`, or UTC. Changing it works out every formula that reads today's date again. |
 
 ## Environment variables
 
@@ -31,6 +31,7 @@ which and why.
 | `DATUM_TRUSTED_PROXIES` | unset (trust nobody) | The address of the proxy or tunnel in front of datum, whose word datum then takes for each visitor's real address. Addresses and ranges, comma separated; `loopback` means this computer. With Docker behind a proxy on the same computer: `172.31.250.1`. See [Putting it behind HTTPS](../INSTALL.md#putting-it-behind-https). |
 | `DATUM_TIME_ZONE` | UTC | The time zone a **new** workspace starts with, such as `America/New_York`. After that, an owner changes it in the app. |
 | `DATUM_API_RATE_LIMIT` | 600 | Requests a minute one API token may make, through the REST API and MCP together. A whole number. |
+| `DATUM_MAX_UPLOAD_MB` | 25 | The largest file anyone may add, in megabytes. A whole number. (A public form takes at most 10 MB a file whatever this says.) A file added and never saved into anything is deleted after a day. |
 | `DATUM_DATA` | `storage/` (from source); `/data` in Docker | The folder that holds every SQLite database, every uploaded file and the secret key. |
 
 Docker Compose only (they are read by `compose.yml`, not by datum):
@@ -39,12 +40,6 @@ Docker Compose only (they are read by `compose.yml`, not by datum):
 |---|---|---|
 | `DATUM_PORT` | `3000` | Where datum listens. `127.0.0.1:3000` takes visitors only from this computer: use it whenever a proxy or tunnel on this computer is in front. |
 | `DATUM_SUBNET` | `172.31.250.0/24` | The address range of datum's own Docker network. Change it only if it clashes with your network; then `DATUM_TRUSTED_PROXIES` is its `.1`. |
-
-!!! warning "Not yet: `DATUM_API_RATE_LIMIT` with Docker"
-    `compose.yml` passes `DATUM_URL`, `DATUM_TRUSTED_PROXIES` and
-    `DATUM_TIME_ZONE` into the container, but not `DATUM_API_RATE_LIMIT`.
-    Putting it in `.env` has no effect on a Docker install today; the limit
-    stays 600.
 
 From source, `PORT` picks the port `bin/dev` listens on (3000 unless set).
 
@@ -61,7 +56,7 @@ These are fixed in datum's code.
 | Pages nested inside pages | 30 deep |
 | Text field / long text field | 10,000 / 100,000 characters |
 | Choices in a select field | 200 |
-| Files in an attachment field | 20 per row |
+| Files in an attachment field | 20 per row, each at most `DATUM_MAX_UPLOAD_MB` |
 | Rows a table is built to stay quick with | 10,000 (more are not refused) |
 | Fields on a board card or calendar entry | 6 |
 | Filters / sorts in a view | 20 / 5 |

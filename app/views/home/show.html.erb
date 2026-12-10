@@ -7,7 +7,7 @@
       <li class="list__item">
         <div class="list__main">
           <%= link_to page_path(page) do %><span data-page-name="<%= page.id %>"><%= page.name %></span><% end %>
-          <span class="muted label">Edited <%= page.updated_at.strftime("%Y-%m-%d %H:%M") %></span>
+          <span class="muted label">Edited <%= time_stamp(page.updated_at) %></span>
         </div>
       </li>
     <% end %>

@@ -1,7 +1,7 @@
 # On a phone
 
-datum works in a phone's browser. Below 960 pixels wide it changes its
-layout for a small screen: bigger text in inputs, and buttons at least 44
+datum works in a phone's browser. On a touch screen below 960 pixels wide, or
+any window below 600, it changes its layout for a small screen: bigger text in inputs, and buttons at least 44
 pixels tall, so they are easy to tap.
 
 A phone is for looking things up, changing fields, filling in forms and

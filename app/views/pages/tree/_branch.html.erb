@@ -5,7 +5,7 @@
 <% if pages.any? %>
   <%= render partial: "pages/tree/item", collection: pages.first(Page::BRANCH_SIZE), as: :page, locals: { editable: editable } %>
 <% elsif batch == 1 %>
-  <p class="tree__empty"><%= parent ? "No pages inside" : "No pages yet." %></p>
+  <p class="tree__empty" role="none"><%= parent ? "No pages inside" : "No pages yet." %></p>
 <% end %>
 <% if more %>
   <% next_frame = branch_frame_id(parent, batch + 1) %>

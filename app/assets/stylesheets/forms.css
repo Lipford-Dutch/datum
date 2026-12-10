@@ -58,7 +58,7 @@
 }
 .embed__head { margin: 0; font: var(--type-label); }
 .embed__table { font-weight: 600; }
-@media (min-width: 961px) {
+@media (min-width: 961px), (min-width: 601px) and (not (pointer: coarse)) {
   .embed__open {
     min-height: 30px;
     padding: 2px 10px;

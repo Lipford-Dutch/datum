@@ -114,11 +114,20 @@
   border-bottom: 1px solid var(--line);
 }
 .row-form .button { justify-self: start; }
-.row-form__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+/* How the row's saves went: in sight at the foot of what is shown while there is something to say. */
+.row-form__status {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: var(--space-1) 0;
+  background: var(--surface-100);
 }
+.row-panel .row-form__status { background: var(--surface-0); }
+.row-form__status:has(.save-status:empty) { background: none; pointer-events: none; }
+.row-form__status .save-status { min-height: 20px; }
+/* A field reached with the keyboard stops above it. */
+.row-form :is(input, select, textarea, button) { scroll-margin-bottom: 48px; }
+.save-status--problem { color: var(--danger); }
 
 .row-values {
   display: grid;
@@ -199,6 +208,8 @@ dl.row-values .row-value__control,
   margin-top: var(--space-1);
   padding-left: calc(180px + var(--space-4));
 }
+
+.row-value__open { display: inline-block; margin-top: var(--space-1); font: var(--type-label); }
 
 /* Narrow side panel stacks property labels above inputs */
 .row-panel .row-values .row-value {
@@ -299,7 +310,7 @@ fieldset.row-value legend { margin-bottom: var(--space-1); padding: 0; }
 }
 .retype-preview p { margin: 0; }
 
-@media (max-width: 960px) {
+@media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
   .input--short,
   .input-adorned { max-width: none; }
   .input-adorned { min-height: 44px; }

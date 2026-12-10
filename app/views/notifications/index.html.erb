@@ -15,7 +15,7 @@
           <%= link_to notification_sentence(notification), notification_path(notification), class: "notification__link" %>
           <span class="label muted">
             <% unless notification.read? %><span class="notification__unread">Unread · </span><% end %>
-            <time datetime="<%= notification.created_at.utc.iso8601 %>"><%= notification.created_at.utc.strftime("%Y-%m-%d %H:%M") %></time>
+            <%= time_stamp(notification.created_at) %>
           </span>
           <% if (excerpt = notification_excerpt(notification)) %><span class="notification__excerpt muted"><%= excerpt %></span><% end %>
         </div>

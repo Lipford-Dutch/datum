@@ -5,7 +5,7 @@ import { get } from "grid/api"
 import { openPanel, closePopup, element } from "grid/menu"
 import { phone } from "phone"
 import {
-  addDays, daysBetween, dayKey, dayOf, fromKey, localISO, today, valueOn, timeOf, weekStartOf,
+  addDays, daysBetween, dayKey, dayOf, fromKey, startOf, today, valueOn, timeOf, weekStartOf,
   dayName, shortName, monthName, weekdayName
 } from "layouts/dates"
 
@@ -144,7 +144,7 @@ export class Calendar extends LayoutHost {
     if (this.closed) return
     if (!this.fields.length) await this.readFields()
     const range = this.days
-    const from = localISO(fromKey(range[0])), to = localISO(fromKey(addDays(range[range.length - 1], 1)))
+    const from = startOf(range[0]), to = startOf(addDays(range[range.length - 1], 1))
     const query = new URLSearchParams({ from, to })
     const token = this.readStarted()
     const rows = []
@@ -476,7 +476,7 @@ export class Calendar extends LayoutHost {
     openPanel({ anchor, returnTo: this.dayElement(day) || anchor, title: dayName(day), build: (body, popup) => {
       const list = element("ul", { className: "popup__list calendar-day-list" })
       const more = element("button", { type: "button", className: "button button--quiet calendar-day-list__more", text: "Loading…" })
-      const query = new URLSearchParams({ from: localISO(fromKey(day)), to: localISO(fromKey(addDays(day, 1))), limit: DAY_PAGE })
+      const query = new URLSearchParams({ from: startOf(day), to: startOf(addDays(day, 1)), limit: DAY_PAGE })
       let shown = 0, loading = false
       const showMore = async () => {
         if (loading || !more.parentElement) return

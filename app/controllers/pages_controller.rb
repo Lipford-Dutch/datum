@@ -49,7 +49,7 @@ class PagesController < ApplicationController
     page.row? ? Rows::Write.new(Current.member).trash(page) : page.trash
     back_to = page.parent && access.allow?(:view, page.parent) ? page_path(page.parent) : root_path
     respond_to do |format|
-      format.html { redirect_to back_to, notice: "#{page.name} is in the trash." }
+      format.html { redirect_to back_to, flash: { notice: "#{page.name} is in the trash.", undo_trash: page.id } }
       format.json { head :no_content }
     end
   rescue Page::Trash::Locked => locked

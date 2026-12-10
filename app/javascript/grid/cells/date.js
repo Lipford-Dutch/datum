@@ -1,21 +1,29 @@
-// Dates in the member's own way of writing them (in UTC, which is how datum
-// keeps times). Copying gives 2026-11-29 or 2026-11-29 14:02:05, which paste back.
+import { wall, zone } from "clock"
+
+// Dates in the member's own way of writing them; a time is on the
+// workspace's clock. Copying gives 2026-11-29 or 2026-11-29 14:02:05, which
+// paste back.
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" })
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })
+let timeFormat = null
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 function shown(value) {
   if (!value) return ""
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+  if (DAY.test(value)) {
     const [ y, m, d ] = value.split("-").map(Number)
     const day = new Date(0)
     day.setUTCFullYear(y, m - 1, d)
     return dateFormat.format(day)
   }
   const moment = new Date(value)
-  return Number.isNaN(moment.getTime()) ? value : `${timeFormat.format(moment)} UTC`
+  if (Number.isNaN(moment.getTime())) return value
+  if (timeFormat?.zone !== zone()) timeFormat = { zone: zone(), format: new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: zone() }) }
+  return timeFormat.format.format(moment)
 }
 
-const written = value => (value ? value.replace("T", " ").replace(/Z$/, "") : "")
+// A value on the clock, to edit: 2026-11-29, or 2026-11-29T14:02:05.
+export const onTheClock = value => (!value || DAY.test(value) ? value || "" : wall(value) ?? "")
 
 export const date = {
   align: "start",
@@ -23,8 +31,8 @@ export const date = {
   draw(el, value) {
     el.textContent = shown(value)
   },
-  text: written,
-  input: value => (value ? value.replace(/Z$/, "") : "")
+  text: value => onTheClock(value).replace("T", " "),
+  input: onTheClock
 }
 
 export const time = { ...date, editor: null }

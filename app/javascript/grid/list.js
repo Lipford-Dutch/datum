@@ -178,6 +178,8 @@ export class RowList {
     this.cardFields.forEach(field => {
       const value = element("span", { className: "row-card__value" })
       cellFor(field).draw(value, row.values[field.key], field, this.ctx, row)
+      // The card is one link, to the row: what a cell draws as its own (a linked row) is only text here.
+      value.querySelectorAll("a").forEach(link => link.replaceWith(element("span", { className: link.className }, ...link.childNodes)))
       if (value.classList.contains("grid-cell__error")) value.textContent = `Error: ${value.title}`
       if (!value.textContent.trim() && !value.querySelector("img, input")) value.textContent = "Empty"
       card.append(element("span", { className: "row-card__field" }, element("span", { className: "row-card__name", text: `${field.name}: ` }), value))

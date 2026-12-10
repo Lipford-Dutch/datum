@@ -6,6 +6,9 @@ import { Turbo } from "@hotwired/turbo-rails"
 // While the form is invalid (Lexxy marks it so while a file uploads) it waits
 // and says why; the change that ends the upload saves it.
 //
+// Leaving the form by its "Done" link (finish) waits until everything is
+// saved, and stays when it cannot be.
+//
 // With a version target (the body), each save names the version it started
 // from. When someone else saved first the server answers 409: the member's
 // text stays in the editor, saving stops, and they choose to load the other
@@ -21,6 +24,7 @@ export default class extends Controller {
   change() {
     if (this.stopped) return
 
+    this.unsaved = true
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.save(), this.delayValue)
     this.show("Not saved yet")
@@ -29,6 +33,15 @@ export default class extends Controller {
   submit(event) {
     event.preventDefault()
     if (!this.stopped) this.save()
+  }
+
+  async finish(event) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || !(this.unsaved || this.saving)) return
+    const link = event.currentTarget
+    event.preventDefault()
+    if (!this.stopped && this.unsaved) await this.save()
+    while (this.saving) await this.saving
+    if (!this.unsaved && this.element.isConnected) Turbo.visit(link.href, { frame: link.dataset.turboFrame })
   }
 
   // A choice that changes what the form shows (an import's select or box,
@@ -69,7 +82,9 @@ export default class extends Controller {
       return
     }
 
-    this.saving = true
+    this.unsaved = false
+    let done
+    this.saving = new Promise(resolve => { done = resolve })
     this.show("Saving…")
     try {
       const response = await fetch(this.element.action, {
@@ -80,9 +95,11 @@ export default class extends Controller {
       })
       await this.handle(response)
     } catch {
+      this.unsaved = true
       this.show("Not saved. Check the connection and try again.")
     } finally {
-      this.saving = false
+      this.saving = null
+      done()
       if (this.pending && !this.stopped) {
         this.pending = false
         this.save()
@@ -92,6 +109,7 @@ export default class extends Controller {
 
   async handle(response) {
     const answer = await response.json().catch(() => ({}))
+    if (response.redirected || !response.ok) this.unsaved = true
     if (response.redirected) {
       this.stop("Not saved: you are signed out. Sign in again in another tab; your text is still here.")
     } else if (response.ok) {

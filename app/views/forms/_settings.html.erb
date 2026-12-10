@@ -9,7 +9,7 @@
     <div class="field">
       <%= label_tag "form_title", "Title" %>
       <%= text_field_tag "view[form][title]", form.settings["title"], id: "form_title", class: "input", maxlength: View::Form::TITLE_MAXIMUM,
-            placeholder: table.name, autocomplete: "off" %>
+            placeholder: view.name, autocomplete: "off" %>
     </div>
     <div class="field">
       <%= label_tag "form_intro", "Introduction" %>

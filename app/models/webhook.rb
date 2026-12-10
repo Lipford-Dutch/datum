@@ -105,7 +105,7 @@ class Webhook < ApplicationRecord
     update_columns(failing_since: Time.current) if failing_since.nil?
     return unless failing_since <= FAILING_FOR.ago && switched_on?
 
-    switch_off!("Switched off #{Time.current.utc.strftime("%Y-%m-%d %H:%M")} UTC: every delivery failed for a day. The last: #{error}".truncate(250))
+    switch_off!("Switched off #{Clock.stamp(Time.current)}: every delivery failed for a day. The last: #{error}".truncate(250))
   end
 
   def succeeded! = (update_columns(failing_since: nil) if failing_since)

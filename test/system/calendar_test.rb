@@ -75,7 +75,7 @@ class CalendarTest < ApplicationSystemTestCase
     assert_current_path(/week=2026-11-29/)
   end
 
-  test "an all-day date stays on its day in every time zone, a time moves with it; a viewer changes nothing; a phone gets a list" do
+  test "an all-day date stays on its day in every time zone of the workspace, a time moves with it; a viewer changes nothing; a phone gets a list" do
     @jobs.roof.then { Rows::Write.new(members(:owner)).update(it, { @day.key => "2026-11-15", @visit.key => "2026-11-15T23:30:00Z" }) }
     sign_in_as members(:viewer)
     { "Pacific/Auckland" => "2026-11-16", "America/Los_Angeles" => "2026-11-15" }.each do |zone, visit_day|
@@ -146,8 +146,10 @@ class CalendarTest < ApplicationSystemTestCase
   end
 
   private
+    # The workspace's zone is what counts (#49): the browser's is another.
     def in_time_zone(zone)
-      page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: zone)
+      Workspace.current.update!(time_zone: zone)
+      page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: "Asia/Tokyo")
     end
 
     def day(key)
@@ -175,6 +177,7 @@ class CalendarTest < ApplicationSystemTestCase
     end
 
     def drag(source, target)
+      page.execute_script("arguments[0].scrollIntoView({ block: 'center' })", target)
       page.driver.browser.action.click_and_hold(source.native).move_by(0, 10).move_to(target.native).move_by(0, 5).release.perform
     end
 

@@ -7,8 +7,8 @@
         <span>Add</span>
       </summary>
       <div class="menu__panel menu__panel--end" role="menu">
-        <%= button_to "Add a page inside", pages_path, params: { parent_id: page.id }, class: "menu__item", role: "menuitem", form_class: "menu__form" %>
-        <%= button_to "Add a table inside", tables_path, params: { parent_id: page.id }, class: "menu__item", role: "menuitem", form_class: "menu__form" %>
+        <%= button_to "Add a page inside", pages_path, params: { parent_id: page.id }, class: "menu__item", role: "menuitem", form: { class: "menu__form", role: "none" } %>
+        <%= button_to "Add a table inside", tables_path, params: { parent_id: page.id }, class: "menu__item", role: "menuitem", form: { class: "menu__form", role: "none" } %>
         <%= link_to "Import a file inside", new_import_path(parent_id: page.id), class: "menu__item", role: "menuitem" %>
       </div>
     </details>
@@ -24,7 +24,7 @@
         <button type="button" class="menu__item" role="menuitem" aria-haspopup="dialog" data-action="menu#close dialog#open">Move to…</button>
         <div class="menu__divider" role="separator"></div>
       <% end %>
-      <%= button_to "Move to trash", page_path(page), method: :delete, class: "menu__item menu__item--danger", role: "menuitem", form_class: "menu__form" %>
+      <%= button_to "Move to trash", page_path(page), method: :delete, class: "menu__item menu__item--danger", role: "menuitem", form: { class: "menu__form", role: "none" } %>
     </div>
   </details>
 

@@ -92,6 +92,7 @@ export default {
       event.preventDefault()
       return this.openRow(Number(open.dataset.open))
     }
+    if (event.target.closest("[data-link]")) return // opened by the click (followLink)
     if (event.target.closest("[data-grip]")) return this.dragRow(event)
     if (event.target.closest(".grid-row--head")) return this.headerPointer(event)
     const cell = event.target.closest("[data-c]")

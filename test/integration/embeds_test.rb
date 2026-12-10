@@ -25,7 +25,7 @@ class EmbedsTest < ActionDispatch::IntegrationTest
     assert_select ".embed__head a[href=?]", page_view_path(@jobs.table, @grid), "All rows"
     assert_select ".row-panel", 0, "an embedded grid opens a row as its page"
     assert_no_match @grid.attachable_sgid, response.body, "the reference is not sent back when shown"
-    assert_select "a", "Edit the body"
+    assert_select "a.button", "Edit"
 
     get page_path(@page, edit: "body")
     assert_select "lexxy-editor[value*=?]", "Embedded view: \\u003cstrong\\u003eJobs"

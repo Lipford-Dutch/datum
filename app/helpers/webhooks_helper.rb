@@ -22,7 +22,7 @@ module WebhooksHelper
     when "failed" then "failed, given up after #{pluralize(delivery.attempts, "try")}"
     when "stopped" then "stopped: the webhook is off"
     when "sending" then "sending"
-    else delivery.next_attempt_at ? "waiting to try again at #{delivery.next_attempt_at.utc.strftime("%H:%M")}" : "waiting"
+    else delivery.next_attempt_at ? "waiting to try again at #{Clock.local(delivery.next_attempt_at).strftime("%H:%M")}" : "waiting"
     end
   end
 end

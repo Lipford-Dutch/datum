@@ -49,7 +49,7 @@
           <summary class="link-field__by-title-toggle muted label">Add by title</summary>
           <div class="link-field__by-title-body">
             <%= label_tag "#{id}_add", "Add rows of #{target.name} by title", class: "visually-hidden" %>
-            <%= text_field_tag "#{name}[]", typed, id: "#{id}_add", class: "input", autocomplete: "off",
+            <%= text_field_tag "#{name}[]", typed, id: "#{id}_add", class: "input", autocomplete: "off", data: { adds: "" },
                   placeholder: field.value_type.many? ? "Titles, separated by commas" : "A title" %>
           </div>
         </details>

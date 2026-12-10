@@ -1,4 +1,5 @@
-# When the row was added: the row's own created_at, in UTC.
+# When the row was added: the row's own created_at, read on the
+# workspace's clock.
 class Field::Types::CreatedTime < Field::Type
   include Field::Types::System
 
@@ -6,7 +7,7 @@ class Field::Types::CreatedTime < Field::Type
 
   def read(row) = row.created_at
 
-  def format(value) = value.nil? ? "" : value.utc.strftime("%Y-%m-%d %H:%M")
+  def format(value) = value.nil? ? "" : Clock.stamp(value)
 
   def json(value) = value&.utc&.iso8601
 
@@ -17,10 +18,10 @@ class Field::Types::CreatedTime < Field::Type
   private
     def column = "created_at"
 
-    # A date means its start, in UTC.
+    # A date means its start, on the workspace's clock.
     def operand(raw)
       text = raw.to_s.strip
-      time = ActiveSupport::TimeZone["UTC"].parse(text) if text.match?(/\A\d{4}-\d{2}-\d{2}/)
+      time = Clock.zone.parse(text) if text.match?(/\A\d{4}-\d{2}-\d{2}/)
       time || invalid("needs a date to compare with, like 2026-11-29")
     rescue ArgumentError
       invalid "needs a date to compare with, like 2026-11-29"

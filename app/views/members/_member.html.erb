@@ -11,7 +11,9 @@
     <% end %>
     <% if member.active? %>
       <%= button_to "Reset link", member_reset_link_path(member), class: "button" %>
-      <%= button_to "Deactivate", member_deactivation_path(member), class: "button button--danger" %>
+      <%= button_to "Deactivate", member_deactivation_path(member), class: "button button--danger",
+            aria: { label: "Deactivate #{member.name}" },
+            form: { data: { turbo_confirm: "Deactivate #{member.name}? They are signed out at once and cannot sign in, and their agents stop working. You can reactivate them later." } } %>
     <% else %>
       <%= button_to "Reactivate", member_deactivation_path(member), method: :delete, class: "button" %>
     <% end %>

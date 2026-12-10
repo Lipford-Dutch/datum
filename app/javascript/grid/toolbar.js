@@ -65,13 +65,20 @@ export class Toolbar {
     return answer.ok
   }
 
+  // A change draws the toolbar's buttons again: closing a panel goes back to
+  // the one that opened it, as it is now.
+  opener(anchor) {
+    const at = [ ...this.element.children ].indexOf(anchor)
+    return () => (anchor.isConnected ? anchor : this.element.children[at])
+  }
+
   status() {
     return element("p", { className: "hint", role: "status" })
   }
 
   // Which fields show. The primary field always does.
   openFields(anchor) {
-    openPanel({ anchor, title: "Fields in this view", build: body => {
+    openPanel({ anchor, title: "Fields in this view", returnTo: this.opener(anchor), build: body => {
       const status = this.status()
       const list = element("ul", { className: "popup__list" })
       this.fields.filter(field => !field.primary).forEach(field => {
@@ -88,7 +95,7 @@ export class Toolbar {
 
   // added: a filter to start with (the header's "Filter by this field").
   openFilters(anchor, added) {
-    openPanel({ anchor, title: "Filters", build: body => {
+    openPanel({ anchor, title: "Filters", returnTo: this.opener(anchor), build: body => {
       this.drafts = this.view.filters.map(filter => ({ ...filter }))
       if (added) this.drafts.push(added)
       const rows = element("div", { className: "popup__rows" })
@@ -99,9 +106,11 @@ export class Toolbar {
         const changes = filterChanges(this.view.filters, complete)
         if (changes.remove_filters.length || changes.add_filters.length) this.save(changes, status)
       }
-      const draw = () => {
+      // focus: [ a filter's place, its control's label ], for the keyboard to stay where it was.
+      const draw = focus => {
         rows.replaceChildren(...this.drafts.map((filter, index) => this.filterRow(filter, index, draw, save)))
         if (this.drafts.length === 0) rows.append(element("p", { className: "muted", text: "No filters: every row shows." }))
+        if (focus) (rows.children[focus[0]]?.querySelector(`[aria-label="${focus[1]}"]`) || add).focus()
       }
       const add = element("button", { type: "button", className: "button", text: "Add a filter", onclick: () => {
         const field = this.fields[0]
@@ -127,19 +136,19 @@ export class Toolbar {
     fieldSelect.addEventListener("change", () => {
       const next = this.field(fieldSelect.value)
       this.drafts[index] = { field: next.key, op: next.operators[0] }
-      draw()
+      draw([ index, "Field" ])
       save()
     })
     const opSelect = select("Operator", field.operators.map(op => [ OPERATORS[op] || op, op ]), filter.op)
     opSelect.addEventListener("change", () => {
       const many = MANY.includes(opSelect.value)
       this.drafts[index] = { field: field.key, op: opSelect.value, ...(NO_VALUE.includes(opSelect.value) ? {} : { value: many ? [] : "" }) }
-      draw()
+      draw([ index, "Operator" ])
       save()
     })
     const remove = element("button", { type: "button", className: "button button--quiet", text: "Remove", "aria-label": `Remove the filter on ${field.name}`, onclick: () => {
       this.drafts.splice(index, 1)
-      draw()
+      draw([ Math.min(index, this.drafts.length - 1), "Field" ])
       save()
     } })
     const value = NO_VALUE.includes(filter.op) ? null : this.valueInput(field, filter, value => {
@@ -185,7 +194,7 @@ export class Toolbar {
   }
 
   openSorts(anchor) {
-    openPanel({ anchor, title: "Sorts", build: body => {
+    openPanel({ anchor, title: "Sorts", returnTo: this.opener(anchor), build: body => {
       const sortable = this.fields.filter(field => field.sortable)
       let sorts = this.view.sorts.map(sort => ({ direction: "asc", ...sort }))
       const rows = element("div", { className: "popup__rows" })
@@ -200,6 +209,7 @@ export class Toolbar {
           const remove = element("button", { type: "button", className: "button button--quiet", text: "Remove", "aria-label": `Remove the sort on ${this.field(sort.field)?.name}`, onclick: () => {
             sorts = sorts.filter((_, k) => k !== index)
             draw()
+            ;(rows.children[Math.min(index, sorts.length - 1)]?.querySelector("select") || add).focus()
             save()
           } })
           return element("div", { className: "popup__row" }, element("span", { className: "label muted", text: index === 0 ? "Sort by" : "then by" }), field, direction, remove)
@@ -219,7 +229,7 @@ export class Toolbar {
   }
 
   openGroup(anchor) {
-    openPanel({ anchor, title: "Group", build: body => {
+    openPanel({ anchor, title: "Group", returnTo: this.opener(anchor), build: body => {
       const status = this.status()
       const group = this.view.group_by || {}
       const field = select("Group by", [ [ "Not grouped", "" ], ...this.fields.filter(f => f.sortable).map(f => [ f.name, f.key ]) ], group.field)

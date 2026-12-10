@@ -4,8 +4,9 @@
 # on their own (edit), when its line in the table's field list is opened;
 # as JSON, edit answers what the grid's menus need: the formula as written,
 # the fields that read this one and a link's partner, for the warning
-# before a delete. M6: a computed field's or a link's options change here
-# too, and the answer names any task working the table out again.
+# before a delete. Options change here too: a computed field's or a link's
+# (M6), and a number's or a date's, whose values are read again by them; the
+# answer names any task working the table out again.
 class Pages::FieldsController < ApplicationController
   include PageAccess
 
@@ -43,8 +44,12 @@ class Pages::FieldsController < ApplicationController
     attributes = field_attributes or return
     result = shape.rename(@field, attributes[:name]) if attributes.key?(:name)
     result = shape.update_choices(@field, choices_from(attributes), shown: shown_from(attributes)) if (result.nil? || result.ok?) && choices_given?(attributes)
-    if (result.nil? || result.ok?) && attributes.key?(:options) && (@field.computed? || @field.link?)
-      result = shape.update_options(@field, options_from(attributes))
+    if (result.nil? || result.ok?) && attributes.key?(:options)
+      if @field.computed? || @field.link?
+        result = shape.update_options(@field, options_from(attributes))
+      elsif !@field.primary? && !@field.type.in?(Fields::Shape::SELECTS) && @field.value_type.option_specs.any?
+        result = shape.retype(@field, type: @field.type, options: options_from(attributes))
+      end
     end
     respond result || Fields::Shape::Result.new(field: @field, problems: [], choice: nil), :ok
   end

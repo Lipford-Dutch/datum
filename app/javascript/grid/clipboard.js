@@ -1,6 +1,7 @@
 import { cellFor } from "grid/cells"
 import { toTsv, fromTsv } from "grid/tsv"
 import { send } from "grid/api"
+import { confirm } from "confirm"
 
 // Copy, paste and clearing, mixed into Grid. What counts is the selection,
 // not the rows the browser happens to have loaded.
@@ -91,7 +92,7 @@ export default {
     const start = selected[0]
     const places = fills ? selected : lines.map((_, k) => start + k).filter(place => place < this.source.total)
     const adding = lines.length - places.length
-    if (adding > ASK_OVER && !window.confirm(`Add ${adding} new rows for the pasted text?`)) return
+    if (adding > ASK_OVER && !await confirm(`Add ${adding} new rows for the pasted text?`, { action: "Add rows", danger: false })) return
 
     if (places.length) await this.source.ensure(places[0], places[places.length - 1])
     const rows = places.flatMap((place, k) => {
@@ -145,7 +146,7 @@ export default {
     const places = this.selectedRows(range)
     if (keys.length === 0 || places.length === 0) return
     const cells = places.length * keys.length
-    if (cells > ASK_CLEAR && !window.confirm(`Clear ${cells.toLocaleString()} cells?`)) return
+    if (cells > ASK_CLEAR && !await confirm(`Clear ${cells.toLocaleString()} cells?`, { action: "Clear" })) return
 
     places.filter(place => this.source.loaded(place)).forEach(place => {
       const row = this.source.row(place)

@@ -16,6 +16,10 @@ production:
   purge_trash:
     class: PurgeTrashJob
     schedule: every day at 3am
+  # Files uploaded but never saved into anything, a day after.
+  purge_orphaned_uploads:
+    class: PurgeOrphanedUploadsJob
+    schedule: every day at 4am
   remove_old_notifications:
     class: RemoveOldNotificationsJob
     schedule: every day at 3:30am

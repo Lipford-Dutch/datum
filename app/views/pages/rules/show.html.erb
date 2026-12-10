@@ -58,7 +58,7 @@
             </p>
             <% if run.message %><span class="label"><%= run.message %></span><% end %>
             <% if run.delivery %><span class="label">Delivery: <%= rule_delivery_state(run.delivery) %></span><% end %>
-            <span class="muted label"><%= run.created_at.utc.strftime("%Y-%m-%d %H:%M:%S") %></span>
+            <span class="muted label"><%= time_stamp(run.created_at, seconds: true) %></span>
           </div>
         </li>
       <% end %>

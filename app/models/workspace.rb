@@ -3,7 +3,7 @@
 # the day a calendar's weeks begin on: 0 Sunday (the default) to 6 Saturday.
 #
 # M15: time_zone is the zone TODAY(), NOW() and the daily recalculation use
-# (Datum.time_zone), an IANA name. A new workspace starts with
+# (Datum.time_zone) and every time is read and written in (Clock), an IANA name. A new workspace starts with
 # DATUM_TIME_ZONE, or UTC; a row from before M15 reads that until an owner
 # saves a zone. Changing it works out again, through a BulkTask per table,
 # every formula that reads the time. demo: what the sample workspace made
@@ -17,6 +17,8 @@ class Workspace < ApplicationRecord
   validate :time_zone_known
 
   before_create { self.time_zone ||= Datum.default_time_zone.tzinfo.name }
+
+  after_save { Current.time_zone = nil }
 
   # The one row, made on first use.
   def self.current = first || create!

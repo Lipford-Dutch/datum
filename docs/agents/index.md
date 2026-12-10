@@ -82,8 +82,8 @@ Only the agent's own person makes and revokes its tokens.
 
 - **Revoke**, beside a token, stops that token at once.
 - **Deactivate**, beside an agent, stops the agent and all its tokens at
-  once. Its person can deactivate it, and so can any owner. A deactivated
-  agent cannot be switched back on: add a new one.
+  once. Its person can deactivate it, and so can any owner. **Reactivate**
+  brings it back, with those of its tokens not revoked or expired.
 
 Owners see every member's agents on their Agents page, so they can find and
 deactivate any of them.

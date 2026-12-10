@@ -19,6 +19,12 @@
       <%= button_to "Deactivate", account_agent_deactivation_path(agent), class: "button button--danger",
             form: { data: { turbo_confirm: "Deactivate #{agent.name}? Its tokens stop working at once." } } if Current.member.oversees?(agent) %>
     </div>
+  <% elsif agent.deactivated_at && Current.member.oversees?(agent) %>
+    <div class="list__actions">
+      <%= button_to "Reactivate", account_agent_deactivation_path(agent), method: :delete, class: "button",
+            aria: { label: "Reactivate #{agent.name}" },
+            form: { data: { turbo_confirm: "Reactivate #{agent.name}? Its tokens that were not revoked work again.", turbo_confirm_label: "Reactivate" } } %>
+    </div>
   <% end %>
 </li>
 <% if mine && agent.active? %>

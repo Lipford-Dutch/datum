@@ -211,7 +211,8 @@ class Member < ApplicationRecord
   end
 
   def reactivate
-    return refuse("#{name} was removed and cannot come back. Invite them again") if removed?
+    return refuse("#{name} was removed and cannot come back. #{agent? ? "Add a new agent" : "Invite them again"}") if removed?
+    return refuse("#{name} acts for #{owner&.name || "a former member"}, who may not have agents now") if agent? && !owner&.may_have_agents?
 
     update(deactivated_at: nil)
   end

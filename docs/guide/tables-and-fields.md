@@ -46,11 +46,11 @@ share a name.
 | Currency | An amount of money | **Decimal places** (2 unless you choose), **Currency symbol** (up to 5 characters, `$` unless you choose) |
 | Percent | A percentage: `50` or `50%` both mean 50% | **Decimal places** |
 | Checkbox | Ticked or not | |
-| Date | A day, like `2026-11-29` | **Include a time, in UTC** adds a time of day |
+| Date | A day, like `2026-11-29` | **Include a time** adds a time of day, in the workspace's time zone |
 | Single select | One choice from a list | **Choices**, one per line, each with a color; up to 200 |
 | Multi select | Any number of choices from a list | As single select |
 | Person | One member of the workspace | Only active members can be chosen |
-| Url | A web address | Up to 2,000 characters |
+| URL | A web address, which opens from the grid and the row | Up to 2,000 characters |
 | Email | An email address | Up to 254 characters |
 | Phone | A phone number, like `+1 (555) 010-0199 ext. 12` | Up to 40 characters |
 | Attachment | Files | Up to 20 files per row |
@@ -106,7 +106,9 @@ to find one. You may link only to rows of a table you may see.
 
 Open **Fields** below the grid and press **Change** beside the field, or
 open the field's menu in the grid header (click the header, or right-click
-it). You can:
+it). In the grid, **Edit field…** in that menu shows its name and options
+together: a select's choices, a currency's symbol, decimal places, a
+formula. You can:
 
 - **Rename** it. Formulas, rules and views that use it follow the new name.
 - **Save options**: decimal places, symbol, the formula, and so on.
@@ -152,7 +154,7 @@ Add, change and delete rows in the grid (see
 
 **Every row is also a page.** Open a row (the open button at the start of
 its line, ++ctrl+enter++, or **Open row** in its menu) and it shows in a
-panel beside the grid, with every field as a form. **Open as a page** shows
+panel beside the grid, with every field to fill in; each saves as you change it. **Open as a page** shows
 it full size, with:
 
 - every field, to read or change;
@@ -168,6 +170,5 @@ own.
       per table (or the page above it).
     - A table is built to stay quick up to 10,000 rows. It does not stop
       you adding more, but past that it may slow down.
-    - The **Include a time** option of a date field reads and shows times
-      in UTC, not in the workspace's time zone.
-    - The field type list says **Url**, not URL.
+    - Formula functions that take a date and time apart (`DAY`, `HOUR` and
+      the like) read it in UTC, not in the workspace's time zone.

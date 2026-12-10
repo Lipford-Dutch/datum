@@ -3,6 +3,8 @@
 class Field::Types::Url < Field::Types::Text
   MAXIMUM = 2_000
 
+  def self.label = "URL"
+
   private
     def checked(text)
       text = "https://#{text}" unless text.match?(/\A[a-z][a-z0-9+.-]*:/i)

@@ -30,16 +30,19 @@
                 <span class="header-menu__name"><%= Current.member.name %></span>
                 <%= icon "chevron-down", class_name: "icon header-menu__chevron" %>
               </summary>
-              <div class="menu__panel menu__panel--end header-menu__panel" role="menu">
+              <div class="menu__panel menu__panel--end header-menu__panel">
                 <div class="header-menu__identity">
                   <strong class="header-menu__full-name"><%= Current.member.name %></strong>
                   <span class="muted label"><%= Current.member.role.capitalize %></span>
                 </div>
                 <div class="menu__divider" role="separator"></div>
-                <%= link_to "Account", account_path, class: "menu__item", role: "menuitem" %>
+                <%= link_to "Account", account_path, class: "menu__item" %>
                 <% if Current.member.owner? %>
-                  <%= link_to "Members", members_path, class: "menu__item", role: "menuitem" %>
-                  <%= link_to "Export", exports_path, class: "menu__item", role: "menuitem" %>
+                  <%= link_to "Members", members_path, class: "menu__item" %>
+                  <%= link_to "Export", exports_path, class: "menu__item" %>
+                <% end %>
+                <% if Current.member.editor? %>
+                  <%= link_to "Webhooks", webhooks_path, class: "menu__item" %>
                 <% end %>
                 <div class="menu__divider" role="separator"></div>
                 <div class="theme-switcher" data-controller="theme" role="group" aria-label="Theme">
@@ -52,7 +55,7 @@
                 </div>
                 <div class="menu__divider" role="separator"></div>
                 <%# A whole page load: nothing of this document (Turbo's memory included) survives signing out. %>
-                <%= button_to "Sign out", session_path, method: :delete, class: "menu__item menu__item--danger", role: "menuitem", form_class: "menu__form", form: { data: { turbo: false } } %>
+                <%= button_to "Sign out", session_path, method: :delete, class: "menu__item menu__item--danger", form_class: "menu__form", form: { data: { turbo: false } } %>
               </div>
             </details>
           <% end %>
@@ -80,5 +83,8 @@
         <%= render "activity/panel", page: @activity_page if @activity_page %>
       </main>
     </div>
+
+    <%# What a toast says (toast.js), read aloud: there from the start, as a live region must be. %>
+    <p id="toast_status" class="visually-hidden" role="status"></p>
   </body>
 </html>

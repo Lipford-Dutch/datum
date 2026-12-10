@@ -37,11 +37,11 @@
         <li class="list__item delivery" id="<%= dom_id(delivery) %>">
           <div class="list__main">
             <span><%= delivery.event %> · row <%= delivery.payload.dig("row", "id") %> · <%= delivery_state(delivery) %></span>
-            <span class="muted label">Queued <%= delivery.created_at.utc.strftime("%Y-%m-%d %H:%M:%S") %></span>
+            <span class="muted label">Queued <%= time_stamp(delivery.created_at, seconds: true) %></span>
             <% if delivery.tries.any? %>
               <ol class="delivery__tries label">
                 <% delivery.tries.each do |try| %>
-                  <li><%= try.created_at.utc.strftime("%Y-%m-%d %H:%M:%S") %>: <%= try.ok? ? "#{try.status}, delivered" : (try.error || try.status) %> (<%= try.duration_ms %> ms)</li>
+                  <li><%= time_stamp(try.created_at, seconds: true) %>: <%= try.ok? ? "#{try.status}, delivered" : (try.error || try.status) %> (<%= try.duration_ms %> ms)</li>
                 <% end %>
               </ol>
             <% end %>

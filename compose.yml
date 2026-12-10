@@ -9,6 +9,8 @@
 #   DATUM_TRUSTED_PROXIES  the address a proxy reaches datum from (on Linux
 #                          172.31.250.1, this network's gateway); unset, nobody
 #   DATUM_TIME_ZONE        the zone a new workspace starts with, such as America/New_York
+#   DATUM_API_RATE_LIMIT   requests a minute one API token may make, 600 by default
+#   DATUM_MAX_UPLOAD_MB    the largest file anyone may add, in megabytes, 25 by default
 #   DATUM_SUBNET           datum's own network, 172.31.250.0/24 unless it clashes
 # Every database, stored file and the secret key live in the volume datum-data.
 services:
@@ -24,6 +26,8 @@ services:
       DATUM_URL: ${DATUM_URL:-}
       DATUM_TRUSTED_PROXIES: ${DATUM_TRUSTED_PROXIES:-}
       DATUM_TIME_ZONE: ${DATUM_TIME_ZONE:-}
+      DATUM_API_RATE_LIMIT: ${DATUM_API_RATE_LIMIT:-}
+      DATUM_MAX_UPLOAD_MB: ${DATUM_MAX_UPLOAD_MB:-}
 
 volumes:
   datum-data:

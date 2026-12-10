@@ -44,6 +44,7 @@ class Field::Types::Attachment < Field::Type
     end
 
     def upload(file)
+      invalid "can hold files of at most #{Datum.max_upload_mb} MB each" if file.size > Datum.max_upload_bytes
       ActiveStorage::Blob.create_and_upload!(io: file, filename: file.original_filename, content_type: file.content_type)
     end
 end

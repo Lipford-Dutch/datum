@@ -11,7 +11,7 @@
 <div class="field field--check">
   <%= hidden_field_tag "#{scope}[include_time]", "0", id: nil %>
   <%= check_box_tag "#{scope}[include_time]", "1", options["include_time"] == true %>
-  <%= label_tag "#{scope}[include_time]", "Include a time, in UTC (date)" %>
+  <%= label_tag "#{scope}[include_time]", "Include a time (date)" %>
 </div>
 <div class="field">
   <%= label_tag choices_name, "Choices, one per line (single and multi select)" %>

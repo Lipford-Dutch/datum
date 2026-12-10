@@ -25,9 +25,8 @@ class TablesTest < ApplicationSystemTestCase
     click_on "Open Roof"
     within(".row-panel") do
       assert_field "Price", with: "1200.00"
-      fill_in "Price", with: "1300"
-      click_on "Save"
-      assert_text "Saved."
+      fill_in "Price", with: "1300\t"
+      assert_selector ".save-status", text: /\ASaved\z/
     end
     assert_selector "[role=gridcell]", text: "$1,300.00"
     assert_no_sideways_scroll
