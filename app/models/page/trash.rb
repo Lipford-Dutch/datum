@@ -120,10 +120,10 @@ module Page::Trash
         orphans.update_all(parent_id: nil)
         destroy_rows_for_good(rows.map(&:first), by: by)
         self.class.where(id: ids).in_order_of(:id, ids).each do |page|
-          page.rich_text_body&.embeds&.each(&:purge)
           Fields::Unlink.new(page, by: by).call if page.table? # M6: links to it from other tables go too
           Search::Index.remove(page.id) # M13
-          page.destroy!
+          Webhook.table_deleted(page) if page.table?
+          page.destroy! # its files are purged once this commits (Active Storage)
         end
       end
     end
@@ -160,7 +160,9 @@ module Page::Trash
           Search::Index.remove(slice) # M13
           self.class.where(id: slice).delete_all
         end
-        ActiveStorage::Blob.where(id: blob_ids).find_each(&:purge)
+        blobs = ActiveStorage::Blob.where(id: blob_ids).to_a
+        # Never before: a rollback brings the rows back, and their files must still be there.
+        ActiveRecord.after_all_transactions_commit { blobs.each(&:purge_later) }
       end
     end
 

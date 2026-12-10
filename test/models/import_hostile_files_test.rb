@@ -4,26 +4,26 @@ require "test_helper"
 # Every limit holds while the file is read, in the background; the upload
 # request only keeps the file.
 class ImportHostileFilesTest < ActiveSupport::TestCase
-  # Bounds several times what each refusal took here, timed with
-  # Process.clock_gettime around the read alone (the fixture is built and the
-  # file written before). Alone (load average 8 to 10) and inside the parallel
-  # suite: the XFD workbook 0.02 s / 0 MB and 0.2 s / 2 MB; ten million
-  # commas 0.08 s / 0 MB and 0.4 s / 36 MB; shared strings declared past the
-  # limit 0.02 s / 9 MB and 0.1 s / 14 MB; understated, so 500,000 are read
-  # before the refusal, 2.6 s / 99 MB and 7.2 s / 106 MB.
-  QUICK = 3.0 # seconds, for a refusal that stops at once
-  QUICK_MEMORY = 150.megabytes
-  STREAMED = 20.0 # seconds, for 500,000 shared strings read before the refusal
-  STREAMED_MEMORY = 400.megabytes
+  # What each refusal may cost. Work is counted, not memory measured: the
+  # process's resident memory holds whatever ran before in it and grows as
+  # each system's allocator likes (151 to 202 MB on macOS for what Linux does
+  # in 10), so a bound on it fails by chance. Counted instead: the bytes
+  # inflated from the workbook, and the objects Ruby made, neither of which
+  # depends on the machine. Reading a whole file where it should stop at the
+  # first bad cell costs a hundred times each bound.
+  QUICK = 3.0 # seconds of processor, for a refusal that stops at once
+  QUICK_OBJECTS = 100_000 # about 20,000 each, most of them the database's
+  QUICK_BYTES = 1.megabyte # Import::Xlsx::Buffered reads 64 KB at a time
+  STREAMED = 20.0 # seconds of processor, for 500,000 shared strings read before the refusal
 
-  test "a small workbook whose cells sit at the last column is refused at the first such cell, in little memory and time" do
+  test "a small workbook whose cells sit at the last column is refused at the first such cell, in little work and time" do
     rows = Array.new(10_000) { |i| %(<row r="#{i + 1}"><c r="XFD#{i + 1}" t="inlineStr"><is><t>x</t></is></c></row>) }.join
     file = uploaded(xlsx([ [ "Name" ] ], extra: { "xl/worksheets/sheet1.xml" => sheet(rows) }), "wide.xlsx")
     assert_operator File.size(file.path), :<, 100.kilobytes
 
-    import, grown, took = measured { read_now(file) }
+    import, cost = measured { read_now(file) }
     assert_equal [ "refused", "The file has more than 200 columns. A table can take 200 fields from one file." ], [ import.state, import.message ]
-    assert_bounds "the XFD workbook", grown, took, QUICK, QUICK_MEMORY
+    assert_quick "the XFD workbook", cost
   end
 
   test "a workbook declaring millions of shared strings is refused before one is read, and the upload request reads none of them" do
@@ -33,23 +33,25 @@ class ImportHostileFilesTest < ActiveSupport::TestCase
     assert_equal "reading", import.state
     assert_operator took, :<, QUICK, "the request only checks and keeps the file"
 
-    _, grown, took = measured { perform_enqueued_jobs(only: ImportReadJob) }
+    _, cost = measured { perform_enqueued_jobs(only: ImportReadJob) }
     assert_equal [ "refused", true ], [ import.reload.state, import.message.include?("more than 500,000 different texts") ]
-    assert_bounds "declared shared strings", grown, took, QUICK, QUICK_MEMORY
+    assert_quick "declared shared strings", cost
   end
 
   test "a workbook understating its shared strings is stopped at the limit as they are read" do
     file = uploaded(xlsx([ [ "Name" ] ], extra: { "xl/sharedStrings.xml" => shared_strings(declared: false) }), "strings.xlsx")
-    import, grown, took = measured { read_now(file) }
+    import, cost = measured { read_now(file) }
     assert_equal [ "refused", true ], [ import.state, import.message.include?("more than 500,000 different texts") ]
-    assert_bounds "understated shared strings", grown, took, STREAMED, STREAMED_MEMORY
+    limit = Import::Xlsx::MAXIMUM_SHARED_STRINGS * "<si><t>s</t></si>".bytesize
+    assert_in_delta limit, cost[:bytes], QUICK_BYTES, "the part is 2,000,000 strings; it is read to the limit and no further"
+    assert_operator cost[:seconds], :<, STREAMED
   end
 
   test "a line of ten million commas is refused at its 201st cell" do
     file = uploaded("," * 10_000_000)
-    import, grown, took = measured { read_now(file) }
+    import, cost = measured { read_now(file) }
     assert_equal "The file has more than 200 columns. A table can take 200 fields from one file.", import.message
-    assert_bounds "ten million commas", grown, took, QUICK, QUICK_MEMORY
+    assert_quick "ten million commas", cost
   end
 
   test "another header row is worked out from what the read kept, without the file" do
@@ -108,10 +110,10 @@ class ImportHostileFilesTest < ActiveSupport::TestCase
       zip.write(%(</t></is></c></row></sheetData></worksheet>))
     end
     file = uploaded(xlsx([ [ "Name" ] ], extra: { "xl/worksheets/sheet1.xml" => huge_sheet }), "huge-cell.xlsx")
-    import, grown, took = measured { read_now(file) }
+    import, cost = measured { read_now(file) }
     assert_equal "refused", import.state
     assert_match(/cell.*more text/i, import.message)
-    assert_bounds "huge inline cell", grown, took, QUICK, QUICK_MEMORY
+    assert_quick "huge inline cell", cost, bytes: 10.megabytes + QUICK_BYTES # libxml2 stops at 10 MB of one text
   end
 
   test "a workbook cell over MAXIMUM_CELL is capped at MAXIMUM_CELL characters" do
@@ -142,33 +144,44 @@ class ImportHostileFilesTest < ActiveSupport::TestCase
       end
     end
 
-    def assert_bounds(what, grown, took, bound, memory)
-      puts "#{what}: #{took.round(2)} s, #{grown / 1.megabyte} MB" if ENV["SHOW_TIMES"]
-      assert_operator grown, :<, memory, "#{what} grew #{grown / 1.megabyte} MB"
-      assert_operator took, :<, bound, "#{what} took #{took.round(2)} s"
+    def assert_quick(what, cost, bytes: QUICK_BYTES)
+      puts "#{what}: #{cost}" if ENV["SHOW_TIMES"]
+      assert_operator cost[:objects], :<, QUICK_OBJECTS, "#{what} made #{cost[:objects]} objects"
+      assert_operator cost[:bytes], :<, bytes, "#{what} inflated #{cost[:bytes]} bytes"
+      assert_operator cost[:seconds], :<, QUICK, "#{what} took #{cost[:seconds].round(2)} s"
     end
 
     def sheet(rows) = %(<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>#{rows}</sheetData></worksheet>)
 
-    # [what the block answers, how much the process grew, seconds taken]
+    # [what the block answers, what it cost: { seconds:, objects:, bytes: }]
     def measured
-      GC.start
-      before = rss
       result = nil
-      took = seconds { result = yield }
-      [ result, rss - before, took ]
+      objects = took = nil
+      bytes = inflated do
+        before = GC.stat(:total_allocated_objects)
+        took = seconds { result = yield }
+        objects = GC.stat(:total_allocated_objects) - before
+      end
+      [ result, { seconds: took, objects: objects, bytes: bytes } ]
+    end
+
+    # The bytes the block inflates from a workbook's parts.
+    def inflated
+      bytes = 0
+      counting = Struct.new(:io, :count) do
+        def read(*) = io.read(*).tap { |part| count.call(part.bytesize) if part }
+      end
+      real = Import::Xlsx::Buffered.method(:new)
+      Import::Xlsx::Buffered.define_singleton_method(:new) { |io| real.call(counting.new(io, ->(size) { bytes += size })) }
+      yield
+      bytes
+    ensure
+      Import::Xlsx::Buffered.singleton_class.remove_method(:new)
     end
 
     def seconds
       started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
       yield
       Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
-    end
-
-    # This process's resident memory in bytes (Linux, then macOS).
-    def rss
-      status = File.read("/proc/self/status") if File.exist?("/proc/self/status")
-      kilobytes = status ? status[/VmRSS:\s+(\d+)/, 1] : `ps -o rss= -p #{Process.pid}`
-      kilobytes.to_i * 1024
     end
 end

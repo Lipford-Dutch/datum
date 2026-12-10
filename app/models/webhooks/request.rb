@@ -39,7 +39,7 @@ class Webhooks::Request
   private
     def send_it(body, headers)
       uri, address = Webhooks::Address.check(@url, allow_private: @allow_private)
-      http = Net::HTTP.new(uri.hostname, uri.port)
+      http = Net::HTTP.new(uri.hostname, uri.port, nil) # nil: never a proxy from http_proxy, which would look the host up itself
       http.ipaddr = address # connect to the address that was checked, never a new DNS answer
       http.use_ssl = uri.scheme == "https"
       http.open_timeout = OPEN_TIMEOUT

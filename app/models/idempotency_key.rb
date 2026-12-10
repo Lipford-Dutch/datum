@@ -19,9 +19,26 @@ class IdempotencyKey < ApplicationRecord
 
   scope :expired, -> { where(created_at: ...LIFETIME.ago) }
 
+  # What tells one request from another: its body as JSON, so the spaces
+  # in it and the order of an object's keys make no difference.
   def self.fingerprint(request)
-    OpenSSL::Digest::SHA256.hexdigest([ request.method, request.path, request.raw_post.to_s ].join("\n"))
+    OpenSSL::Digest::SHA256.hexdigest([ request.method, request.path, canonical(request.raw_post.to_s) ].join("\n"))
   end
+
+  def self.canonical(text)
+    JSON.generate(sorted(JSON.parse(text)))
+  rescue JSON::JSONError
+    text
+  end
+
+  def self.sorted(value)
+    case value
+    when Hash then value.sort_by(&:first).to_h { |key, inner| [ key, sorted(inner) ] }
+    when Array then value.map { sorted(it) }
+    else value
+    end
+  end
+  private_class_method :canonical, :sorted
 
   # The stored key, or a new claim; nil when another request holds it now.
   def self.claim(member, key, fingerprint)

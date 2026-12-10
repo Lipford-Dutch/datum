@@ -76,6 +76,25 @@ class ImportSourceTest < ActiveSupport::TestCase
     assert_refused("could not be read as an Excel workbook") { Import::Source.read(path_for(xlsx([ [ "Name" ] ], extra: { "xl/workbook.xml" => "<workbook" }), "jobs.xlsx"), "xlsx") }
   end
 
+  test "a time that rounds up to midnight is the next day's" do
+    rows = read(xlsx([ [ "When" ], [ Date.new(2026, 3, 4) ] ], extra: { "xl/worksheets/sheet1.xml" => sheet_xml([ [ "When" ] ]).sub("</sheetData>",
+      %(<row r="2"><c r="A2" s="1"><v>46085.999999</v></c></row><row r="3"><c r="A3" s="1"><v>46085.5</v></c></row></sheetData>)) }), "jobs.xlsx")
+    assert_equal [ "2026-03-05", "2026-03-04 12:00:00" ], rows.drop(1).map { it.last.first }
+  end
+
+  test "a small workbook that names one long text in many cells is refused at the limit on all its text" do
+    long = "x" * 100_000
+    cells = ("A".."J").map { |column| ->(row) { %(<c r="#{column}#{row}" t="s"><v>0</v></c>) } }
+    rows = (1..1_000).map { |row| %(<row r="#{row}">#{cells.map { it.(row) }.join}</row>) }.join
+    content = xlsx([], extra: { "xl/sharedStrings.xml" => "<sst><si><t>#{long}</t></si></sst>",
+      "xl/worksheets/sheet1.xml" => "<worksheet><sheetData>#{rows}</sheetData></worksheet>" })
+    assert_operator content.bytesize, :<, 30_000
+    seen = 0
+    error = assert_raises(Import::Refused) { Import::Source.new(uploaded(content, "long.xlsx").path, "xlsx").each_row { seen += 1 } }
+    assert_equal "The file holds more text than datum reads from one file. Split it into smaller files.", error.message
+    assert_equal Import::Source::MAXIMUM_TEXT / (10 * long.length), seen
+  end
+
   private
     def read(content, name = "jobs.csv") = Import::Source.read(path_for(content, name), Import::Source.format_for(name))
 

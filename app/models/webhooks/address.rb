@@ -6,7 +6,7 @@
 # 2002::/16, Teredo 2001::/32) are refused unless the webhook allows private addresses (an owner's
 # choice, off by default, for a self-hosted service on the same network or
 # machine). Link-local addresses (169.254/16, where cloud metadata lives,
-# and fe80::/10), unspecified, multicast, broadcast and reserved ones are
+# and fe80::/10; on IPv6 also fd00:ec2::254), unspecified, multicast, broadcast and reserved ones are
 # always refused.
 #
 # The host is resolved when the webhook is saved and again before every
@@ -21,7 +21,7 @@ class Webhooks::Address
   MAXIMUM = 2_000
   RESOLVE_TIMEOUT = 3 # seconds
 
-  ALWAYS_REFUSED = %w[0.0.0.0/8 169.254.0.0/16 224.0.0.0/4 240.0.0.0/4 255.255.255.255/32 :: fe80::/10 ff00::/8].map { IPAddr.new(it) }.freeze
+  ALWAYS_REFUSED = %w[0.0.0.0/8 169.254.0.0/16 224.0.0.0/4 240.0.0.0/4 255.255.255.255/32 :: fe80::/10 ff00::/8 fd00:ec2::254/128].map { IPAddr.new(it) }.freeze
   PRIVATE = %w[127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 198.18.0.0/15 ::1 fc00::/7
     64:ff9b::/96 64:ff9b:1::/48 2002::/16 2001::/32].map { IPAddr.new(it) }.freeze
 

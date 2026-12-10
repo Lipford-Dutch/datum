@@ -57,13 +57,16 @@ class WorkspaceExport < ApplicationRecord
   def ready? = state == "done" && (backup? ? backup_path.file? : archive.attached?)
 
   # Writes the zip and keeps it. Its file in TMP is removed whatever happens.
-  # A backup is written in TMP and kept there.
+  # A backup is written in TMP and kept there. TMP and everything in it is
+  # only this user's to read: each file is the whole workspace.
   def build
     update!(state: "running")
-    FileUtils.mkdir_p(TMP)
+    FileUtils.mkdir_p(TMP, mode: 0o700)
+    File.chmod(0o700, TMP) # made by an earlier version, perhaps
     return build_backup if backup?
 
     path = TMP.join("export-#{id}-#{Process.pid}-#{SecureRandom.hex(8)}.zip")
+    File.open(path, "wb", 0o600) { } # made private before anything is in it
     Export::Workspace.new(member).write(path, progress: -> { touch if updated_at < 30.seconds.ago })
     File.open(path, "rb") do |file|
       archive.attach(io: file, filename: "datum workspace #{created_at.utc.strftime("%Y-%m-%d %H%M")}.zip", content_type: "application/zip")

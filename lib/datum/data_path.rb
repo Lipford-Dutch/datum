@@ -8,4 +8,12 @@ module Datum
     given = ENV["DATUM_DATA"].to_s.strip
     Pathname.new(given.empty? ? File.expand_path("../../storage", __dir__) : given).expand_path
   end
+
+  # Whether path is folder or under it, links followed and, where the disk
+  # ignores capitals, ignoring them. path need not exist yet.
+  def self.inside?(path, folder)
+    return false unless File.directory?(folder)
+
+    Pathname.new(path).expand_path.ascend.find(&:exist?).realpath.ascend.any? { File.identical?(it, folder) }
+  end
 end

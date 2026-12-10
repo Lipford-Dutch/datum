@@ -63,8 +63,8 @@ module Computed::Values
   TOO_LARGE = "The result is too large to store: it must be less than 1,000,000,000,000,000 either side of zero."
   NOT_A_NUMBER = "The result is not a number that can be stored."
   # Text a formula gives is at most as long as a long text field holds.
-  LONGEST_TEXT = Field::Types::LongText::MAXIMUM
-  TOO_LONG = "The result is too long: a formula's text can be at most #{LONGEST_TEXT.to_fs(:delimited)} characters."
+  LONGEST_TEXT = ::Formula::MAX_TEXT
+  TOO_LONG = ::Formula::Values::TOO_LONG
 
   # A formula's result as stored: numbers as JSON numbers (15 significant
   # digits), dates as ISO 8601 text, an error as a hash. nil is blank.

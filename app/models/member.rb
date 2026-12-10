@@ -200,8 +200,14 @@ class Member < ApplicationRecord
       IdempotencyKey.where(member_id: id).delete_all if agent?
       true
     end || false
-    ActionCable.server.remote_connections.where(current_member: self).disconnect(reconnect: false) if deactivated
+    disconnect(reconnect: false) if deactivated
     deactivated
+  end
+
+  # Closes this member's open live update connections. A browser still signed
+  # in connects again by itself; one whose session has ended cannot.
+  def disconnect(reconnect: true)
+    ActionCable.server.remote_connections.where(current_member: self).disconnect(reconnect: reconnect)
   end
 
   def reactivate
@@ -212,11 +218,13 @@ class Member < ApplicationRecord
 
   # Needs the current password; ends every session but the one kept.
   def change_password(current_password: nil, password: nil, password_confirmation: nil, keeping: nil)
-    transaction do
+    changed = transaction do
       set_password(password, password_confirmation, challenge: current_password) or raise ActiveRecord::Rollback
       sessions.where.not(id: keeping).destroy_all
       true
     end || false
+    disconnect if changed
+    changed
   end
 
   # Sets a new password, refusing a blank one; with challenge, only if it is

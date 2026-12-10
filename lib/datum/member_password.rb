@@ -57,6 +57,7 @@ module Datum
 
           member.sessions.destroy_all
         end
+        member.disconnect
         @stdout.puts "Set a new password for #{member.name} <#{member.email}>. Their other sessions are signed out."
         0
       end

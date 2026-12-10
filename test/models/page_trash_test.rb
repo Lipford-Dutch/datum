@@ -102,6 +102,27 @@ class PageTrashTest < ActiveSupport::TestCase
     assert_not Page.exists?(old.id)
   end
 
+  test "deleting for good that is rolled back leaves the files" do
+    jobs = create_jobs_table
+    photos = add_field(jobs.table, "Photos", "attachment")
+    file = Rack::Test::UploadedFile.new(StringIO.new("plan"), "text/plain", original_filename: "plan.txt")
+    Rows::Write.new(members(:owner)).update(jobs.roof, { photos.key => [ file ] })
+    jobs.table.update!(body: ActionText::Content.new("").append_attachables(upload("notes.txt")))
+    blobs = [ jobs.roof.reload.files.sole.blob, jobs.table.body.embeds.blobs.sole ]
+
+    perform_enqueued_jobs do
+      Page.transaction do
+        jobs.table.destroy_for_good
+        raise ActiveRecord::Rollback
+      end
+    end
+    assert Page.exists?(jobs.table.id)
+    blobs.each { assert ActiveStorage::Blob.find(it.id).service.exist?(it.key), it.filename.to_s }
+
+    perform_enqueued_jobs { Page.find(jobs.table.id).destroy_for_good }
+    blobs.each { assert_not it.service.exist?(it.key), it.filename.to_s }
+  end
+
   private
     def upload(name)
       ActiveStorage::Blob.create_and_upload!(io: StringIO.new("contents of #{name}"), filename: name, content_type: "text/plain")

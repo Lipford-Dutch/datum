@@ -92,10 +92,15 @@ class WebhooksControllerTest < ActionDispatch::IntegrationTest
     assert_select ".delivery", 1
     perform_enqueued_jobs { post webhook_delivery_resend_path(owners, Delivery.last) }
     assert_redirected_to webhook_path(owners)
-    patch webhook_path(owners), params: { switch: "off" }
-    assert_not owners.reload.switched_on?
-    patch webhook_path(owners), params: { switch: "on" }
-    assert owners.reload.switched_on?, "an owner's private webhook keeps what the owner allowed"
+    assert_select "form[action='#{webhook_path(owners)}']", 0
+    [ -> { patch webhook_path(owners), params: { switch: "off" } }, -> { patch webhook_path(owners), params: { secret: "new" } },
+      -> { delete webhook_path(owners) } ].each do |change|
+      assert_no_changes -> { owners.reload.attributes.except("drain_queued_at") } do
+        change.call
+        assert_redirected_to webhook_path(owners)
+        assert_equal "Only an owner can change a webhook that may reach private addresses.", flash[:alert]
+      end
+    end
 
     resolving("hooks.example.com" => [ "93.184.216.34" ]) do
       post webhooks_path, params: { webhook: { url: "https://hooks.example.com/a", events: Webhook::EVENTS, tables: "all", allow_private: "1" } }
@@ -109,8 +114,25 @@ class WebhooksControllerTest < ActionDispatch::IntegrationTest
     assert_equal members(:editor), mine.created_by
     assert_not mine.allow_private
 
-    delete webhook_path(owners)
-    assert_not Webhook.exists?(owners.id)
+    patch webhook_path(mine), params: { switch: "off" }
+    assert_not mine.reload.switched_on?
+    ordinary = create_webhook("https://1.1.1.1/hook", allow_private: false)
+    delete webhook_path(ordinary)
+    assert_not Webhook.exists?(ordinary.id), "an owner's webhook that reaches no private address is an editor's to change too"
+  end
+
+  test "a webhook whose only table was deleted for good says so, and cannot be switched on" do
+    jobs = create_jobs_table
+    webhook = create_webhook(@listener.url, table_ids: [ jobs.table.id ])
+    jobs.table.trash
+    jobs.table.destroy_for_good
+    sign_in_as members(:owner)
+    get webhook_path(webhook)
+    assert_select ".flash--alert", Webhook::NO_TABLES
+    assert_match "on no table", response.body
+    patch webhook_path(webhook), params: { switch: "on" }
+    assert_equal Webhook::NO_TABLES, flash[:alert]
+    assert_not webhook.reload.switched_on?
   end
 
   test "an editor sees no delivery for a table they may not view, cannot send one again, and cannot name such a table (#54)" do

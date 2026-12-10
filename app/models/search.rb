@@ -59,14 +59,14 @@ class Search
 
     def group_for(name, terms, offset, limit)
       scope = matching(name, terms)
-      total = fts { scope.count }
+      total = fts(default: 0) { scope.count }
       return Group.new(items: [], total: total, offset: offset) if total.zero? || offset >= total || offset > MAXIMUM_OFFSET
 
       ranked = scope.reorder(Arel.sql(Page.sanitize_sql([ <<~SQL.squish, terms.title_match ])))
         (pages.id IN (SELECT rowid FROM search_index WHERE search_index MATCH ?)) DESC,
         bm25(search_index, #{TITLE_WEIGHT}, 1.0), pages.id
       SQL
-      ids = fts { ranked.offset(offset).limit(limit).pluck("pages.id") }
+      ids = fts(default: []) { ranked.offset(offset).limit(limit).pluck("pages.id") }
       Group.new(items: items(ids, terms), total: total, offset: offset)
     end
 
@@ -83,14 +83,14 @@ class Search
     end
 
     # Search::Terms only ever sends quoted words, so FTS5 should never refuse
-    # one; if it does, nothing is found rather than the member seeing an error.
-    def fts
+    # one; if it does, nothing is found (default) rather than the member seeing an error.
+    def fts(default:)
       yield
     rescue ActiveRecord::StatementInvalid => error
       raise unless error.message.include?("fts5")
 
       Rails.logger.error("Search: FTS5 refused a query: #{error.message}")
-      0
+      default
     end
 
     def items(ids, terms)

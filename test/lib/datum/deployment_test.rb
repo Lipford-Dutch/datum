@@ -38,6 +38,8 @@ class DeploymentTest < ActiveSupport::TestCase
     assert_equal "203.0.113.9", address(proxies, "127.0.0.1", "203.0.113.9, 172.18.0.5"), "a chain of trusted proxies"
     assert_equal "203.0.113.9", address(proxies, "127.0.0.1", "6.6.6.6, 203.0.113.9"), "what the visitor wrote before it is ignored"
     assert_equal "198.51.100.4", address(proxies, "198.51.100.4", "203.0.113.9"), "a visitor cannot name another address"
+    assert_equal "203.0.113.9", address(proxies, "::ffff:127.0.0.1", "203.0.113.9, ::ffff:172.18.0.5"), "an IPv4 proxy as a server listening on IPv6 sees it"
+    assert_equal "::ffff:198.51.100.4", address(proxies, "::ffff:198.51.100.4", "203.0.113.9")
     assert_equal "127.0.0.1", address(proxies, "127.0.0.1", "not an address")
     assert_equal "127.0.0.1", address(proxies, "127.0.0.1", nil)
     assert_equal "127.0.0.1", address([], "127.0.0.1", "203.0.113.9"), "none: nobody is trusted"
@@ -52,6 +54,7 @@ class DeploymentTest < ActiveSupport::TestCase
 
     status, headers, = call.("GET", "/pages/1?tab=2", "172.31.250.1", "http")
     assert_equal [ 301, "https://datum.example.com/pages/1?tab=2" ], [ status, headers["location"] ]
+    assert_equal 301, call.("GET", "/pages/1", "::ffff:172.31.250.1", "http").first, "a proxy seen over IPv6"
     assert_equal 308, call.("POST", "/session", "172.31.250.1", "http").first, "a form is not resent as a GET"
     assert_equal 200, call.("GET", "/pages/1", "172.31.250.1", "https").first
     assert_equal 200, call.("GET", "/pages/1", "198.51.100.4", "http").first, "only a trusted proxy's word counts"

@@ -5,6 +5,7 @@
 class WebhooksController < ApplicationController
   require_role :editor
   before_action :set_webhook, only: %i[ show update destroy ]
+  before_action :owners_private_webhook, only: %i[ update destroy ]
 
   DELIVERIES_SHOWN = 50
 
@@ -34,8 +35,11 @@ class WebhooksController < ApplicationController
       @webhook.switch_off!("Switched off by #{Current.member.name}.")
       redirect_to webhook_path(@webhook), notice: "The webhook is off."
     elsif params[:switch] == "on"
-      @webhook.switch_on!
-      redirect_to webhook_path(@webhook), notice: "The webhook is on."
+      if @webhook.switch_on!
+        redirect_to webhook_path(@webhook), notice: "The webhook is on."
+      else
+        redirect_to webhook_path(@webhook), alert: Webhook::NO_TABLES
+      end
     elsif params[:secret] == "new"
       redirect_to webhook_path(@webhook), flash: { link: @webhook.regenerate_secret!, link_button: "Copy secret",
         link_label: "The new secret for #{@webhook.url}. Deliveries are signed with it from now on." }
@@ -52,6 +56,14 @@ class WebhooksController < ApplicationController
   private
     def set_webhook
       @webhook = Webhook.find_by(id: params[:id]) or render_not_found
+    end
+
+    # One an owner let reach private addresses is only theirs to change:
+    # anyone else sees it and its deliveries.
+    def owners_private_webhook
+      return if @webhook.changeable_by?(Current.member)
+
+      redirect_to webhook_path(@webhook), alert: "Only an owner can change a webhook that may reach private addresses."
     end
 
     def settings

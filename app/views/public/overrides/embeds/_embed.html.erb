@@ -1,13 +1,13 @@
 <%# An embedded view on a page seen through a public link: shown only when its
     table is under the same public link (Access, asked as the link), as a
-    plain list of its first rows, read only, without person fields. A form is
+    plain list of its first rows, read only, without person fields or any worked out from one. A form is
     not offered here: public pages have no forms. %>
 <% state = Embeds.state(view, embed_access) %>
 <%# M6: a view filtered or sorted by a field the link may not use shows the placeholder;
     links, lookups, rollups and formulas read through the link's access (Computed::Reading). %>
 <% rows = public_embed_rows(view) if state == :shown && !view.form? %>
 <% if rows %>
-  <% fields = view.table.fields.reject { it.type == "person" } %>
+  <% fields = Computed::Sources.new(embed_access).public_fields(view.table) %>
   <section class="embed" aria-label="<%= view.table.name %>, <%= view.name %>">
     <p class="embed__head"><%= link_to view.table.name, public_path_for(view.table) %> <span class="muted">· <%= view.name %></span></p>
     <div class="rows-scroll" tabindex="0" role="region" aria-label="Rows of <%= view.table.name %>">

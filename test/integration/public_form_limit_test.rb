@@ -27,6 +27,13 @@ class PublicFormLimitTest < ActiveSupport::TestCase
     assert_equal [ 413, 0 ], [ status, input.pos ]
   end
 
+  test "the same path written as the router also reads it is checked too" do
+    %w[//public/form /public//form /public/form/ /public/form.html /public/form.x1].each do |path|
+      status, = @limit.call(env(StringIO.new("")).merge("PATH_INFO" => path, "CONTENT_LENGTH" => 50.megabytes.to_s))
+      assert_equal 413, status, path
+    end
+  end
+
   test "every other path passes through" do
     status, = @limit.call(env(StringIO.new("x" * 2.megabytes)).merge("PATH_INFO" => "/pages/1/rows", "CONTENT_LENGTH" => 2.megabytes.to_s))
     assert_equal 200, status

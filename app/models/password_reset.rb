@@ -23,6 +23,7 @@ class PasswordReset < ApplicationRecord
       member.set_password(password, password_confirmation) or raise ActiveRecord::RecordInvalid
       member.sessions.destroy_all
     end
+    member.disconnect
     true
   rescue ActiveRecord::RecordInvalid
     false

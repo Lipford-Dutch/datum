@@ -6,7 +6,8 @@
 # goes past. Only this path is checked; every other request passes through.
 module Datum
   class PublicFormLimit
-    PATH = %r{\A/public/form(?:\.[a-z]+)?/?\z}
+    # As the router reads it: repeated slashes as one, and any format.
+    PATH = %r{\A/public/form(?:\.[^/]+)?/?\z}
     MESSAGE = "This form is too large to send. Shorten what you wrote, or send fewer or smaller files.\n".freeze
     CHUNK = 64.kilobytes
 
@@ -15,7 +16,7 @@ module Datum
     end
 
     def call(env)
-      return @app.call(env) unless env["REQUEST_METHOD"] == "POST" && env["PATH_INFO"].to_s.match?(PATH)
+      return @app.call(env) unless env["REQUEST_METHOD"] == "POST" && env["PATH_INFO"].to_s.squeeze("/").match?(PATH)
 
       limit = limit_for(env)
       length = env["CONTENT_LENGTH"].presence

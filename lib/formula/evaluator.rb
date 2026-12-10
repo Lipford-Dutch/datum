@@ -7,6 +7,7 @@ module Formula
     def initialize(values, now)
       @values = values || {}
       @now = now
+      @work = 0
     end
 
     def run(tree)
@@ -27,11 +28,35 @@ module Formula
         when Nodes::Operation then operation(node)
         when Nodes::Call then Functions.call(node, self)
         end
+      spend(result)
       result == "" ? nil : result
     end
 
     private
+      # Refuses a formula that has done MAX_WORK. Once past it, every later
+      # step is refused too, so an IFERROR cannot go on with the work.
+      def spend(result)
+        @work += 1 + size_of(result)
+        Values.fail!(:too_much, "This formula reads or makes too much to work out for one row.") if @work > MAX_WORK
+      end
+
+      def size_of(result)
+        case result
+        when String then result.length
+        when Array then result.sum { |item| 1 + size_of(item) }
+        else 0
+        end
+      end
+
+      # A chain of & is joined once, not two at a time. (The parser gives &
+      # a level of its own, so a chain with one & is all &.)
+      def joined(node)
+        Values.join(node.operands.lazy.map { |operand| Values.to_text(Values.scalar(value(operand), operand)) })
+      end
+
       def operation(node)
+        return joined(node) if node.operators.first.value == "&"
+
         result = value(node.operands.first)
         from = node.operands.first
         node.operators.each_with_index do |operator, index|

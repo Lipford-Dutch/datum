@@ -232,7 +232,73 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_not restored.join("restore-staging").exist?, "restore-staging must be removed when restore ends"
   end
 
+  test "a backup inside the data folder is neither made nor restored, by any name, and nothing is touched" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    alias_path = @scratch.join("alias")
+    File.symlink(@data, alias_path)
+    [ @data.join("backups/monday"), alias_path.join("backups/monday"), @data ].each do |inside|
+      status, _, err = backup(inside)
+      assert_equal 1, status, inside
+      assert_match "is inside #{@data}", err
+    end
+    assert_not @data.join("backups").exist?
+
+    assert_equal 0, backup(@scratch.join("made")).first
+    FileUtils.mv(@scratch.join("made"), @data.join("kept"))
+    [ @data.join("kept"), alias_path.join("kept") ].each do |inside|
+      status, _, err = restore(inside, "--replace", data: @data)
+      assert_equal 1, status
+      assert_match "is inside #{@data}, which a restore replaces", err
+    end
+    assert_equal 1, restore(@data.join("kept"), "--replace", data: alias_path).first
+    assert @data.join("kept/manifest.json").file?
+    assert @data.join("production.sqlite3").file?
+  end
+
+  test "a restore that fails part way leaves the data as it was" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    @data.join("files/ab").mkpath
+    @data.join("files/ab/abcd").write("old file")
+    assert_equal 0, backup(@scratch.join("backup")).first
+    @data.join("files/ab/abcd").write("newer file")
+    @data.join("left over.txt").write("x")
+    before = contents(@data)
+
+    # While copying in (a full disk), and at each move of the swap.
+    failing(FileUtils, :cp, 1) { assert_failed_restore }
+    assert_equal before, contents(@data)
+    5.times do |made| # three things go out, two come in
+      failing(File, :rename, made) { assert_failed_restore }
+      assert_equal before, contents(@data), "failing at move #{made}"
+    end
+
+    assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+    assert_equal [ "old file", false, false ], [ @data.join("files/ab/abcd").read, @data.join("left over.txt").exist?, @data.join("restore-staging").exist? ]
+  end
+
   private
+    def contents(dir) = dir.glob("**/*").select(&:file?).to_h { [ it.relative_path_from(dir).to_s, it.binread ] }
+
+    def assert_failed_restore
+      status, _, err = restore(@scratch.join("backup"), "--replace", data: @data)
+      assert_equal 1, status
+      assert_match "the backup could not be restored: ", err
+    end
+
+    # Runs the block with object's method failing once, after `made` calls.
+    def failing(object, name, made)
+      calls = 0
+      real = object.method(name)
+      object.define_singleton_method(name) do |*args, **options|
+        raise Errno::ENOSPC if (calls += 1) == made + 1
+
+        real.call(*args, **options)
+      end
+      yield
+    ensure
+      object.define_singleton_method(name, real)
+    end
+
     def backup(target, data: @data)
       out, err = StringIO.new, StringIO.new
       [ Datum::Backup.new([ target.to_s ], data: data, stdout: out, stderr: err).run, out.string, err.string ]

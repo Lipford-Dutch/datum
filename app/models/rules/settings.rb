@@ -62,7 +62,8 @@ class Rules::Settings
 
   attr_reader :problems
 
-  def initialize(table, member, given, rule: nil)
+  # addresses: where webhooks may send, already looked up (#addresses).
+  def initialize(table, member, given, rule: nil, addresses: {})
     @table = table
     @member = member
     @given = given.to_h.stringify_keys
@@ -71,6 +72,17 @@ class Rules::Settings
     @by_key = @fields.index_by(&:key)
     @sources = Computed::Sources.new(Access.new(member))
     @problems = []
+    @addresses = addresses
+  end
+
+  # The answer about the webhook's URL, for settings made inside a
+  # transaction: looking a host up can take seconds, and every other write in
+  # the workspace waits for a transaction.
+  def addresses
+    return {} unless @given["action"].to_s == "webhook"
+
+    target = [ webhook_url, webhook_allow_private ]
+    { target => refusal_of(*target) }
   end
 
   # The attributes to save, or nil with problems set.
@@ -212,16 +224,27 @@ class Rules::Settings
     # chooses it; anyone else keeps what an owner allowed only while the URL
     # stays the same, and cannot turn it on or carry it to another URL.
     def webhook
-      url = @given["url"].to_s.strip
-      allow_private = @member&.owner? ? @given["allow_private"].to_s.in?(%w[1 true on]) : owner_allowed?(url)
+      url, allow_private = webhook_url, webhook_allow_private
       if !@member&.owner? && @given["allow_private"].to_s.in?(%w[1 true on]) && !allow_private
         raise Field::Type::Invalid, "Only an owner can let a rule reach a private address."
       end
 
-      Webhooks::Address.check(url, allow_private: allow_private)
+      refused = @addresses.fetch([ url, allow_private ]) { refusal_of(url, allow_private) }
+      raise Field::Type::Invalid, refused if refused
+
       { "url" => url, "allow_private" => allow_private }
+    end
+
+    def webhook_url = @given["url"].to_s.strip
+
+    def webhook_allow_private = @member&.owner? ? @given["allow_private"].to_s.in?(%w[1 true on]) : owner_allowed?(webhook_url)
+
+    # Why a rule may not send there, or nil.
+    def refusal_of(url, allow_private)
+      Webhooks::Address.check(url, allow_private: allow_private)
+      nil
     rescue Webhooks::Address::Refused => refused
-      raise Field::Type::Invalid, Rules::Actions::Webhook.refusal(refused)
+      Rules::Actions::Webhook.refusal(refused)
     end
 
     # Whether an owner allowed private addresses for this rule at this URL.

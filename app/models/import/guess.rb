@@ -42,7 +42,11 @@ class Import::Guess
 
   def to_h = @state.deep_dup
 
-  def add(raw)
+  # Whether a cell's text needs a long text field.
+  def self.long?(text) = text.strip.then { it.include?("\n") || it.length > Field::Types::Text::MAXIMUM }
+
+  # long: that the value is the start of a text that is long.
+  def add(raw, long: false)
     value = raw.to_s.strip
     return self if value.empty?
 
@@ -53,7 +57,7 @@ class Import::Guess
     s["percent"] &&= (match = value.match(PERCENT)) && number?(match[:number]) || false
     s["email"] &&= value.match?(Field::Types::Email::FORMAT) && value.length <= Field::Types::Email::MAXIMUM
     s["url"] &&= value.match?(URL) && value.length <= Field::Types::Url::MAXIMUM
-    s["long"] ||= value.include?("\n") || value.length > Field::Types::Text::MAXIMUM
+    s["long"] ||= long || self.class.long?(value)
     add_currency(value)
     if s["dates"].any?
       s["dates"] &= DATE_FORMATS.select { self.class.date(value, it) }

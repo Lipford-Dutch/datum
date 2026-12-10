@@ -193,4 +193,8 @@ class ComputedFieldsTest < ActiveSupport::TestCase
     assert_equal "555 0111Decking", Page.find(@shop.deck.id).values[label.key]
     assert_no_match(/555 01/, broadcasts.to_json, "#{echo.name} comes from Customers, so no listener is sent it")
   end
+
+  test "a formula's text limit is a long text field's" do
+    assert_equal Field::Types::LongText::MAXIMUM, Formula::MAX_TEXT
+  end
 end

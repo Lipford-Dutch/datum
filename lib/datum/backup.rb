@@ -46,7 +46,10 @@ module Datum
       clear_stale_staging
       return stream if @argv.first == "-"
 
-      write_to(Pathname.new(@argv.first).expand_path, report: @stdout)
+      target = Pathname.new(@argv.first).expand_path
+      return fail("#{target} is inside #{@data}, the data it would copy. Back up into a folder outside it") if Datum.inside?(target, @data)
+
+      write_to(target, report: @stdout)
     end
 
     private

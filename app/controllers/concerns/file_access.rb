@@ -26,6 +26,17 @@ module FileAccess
   end
 
   private
+    # Never kept by a browser or a proxy: require_authentication asks for this,
+    # and Active Storage's own caching (its proxies mark a file public for 100
+    # years) must not undo it, or a copy would outlive the member's access.
+    def no_store
+      response.cache_control.replace(private: true, no_store: true)
+    end
+
+    def http_cache_forever(public: false) = yield
+
+    def expires_in(*) = no_store
+
     # Signed out: to sign in, without coming back to a bare file afterwards.
     def request_authentication
       redirect_to Rails.application.routes.url_helpers.new_session_path

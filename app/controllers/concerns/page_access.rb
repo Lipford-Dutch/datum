@@ -37,6 +37,10 @@ module PageAccess
       find_page(level, id, trashed: trashed).tap { raise ActiveRecord::RecordNotFound unless it.row? }
     end
 
+    # ?batch=, a page of a list counted from 1, in batches of size: whatever
+    # was sent, a batch whose offset SQLite and Rows::Query take.
+    def batch_param(size) = params[:batch].to_s.to_i.clamp(1, Rows::Query::MAXIMUM_OFFSET / size + 1)
+
     # A parent id from a form: blank means the top level (nil).
     def find_parent(level, id)
       if id.blank?

@@ -314,4 +314,43 @@ class ApiTest < ActionDispatch::IntegrationTest
     api(:get, "/api/v1/search", token: @token, params: { q: "roof", limit: 51 })
     assert_response :unprocessable_entity
   end
+
+  test "a body is read only with a working token, and only up to its limit" do
+    parsed = 0
+    parse = JSON.method(:parse)
+    JSON.define_singleton_method(:parse) { |*args, **options| parsed += 1 if args.first.to_s.include?("Deck"); parse.call(*args, **options) }
+    post "#{@table}/rows", params: %({"values":{"Name":"Deck"}}), headers: { "Content-Type" => "application/json" }
+    assert_response :unauthorized
+    post "#{@table}/rows", params: "{Deck", headers: { "Content-Type" => "application/json", "Authorization" => "Bearer no" }
+    assert_response :unauthorized
+    assert_equal 0, parsed
+    JSON.define_singleton_method(:parse, parse)
+
+    api(:post, "#{@table}/rows", token: @token, params: { values: { "Name" => "x" * Api::V1::BaseController::MAXIMUM_BODY } })
+    assert_response :content_too_large
+    assert_equal "The body is larger than 20 MB.", response.parsed_body.dig("error", "message")
+
+    post "#{@table}/rows", params: %({"values":{"Name":"\xFF"}}).b, headers: { "Content-Type" => "application/json", "Authorization" => "Bearer #{@token}" }
+    assert_response :bad_request
+    post "#{@table}/rows", params: "not json", headers: { "Authorization" => "Bearer #{@token}" } # as a form
+    assert_response :bad_request
+    assert_equal "The body is not valid JSON.", response.parsed_body.dig("error", "message")
+    post "#{@table}/rows", params: %({"values":{"Name":"Sent as a form"}}), headers: { "Authorization" => "Bearer #{@token}", "Content-Type" => "application/x-www-form-urlencoded" }
+    assert_response :created
+  ensure
+    JSON.define_singleton_method(:parse, parse)
+  end
+
+  test "a repeat is the same request however its JSON is laid out" do
+    headers = { "Idempotency-Key" => "laid-out", "Content-Type" => "application/json", "Authorization" => "Bearer #{@token}" }
+    send_it = ->(text) { post "#{@table}/rows", params: text, headers: headers }
+    send_it.(%({"values":{"Name":"Deck","Price":"12"}}))
+    assert_response :created
+    send_it.(%({ "values": {\n "Price": "12", "Name": "Deck" } }))
+    assert_response :created
+    assert_equal "true", response.headers["Idempotent-Replayed"]
+    send_it.(%({"values":{"Name":"Deck","Price":"13"}}))
+    assert_response :unprocessable_entity
+    assert_equal 1, @jobs.table.live_rows.where(title: "Deck").count
+  end
 end

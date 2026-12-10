@@ -19,9 +19,16 @@ class FileAccessTest < ActionDispatch::IntegrationTest
     sign_in_as members(:viewer)
     file_urls.each do |url|
       get url
-      follow_redirect! while response.redirect?
+      assert_private url
+      while response.redirect?
+        follow_redirect!
+        assert_private url
+      end
       assert_response :success, "#{url} → #{request.path}"
     end
+    get rails_service_blob_proxy_path(@file.signed_id, @file.filename), headers: { "Range" => "bytes=0-1" }
+    assert_response :partial_content
+    assert_private "a part of a file"
     get rails_blob_path(@file)
     assert_equal "quote", response.body
   end
@@ -86,9 +93,16 @@ class FileAccessTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # No browser or proxy keeps it: the member may lose the page it is on.
+    def assert_private(what)
+      assert_equal "private, no-store", response.headers["Cache-Control"], "#{what} → #{request.path}"
+    end
+
     def file_urls
       [
         rails_blob_path(@file), rails_blob_path(@image),
+        rails_service_blob_proxy_path(@file.signed_id, @file.filename),
+        rails_blob_representation_proxy_path(@image.signed_id, @image.variant(resize_to_limit: [ 100, 100 ]).variation.key, @image.filename),
         rails_service_blob_path(@file.signed_id, @file.filename),
         rails_representation_path(@image.variant(resize_to_limit: [ 100, 100 ])),
         rails_blob_representation_path(@image.signed_id, @image.variant(resize_to_limit: [ 100, 100 ]).variation.key, @image.filename),

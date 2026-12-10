@@ -8,11 +8,15 @@
 # line, a blank line between rows), keeping the line numbers of the rest;
 # except the first, which may be a header of empty names. A file datum will
 # not read raises Import::Refused with a sentence: larger than MAXIMUM_BYTES,
-# more than READ_ROWS rows or MAXIMUM_COLUMNS columns, not text, a format it
+# more than READ_ROWS rows, MAXIMUM_COLUMNS columns or MAXIMUM_TEXT
+# characters, not text, a format it
 # does not know, or contents it cannot make sense of.
 class Import::Source
   MAXIMUM_BYTES = 10.megabytes
   MAXIMUM_COLUMNS = 200
+  # The characters in all its cells together, as they are read: a workbook of
+  # a few kilobytes can name one long text in every cell.
+  MAXIMUM_TEXT = 25_000_000
   # Rows read: the rows a table may get, and the rows above them that may be
   # chosen as the header.
   READ_ROWS = Import::MAXIMUM_ROWS + Import::HEADER_CHOICES
@@ -55,7 +59,11 @@ class Import::Source
     @reader = format == "xlsx" ? Import::Xlsx.new(path) : Import::Csv.new(File.binread(path), tab: format == "tsv")
     rows = format == "xlsx" ? @reader.to_enum(:each_row, columns: MAXIMUM_COLUMNS) : csv_rows
     first = true
+    characters = 0
     rows.each do |line, cells|
+      characters += cells.sum { it.to_s.length }
+      raise Import::Refused, "The file holds more text than datum reads from one file. Split it into smaller files." if characters > MAXIMUM_TEXT
+
       texts = cells.map { it.to_s.delete("\u0000") }
       blank = texts.none? { !it.empty? }
       keep = !blank || (first && line == 1 && texts.size > 1)

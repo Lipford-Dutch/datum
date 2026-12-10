@@ -35,6 +35,7 @@ module Datum
 
       def trusted?(text)
         ip = parse(text)
+        ip = ip.native if ip&.ipv4_mapped? # how a server listening on IPv6 names an IPv4 proxy
         ip && @proxies.any? { it.include?(ip) }
       end
 

@@ -86,4 +86,39 @@ class FormulaLimitsTest < Minitest::Test
     assert_equal "\#{`ls`}", Formula.compile("\"\#{`ls`}\"", fields: FIELDS).evaluate({})
     assert_equal "system(\"ls\")", Formula.compile("\"system(\\\"ls\\\")\"", fields: FIELDS).evaluate({})
   end
+
+  NOTES = [ Formula::Field.new(id: "notes", name: "Notes", type: :text) ].freeze
+
+  def noted(text, notes)
+    Timeout.timeout(5) { Formula.compile(text, fields: NOTES).evaluate({ "notes" => notes }) }
+  end
+
+  def test_text_past_the_limit_is_refused_before_it_is_made
+    long = "x" * Formula::MAX_TEXT
+    [ ([ "{Notes}" ] * 1_000).join("&"), "CONCAT(#{([ "{Notes}" ] * 1_000).join(",")})", "LEN({Notes} & \"y\")" ].each do |text|
+      GC.start
+      before = GC.stat(:malloc_increase_bytes)
+      error = noted(text, long)
+      assert_equal [ :too_long, Formula::Values::TOO_LONG ], [ error.kind, error.message ], text[0, 30]
+      assert_operator GC.stat(:malloc_increase_bytes) - before, :<, 5_000_000, text[0, 30]
+    end
+    assert_equal :too_long, noted("CONCAT({Notes})", [ long, "y" ]).kind, "a list's values together"
+    assert_equal long, noted("{Notes} & \"\"", long), "as long as the limit is fine"
+    assert_equal long, noted("CONCAT({Notes})", [ long ])
+  end
+
+  def test_a_chain_of_joins_reads_like_joins_two_at_a_time
+    assert_equal "a1TRUE", noted("\"a\" & 1 & {Notes} & TRUE", nil)
+    assert_nil noted("{Notes} & \"\"", nil)
+    assert_equal :list, noted("\"a\" & {Notes}", %w[b c]).kind
+    assert_equal true, noted("\"a\" & \"b\" = \"AB\"", nil)
+  end
+
+  def test_a_formula_doing_too_much_is_stopped_and_iferror_cannot_go_on
+    long = "x" * Formula::MAX_TEXT
+    heavy = ([ "LEN(LOWER({Notes}))" ] * 400).join("+")
+    assert_equal :too_much, noted(heavy, long).kind
+    assert_equal :too_much, noted("IFERROR(#{heavy}, 1)", long).kind
+    assert_equal BigDecimal(10), noted(([ "LEN({Notes})" ] * 10).join("+"), "x")
+  end
 end

@@ -214,6 +214,37 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
     assert_response :gone
   end
 
+  test "a table's rows come in the table's order, past a block of them" do
+    table = Page.add_table(created_by: members(:owner), title: "Long list")
+    write = Rows::Write.new(members(:owner))
+    name = table.fields.first.key
+    rows = write.create_rows(table, Array.new(Export::View::BLOCK + 2) { { name => "Row #{it}" } }).map(&:row)
+    write.move(rows.last, before: rows.first)
+    write.move(Page.find(rows.first.id))
+
+    path = Rails.root.join("tmp", "rows-order-#{Process.pid}.zip")
+    Export::Workspace.new(members(:owner)).write(path)
+    csv = CSV.parse(unzip(File.binread(path)).find { |file, _| file.end_with?("Long list/rows.csv") }.last.delete_prefix("\uFEFF"))
+    assert_equal rows.last.title, csv.second.last
+    assert_equal rows.first.title, csv.last.last
+    assert_equal table.live_rows.order(:position, :id).pluck(:title), csv.drop(1).map(&:last)
+  ensure
+    FileUtils.rm_f(path) if path
+  end
+
+  test "the zip is only this user's to read while it is made, in a folder only they may open" do
+    seen = nil
+    write = Export::Workspace.instance_method(:write)
+    Export::Workspace.define_method(:write) do |path, **options|
+      write.bind_call(self, path, **options)
+      seen = [ path, path.dirname ].map { format("%o", it.stat.mode & 0o777) }
+    end
+    WorkspaceExport.start(members(:owner)).build
+    assert_equal %w[600 700], seen
+  ensure
+    Export::Workspace.define_method(:write, write)
+  end
+
   private
     def unzip(data)
       files = {}

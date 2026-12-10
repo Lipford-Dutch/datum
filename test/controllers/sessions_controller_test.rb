@@ -131,6 +131,24 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "192.0.2.50", request.remote_ip
   end
 
+  test "signing out, and a changed password, close the member's live connections, to connect again only if still signed in" do
+    member = members(:editor)
+    closed = -> { ActionCable.server.pubsub.broadcasts("action_cable/#{member.to_gid_param}").map { JSON.parse(it) } }
+    sign_in_as member
+    ActionCable.server.pubsub.clear
+    sign_out
+    assert_equal [ { "type" => "disconnect", "reconnect" => true } ], closed.call
+
+    sign_in_as member
+    patch account_password_path, params: { member: { current_password: "wrong", password: "a new long password", password_confirmation: "a new long password" } }
+    assert_equal 1, closed.call.size, "a refused change closes nothing"
+    patch account_password_path, params: { member: { current_password: SessionTestHelper::PASSWORD, password: "a new long password", password_confirmation: "a new long password" } }
+    assert_equal 2, closed.call.size
+    reset = PasswordReset.create!(member: member, created_by: members(:owner))
+    assert reset.redeem(password: "another long password", password_confirmation: "another long password")
+    assert_equal 3, closed.call.size
+  end
+
   private
     PASSWORD = SessionTestHelper::PASSWORD
 end

@@ -17,6 +17,7 @@ class Computed::Sources
     @tables = {}
     @fields = {}
     @visible = {}
+    @people = {}
   end
 
   # The ids of the tables field's value is derived from, besides its own.
@@ -37,6 +38,19 @@ class Computed::Sources
 
     tables(field, options: options).all? { visible?(it) }
   end
+
+  # Whether field's value is, or is worked out from, a person field, so
+  # showing it could show a member's name: through any formulas, lookups and
+  # rollups in between. Public links leave such fields out (public_fields).
+  def names_members?(field)
+    @people.fetch(field.id) do
+      @people[field.id] = false # so a loop, refused when saved, would end
+      @people[field.id] = field.type == "person" || reads(field).any? { names_members?(it) }
+    end
+  end
+
+  # The fields of table a public link may show.
+  def public_fields(table) = table.fields.reject { names_members?(it) }
 
   # How a table is named to this reader: by its name when they may view it,
   # otherwise "a table you cannot see", so no sentence carries a hidden
@@ -67,17 +81,32 @@ class Computed::Sources
       case field.type
       when "link" then Set[options["table"]].compact
       when "lookup", "rollup"
-        link = fields_of(field.table_id).find { it.key == options["link"] && it.link? }
-        target_table = link&.options&.dig("table")
+        target_table = linked_table(field, options)
         return Set.new unless target_table
 
-        target = fields_of(target_table).find { it.key == options["field"] }
-        Set[target_table] + (target ? tables(target, seen: seen) : Set.new)
-      when "formula"
-        own = fields_of(field.table_id).index_by(&:key)
-        Computed::Formulas.keys_in(options["formula"]).filter_map { own[it] }.reduce(Set.new) { |set, read| set + tables(read, seen: seen) }
+        reads(field, options).reduce(Set[target_table]) { |set, target| set + tables(target, seen: seen) }
+      when "formula" then reads(field, options).reduce(Set.new) { |set, read| set + tables(read, seen: seen) }
       else Set.new
       end
+    end
+
+    # The fields a computed field reads: a formula's on its own table, a
+    # lookup's or rollup's on the linked one.
+    def reads(field, options = field.options)
+      case field.type
+      when "lookup", "rollup"
+        target_table = linked_table(field, options)
+        target_table ? fields_of(target_table).select { it.key == options["field"] } : []
+      when "formula"
+        own = fields_of(field.table_id).index_by(&:key)
+        Computed::Formulas.keys_in(options["formula"]).filter_map { own[it] }
+      else []
+      end
+    end
+
+    # The id of the table a lookup or rollup reads through its link.
+    def linked_table(field, options)
+      fields_of(field.table_id).find { it.key == options["link"] && it.link? }&.options&.dig("table")
     end
 
     def fields_of(table_id) = @fields[table_id] ||= Field.where(table_id: table_id).ordered.to_a

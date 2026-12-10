@@ -10,6 +10,7 @@
   <div class="flash flash--alert" role="status"><%= @webhook.disabled_reason || "This webhook is off." %></div>
 <% end %>
 
+<% if @webhook.changeable_by?(Current.member) %>
 <div class="inline-form">
   <% if @webhook.switched_on? %>
     <%= button_to "Switch off", webhook_path(@webhook), method: :patch, params: { switch: "off" }, class: "button" %>
@@ -21,6 +22,9 @@
   <%= button_to "Delete", webhook_path(@webhook), method: :delete, class: "button button--danger",
         form: { data: { turbo_confirm: "Delete this webhook and its deliveries?" } } %>
 </div>
+<% else %>
+  <p class="hint">This webhook may reach private addresses, so only an owner can change it.</p>
+<% end %>
 
 <section class="section" aria-labelledby="deliveries-heading">
   <h2 id="deliveries-heading" class="section__title">Deliveries</h2>

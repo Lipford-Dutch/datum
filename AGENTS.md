@@ -59,9 +59,9 @@ workspace's time zone as a setting (`Workspace#time_zone`), views in the API
 Every row marked v1 in `docs/PLAN.md` §3 is built; version 0.1.0, released
 2026-12-05 (`v0.1.0`). `main` requires the `linux` check before a merge.
 Skeptical review round 1 (2026-12-05, main at `f151d0b`): fixed all nine bugs
-(#60–#68) and thirteen weaknesses; branch protection, CI triggers, macOS
-`continue-on-error`, and raw-body idempotency comparison remain open for the
-maintainers.
+(#60–#68) and thirteen weaknesses; branch protection, CI triggers and macOS
+`continue-on-error` remain open for the maintainers.
+Total review (2026-12-10, main at `132f25e`): #72 fixed all fifteen findings.
 The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1

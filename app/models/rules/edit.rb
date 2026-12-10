@@ -27,10 +27,11 @@ class Rules::Edit
 
   # A webhook rule gets its own signing secret, shown once (the result's secret).
   def create(given)
+    addresses = addresses_for(given)
     in_transaction do
       next Result.new(rule: nil, problems: [ "A table can have at most #{MAXIMUM} rules." ]) if Rule.where(table_id: table.id).count >= MAXIMUM
 
-      settings = Rules::Settings.new(table, member, given)
+      settings = Rules::Settings.new(table, member, given, addresses: addresses)
       attributes = settings.attributes or next Result.new(rule: nil, problems: settings.problems)
 
       rule = Rule.new(table: table, created_by: member, watch_from: Time.current, **attributes)
@@ -46,6 +47,7 @@ class Rules::Edit
   # given's version (Rule#version, as the form was opened) must still be the
   # rule's, so a save never overwrites someone else's newer change unseen.
   def update(rule, given)
+    addresses = addresses_for(given, rule)
     in_transaction do
       rule = own(rule)
       version = given.to_h.stringify_keys["version"].to_s
@@ -54,7 +56,7 @@ class Rules::Edit
           problems: [ "Someone changed this rule since you opened it (it may have been switched off). Your settings are below: save them again to keep them." ])
       end
 
-      settings = Rules::Settings.new(table, member, given, rule: rule)
+      settings = Rules::Settings.new(table, member, given, rule: rule, addresses: addresses)
       attributes = settings.attributes or next Result.new(rule: rule, problems: settings.problems)
 
       secret = rule.secret = Webhooks::Secrets.generate if attributes[:action] == "webhook" && rule.secret_ciphertext.blank?
@@ -100,6 +102,17 @@ class Rules::Edit
   end
 
   private
+    # Where a webhook rule would send, looked up before the transaction and
+    # only for a member who may change the rules.
+    def addresses_for(given, rule = nil)
+      check_allowed!
+      Rules::Settings.new(table, member, given, rule: rule && own(rule)).addresses
+    end
+
+    def check_allowed!
+      raise Access::Denied, "#{member&.name || "Nobody"} may not change the rules of #{table.name}" unless @access.allow?(:edit, table)
+    end
+
     def own(rule)
       found = Rule.find_by(id: rule.id, table_id: table.id)
       raise Access::Denied, "not a rule of #{table.name}" unless found
@@ -111,8 +124,7 @@ class Rules::Edit
       Rule.transaction do
         Rule.uncached do
           table.reload
-          raise Access::Denied, "#{member&.name || "Nobody"} may not change the rules of #{table.name}" unless @access.allow?(:edit, table)
-
+          check_allowed!
           yield
         end
       end
