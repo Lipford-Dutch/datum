@@ -20,12 +20,21 @@ class BulkTask < ApplicationRecord
   # A task left queued or running this long, with no progress, was lost
   # (its process ended): asking for it starts it again from where it was.
   STALE = 1.minute
+  # One job at a time works on a task: the one holding its lease, taken in one
+  # conditional update and renewed with each chunk. A lease not renewed this
+  # long ended with its process. Longer than STALE, since a chunk may be slow.
+  LEASE = 10.minutes
 
   belongs_to :table, class_name: "Page"
   belongs_to :member
 
   attribute :items, :json, default: -> { [] }
   attribute :options, :json, default: -> { {} }
+
+  scope :unfinished, -> { where(state: %w[queued running]) }
+  # Those whose work was lost: no progress for STALE, and no job holding the lease.
+  scope :lost, -> { unfinished.where(updated_at: ...STALE.ago).unleased }
+  scope :unleased, -> { where(lease_token: nil).or(where(leased_at: ...LEASE.ago)) }
 
   validates :kind, inclusion: { in: KINDS.keys }
   validates :state, inclusion: { in: STATES }
@@ -41,24 +50,22 @@ class BulkTask < ApplicationRecord
     BulkTaskJob.perform_later(self)
   end
 
-  # Does the rest, CHUNK items at a time. Raises what the work raises; the
-  # job retries, and each retry carries on from done.
+  # Does the rest, CHUNK items at a time, unless another job is doing it.
+  # Raises what the work raises; the job retries, and each retry carries on
+  # from done.
   def run
-    return if state == "done"
+    token = SecureRandom.hex(16)
+    return unless take_lease(token)
 
-    update!(state: "running")
-    announce
-    work = KINDS.fetch(kind).constantize.new(self)
-    while done < total
-      chunk = items[done, CHUNK]
-      changed = work.call(chunk)
-      update!(done: done + chunk.size, count: count + changed)
-      announce
+    begin
+      work_through(token)
+    ensure
+      release_lease(token)
     end
-    work.finish if work.respond_to?(:finish)
-    update!(state: "done")
-    announce
   end
+
+  # For a process starting when jobs run inside it: whatever held a lease is gone.
+  def self.release_leases = unfinished.update_all(lease_token: nil, leased_at: nil)
 
   # It cannot go on (no longer allowed, or failing every time): it says so
   # in the kind's words, and may be asked to go on later.
@@ -71,13 +78,53 @@ class BulkTask < ApplicationRecord
 
   def finished? = state == "done"
 
-  def stale? = state.in?(%w[queued running]) && updated_at < STALE.ago
+  def stale? = state.in?(%w[queued running]) && updated_at < STALE.ago && !leased?
+
+  def leased? = lease_token.present? && leased_at > LEASE.ago
 
   def as_json(*)
     { id: id, kind: kind, state: state, done: done, total: total, count: count, message: message, by: member_id }
   end
 
   private
+    def work_through(token)
+      update!(state: "running")
+      announce
+      work = KINDS.fetch(kind).constantize.new(self)
+      while done < total
+        chunk = items[done, CHUNK]
+        return unless renew_lease(token)
+
+        changed = work.call(chunk)
+        return unless renew_lease(token) # it took so long that another job has the task now
+
+        update!(done: done + chunk.size, count: count + changed)
+        announce
+      end
+      return unless renew_lease(token)
+
+      work.finish if work.respond_to?(:finish)
+      update!(state: "done")
+      announce
+    end
+
+    # Answers whether it did; the task is then read again, as another job may
+    # have moved it on since.
+    def take_lease(token)
+      taken = self.class.unleased.where(id: id).where.not(state: "done")
+        .update_all(lease_token: token, leased_at: Time.current) == 1
+      reload if taken
+      taken
+    end
+
+    def renew_lease(token) = self.class.where(id: id, lease_token: token).update_all(leased_at: Time.current) == 1
+
+    def release_lease(token)
+      self.class.where(id: id, lease_token: token).update_all(lease_token: nil, leased_at: nil)
+    rescue ActiveRecord::StatementInvalid => error
+      Rails.logger.error("Could not release the lease of task #{id}, which ends by itself: #{error.message}")
+    end
+
     def announce
       payload = { event: "task", task: as_json }
       stream = Rows::Write.stream(table)

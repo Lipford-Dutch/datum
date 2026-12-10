@@ -7,6 +7,9 @@ module Formula
       datetime: "a date and time", list: "a list", blank: "blank"
     }.freeze
 
+    TOO_LONG = "The result is too long: a formula's text can be at most " \
+      "#{MAX_TEXT.to_s.gsub(/(?<=\d)(?=(\d{3})+\z)/, ",")} characters.".freeze
+
     module_function
 
     def type_of(value)
@@ -82,8 +85,20 @@ module Formula
       when false then "FALSE"
       when Date then value.iso8601
       when Time then value.strftime("%Y-%m-%d %H:%M")
-      when Array then value.compact.map { |item| to_text(item) }.join(", ")
+      when Array then join(value.compact.lazy.map { |item| to_text(item) }, ", ")
       end
+    end
+
+    # Pieces of text as one, joined once; an error as soon as they are past
+    # MAX_TEXT together, before any of it is copied.
+    def join(pieces, separator = "")
+      length = -separator.length
+      kept = pieces.each_with_object([]) do |piece, all|
+        length += separator.length + piece.length
+        fail!(:too_long, TOO_LONG) if length > MAX_TEXT
+        all << piece
+      end
+      kept.join(separator)
     end
 
     def divide(dividend, divisor)

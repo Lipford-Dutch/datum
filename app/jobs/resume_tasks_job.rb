@@ -7,7 +7,7 @@
 # run inside the app's own process (development's in-process queue), every
 # task left queued or running lost its worker with that process, so all of
 # them go again; where a separate queue runs them (Solid Queue), only those
-# with no progress for BulkTask::STALE. And every minute where Solid Queue's
+# with no progress for BulkTask::STALE and no job at work on them. And every minute where Solid Queue's
 # recurring tasks run (config/recurring.yml). Each task on its own, so one
 # that fails to start does not stop the rest.
 class ResumeTasksJob < ApplicationJob
@@ -15,8 +15,8 @@ class ResumeTasksJob < ApplicationJob
 
   # all: every unfinished task, not only stale ones.
   def perform(all: false)
-    tasks = BulkTask.where(state: %w[queued running])
-    tasks = tasks.where(updated_at: ...BulkTask::STALE.ago) unless all
+    BulkTask.release_leases if all
+    tasks = all ? BulkTask.unfinished : BulkTask.lost
     tasks.find_each do |task|
       task.enqueue
     rescue StandardError => error

@@ -37,4 +37,11 @@ class FormulasControllerTest < ActionDispatch::IntegrationTest
     assert_equal Formula.functions, body["functions"].map { it["name"] }
     assert_equal Computed::Help.for("ROUND"), body["functions"].find { it["name"] == "ROUND" }["help"]
   end
+
+  test "a formula that would join gigabytes of text previews as an error, quickly" do
+    notes = add_field(@shop.jobs, "Notes", "long_text")
+    assert Rows::Write.new(members(:owner)).update(@shop.deck, { notes.key => "x" * 100_000 }).ok?
+    get page_formula_path(@shop.jobs, format: :json), params: { text: ([ "{Notes}" ] * 1_000).join("&") }
+    assert_equal [ "Error", Computed::Values::TOO_LONG ], response.parsed_body["preview"].first.values_at("value", "error")
+  end
 end

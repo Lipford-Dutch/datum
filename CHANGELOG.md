@@ -4,6 +4,35 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
+## Unreleased
+
+Security and reliability fixes from a full review of 0.1.0 (#72).
+
+- **Formulas** stop at 100,000 characters of text, and at a limit on their
+  work for one row, at every step: a preview can no longer use up memory.
+- **Files** are sent to members as `private, no-store`, never as public.
+- **Public links and embeds** leave out every field worked out from a person
+  field, so no member's name shows through a formula, lookup or rollup. A
+  very large page number no longer fails.
+- **Backup and restore** refuse a folder inside `DATUM_DATA`, and
+  `restore --replace` swaps the data only once the backup is copied in whole.
+- **Webhooks** never go through a proxy named in the environment. One whose
+  tables are deleted for good is switched off instead of failing. Only an
+  owner can change or delete one that allows private addresses.
+- **Import** refuses a file holding more than 25 million characters, keeps
+  the start of long values in its preview and report, and reads a time just
+  short of midnight as the next day.
+- **Export** writes a table's rows in the table's order; the file being made
+  is only datum's own user's to read.
+- **The API** reads a body only after the token, and at most 20 MB of it. An
+  `Idempotency-Key` repeat is the same request however its JSON is laid out.
+- **Background tasks** are worked on by one job at a time. One whose process
+  was killed outright goes on within about ten minutes.
+- Signing out or changing a password closes open live connections; deleting
+  for good removes files only once it is certain; saving a webhook rule no
+  longer holds up other writes while its host is looked up; an IPv4 proxy seen
+  over IPv6 is trusted as named; a search FTS5 refuses finds nothing.
+
 ## 0.1.0 (2026-12-05)
 
 The first version: every feature marked v1 in `docs/PLAN.md` §3.

@@ -154,6 +154,19 @@ class SearchTest < ActiveSupport::TestCase
     assert_equal %w[Handbook], pages_for("fan")
   end
 
+  test "a query FTS5 refuses finds nothing, whichever of its two it refuses" do
+    Page.add(created_by: members(:owner), title: "Quarterly plan")
+    [ 1, 2 ].each do |refused|
+      search = Search.new(members(:owner))
+      calls = 0
+      search.define_singleton_method(:fts) do |**options, &block|
+        super(**options) { (calls += 1) == refused ? raise(ActiveRecord::StatementInvalid, "fts5: syntax error") : block.call }
+      end
+      assert_empty search.find("quarterly", group: "pages").pages.items, "query #{refused}"
+      assert_equal refused, calls
+    end
+  end
+
   private
     def body(page, html, session: nil)
       page = Page.find(page.id)

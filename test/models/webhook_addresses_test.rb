@@ -24,7 +24,7 @@ class WebhookAddressesTest < ActiveSupport::TestCase
       assert_match "private address", refused.errors.full_messages.to_sentence, host
       assert Webhook.new(created_by: members(:owner), url: "http://#{host}/hook", events: Webhook::EVENTS, allow_private: true).valid?, host
     end
-    %w[169.254.169.254 0.0.0.0 224.0.0.1 [fe80::1]].each do |host|
+    %w[169.254.169.254 0.0.0.0 224.0.0.1 [fe80::1] [fd00:ec2::254]].each do |host|
       refused = Webhook.new(created_by: members(:owner), url: "http://#{host}/hook", events: Webhook::EVENTS, allow_private: true)
       assert_not refused.valid?, host
       assert_match "link-local or reserved", refused.errors.full_messages.to_sentence, host
@@ -52,6 +52,20 @@ class WebhookAddressesTest < ActiveSupport::TestCase
     end
     assert result.ok?, result.error
     assert_equal "pinned.example:#{@listener.port}", @listener.next_request.headers["host"]
+  end
+
+  test "a proxy named in the environment is not used: it would look the host up itself" do
+    before = ENV.to_h.slice("http_proxy", "no_proxy")
+    ENV["http_proxy"] = "http://127.0.0.1:1"
+    ENV.delete("no_proxy")
+    result = resolving("pinned.example" => [ "127.0.0.1" ]) do
+      Webhooks::Request.new("http://pinned.example:#{@listener.port}/hook", allow_private: true).post("{}", {})
+    end
+    assert result.ok?, result.error
+    assert_equal "/hook", @listener.next_request.path
+  ensure
+    ENV.delete("http_proxy")
+    ENV.update(before)
   end
 
   test "a redirect is not followed and counts as a failure" do

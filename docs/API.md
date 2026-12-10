@@ -82,6 +82,7 @@ appear in the log.
   | 401 | No working token |
   | 404 | The page, table, row or field does not exist **or the agent may not see it** (never 403, so nothing reveals that a page exists), and any write a viewer agent may not make |
   | 409 | A conflict: the row changed since it was read ([Conflicts](#conflicts)), or an Idempotency-Key still being answered |
+  | 413 | The body is larger than 20 MB |
   | 422 | Input of the wrong shape (a name the request does not take, text where a number goes, a list where an object goes), or a value or change refused |
   | 429 | Past the token's rate limit; `Retry-After` says how many seconds to wait |
   | 503 | The workspace is busy; `Retry-After: 1` |
@@ -97,6 +98,7 @@ appear in the log.
 | What | Limit |
 |---|---|
 | Requests per token | 600 a minute (`DATUM_API_RATE_LIMIT`, a whole number, sets it for the install) |
+| A request's body | 20 MB |
 | Items in a list | 500 (`limit`); `offset` up to 10,000,000 |
 | Rows added in one request | 100 |
 | Filters, sorts | 20 filters, 5 sorts |

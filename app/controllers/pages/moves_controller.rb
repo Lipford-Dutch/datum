@@ -12,7 +12,7 @@ class Pages::MovesController < ApplicationController
 
     # By default, the nearest page above it the member may see, or the top level.
     @within = params.key?(:within) ? find_parent(:view, params[:within]) : access.visible_ancestors(@page).last
-    @batch = [ params[:batch].to_i, 1 ].max
+    @batch = batch_param(Page::BRANCH_SIZE)
     @pages = access.children_of(@within).where.not(id: @page.id)
       .offset((@batch - 1) * Page::BRANCH_SIZE).limit(Page::BRANCH_SIZE + 1).to_a
     @can_move_here = @within != @page && (@within.nil? || @within.page?) && access.allow?(:edit, @within)

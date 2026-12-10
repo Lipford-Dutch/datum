@@ -4,7 +4,7 @@ module Formula
     # empty text.
     module Text
       Functions.define("CONCAT", 1.., type: :text) do |args|
-        (0...args.size).map { |index| Values.to_text(args.raw(index)) }.join
+        Values.join((0...args.size).lazy.map { |index| Values.to_text(args.raw(index)) })
       end
 
       Functions.define("LEN", 1..1, type: :number) do |args|

@@ -158,6 +158,47 @@ class PublicLinkTest < ActionDispatch::IntegrationTest
     assert_response :success, "the link the editor made still works"
   end
 
+  test "a field worked out from a person field, however far away, is shown nowhere through the link" do
+    owner = members(:owner)
+    table = @jobs.table
+    lead_text = add_field(table, "Lead text", "formula", { "formula" => "\"by \" & {Lead}" })
+    add_field(table, "Lead again", "formula", { "formula" => "UPPER({Lead text})" })
+    visits = Page.add_table(created_by: owner, parent: pages(:plans), title: "Visits")
+    link = add_field(visits, "Job", "link", { "table" => table.id })
+    add_field(visits, "Job lead", "lookup", { "link" => link.key, "field" => @lead.key })
+    add_field(visits, "Job lead text", "lookup", { "link" => link.key, "field" => lead_text.key })
+    add_field(visits, "Leads", "rollup", { "link" => link.key, "field" => lead_text.key, "function" => "count_filled" })
+    shout = add_field(visits, "Shout", "formula", { "formula" => "\"!\" & {Job lead text}" })
+    add_field(visits, "Price twice", "formula", { "formula" => "{Job} & \"!\"" })
+    visit = Rows::Write.new(owner).create(visits, visits.fields.first.key => "Monday", link.key => [ @jobs.roof.id ]).row
+    assert_match "Eddie Editor", Page.find(visit.id).values[shout.key], "members see it"
+    pages(:drawings).update!(body: ActionText::Content.new("").append_attachables([ table.views.first, visits.views.first ]))
+
+    [ public_page_path(table, token: @token), public_page_path(@jobs.roof, token: @token), public_page_path(visits, token: @token),
+      public_page_path(visit, token: @token), public_page_path(pages(:drawings), token: @token) ].each do |url|
+      get url
+      assert_response :success, url
+      assert_no_match(/eddie|editor/i, response.body, url)
+      [ "Lead text", "Lead again", "Job lead", "Leads", "Shout" ].each { assert_no_match it, response.body, "#{it} on #{url}" }
+    end
+    assert_select ".embed", 2
+    get public_page_path(visits, token: @token)
+    assert_match "Roof!", response.body, "a field worked out from no person is shown"
+  end
+
+  test "any batch, however large or odd, is answered" do
+    [ @jobs.table, pages(:plans) ].each do |page|
+      [ "99999999999999999999999", "200002", "-1", "0", "x" ].each do |batch|
+        get public_page_path(page, token: @token, batch: batch)
+        assert_response :success, batch
+      end
+      get public_page_path(page), params: { token: @token, batch: { a: 1 } }
+      assert_response :success
+      get public_page_path(page), params: { token: @token, batch: [ "2" ] }
+      assert_response :success
+    end
+  end
+
   private
     # What the log gained during the test. The log rotates at 100 MB (Rails'
     # default); when it did meanwhile, the new file holds all of it.

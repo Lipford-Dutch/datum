@@ -301,6 +301,7 @@ class Import::Xlsx
     def date(serial)
       days = serial.floor
       seconds = ((serial - days) * 86_400).round
+      days, seconds = days + 1, 0 if seconds == 86_400 # within half a second of midnight
       day = @epoch + days
       return day.iso8601 if seconds.zero?
 

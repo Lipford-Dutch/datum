@@ -7,7 +7,7 @@ class Pages::ChildrenController < ApplicationController
 
   def index
     @parent = find_parent(:view, params[:page_id])
-    @batch = [ params[:batch].to_i, 1 ].max
+    @batch = batch_param(Page::BRANCH_SIZE)
     render :branch, layout: false
   end
 end

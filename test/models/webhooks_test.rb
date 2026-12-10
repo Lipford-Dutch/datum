@@ -205,4 +205,33 @@ class WebhooksTest < ActiveSupport::TestCase
       assert_equal 0, DeliveryAttempt.count
     end
   end
+
+  test "a table deleted for good is dropped from the webhooks that name it; one left with none is off, never on every table" do
+    other = Page.add_table(created_by: members(:owner), title: "Crews")
+    both = create_webhook(@listener.url, table_ids: [ @jobs.table.id, other.id ])
+    only = create_webhook(@listener.url, table_ids: [ @jobs.table.id ])
+    every = create_webhook(@listener.url)
+    @jobs.table.trash
+    @jobs.table.destroy_for_good
+
+    assert_equal [ [ other.id ], true ], [ both.reload.table_ids, both.switched_on? ]
+    assert_equal [ [], Webhook::NO_TABLES ], [ only.reload.table_ids, only.disabled_reason ]
+    assert_equal [ nil, true ], [ every.reload.table_ids, every.switched_on? ]
+    assert_equal [ both, every ], Webhook.listening(other, "row.created"), "the one with none hears nothing"
+    assert_equal false, only.switch_on!
+    assert_not only.reload.switched_on?
+    both.switch_off!("Off")
+    assert both.switch_on!
+  end
+
+  test "a webhook naming a table already gone (deleted by an earlier version) can still fail, be switched off and make a secret" do
+    webhook = create_webhook(@listener.url, table_ids: [ @jobs.table.id ])
+    webhook.update_column(:table_ids, [ 0 ])
+    webhook.failed!("no answer")
+    webhook.update_column(:failing_since, 2.days.ago)
+    webhook.failed!("no answer")
+    assert_not webhook.reload.switched_on?
+    assert webhook.regenerate_secret!
+    assert_not webhook.update(table_ids: [ 0, 1 ]), "but its tables, when chosen, must be tables"
+  end
 end

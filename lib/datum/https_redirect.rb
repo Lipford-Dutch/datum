@@ -30,6 +30,7 @@ module Datum
 
       def trusted?(address)
         ip = IPAddr.new(address.to_s)
+        ip = ip.native if ip.ipv4_mapped? # as in RemoteIp
         @proxies.any? { it.include?(ip) }
       rescue IPAddr::Error
         false

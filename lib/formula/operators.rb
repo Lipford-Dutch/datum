@@ -1,5 +1,5 @@
 module Formula
-  # What + - * / & and the comparisons do. Each operator is looked up in a
+  # What + - * / and the comparisons do (& is Values.join, in Evaluator). Each operator is looked up in a
   # fixed table; nothing is called by a name taken from the formula.
   module Operators
     ARITHMETIC = {
@@ -22,9 +22,7 @@ module Formula
 
     # `left_from` and `right_from` say where each value came from, for messages.
     def apply(operator, left, left_from, right, right_from)
-      if operator == "&"
-        Values.to_text(Values.scalar(left, left_from)) + Values.to_text(Values.scalar(right, right_from))
-      elsif ARITHMETIC.key?(operator)
+      if ARITHMETIC.key?(operator)
         arithmetic(operator, left, left_from, right, right_from)
       else
         compare(operator, left, left_from, right, right_from)

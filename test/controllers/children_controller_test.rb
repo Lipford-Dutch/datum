@@ -23,4 +23,14 @@ class ChildrenControllerTest < ActionDispatch::IntegrationTest
     get root_page_children_path
     assert_select "turbo-frame#page_children_root [data-page-name]", %w[ Projects Handbook ].size
   end
+
+  test "any batch, however large or odd, is answered" do
+    sign_in_as members(:owner)
+    [ "99999999999999999999999", [ "1" ], { a: "1" } ].each do |batch|
+      get root_page_children_path, params: { batch: batch }
+      assert_response :success, batch
+      get edit_page_move_path(pages(:plans)), params: { batch: batch }
+      assert_response :success, batch
+    end
+  end
 end

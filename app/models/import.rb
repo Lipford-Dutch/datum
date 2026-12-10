@@ -29,6 +29,7 @@ class Import < ApplicationRecord
   HEADER_CHOICES = 5 # the first rows that may be chosen as the header
   PREVIEW_ROWS = 10
   REPORT_MAXIMUM = 10_000 # refused cells listed; the rest are counted
+  SHOWN_TEXT = 200 # characters of a cell kept for the preview and the report
   STATES = %w[reading refused preview queued running done cancelling cancelled failed].freeze
   # A read left this long with no progress was lost (its process ended).
   READ_STALE = 1.minute
@@ -77,6 +78,7 @@ class Import < ApplicationRecord
     return unless state == "reading"
 
     top = []
+    long = []
     guesses = []
     count = 0
     width = 0
@@ -85,7 +87,10 @@ class Import < ApplicationRecord
       source.each_row do |line, cells|
         last = cells.rindex { !it.empty? }
         width = [ width, last.to_i + 1 ].max if last
-        top << [ line, cells ] if count < HEADER_CHOICES + PREVIEW_ROWS
+        if count < HEADER_CHOICES + PREVIEW_ROWS
+          top << [ line, cells.map { it.truncate(SHOWN_TEXT) } ]
+          long << cells.each_index.select { Import::Guess.long?(cells[it]) }
+        end
         cells.each_with_index { |cell, index| (guesses[index] ||= Import::Guess.new).add(cell) } if count >= HEADER_CHOICES
         count += 1
         touch if (count % 1_000).zero?
@@ -94,7 +99,7 @@ class Import < ApplicationRecord
     end
     width = [ width, 1 ].max
     top = top.map { |line, cells| [ line, (cells + [ "" ] * width).first(width) ] }
-    self.preview = { "top" => top, "count" => count, "width" => width, "styled" => styled,
+    self.preview = { "top" => top, "long" => long, "count" => count, "width" => width, "styled" => styled,
       "guesses" => Array.new(width) { (guesses[it] || Import::Guess.new).to_h } }
     prepare(header: 1, name: name)
     self.state = "preview"
@@ -240,10 +245,12 @@ class Import < ApplicationRecord
   end
 
   # For Import::Run: a chunk is done. Saved in the chunk's transaction.
+  # Of a value it keeps its start, so one long text repeated in every row
+  # does not make a report of gigabytes.
   def record_chunk(last:, imported:, refusals:)
     room = [ REPORT_MAXIMUM - report.size, 0 ].max
     update!(rows_done: last, imported: self.imported + imported, refused_count: refused_count + refusals.size,
-      report: report + refusals.first(room), state: state == "queued" ? "running" : state)
+      report: report + refusals.first(room).map { |line, *texts| [ line, *texts.map { it.truncate(SHOWN_TEXT) } ] }, state: state == "queued" ? "running" : state)
   end
 
   # For Import::Run: every chunk is done (or was skipped once cancelled).
@@ -274,12 +281,13 @@ class Import < ApplicationRecord
     # (those below the first HEADER_CHOICES) and the kept rows below the header.
     def prepare(header:, name:)
       top = Array(preview["top"])
+      long = Array(preview["long"]) # the columns of each of those whose whole text is long (top holds its start)
       width = preview["width"].to_i
       titles = header.zero? ? [] : top[header - 1]&.last.to_a
       names = unique_names(width.times.map { |index| titles[index].to_s.squish.first(Field::NAME_MAXIMUM).presence || "Field #{index + 1}" })
       columns = width.times.map do |index|
         guess = Import::Guess.from_h(preview["guesses"][index])
-        top.first(HEADER_CHOICES).drop(header).each { guess.add(it.last[index]) }
+        (header...[ top.size, HEADER_CHOICES ].min).each { guess.add(top[it].last[index], long: long[it]&.include?(index)) }
         guess = guess.result
         { "name" => names[index], "type" => guess["type"], "options" => guess["options"], "date_format" => guess["date_format"],
           "guessed" => guess["type"], "skip" => false }

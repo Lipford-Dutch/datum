@@ -481,6 +481,10 @@ reads one, show an error too, naming the field it came from.
 ## Limits
 
 - A formula can be up to 10000 characters long.
+- Text can be at most 100,000 characters at every step, not only in the
+  result.
+- A formula that reads or makes more than 10 million characters or list items
+  for one row shows Error.
 - Brackets, functions and minus signs can sit inside each other up to 100
   levels deep.
 - `ROUND`, `ROUNDUP` and `ROUNDDOWN` round to at most 100 places either side

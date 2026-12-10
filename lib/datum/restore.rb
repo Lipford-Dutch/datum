@@ -14,12 +14,15 @@ module Datum
   # every file against the manifest's checksums first and changes nothing if
   # one is missing or different. The data folder must be empty (or not yet
   # made, or hold only a secret key: a new Docker volume), unless --replace
-  # is given, which deletes what is there first. Then
-  # it runs the migrations (bin/rails db:prepare), so a backup from an older
+  # is given, which puts the backup in its place: the backup is copied in
+  # beside the data first and the two are swapped once it is whole, so a
+  # restore that fails leaves the data as it was. A backup inside the data
+  # folder is refused. Then it runs the migrations (bin/rails db:prepare), so a backup from an older
   # version of datum is brought up to this one. Stop the app before restoring.
   # Returns the exit status.
   class Restore
     STAGING = "restore-staging".freeze
+    LOST_AND_FOUND = "lost+found".freeze # a disk's own folder, not ours to move
     USAGE = "Usage: bin/datum restore <backup folder, or - for a tar archive on standard input> [--replace] " \
             "(--replace deletes the data already in DATUM_DATA first)".freeze
 
@@ -35,7 +38,10 @@ module Datum
       return usage unless @argv.size == 1
       return from_archive(replace) if @argv.first == "-"
 
-      restore(Pathname.new(@argv.first).expand_path, replace)
+      source = Pathname.new(@argv.first).expand_path
+      return fail("#{source} is inside #{@data}, which a restore replaces. Move the backup somewhere else first") if Datum.inside?(source, @data)
+
+      restore(source, replace)
     rescue OptionParser::ParseError => error
       @stderr.puts "datum: #{error.message}", USAGE
       2
@@ -104,12 +110,10 @@ module Datum
       def restore(source, replace)
         manifest = read_manifest(source) or return 1
         problem = check(source, manifest) and return fail(problem)
-        if holds_data?
-          return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first") unless replace
-
-          @data.children.each { FileUtils.rm_rf(it) unless it.basename.to_s == STAGING }
+        if holds_data? && !replace
+          return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first")
         end
-        copy(source, manifest)
+        put_in_place(source, manifest, replace)
         return fail("the files are back, but the migrations did not run. Run bin/rails db:prepare to see why") unless @migrate.call
 
         @stdout.puts "Restored the backup made by datum #{manifest["datum"]} on #{manifest["made_at"]} into #{@data}."
@@ -161,10 +165,44 @@ module Datum
         true
       end
 
-      def copy(source, manifest)
-        FileUtils.mkdir_p(@data)
+      # Copies the backup in beside the data, then swaps them. The data it
+      # replaces goes only once the backup is in its place.
+      def put_in_place(source, manifest, replace)
+        existed = @data.exist?
+        staging = @data.join(STAGING)
+        FileUtils.mkdir_p(staging, mode: 0o700)
+        incoming = Pathname.new(Dir.mktmpdir("incoming", staging))
+        replaced = Pathname.new(Dir.mktmpdir("replaced", staging))
+        copy(source, manifest, incoming)
+        swap(incoming, replaced, replace)
+        FileUtils.rm_rf(replaced)
+      ensure
+        FileUtils.rm_rf(incoming) if incoming
+        remove_empty_dir(replaced) # with data in it (a swap that could not be undone), it stays
+        remove_empty_dir(staging)
+        remove_empty_dir(@data) unless existed
+      end
+
+      # Every move is a rename on one disk. Whatever stops them (an error, an
+      # interrupt), the ones made are undone.
+      def swap(incoming, replaced, replace)
+        moved = []
+        arriving = incoming.children.map { it.basename.to_s }
+        leaving = @data.children.reject { [ STAGING, LOST_AND_FOUND ].include?(it.basename.to_s) }
+        leaving.select! { arriving.include?(it.basename.to_s) } unless replace
+        moves = leaving.map { [ it, replaced.join(it.basename) ] } + incoming.children.map { [ it, @data.join(it.basename) ] }
+        moves.each do |from, to|
+          File.rename(from, to)
+          moved << [ from, to ]
+        end
+      rescue Exception
+        moved.reverse_each { |from, to| File.rename(to, from) }
+        raise
+      end
+
+      def copy(source, manifest, target)
         manifest["files"].each do |entry|
-          destination = @data.join(entry["path"])
+          destination = target.join(entry["path"])
           FileUtils.mkdir_p(destination.dirname)
           FileUtils.cp(source.join(entry["path"]), destination, preserve: true)
         end

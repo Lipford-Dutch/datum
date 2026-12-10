@@ -13,6 +13,12 @@ module Formula
   # Division and AVERAGE keep this many significant digits; every other
   # operation on numbers is exact.
   DIVISION_DIGITS = 20
+  # Text longer than this many characters, a step's or a result's, is refused
+  # before it is joined (a long text field holds as much).
+  MAX_TEXT = 100_000
+  # How much one formula may read and make for one row: each step costs 1, and
+  # each value it gives its size (its characters, or its items).
+  MAX_WORK = 10_000_000
 end
 
 require_relative "formula/error"

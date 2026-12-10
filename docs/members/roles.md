@@ -70,6 +70,7 @@ Two things narrow it for every role but owner:
 | Add, change, switch, run and delete a table's rules | ✓ | ✓ where they may edit | ✗ |
 | Tick **Allow private addresses** on a webhook or a webhook rule | ✓ | ✗ | ✗ |
 | Add, change and delete the workspace's webhooks; see deliveries; **Send again** | ✓ | ✓ | ✗ |
+| Change or delete a webhook that allows private addresses | ✓ | ✗ | ✗ |
 
 A delivery names a row of a table, so the list shows a member only the deliveries of tables they may view, and a webhook can be limited only to tables its maker may view.
 

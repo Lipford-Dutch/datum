@@ -140,7 +140,7 @@ class Export::Workspace
         entry("#{folder}/notes.html", document(table.name, html))
         entry("#{folder}/notes.md", "# #{table.name}\n\n#{Export::Markdown.from_html(html)}")
       end
-      table.live_rows.includes(:rich_text_body, files_attachments: :blob).order(:position, :id).find_each do |row|
+      table.live_rows.includes(:rich_text_body, files_attachments: :blob).find_each do |row|
         row_files(row, "#{folder}/files/#{row.id}")
         page_files(row, "#{folder}/rows/#{row.id}", "row") if row.rich_text_body&.body.present?
       end
@@ -148,8 +148,9 @@ class Export::Workspace
 
     def rows_csv(table, fields)
       yield Export::Csv::BOM + Export::Csv.line([ "Row id", *fields.map(&:name) ])
-      table.live_rows.order(:position, :id).in_batches(of: Export::View::BLOCK) do |batch|
-        rows = batch.to_a
+      # The order first: in_batches goes by id whatever order it is given.
+      table.live_rows.order(:position, :id).pluck(:id).each_slice(Export::View::BLOCK) do |ids|
+        rows = Page.where(id: ids).in_order_of(:id, ids).to_a
         reading = Computed::Reading.new(table, fields, rows, @access, shown: Computed::Reading::ALL)
         rows.each { |row| yield Export::Csv.line([ row.id, *fields.map { reading.export_text(it, row) } ]) }
       end

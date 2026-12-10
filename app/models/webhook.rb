@@ -12,6 +12,7 @@ class Webhook < ApplicationRecord
   EVENTS = %w[row.created row.updated row.deleted].freeze
   FAILING_FOR = 1.day
   SENDS_PER_MINUTE = 60 # deliveries sent to one webhook in a minute; the rest wait
+  NO_TABLES = "Switched off: every table this webhook listened to was deleted. Add a new webhook.".freeze
   DRAIN_LEASE = 10.minutes # a drain job not heard from this long ended with its process
 
   belongs_to :created_by, class_name: "Member"
@@ -24,7 +25,9 @@ class Webhook < ApplicationRecord
 
   validates :events, presence: { message: "needs at least one event" }
   validate :events_known
-  validate :tables_known
+  # Asked only of tables being chosen: one deleted since must not stop the
+  # webhook from being switched off or failing.
+  validate :tables_known, if: -> { new_record? || will_save_change_to_table_ids? }
   validate :private_by_owner, if: -> { allow_private && (new_record? || will_save_change_to_allow_private?) }
   validate :url_usable, if: -> { new_record? || will_save_change_to_url? || will_save_change_to_allow_private? }
 
@@ -53,6 +56,10 @@ class Webhook < ApplicationRecord
 
   def switched_on? = disabled_at.nil?
 
+  # Owners change any webhook; editors, any but one that may reach private
+  # addresses, which is an owner's choice.
+  def changeable_by?(member) = allow_private ? member.owner? : member.editor?
+
   def switch_off!(reason)
     transaction do
       update!(disabled_at: Time.current, disabled_reason: reason)
@@ -60,9 +67,26 @@ class Webhook < ApplicationRecord
     end
   end
 
+  # A table is deleted for good: no webhook names it any more. One that named
+  # only that table keeps an empty list (never nil, which is every table) and
+  # is switched off.
+  def self.table_deleted(table)
+    where.not(table_ids: nil).select { it.table_ids.include?(table.id) }.each do |webhook|
+      webhook.update_columns(table_ids: webhook.table_ids - [ table.id ], updated_at: Time.current)
+      webhook.switch_off!(NO_TABLES) if webhook.tables_gone? && webhook.switched_on?
+    end
+  end
+
+  # Whether every table it listened to has been deleted for good.
+  def tables_gone? = table_ids == []
+
+  # False, with nothing changed, for a webhook with no table left to hear.
   def switch_on!
+    return false if tables_gone?
+
     update!(disabled_at: nil, disabled_reason: nil, failing_since: nil)
     drain_later
+    true
   end
 
   # Starts the one job that sends this webhook's deliveries, in order, at
@@ -107,7 +131,7 @@ class Webhook < ApplicationRecord
       tables = Page.where(id: table_ids, kind: "table").to_a
       # A table its maker may not view reads as no table at all: the answer
       # never says which ids are tables they cannot see.
-      tables = tables.select { Access.new(created_by).allow?(:view, it) } if created_by && (new_record? || will_save_change_to_table_ids?)
+      tables = tables.select { Access.new(created_by).allow?(:view, it) } if created_by
       errors.add(:base, "One of the tables chosen is not a table") if tables.size != table_ids.uniq.size
     end
 

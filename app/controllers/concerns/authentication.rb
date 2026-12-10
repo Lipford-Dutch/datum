@@ -65,7 +65,10 @@ module Authentication
     end
 
     def terminate_session
-      Current.session&.destroy
+      if (ended = Current.session)
+        ended.destroy
+        ended.member.disconnect # live updates stop with it
+      end
       cookies.delete(:session_id)
     end
 end

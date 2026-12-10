@@ -92,7 +92,7 @@ class PageTableTest < ActiveSupport::TestCase
 
     @jobs.table.trash
     assert_difference -> { ActiveStorage::Blob.count }, -1 do
-      @jobs.table.reload.destroy_for_good
+      perform_enqueued_jobs(only: ActiveStorage::PurgeJob) { @jobs.table.reload.destroy_for_good }
     end
     assert_empty Page.where(id: rows + [ @jobs.table.id ])
     assert_empty Change.where(page_id: rows + [ @jobs.table.id ])

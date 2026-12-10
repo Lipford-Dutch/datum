@@ -196,4 +196,18 @@ class ImportTest < ActiveSupport::TestCase
     assert_equal [ [ "Line", "Field", "Value", "Problem" ], [ "2", "Price", "'=1+2", "Price is not a number: write it like 1234.5 or 1,234.5." ],
       [ "3", "Price", "lots", "Price is not a number: write it like 1234.5 or 1,234.5." ] ], lines
   end
+
+  test "long values are kept whole in the table, and only their start in the preview and the report" do
+    notes = (1..4).map { |i| "note #{i} " + "long " * 3_000 }
+    import = upload_import("Name,Notes,Price\n" + notes.each_with_index.map { |note, i| "Job #{i},#{note},#{"free " * 100}\n" }.join)
+    assert_operator import.preview.to_json.length, :<, 10_000
+    assert_equal "long_text", import.columns.second["type"], "guessed from the whole value"
+    assert_empty import.change("columns" => { "2" => { "type" => "number" } })
+    import.start!
+    perform_enqueued_jobs(only: BulkTaskJob)
+    assert_equal notes.map(&:strip), import.reload.table.live_rows.order(:position).map { it.values[import.table.fields.find_by(name: "Notes").key] }
+    assert_equal 4, import.refused_count
+    import.report.each { |row| assert_equal 200, row[2].length }
+    assert import.report.first[2].start_with?("free free")
+  end
 end
