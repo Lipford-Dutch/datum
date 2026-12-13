@@ -38,9 +38,11 @@ gem "thruster", require: false
 gem "lexxy", "~> 1.0.4"
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 2.0"
+# Loaded lazily by Active Storage when processing image variants so boot does
+# not require libvips on desktop machines without it.
+gem "image_processing", "~> 2.0", require: false
 # image_processing 2 no longer brings a processor with it; datum uses libvips.
-gem "ruby-vips", "~> 2.3"
+gem "ruby-vips", "~> 2.3", require: false
 
 # Ruby's CSV library, a bundled gem rather than a default one since Ruby 3.4: import and export (M13)
 gem "csv", "~> 3.3"
