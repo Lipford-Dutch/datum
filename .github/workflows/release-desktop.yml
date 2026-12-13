@@ -94,7 +94,7 @@ jobs:
           APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD || secrets.PPLE_NOTARY_PASSWORD }}
           APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
         run: |
           set -euo pipefail
@@ -109,6 +109,11 @@ jobs:
           mkdir -p dist "$RUNNER_TEMP/dmg_root"
 
           if [ -n "$APPLE_CERT_P12" ]; then
+            if [ -z "$APPLE_NOTARY_PASSWORD" ] || [ -z "$APPLE_ID" ] || [ -z "$APPLE_TEAM_ID" ]; then
+              echo "::error::APPLE_CERT_P12 is set, but one or more Apple notarization secrets (APPLE_NOTARY_PASSWORD, APPLE_ID, APPLE_TEAM_ID) are empty. Refusing to produce an unnotarized signed DMG." >&2
+              exit 1
+            fi
+
             KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
             KEYCHAIN_PASS="$(openssl rand -hex 24)"
             CERT_PATH="$RUNNER_TEMP/developer_id.p12"
@@ -154,6 +159,17 @@ jobs:
               --sign "$APPLE_SIGN_IDENTITY" "$APP_PATH"
             codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 
+            # Notarize and staple Datum.app before packaging it into the DMG
+            ditto -c -k --keepParent "$APP_PATH" "$RUNNER_TEMP/Datum-app.zip"
+            xcrun notarytool submit "$RUNNER_TEMP/Datum-app.zip" \
+              --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_NOTARY_PASSWORD" \
+              --wait
+            rm -f "$RUNNER_TEMP/Datum-app.zip"
+            xcrun stapler staple "$APP_PATH"
+            xcrun stapler validate "$APP_PATH"
+
             cp -R "$APP_PATH" "$RUNNER_TEMP/dmg_root/Datum.app"
             ln -s /Applications "$RUNNER_TEMP/dmg_root/Applications"
             OUT_DMG="dist/Datum-${LABEL}-macOS-arm64-signed.dmg"
@@ -161,15 +177,14 @@ jobs:
             codesign --force --timestamp --sign "$APPLE_SIGN_IDENTITY" "$OUT_DMG"
             codesign --verify --verbose=2 "$OUT_DMG"
 
-            if [ -n "$APPLE_NOTARY_PASSWORD" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ]; then
-              xcrun notarytool submit "$OUT_DMG" \
-                --apple-id "$APPLE_ID" \
-                --team-id "$APPLE_TEAM_ID" \
-                --password "$APPLE_NOTARY_PASSWORD" \
-                --wait
-              xcrun stapler staple "$OUT_DMG"
-              spctl -a -vv -t open --context context:primary-signature "$OUT_DMG"
-            fi
+            xcrun notarytool submit "$OUT_DMG" \
+              --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_NOTARY_PASSWORD" \
+              --wait
+            xcrun stapler staple "$OUT_DMG"
+            xcrun stapler validate "$OUT_DMG"
+            spctl -a -vv -t open --context context:primary-signature "$OUT_DMG"
 
             rm -f "$CERT_PATH"
             security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
