@@ -94,8 +94,13 @@ class RowAutosaveTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
     visit page_path(@jobs.roof)
     click_on "Choose rows of Parts"
-    within("[role=dialog]") { click_on "Nails" }
-    send_keys :escape
+    within("[role=dialog]") do
+      click_on "Nails"
+      # Marked where it is, not drawn again: focus stays on it, so Escape reaches the panel.
+      assert_selector "button[aria-pressed=true]:focus", text: "Nails"
+    end
+    find("[role=dialog] button:focus").send_keys :escape
+    assert_no_selector "[role=dialog]"
     wait_for { @jobs.roof.reload.value(link)&.size == 1 }
     select "Done", from: "Status"
     wait_for { @jobs.roof.reload.value(@jobs.status) == @jobs.done }
