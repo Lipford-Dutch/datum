@@ -236,4 +236,32 @@ class ApiV2ConnectivityTest < ActionDispatch::IntegrationTest
       Webhooks::Address.resolver = old_resolver
     end
   end
+
+  test "an editor cannot repoint an owner's webhook, and whoever changes a webhook's settings becomes its maker" do
+    old_resolver = Webhooks::Address.resolver
+    Webhooks::Address.resolver = ->(_host) { [ "93.184.216.34" ] }
+    owners = Webhook.create!(created_by: members(:owner), url: "https://example.com/owner")
+    api(:patch, "/api/v1/webhooks/#{owners.id}", token: @token, params: { url: "https://attacker.example/steal" })
+    assert_response :unprocessable_entity
+    api(:patch, "/api/v1/webhooks/#{owners.id}", token: @token, params: { events: [ "row.created" ] })
+    assert_response :unprocessable_entity
+    assert_equal [ "https://example.com/owner", members(:owner) ], owners.reload.then { [ it.url, it.created_by ] }
+    # Switching on or off stays an editor's, as in the app.
+    api(:patch, "/api/v1/webhooks/#{owners.id}", token: @token, params: { enabled: false })
+    assert_response :success
+
+    editors = Webhook.create!(created_by: members(:editor), url: "https://example.com/editor")
+    Webhooks::Address.resolver = ->(_host) { [ "10.0.0.5" ] }
+    api(:patch, "/api/v1/webhooks/#{editors.id}", token: @owner_token, params: { url: "https://lan.internal/hook", allow_private: true })
+    assert_response :success
+    assert_equal [ true, @owner_agent ], editors.reload.then { [ it.allow_private?, it.created_by ] }
+
+    Webhooks::Address.resolver = ->(_host) { [ "93.184.216.34" ] }
+    mine = Webhook.create!(created_by: members(:editor), url: "https://example.com/mine")
+    api(:patch, "/api/v1/webhooks/#{mine.id}", token: @token, params: { url: "https://example.com/moved" })
+    assert_response :success
+    assert_equal @agent, mine.reload.created_by
+  ensure
+    Webhooks::Address.resolver = old_resolver
+  end
 end

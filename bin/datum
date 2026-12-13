@@ -44,11 +44,15 @@ def unknown(group)
   exit 2
 end
 
-# Identify command even if global flags precede it (e.g. --profile prod pages list).
-first_cmd = ARGV.find { |a| !a.start_with?("-") }
+# The command, after any global flags of the remote commands (--profile prod pages list):
+# --url, --token and --profile take the next word as their value.
+def remote_command(argv)
+  i = 0
+  i += %w[--url --token --profile].include?(argv[i]) ? 2 : 1 while argv[i]&.match?(/\A--(?:url|token|profile)(?:=|\z)|\A--json\z/)
+  argv[i]
+end
 
-if %w[auth pages tables rows views search events api mcp].include?(ARGV.first) ||
-   (%w[auth pages tables rows views search events api mcp].include?(first_cmd) && ARGV.first&.start_with?("--url", "--token", "--profile", "--json"))
+if %w[auth pages tables rows views search events api mcp].include?(remote_command(ARGV))
   require_relative "../lib/datum/cli/runner"
   exit Datum::Cli::Runner.new(ARGV).run
 end

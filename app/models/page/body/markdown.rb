@@ -118,7 +118,10 @@ class Page::Body::Markdown
         label = Regexp.last_match(1)
         url = CGI.unescapeHTML(Regexp.last_match(2))
         if url.match?(LINK_SCHEMES)
-          %(<a href="#{escape(url)}">#{label}</a>)
+          # The address is set aside too, so emphasis never reaches into it (foo_bar_baz); the label keeps it.
+          idx = placeholders.length
+          placeholders << %(<a href="#{escape(url)}">)
+          "\u0001CODE#{idx}\u0001#{label}</a>"
         else
           label
         end

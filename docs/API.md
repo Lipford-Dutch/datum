@@ -1468,7 +1468,7 @@ curl -s "$DATUM/api/v1/webhooks/$WEBHOOK" -H "Authorization: Bearer $TOKEN"
 
 ### PATCH /api/v1/webhooks/:id
 
-Updates a webhook's URL, events, tables, or enabled state.
+Updates a webhook's URL, events, tables, or enabled state. What a webhook sends is decided by its maker's access, so whoever changes its URL, events, tables or `allow_private` becomes its maker, and only an owner may change those on a webhook an owner made (`422` otherwise). Any editor may switch a webhook on or off with `enabled`.
 
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/webhooks/$WEBHOOK" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"events":["row.created","row.updated"]}'

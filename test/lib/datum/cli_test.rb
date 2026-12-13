@@ -87,6 +87,14 @@ class DatumCliTest < ActiveSupport::TestCase
     assert_includes out, "No profiles saved."
   end
 
+  test "bin/datum finds the command after global flags, with their values or without" do
+    [ %w[--profile prod auth list], %w[--url http://x --token t --json auth list], %w[--profile=prod --json auth list] ].each do |argv|
+      out, err, status = Open3.capture3({ "DATUM_PROFILES_PATH" => @profiles_path }, Rails.root.join("bin/datum").to_s, *argv)
+      assert_equal 0, status.exitstatus, "#{argv.join(" ")}: #{err}"
+      assert_match(/No profiles saved|"profiles"/, out)
+    end
+  end
+
   private
     def run_cli(argv, stdin: StringIO.new)
       out = StringIO.new

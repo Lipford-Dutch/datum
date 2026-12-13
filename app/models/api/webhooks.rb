@@ -3,6 +3,8 @@
 # owners manage webhooks; only owners may allow private addresses or modify
 # webhooks that allow private addresses.
 class Api::Webhooks < Api::Base
+  SETTINGS = %w[url events table_ids allow_private].freeze
+
   def list(params)
     require_editor!
     params = input(params).only!(%w[offset limit])
@@ -37,6 +39,12 @@ class Api::Webhooks < Api::Base
     require_editor!
     params = input(params).only!(%w[url events table_ids allow_private enabled])
     webhook = find_webhook(id, edit: true)
+    if SETTINGS.any? { params.key?(it) }
+      # What it sends is decided by its maker's access: an editor may not repoint an owner's
+      # webhook, and whoever changes what it sends or where becomes its maker (as a rule does).
+      refuse!([ "Only an owner can change a webhook an owner made." ]) if webhook.created_by&.owner? && !member.owner?
+      webhook.created_by = member
+    end
     webhook.url = params.string("url", required: true) if params.key?("url")
     webhook.events = params.list("events", required: true) if params.key?("events")
     if params.key?("table_ids")
