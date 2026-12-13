@@ -26,10 +26,11 @@ export default class extends Controller {
         results.replaceChildren(...rows.map(row => element("li", {}, element("button", {
           type: "button", className: "popup__item", text: row.title || "Untitled",
           "aria-pressed": String(this.isChosen(row.id)),
-          onclick: () => {
+          onclick: event => {
             this.choose(row)
+            // Marked where it is, not drawn again: the button keeps focus, so Escape still closes the panel.
             if (!this.manyValue) popup.close()
-            else find()
+            else event.currentTarget.setAttribute("aria-pressed", "true")
           }
         }))))
         if (rows.length === 0) results.append(element("li", { className: "muted", text: "No rows match." }))

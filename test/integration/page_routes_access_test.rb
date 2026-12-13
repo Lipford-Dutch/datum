@@ -21,10 +21,11 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     members/reset_links members/removals accounts accounts/passwords rails/health
     notifications notifications/bells notifications/readings workspaces
     accounts/agents accounts/agents/deactivations accounts/agents/tokens webhooks webhooks/resends
-    pwa imports imports/starts imports/cancellations imports/reports exports exports/downloads searches demos ].freeze # M14: the manifest, service worker and offline page, the same for everyone (web_app_test.rb); M15: the sample workspace, owners only (demos_controller_test.rb)
+    pwa imports imports/starts imports/cancellations imports/reports exports exports/downloads searches demos discovery ].freeze # M14: the manifest, service worker and offline page, the same for everyone (web_app_test.rb); M15: the sample workspace, owners only (demos_controller_test.rb); v0.2.0: public zero-PII discovery
   # M11: signed in by an agent's token, never a session: test/integration/api_routes_access_test.rb.
-  TOKEN_CONTROLLERS = %w[ api/v1/pages api/v1/tables api/v1/fields api/v1/rows api/v1/comments api/v1/searches mcp
-    api/v1/views api/v1/views/boards api/v1/views/calendars api/v1/views/exports api/v1/views/form_links ].freeze
+  TOKEN_CONTROLLERS = %w[ api/v1/pages api/v1/pages/bodies api/v1/tables api/v1/fields api/v1/rows api/v1/rows/batches api/v1/comments api/v1/searches mcp
+    api/v1/views api/v1/views/boards api/v1/views/calendars api/v1/views/exports api/v1/views/form_links
+    api/v1/rules api/v1/rules/switches api/v1/members api/v1/webhooks api/v1/webhooks/pings api/v1/events api/v1/skills api/v1/openapis ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
   TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/tasks pages/tasks/resumptions

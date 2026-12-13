@@ -740,8 +740,8 @@ expect "$(api POST /mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":
 expect "$(json_value result serverInfo name)" "datum" "MCP names the server"
 expect "$(api POST /mcp '{"jsonrpc":"2.0","method":"notifications/initialized"}')" "202" "MCP takes the initialized notification"
 expect "$(api POST /mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')" "200" "MCP tools/list"
-expect "$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["result"]["tools"].map { _1["name"] }.join(",")' "$scratch/body.html")" \
-  "list_pages,read_page,read_table,list_rows,read_row,create_row,update_row,add_comment,search" "MCP lists the nine tools"
+expect "$(ruby -rjson -e 'tools = JSON.parse(File.read(ARGV[0]))["result"]["tools"].map { _1["name"] }; puts %w[list_pages read_page update_page_body read_table list_rows read_row create_row update_row batch_rows add_comment list_events list_members search].all? { tools.include?(_1) } && tools.size >= 27' "$scratch/body.html")" \
+  "true" "MCP lists the expanded v0.2.0 toolset"
 got=$(api POST /mcp "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"read_row\",\"arguments\":{\"id\":$ann_id}}}")
 expect "$got" \
   "200" "MCP calls read_row"

@@ -93,6 +93,48 @@ class Api::Rows < Api::Base
     { "data" => { "id" => row.id, "trashed" => true } }
   end
 
+  # { rows: [{ id, values }], add: [{ values }] } — partial batch update/create
+  # through Rows::Batch (up to Rows::Batch::MAXIMUM_ROWS total).
+  def batch(table_id, params)
+    table = find_table(:edit, table_id)
+    params = input(params).only!(%w[rows add])
+    fields = table.fields.to_a
+    refs = Api::FieldRefs.new(fields)
+    raw_rows = params.key?("rows") ? params.list("rows", required: true) : []
+    raw_add = params.key?("add") ? params.list("add", required: true) : []
+    refuse!([ "Send rows to update or add to create." ]) if raw_rows.empty? && raw_add.empty?
+    refuse!([ "A batch can change at most #{Rows::Batch::MAXIMUM_ROWS} rows." ]) if raw_rows.size + raw_add.size > Rows::Batch::MAXIMUM_ROWS
+
+    keyed_rows = raw_rows.each_with_index.map do |item, idx|
+      refuse!([ { "message" => "Each item in rows must be an object with id and values.", "row" => idx } ]) unless item.is_a?(Hash) && item.key?("id") && item["values"].is_a?(Hash)
+      row_id = input(item).integer("id", range: 1..10**18, required: true)
+      { "id" => row_id, "values" => refs.values(item["values"]) }
+    rescue Api::Error => error
+      raise Api::Error.invalid(error.problems.map { it.merge("row" => idx) })
+    end
+
+    keyed_add = raw_add.each_with_index.map do |item, idx|
+      refuse!([ { "message" => "Each item in add must be an object with values.", "row" => idx } ]) unless item.is_a?(Hash) && item["values"].is_a?(Hash)
+      { "values" => refs.values(item["values"]) }
+    rescue Api::Error => error
+      raise Api::Error.invalid(error.problems.map { it.merge("row" => idx) })
+    end
+
+    result = Rows::Batch.new(member, table).call(rows: keyed_rows, add: keyed_add)
+    refuse!(result.problems) unless result.ok?
+
+    fields = table.fields.reload.to_a
+    {
+      "data" => {
+        "rows" => json.rows(result.rows.map(&:reload), fields),
+        "added" => json.rows(result.added.map(&:reload), fields),
+        "saved" => result.saved,
+        "refused" => result.refused.map { it.stringify_keys }
+      },
+      "fields" => Api::FieldRefs.names(fields)
+    }
+  end
+
   private
     def one(row)
       fields = row.table.fields.to_a

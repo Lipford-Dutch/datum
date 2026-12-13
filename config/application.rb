@@ -17,6 +17,7 @@ require_relative "../lib/datum/api_errors"
 require_relative "../lib/datum/deployment"
 require_relative "../lib/datum/remote_ip"
 require_relative "../lib/datum/https_redirect"
+require_relative "../lib/datum/discovery"
 
 module Datum
   class Application < Rails::Application

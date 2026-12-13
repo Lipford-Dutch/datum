@@ -14,6 +14,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
     add_field(@jobs.table, "Due", "date")
     edit = Views::Edit.new(members(:owner), @jobs.table)
     @views = { "grid" => @jobs.table.default_view }.merge(%w[board calendar form].to_h { [ it, edit.create("layout" => it).view ] }) # M15
+    @rule = Rules::Edit.new(members(:owner), @jobs.table).create("trigger" => "created", "action" => "set_field", "set_field" => @jobs.status.key, "set_value" => "Done").rule
     Sharing.new(members(:owner), @private).restrict
     Sharing.new(members(:owner), @private).add(members(:editor), "edit") # the agent's person may see it; the agent may not
     @api_routes = Rails.application.routes.routes.filter_map do |route|
@@ -25,8 +26,9 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
 
   test "every API route answers 404 for a restricted page, its table, rows and fields, until it is shared with the agent" do
     assert_operator @api_routes.size, :>=, 16
+    workspace_routes = %w[/api/v1/search /api/v1/events /api/v1/members /api/v1/skill.md /api/v1/openapi.json /api/v1/webhooks /api/v1/webhooks/:id /api/v1/webhooks/:webhook_id/ping]
     @api_routes.each do |verb, path|
-      next if path == "/api/v1/search"
+      next if workspace_routes.include?(path)
 
       body = request_route(verb, path)
       next if path == "/api/v1/pages" && verb == "GET" # the tree: checked below
@@ -35,7 +37,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
         assert_response :not_found, "adding under a restricted page"
       else
         assert_response :not_found, "#{verb} #{path}"
-        assert_equal Api::Error::NOT_FOUND, body.dig("error", "message") unless path.include?("fields/") || path.include?("views/")
+        assert_equal Api::Error::NOT_FOUND, body.dig("error", "message") unless path.include?("fields/") || path.include?("views/") || path.include?("rules/")
       end
       assert_no_match SECRET, response.body, "#{verb} #{path}"
       assert_no_match "Inner notes", response.body, "#{verb} #{path}"
@@ -48,8 +50,13 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
     assert_not_includes tree["data"].map { it["id"] }, @private.id
     assert_no_match SECRET, tree.to_json
 
+    skill_res = api(:get, "/api/v1/skill.md", token: @token)
+    assert_response :success
+    assert_no_match SECRET, response.body
+    assert_no_match "Inner notes", response.body
+
     Sharing.new(members(:owner), @private).add(@agent, "edit")
-    @api_routes.select { it.first == "GET" && it.last != "/api/v1/search" }.each do |verb, path|
+    @api_routes.select { it.first == "GET" && !workspace_routes.include?(it.last) }.each do |verb, path|
       request_route(verb, path)
       assert_response :success, "shared now: #{verb} #{path}"
     end
@@ -58,18 +65,43 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
 
   test "every MCP tool answers a restricted page as not found, and none lists it" do
     calls = {
-      "read_page" => { "id" => @private.id }, "read_table" => { "id" => @jobs.table.id },
-      "list_rows" => { "table_id" => @jobs.table.id }, "read_row" => { "id" => @jobs.roof.id },
+      "read_page" => { "id" => @private.id },
+      "create_page" => { "title" => "Under it", "parent_id" => @private.id },
+      "update_page" => { "id" => @private.id, "title" => "Renamed" },
+      "update_page_body" => { "id" => @private.id, "markdown" => "Sneaky" },
+      "trash_page" => { "id" => @private.id },
+      "read_table" => { "id" => @jobs.table.id },
+      "add_field" => { "table_id" => @jobs.table.id, "name" => "Peek", "type" => "text" },
+      "update_field" => { "id" => @jobs.price.id, "name" => "Renamed" },
+      "delete_field" => { "id" => @jobs.price.id },
+      "preview_formula" => { "table_id" => @jobs.table.id, "formula" => "{Price} * 2" },
+      "list_rows" => { "table_id" => @jobs.table.id },
+      "read_row" => { "id" => @jobs.roof.id },
       "create_row" => { "table_id" => @jobs.table.id, "values" => { "Name" => "Sneaky" } },
       "update_row" => { "id" => @jobs.roof.id, "values" => { "Name" => "Sneaky" } },
+      "trash_row" => { "id" => @jobs.roof.id },
+      "batch_rows" => { "table_id" => @jobs.table.id, "add" => [ { "values" => { "Name" => "Sneaky" } } ] },
+      "create_view" => { "table_id" => @jobs.table.id, "layout" => "grid", "name" => "Peek" },
+      "update_view" => { "id" => @views["grid"].id, "name" => "Peek" },
+      "delete_view" => { "id" => @views["grid"].id },
+      "read_board" => { "view_id" => @views["board"].id },
+      "read_calendar" => { "view_id" => @views["calendar"].id, "from" => "2026-11-01", "to" => "2026-12-01" },
+      "list_comments" => { "page_id" => @private.id },
       "add_comment" => { "page_id" => @private.id, "text" => "Hello" },
+      "list_events" => { "table_id" => @jobs.table.id },
+      "list_attachments" => { "page_id" => @private.id },
+      "list_rules" => { "table_id" => @jobs.table.id },
+      "create_rule" => { "table_id" => @jobs.table.id, "trigger" => "created", "action" => "set_field", "set_field" => @jobs.status.key, "set_value" => "Done" },
+      "update_rule" => { "id" => @rule.id, "trigger" => "created", "action" => "set_field", "set_field" => @jobs.status.key, "set_value" => "Done" },
+      "toggle_rule" => { "id" => @rule.id, "enabled" => false },
+      "delete_rule" => { "id" => @rule.id },
       "list_pages" => { "parent_id" => @private.id }
     }
-    assert_equal Mcp::Tools::BY_NAME.keys.sort, (calls.keys + [ "search" ]).sort, "every tool but search (501) is called here"
+    assert_equal Mcp::Tools::BY_NAME.keys.sort, (calls.keys + %w[search list_members]).sort, "every page/table tool is called here"
     calls.each do |tool, arguments|
       result = mcp_call(tool, arguments)
       assert result["isError"], tool
-      assert_equal Api::Error::NOT_FOUND, result.dig("content", 0, "text"), tool
+      assert_match(/There is no such (page|field|view|rule), or you do not have access to it\./, result.dig("content", 0, "text"), tool)
       assert_no_match SECRET, result.to_json
     end
     listed = mcp_call("list_pages", { "limit" => 500 })
@@ -81,16 +113,30 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
   private
     # Ids of the restricted page's things in place of each segment.
     def request_route(verb, path)
-      path = path.sub(":table_id", @jobs.table.id.to_s).sub(":page_id", @private.id.to_s)
-      id = { "/tables/" => @jobs.table.id, "/rows/" => @jobs.roof.id, "/fields/" => @jobs.price.id, "/views/" => @views["grid"].id }.find { |part, _| path.include?(part) }&.last || @private.id
+      path = path.sub(":table_id", @jobs.table.id.to_s).sub(":page_id", @private.id.to_s).sub(":rule_id", @rule.id.to_s)
+      id = { "/tables/" => @jobs.table.id, "/rows/" => @jobs.roof.id, "/fields/" => @jobs.price.id, "/views/" => @views["grid"].id, "/rules/" => @rule.id }.find { |part, _| path.include?(part) }&.last || @private.id
       path = path.sub(":id", id.to_s)
       layout = { "/board" => "board", "/calendar" => "calendar", "/form_link" => "form" }.find { |part, _| path.end_with?(part) }&.last || "grid"
       path = path.sub(":view_id", @views[layout].id.to_s)
       params =
         case verb
         when "GET" then ({ from: "2026-11-01", to: "2026-12-01" } if layout == "calendar")
-        when "POST" then path.end_with?("/pages") ? { title: "Under it", parent_id: @private.id } : path.end_with?("/comments") ? { text: "Hi" } : path.end_with?("/fields") ? { name: "Peek", type: "text" } : { values: { "Name" => "Sneaky" } }
-        when "PATCH" then path.include?("/fields/") ? { name: "Renamed" } : path.include?("/rows/") ? { values: { "Name" => "Sneaky" } } : { title: "Renamed" }
+        when "PUT" then { markdown: "Sneaky" }
+        when "POST"
+          if path.end_with?("/pages") then { title: "Under it", parent_id: @private.id }
+          elsif path.end_with?("/comments") then { text: "Hi" }
+          elsif path.end_with?("/fields") then { name: "Peek", type: "text" }
+          elsif path.end_with?("/batch") then { add: [ { values: { "Name" => "Sneaky" } } ] }
+          elsif path.end_with?("/rules") then { trigger: "created", action: "set_field", set_field: @jobs.status.key, set_value: "Done" }
+          else { values: { "Name" => "Sneaky" } }
+          end
+        when "PATCH"
+          if path.include?("/fields/") then { name: "Renamed" }
+          elsif path.include?("/rows/") then { values: { "Name" => "Sneaky" } }
+          elsif path.end_with?("/switch") then { enabled: false }
+          elsif path.include?("/rules/") then { trigger: "created", action: "set_field", set_field: @jobs.status.key, set_value: "Done" }
+          else { title: "Renamed" }
+          end
         end
       api(verb.downcase.to_sym, path, token: @token, params: params)
     end
