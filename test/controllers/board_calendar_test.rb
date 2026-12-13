@@ -216,4 +216,36 @@ class BoardCalendarTest < ActionDispatch::IntegrationTest
     assert_equal [ "Time zone must be a time zone from the list." ], response.parsed_body["errors"]
     assert_equal "America/New_York", Workspace.current.zone_name
   end
+
+  test "private filters and sorts override board and calendar JSON queries for viewers without changing the view" do
+    write = Rows::Write.new(members(:owner))
+    write.update(@jobs.roof, { @due.key => "2026-11-10T12:00:00Z" })
+    write.update(@jobs.fence, { @due.key => "2026-11-15T12:00:00Z" })
+    sign_in_as members(:viewer)
+
+    # Board filtered privately to Done hides Roof from Open.
+    get page_view_board_path(@jobs.table, @board, format: :json), params: {
+      filters: [ { field: @jobs.name.key, op: "is", value: "Fence" } ].to_json
+    }
+    assert_response :ok
+    counts = response.parsed_body["columns"].to_h { [ it["id"], it["count"] ] }
+    assert_equal 0, counts[@jobs.open]
+    assert_equal 1, counts[@jobs.done]
+    assert_empty @board.reload.filters
+
+    # Calendar filtered privately to Roof hides Fence.
+    get page_view_calendar_path(@jobs.table, @calendar, format: :json), params: {
+      from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z",
+      filters: [ { field: @jobs.status.key, op: "is", value: @jobs.open } ].to_json
+    }
+    assert_response :ok
+    assert_equal %w[Roof], response.parsed_body["rows"].map { it["title"] }
+    assert_empty @calendar.reload.filters
+
+    # Malformed filter JSON on board/calendar is refused with 422.
+    get page_view_board_path(@jobs.table, @board, format: :json), params: { filters: "{" }
+    assert_response :unprocessable_entity
+    get page_view_calendar_path(@jobs.table, @calendar, format: :json), params: { from: "2026-11-01", to: "2026-12-01", filters: "{" }
+    assert_response :unprocessable_entity
+  end
 end

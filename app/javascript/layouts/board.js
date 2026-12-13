@@ -151,13 +151,29 @@ export class Board extends LayoutHost {
   // cards loaded reads as many again, so a live change keeps the place.
   // A read that a write overtook is dropped (and made again after it). A
   // row the member just added stays in view (pinned).
+  boardUrl(extra = {}) {
+    const params = this.privateView.appendParams(new URLSearchParams(extra))
+    const query = params.toString()
+    return `/pages/${this.tableId}/views/${this.view.id}/board.json${query ? `?${query}` : ""}`
+  }
+
   async load() {
     if (this.closed) return
     const token = this.readStarted()
     const loaded = new Map(this.columns.map(column => [ column.id, column.rows?.length || 0 ]))
-    const answer = await get(`/pages/${this.tableId}/views/${this.view.id}/board.json`)
+    const answer = await get(this.boardUrl())
     if (!this.readCurrent(token)) return
-    if (!answer.ok) return answer.status === 404 ? this.lost() : this.refused(answer.errors.join(" "))
+    if (!answer.ok) {
+      if (answer.status === 404) return this.lost()
+      if (answer.status === 422 && this.privateView.active) {
+        this.privateView.reset()
+        this.view = this.privateView.effective
+        this.toolbar.render()
+        this.say(`${answer.errors.join(" ")} Private filters and sorts were reset.`)
+        return this.load()
+      }
+      return this.refused(answer.errors.join(" "))
+    }
     const columns = answer.data.columns.map(column => ({ ...column, rows: column.rows || null }))
     for (const column of columns) {
       const wanted = Math.min(loaded.get(column.id) || 0, 500)
@@ -167,7 +183,7 @@ export class Board extends LayoutHost {
     }
     if (!this.readCurrent(token)) return
     this.fields = answer.data.fields
-    this.view = answer.data.view
+    this.syncSavedView(answer.data.view, this.fields)
     this.groupKey = answer.data.field
     this.columns = columns
     this.keepPinned()
@@ -197,7 +213,7 @@ export class Board extends LayoutHost {
   async loadMore(column, { draw = true, limit = PAGE } = {}) {
     if (column.loading) return false
     column.loading = true
-    const answer = await get(`/pages/${this.tableId}/views/${this.view.id}/board.json?column=${encodeURIComponent(column.id)}&offset=${column.rows?.length || 0}&limit=${limit}`)
+    const answer = await get(this.boardUrl({ column: column.id, offset: column.rows?.length || 0, limit }))
     column.loading = false
     if (!answer.ok) {
       this.say(`Could not load more cards: ${answer.errors.join(" ")}`)

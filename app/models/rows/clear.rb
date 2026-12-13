@@ -10,8 +10,8 @@ class Rows::Clear
 
   # The ids of the rows at ranges ([first, last] places) of view. Raises
   # Access::Denied or Rows::Query::Invalid.
-  def self.ids(member, view, ranges)
-    Rows::Query.new(view.table, member: member, filters: view.filters, sorts: view.sorts, group_by: view.group_by).ids(ranges)
+  def self.ids(member, view, ranges, filters: view.filters, sorts: view.sorts)
+    Rows::Query.new(view.table, member: member, filters: filters, sorts: sorts, group_by: view.group_by).ids(ranges)
   end
 
   # Clears keys in the rows named by ids now, or in a BulkTask when there are

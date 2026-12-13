@@ -11,12 +11,14 @@ class Views::Board
 
   attr_reader :view, :field
 
-  def initialize(view, member)
+  def initialize(view, member, filters: view.filters, sorts: view.sorts)
     raise ArgumentError, "not a board" unless view.board?
 
     @view = view
     @member = member
     @field = view.group_field
+    @filters = filters
+    @sorts = sorts
   end
 
   # Every column, hidden and collapsed ones included, with its count.
@@ -40,12 +42,13 @@ class Views::Board
     raise Rows::Query::Invalid, [ "A column is one choice id, or #{View::NO_VALUE}." ] unless column.is_a?(String)
     raise Rows::Query::Invalid, [ "The limit must be a whole number from 1 to #{PAGE}." ] unless whole(limit)&.between?(1, PAGE)
 
-    query(filters: view.filters + [ column_filter(column) ], offset: offset, limit: whole(limit))
+    filters = @filters.is_a?(Array) ? @filters + [ column_filter(column) ] : @filters
+    query(filters: filters, offset: offset, limit: whole(limit))
   end
 
   private
-    def query(filters: view.filters, group_by: nil, offset: 0, limit: PAGE)
-      Rows::Query.new(view.table, member: @member, filters: filters, sorts: view.sorts, group_by: group_by, offset: offset, limit: limit).result
+    def query(filters: @filters, group_by: nil, offset: 0, limit: PAGE)
+      Rows::Query.new(view.table, member: @member, filters: filters, sorts: @sorts, group_by: group_by, offset: offset, limit: limit).result
     end
 
     def whole(value)

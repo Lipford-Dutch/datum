@@ -56,12 +56,39 @@ function withFilters(filters, removed, added) {
   return list
 }
 
-// The operations that turn one list of sorts into another.
+// The operations that turn one list of sorts into another, including pure
+// reorderings. Kept sorts stay in place; moved or new sorts are emitted from
+// right to left so each sort's `before` target is already in place when the
+// server applies add_sorts in order.
 export function sortChanges(before, after) {
-  const kept = sort => before.some(old => old.field === sort.field && old.direction === sort.direction)
   const removed = before.filter(old => !after.some(sort => sort.field === old.field)).map(old => old.field)
-  const added = after.map((sort, k) => ({ ...sort, before: after[k + 1]?.field ?? null })).filter(sort => !kept(sort))
+  const kept = keptSortFields(before, after)
+  const added = []
+  for (let k = after.length - 1; k >= 0; k--) {
+    if (kept.has(after[k].field)) continue
+    added.push({ ...after[k], before: after[k + 1]?.field ?? null })
+  }
   return { remove_sorts: removed, add_sorts: added }
+}
+
+// The largest set of sorts present in both lists with the same direction and
+// relative order, so only truly changed or moved sorts are re-inserted.
+function keptSortFields(before, after) {
+  const same = after.map(sort => ({
+    field: sort.field,
+    at: before.findIndex(old => old.field === sort.field && old.direction === sort.direction)
+  })).filter(item => item.at >= 0)
+  if (same.length === 0) return new Set()
+  const best = same.map(item => [ item ])
+  for (let i = 0; i < same.length; i++) {
+    for (let j = 0; j < i; j++) {
+      if (same[j].at < same[i].at && best[j].length + 1 >= best[i].length) {
+        best[i] = [ ...best[j], same[i] ]
+      }
+    }
+  }
+  const longest = best.reduce((a, b) => (b.length >= a.length ? b : a), [])
+  return new Set(longest.map(item => item.field))
 }
 
 // The operations that turn one list of filters into another.

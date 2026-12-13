@@ -146,4 +146,44 @@ class RowsJsonTest < ActionDispatch::IntegrationTest
   ensure
     ActionController::Base.allow_forgery_protection = false
   end
+
+  test "private filters and sorts override a view's saved query without changing the view, for viewers too" do
+    view = @jobs.table.default_view
+    view.update!(filters: [ { field: @jobs.status.key, op: "is", value: @jobs.open } ])
+    sign_in_as members(:viewer)
+
+    # Default view filter returns only Roof.
+    get page_rows_path(@jobs.table, format: :json), params: { view: view.id }
+    assert_response :ok
+    assert_equal %w[Roof], response.parsed_body["rows"].map { it["title"] }
+
+    # Private empty filters override shows both rows; private sort reverses order.
+    get page_rows_path(@jobs.table, format: :json), params: {
+      view: view.id,
+      filters: "[]",
+      sorts: [ { field: @jobs.price.key, direction: "asc" } ].to_json
+    }
+    assert_response :ok
+    assert_equal %w[Fence Roof], response.parsed_body["rows"].map { it["title"] }
+    assert_equal [ { "field" => @jobs.status.key, "op" => "is", "value" => @jobs.open } ], view.reload.filters
+
+    # Bad JSON is refused with 422.
+    get page_rows_path(@jobs.table, format: :json), params: { view: view.id, filters: "{bad" }
+    assert_response :unprocessable_entity
+  end
+
+  test "clearing a selection with private filters clears only the privately filtered rows" do
+    view = @jobs.table.default_view
+    sign_in_as members(:editor)
+
+    post page_clear_path(@jobs.table), as: :json, params: {
+      view: view.id,
+      ranges: [ [ 0, 0 ] ],
+      fields: [ @jobs.price.key ],
+      filters: [ { field: @jobs.status.key, op: "is", value: @jobs.done } ]
+    }
+    assert_response :ok
+    assert_equal 1200, Page.find(@jobs.roof.id).value(@jobs.price)
+    assert_nil Page.find(@jobs.fence.id).value(@jobs.price)
+  end
 end

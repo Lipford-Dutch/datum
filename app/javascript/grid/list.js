@@ -6,6 +6,7 @@ import { Toolbar } from "grid/toolbar"
 import { closePopup, element } from "grid/menu"
 import { listen } from "grid/live"
 import { applySettings } from "grid/view_settings"
+import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
 
 // The grid on a phone (M14): the same view's rows, from the same JSON in the
@@ -23,6 +24,8 @@ export class RowList {
   constructor(root, options) {
     this.element = root
     Object.assign(this, options) // tableId, view, members, editable, memberId, el
+    this.privateView = new PrivateView(this.memberId, this.tableId, this.view)
+    this.view = this.privateView.effective
     this.fields = []
     this.members = new Map(options.members.map(member => [ member.id, member ]))
     this.ctx = { members: this.members, editable: false }
@@ -34,8 +37,11 @@ export class RowList {
     this.toolbar.render()
     this.source = new RowSource(this.rowsUrl(), {
       onLoad: () => this.loaded(),
-      onError: (errors, status) => (status === 404 ? this.lost() : this.say(errors.join(" "))),
-      onFailed: () => this.say("Could not load these rows. Trying again…", { label: "Try now", action: () => this.source.retryNow() })
+      onError: (errors, status) => this.loadError(errors, status),
+      onFailed: () => {
+        this.troubled = true
+        this.say("Could not load these rows. Trying again…", { label: "Try now", action: () => this.source.retryNow() })
+      }
     })
     // Back from a row's page: the list where it was (this history entry's place).
     this.restoreTop = this.savedPlace()
@@ -67,8 +73,13 @@ export class RowList {
     this.listening?.then(subscription => subscription.unsubscribe())
   }
 
+  get hasPrivateChanges() {
+    return this.privateView.active
+  }
+
   rowsUrl() {
-    return `/pages/${this.tableId}/rows.json?view=${this.view.id}`
+    const params = this.privateView.appendParams(new URLSearchParams({ view: this.view.id }))
+    return `/pages/${this.tableId}/rows.json?${params}`
   }
 
   build() {
@@ -89,10 +100,28 @@ export class RowList {
     new ResizeObserver(() => this.render()).observe(this.list)
   }
 
+  loadError(errors, status) {
+    if (status === 404) return this.lost()
+    if (status === 422 && this.privateView.active) {
+      this.privateView.reset()
+      this.view = this.privateView.effective
+      this.toolbar.render()
+      this.reload()
+      this.say(`${errors.join(" ")} Private filters and sorts were reset.`)
+      return
+    }
+    this.say(errors.join(" "))
+  }
+
   loaded() {
-    this.say("")
+    if (this.troubled && !this.source.failing) {
+      this.troubled = false
+      this.say("")
+    }
     if (this.fields.length === 0 && this.source.fields) {
       this.fields = this.source.fields
+      this.privateView.sync(this.privateView.saved, this.fields)
+      this.view = this.privateView.effective
       this.toolbar.render()
     }
     this.display = new Display(this.source.total, this.source.groups, new Set())
@@ -203,16 +232,54 @@ export class RowList {
 
   // --- The view's settings, through the grid's Toolbar ---
 
-  async saveView(patch) {
-    const before = this.view
-    this.view = applySettings(this.view, patch, this.fields)
+  applyPrivate(patch) {
+    const changed = this.privateView.apply(patch, this.fields)
+    this.view = this.privateView.effective
+    this.toolbar.render()
+    if (changed) this.reload()
+  }
+
+  resetPrivate() {
+    if (!this.privateView.active) return
+    this.privateView.reset()
+    this.view = this.privateView.effective
+    this.say("Reset to the shared view.")
+    this.toolbar.render()
+    this.reload()
+  }
+
+  async savePrivate() {
+    if (!this.editable || !this.privateView.active) return
+    const patch = this.privateView.savePatch()
+    if (Object.keys(patch).length === 0) return this.resetPrivate()
+    this.say("Saving for everyone…")
     const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
     if (!answer.ok) {
-      this.view = before
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
     }
-    this.view = answer.data.view
+    this.privateView.reset()
+    this.privateView.sync(answer.data.view, this.fields)
+    this.view = this.privateView.effective
+    this.say("Saved for everyone.")
+    this.toolbar.render()
+    this.reload()
+    return answer
+  }
+
+  async saveView(patch) {
+    const savedBefore = this.privateView.saved
+    this.privateView.sync(applySettings(savedBefore, patch, this.fields), this.fields)
+    this.view = this.privateView.effective
+    const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
+    if (!answer.ok) {
+      this.privateView.sync(savedBefore, this.fields)
+      this.view = this.privateView.effective
+      this.say(`The view is not saved: ${answer.errors.join(" ")}`)
+      return answer
+    }
+    this.privateView.sync(answer.data.view, this.fields)
+    this.view = this.privateView.effective
     this.reload()
     return answer
   }
@@ -231,7 +298,8 @@ export class RowList {
     const answer = await get(`/pages/${this.tableId}/views/${this.view.id}.json`)
     if (!answer.ok) return
     this.fields = answer.data.fields
-    this.view = answer.data.view
+    this.privateView.sync(answer.data.view, this.fields)
+    this.view = this.privateView.effective
     this.toolbar.render()
     this.reload()
   }

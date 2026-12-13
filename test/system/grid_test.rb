@@ -257,7 +257,11 @@ class GridTest < ApplicationSystemTestCase
     assert_selector "[role=grid][aria-readonly=true]"
     assert_no_selector "[role=columnheader][aria-label='Add a field']"
     assert_no_button "Add a row"
-    assert_no_button "Filter"
+    assert_no_button "Fields"
+    assert_no_button "Group"
+    assert_no_button "Save for everyone"
+    assert_button "Filter"
+    assert_button "Sort"
     assert_no_selector ".grid-grip", visible: :all
 
     enter_grid
@@ -309,21 +313,28 @@ class GridTest < ApplicationSystemTestCase
       select "Status", from: "Field"
       select "is", from: "Operator"
       select "Open", from: "Value"
-      assert_text "Saved."
+      assert_text "Only for you."
     end
     send_keys :escape
     assert_text "2 rows"
     assert_button "Filter: 1"
+    assert_button "Save for everyone"
 
     click_on "Sort"
     within("[role=dialog][aria-label=Sorts]") do
       click_on "Add a sort"
       select "Price", from: "Field"
       select "Descending", from: "Direction"
-      assert_text "Saved."
+      assert_text "Only for you."
     end
     send_keys :escape
     assert_titles %w[Roof Gate]
+    assert_empty @jobs.table.default_view.reload.filters
+    assert_empty @jobs.table.default_view.reload.sorts
+
+    click_on "Save for everyone"
+    assert_text "Saved for everyone."
+    assert_no_button "Save for everyone"
 
     click_on "Group"
     within("[role=dialog][aria-label=Group]") do
