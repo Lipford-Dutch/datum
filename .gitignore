@@ -34,3 +34,8 @@
 
 # The docs site, built by mkdocs (docs/DEVELOPMENT.md).
 /site/
+
+# Tauri desktop build outputs and staged runtime resources.
+/desktop/src-tauri/target/
+/desktop/src-tauri/resources/ruby/
+/desktop/src-tauri/resources/app/
