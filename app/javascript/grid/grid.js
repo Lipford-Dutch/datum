@@ -56,7 +56,7 @@ export class Grid {
     this.reshape()
     this.source = new RowSource(this.rowsUrl(), {
       onLoad: () => this.loaded(),
-      onError: (errors, status) => (status === 404 ? this.lost() : this.say(errors.join(" "))),
+      onError: (errors, status) => this.loadError(errors, status),
       onFailed: () => this.loadTrouble()
     })
     this.source.load(0)
@@ -146,6 +146,21 @@ export class Grid {
   loadTrouble() {
     this.troubled = true
     this.say("Could not load these rows. Trying again…", { label: "Try now", action: () => this.source.retryNow() })
+  }
+
+  // A read refused by the server: if a private filter or sort no longer fits
+  // (e.g. a field was deleted or retyped), reset to the shared view and reload.
+  loadError(errors, status) {
+    if (status === 404) return this.lost()
+    if (status === 422 && this.privateView.active) {
+      this.privateView.reset()
+      this.view = this.privateView.effective
+      this.reshape()
+      this.reload()
+      this.say(`${errors.join(" ")} Private filters and sorts were reset.`)
+      return
+    }
+    this.say(errors.join(" "))
   }
 
   loaded() {
@@ -279,9 +294,9 @@ export class Grid {
     this.privateView.sync(answer.data.view, this.fields)
     this.view = this.privateView.effective
     this.say("Saved for everyone.")
+    this.reshape()
     const query = [ "filters", "sorts", "group_by" ]
     if (query.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.view[key]))) this.reload()
-    else this.reshape()
     return answer
   }
 

@@ -2,12 +2,14 @@ import { applySettings, sortChanges, filterChanges } from "grid/view_settings"
 
 // Private filters and sorts for one member on one view, kept in sessionStorage
 // so trying a filter or sort never changes the shared view for everyone else,
-// and viewers can filter and sort too. Editors can save their private changes
-// for everyone (sending only the incremental filter/sort diff), or anyone can
-// reset back to the shared view.
+// and viewers can filter and sort too. Each draft also snapshots the shared
+// filters/sorts it started from (baseFilters / baseSorts), so "Save for
+// everyone" sends only the incremental diff from that base and never deletes
+// filters or sorts another editor saved in the meantime.
 
 const storageKey = (memberId, tableId, viewId) => `datum.private_view.${memberId}.${tableId}.${viewId}`
 const sameList = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || [])
+const cloneList = list => (Array.isArray(list) ? list.map(item => ({ ...item })) : [])
 
 export class PrivateView {
   constructor(memberId, tableId, savedView) {
@@ -15,7 +17,6 @@ export class PrivateView {
     this.tableId = tableId
     this.saved = savedView
     this.draft = this.read()
-    this.sortFirst = false
     this.prune()
   }
 
@@ -50,11 +51,13 @@ export class PrivateView {
     const before = this.effective
     const next = applySettings(before, patch, fields)
     if ("filters" in patch || "add_filters" in patch || "remove_filters" in patch) {
+      if (!Array.isArray(this.draft.baseFilters)) this.draft.baseFilters = cloneList(this.saved.filters)
       this.draft.filters = next.filters
     }
     if ("sorts" in patch || "add_sorts" in patch || "remove_sorts" in patch) {
+      if (!Array.isArray(this.draft.baseSorts)) this.draft.baseSorts = cloneList(this.saved.sorts)
       this.draft.sorts = next.sorts
-      if (patch.add_sorts?.some(sort => sort.first)) this.sortFirst = true
+      if (patch.add_sorts?.some(sort => sort.first)) this.draft.sortFirst = true
     }
     this.prune()
     this.write()
@@ -63,13 +66,20 @@ export class PrivateView {
   }
 
   // Updates the underlying shared view (after a save or live reload) and drops
-  // any private filter or sort referencing a field that was deleted.
+  // any private filter or sort that no longer fits the table's fields.
   sync(savedView, fields = null) {
     this.saved = savedView
     if (fields && fields.length) {
-      const keys = new Set(fields.map(field => field.key))
-      if (Array.isArray(this.draft.filters)) this.draft.filters = this.draft.filters.filter(filter => keys.has(filter.field))
-      if (Array.isArray(this.draft.sorts)) this.draft.sorts = this.draft.sorts.filter(sort => keys.has(sort.field))
+      const byKey = new Map(fields.map(field => [ field.key, field ]))
+      const validFilter = filter => {
+        const field = byKey.get(filter.field)
+        return Boolean(field && field.operators.includes(filter.op))
+      }
+      const validSort = sort => Boolean(byKey.get(sort.field)?.sortable)
+      if (Array.isArray(this.draft.filters)) this.draft.filters = this.draft.filters.filter(validFilter)
+      if (Array.isArray(this.draft.baseFilters)) this.draft.baseFilters = this.draft.baseFilters.filter(validFilter)
+      if (Array.isArray(this.draft.sorts)) this.draft.sorts = this.draft.sorts.filter(validSort)
+      if (Array.isArray(this.draft.baseSorts)) this.draft.baseSorts = this.draft.baseSorts.filter(validSort)
     }
     this.prune()
     this.write()
@@ -78,7 +88,6 @@ export class PrivateView {
   // Drops all private filter/sort overrides and returns to the shared view.
   reset() {
     this.draft = {}
-    this.sortFirst = false
     this.write()
   }
 
@@ -86,13 +95,20 @@ export class PrivateView {
   // without clobbering another member's concurrent changes.
   savePatch() {
     const patch = {}
-    if (this.hasFilters) Object.assign(patch, filterChanges(this.saved.filters, this.draft.filters))
+    if (this.hasFilters) {
+      const base = Array.isArray(this.draft.baseFilters) ? this.draft.baseFilters : this.saved.filters
+      const changes = filterChanges(base, this.draft.filters)
+      if (changes.remove_filters.length || changes.add_filters.length) Object.assign(patch, changes)
+    }
     if (this.hasSorts) {
-      const changes = sortChanges(this.saved.sorts, this.draft.sorts)
-      if (this.sortFirst && changes.add_sorts.length && changes.add_sorts[0].before === null) {
-        changes.add_sorts[0] = { ...changes.add_sorts[0], first: true }
+      const base = Array.isArray(this.draft.baseSorts) ? this.draft.baseSorts : this.saved.sorts
+      const changes = sortChanges(base, this.draft.sorts)
+      if (this.draft.sortFirst && changes.add_sorts.length && this.draft.sorts.length) {
+        const firstField = this.draft.sorts[0].field
+        const entry = changes.add_sorts.find(sort => sort.field === firstField)
+        if (entry && entry.before === null) entry.first = true
       }
-      Object.assign(patch, changes)
+      if (changes.remove_sorts.length || changes.add_sorts.length) Object.assign(patch, changes)
     }
     return patch
   }
@@ -113,10 +129,27 @@ export class PrivateView {
   }
 
   prune() {
-    if (Array.isArray(this.draft.filters) && sameList(this.draft.filters, this.saved.filters)) delete this.draft.filters
-    if (Array.isArray(this.draft.sorts) && sameList(this.draft.sorts, this.saved.sorts)) {
-      delete this.draft.sorts
-      this.sortFirst = false
+    if (Array.isArray(this.draft.filters)) {
+      const matchesSaved = sameList(this.draft.filters, this.saved.filters)
+      const matchesBase = Array.isArray(this.draft.baseFilters) && sameList(this.draft.filters, this.draft.baseFilters)
+      if (matchesSaved || matchesBase) {
+        delete this.draft.filters
+        delete this.draft.baseFilters
+      }
+    } else {
+      delete this.draft.baseFilters
+    }
+    if (Array.isArray(this.draft.sorts)) {
+      const matchesSaved = sameList(this.draft.sorts, this.saved.sorts)
+      const matchesBase = Array.isArray(this.draft.baseSorts) && sameList(this.draft.sorts, this.draft.baseSorts)
+      if (matchesSaved || matchesBase) {
+        delete this.draft.sorts
+        delete this.draft.baseSorts
+        delete this.draft.sortFirst
+      }
+    } else {
+      delete this.draft.baseSorts
+      delete this.draft.sortFirst
     }
   }
 
@@ -128,7 +161,10 @@ export class PrivateView {
       if (!parsed || typeof parsed !== "object") return {}
       const draft = {}
       if (Array.isArray(parsed.filters)) draft.filters = parsed.filters
+      if (Array.isArray(parsed.baseFilters)) draft.baseFilters = parsed.baseFilters
       if (Array.isArray(parsed.sorts)) draft.sorts = parsed.sorts
+      if (Array.isArray(parsed.baseSorts)) draft.baseSorts = parsed.baseSorts
+      if (parsed.sortFirst) draft.sortFirst = true
       return draft
     } catch { return {} }
   }

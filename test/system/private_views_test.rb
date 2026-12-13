@@ -168,6 +168,117 @@ class PrivateViewsTest < ApplicationSystemTestCase
     assert_selector ".calendar-grid .calendar-entry", count: 2
   end
 
+  test "Save for everyone keeps filters another editor saved while this member had a private draft" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_selector "[data-live=connected]"
+    assert_text "3 rows"
+
+    # Editor adds a private filter on Status = Open.
+    click_on "Filter"
+    within("[role=dialog][aria-label=Filters]") do
+      click_on "Add a filter"
+      select "Status", from: "Field"
+      select "is", from: "Operator"
+      select "Open", from: "Value"
+      assert_text "Only for you."
+    end
+    send_keys :escape
+    assert_text "2 rows"
+
+    # Another editor saves a different filter (Price > 100) to the shared view.
+    view = @jobs.table.default_view
+    Views::Edit.new(members(:owner), @jobs.table).update(view, "add_filters" => [ { "field" => @jobs.price.key, "op" => ">", "value" => "100" } ])
+
+    # Reload so the editor's client definitely has the updated shared view alongside its sessionStorage draft.
+    visit page_path(@jobs.table)
+    assert_text "2 rows"
+    assert_button "Save for everyone"
+
+    click_on "Save for everyone"
+    assert_text "Saved for everyone."
+    assert_no_button "Save for everyone"
+    assert_text "1 row"
+    assert_titles %w[Roof]
+
+    saved = view.reload.filters.map { it.values_at("field", "op", "value") }
+    assert_includes saved, [ @jobs.price.key, ">", "100" ]
+    assert_includes saved, [ @jobs.status.key, "is", @jobs.open ]
+  end
+
+  test "reordering existing sorts from a column header persists on Save for everyone" do
+    view = @jobs.table.default_view
+    view.update!(sorts: [
+      { field: @jobs.name.key, direction: "asc" },
+      { field: @jobs.price.key, direction: "asc" }
+    ])
+
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_titles %w[Fence Gate Roof]
+
+    # Clicking Sort ascending on Price moves it ahead of Name (same fields & directions, new order).
+    find("[role=columnheader]", text: "Price").click
+    within("[role=menu]") { click_on "Sort ascending" }
+    assert_titles %w[Gate Fence Roof]
+    assert_button "Save for everyone"
+
+    click_on "Save for everyone"
+    assert_text "Saved for everyone."
+    assert_no_button "Save for everyone"
+    assert_equal [ [ @jobs.price.key, "asc" ], [ @jobs.name.key, "asc" ] ],
+      view.reload.sorts.map { it.values_at("field", "direction") }
+  end
+
+  test "a stale private filter on a deleted or retyped field recovers cleanly on grid and board" do
+    notes = add_field(@jobs.table, "Notes", "text")
+    board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "Board").view
+
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_text "3 rows"
+
+    # Put a private filter on Notes (contains "xyz") in both grid and board.
+    click_on "Filter"
+    within("[role=dialog][aria-label=Filters]") do
+      click_on "Add a filter"
+      select "Notes", from: "Field"
+      select "contains", from: "Operator"
+      fill_in "Value", with: "xyz"
+      assert_text "Only for you."
+    end
+    send_keys :escape
+    assert_text "0 rows"
+
+    visit page_view_path(@jobs.table, board)
+    assert_selector ".board-column .card", count: 3
+    click_on "Filter"
+    within("[role=dialog][aria-label=Filters]") do
+      click_on "Add a filter"
+      select "Notes", from: "Field"
+      select "contains", from: "Operator"
+      fill_in "Value", with: "xyz"
+      assert_text "Only for you."
+    end
+    send_keys :escape
+    assert_selector ".board-column .card", count: 0
+
+    # Retype Notes to number (so `contains` is no longer a valid operator) while away from the grid.
+    Fields::Shape.new(members(:owner), @jobs.table).retype(notes, type: "number")
+
+    # Grid recovers from the 422 on initial load, resets the stale private filter, and shows all rows.
+    visit page_path(@jobs.table)
+    assert_text "3 rows"
+    assert_text "Private filters and sorts were reset."
+    assert_no_button "Save for everyone"
+
+    # Board also recovers cleanly from the 422 on initial load.
+    visit page_view_path(@jobs.table, board)
+    assert_selector ".board-column .card", count: 3
+    assert_text "Private filters and sorts were reset."
+    assert_no_button "Save for everyone"
+  end
+
   private
     def assert_titles(expected)
       titles = -> {

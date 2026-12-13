@@ -159,6 +159,13 @@ export class Calendar extends LayoutHost {
       if (!this.readCurrent(token)) return
       if (!answer.ok) {
         if (answer.status === 404) return this.lost()
+        if (answer.status === 422 && this.privateView.active) {
+          this.privateView.reset()
+          this.view = this.privateView.effective
+          this.toolbar.render()
+          this.say(`${answer.errors.join(" ")} Private filters and sorts were reset.`)
+          return this.load({ focus })
+        }
         // In place of the days (M6: dated or filtered by a field that shows data this member may not see).
         this.rows = []
         this.undated = []

@@ -163,7 +163,17 @@ export class Board extends LayoutHost {
     const loaded = new Map(this.columns.map(column => [ column.id, column.rows?.length || 0 ]))
     const answer = await get(this.boardUrl())
     if (!this.readCurrent(token)) return
-    if (!answer.ok) return answer.status === 404 ? this.lost() : this.refused(answer.errors.join(" "))
+    if (!answer.ok) {
+      if (answer.status === 404) return this.lost()
+      if (answer.status === 422 && this.privateView.active) {
+        this.privateView.reset()
+        this.view = this.privateView.effective
+        this.toolbar.render()
+        this.say(`${answer.errors.join(" ")} Private filters and sorts were reset.`)
+        return this.load()
+      }
+      return this.refused(answer.errors.join(" "))
+    }
     const columns = answer.data.columns.map(column => ({ ...column, rows: column.rows || null }))
     for (const column of columns) {
       const wanted = Math.min(loaded.get(column.id) || 0, 500)

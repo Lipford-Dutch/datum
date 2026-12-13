@@ -37,8 +37,11 @@ export class RowList {
     this.toolbar.render()
     this.source = new RowSource(this.rowsUrl(), {
       onLoad: () => this.loaded(),
-      onError: (errors, status) => (status === 404 ? this.lost() : this.say(errors.join(" "))),
-      onFailed: () => this.say("Could not load these rows. Trying again…", { label: "Try now", action: () => this.source.retryNow() })
+      onError: (errors, status) => this.loadError(errors, status),
+      onFailed: () => {
+        this.troubled = true
+        this.say("Could not load these rows. Trying again…", { label: "Try now", action: () => this.source.retryNow() })
+      }
     })
     // Back from a row's page: the list where it was (this history entry's place).
     this.restoreTop = this.savedPlace()
@@ -97,8 +100,24 @@ export class RowList {
     new ResizeObserver(() => this.render()).observe(this.list)
   }
 
+  loadError(errors, status) {
+    if (status === 404) return this.lost()
+    if (status === 422 && this.privateView.active) {
+      this.privateView.reset()
+      this.view = this.privateView.effective
+      this.toolbar.render()
+      this.reload()
+      this.say(`${errors.join(" ")} Private filters and sorts were reset.`)
+      return
+    }
+    this.say(errors.join(" "))
+  }
+
   loaded() {
-    this.say("")
+    if (this.troubled && !this.source.failing) {
+      this.troubled = false
+      this.say("")
+    }
     if (this.fields.length === 0 && this.source.fields) {
       this.fields = this.source.fields
       this.privateView.sync(this.privateView.saved, this.fields)

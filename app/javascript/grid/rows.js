@@ -74,7 +74,7 @@ export class RowSource {
   settle(block, request, answer) {
     const entry = this.blocks.get(block)
     if (entry?.request !== request) return false
-    if (answer.status === 404) {
+    if (answer.status === 404 || answer.status === 422) {
       this.drop(block)
       this.onError(answer.errors, answer.status)
       return false
