@@ -1,6 +1,7 @@
 import { cable } from "@hotwired/turbo-rails"
 import { cellFor } from "grid/cells"
 import { applySettings } from "grid/view_settings"
+import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
 import { closePopup, element } from "grid/menu"
 import { phone } from "phone"
@@ -41,6 +42,8 @@ export class LayoutHost {
   constructor(root, options) {
     this.element = root
     Object.assign(this, options) // tableId, view, members, editable, memberId, el
+    this.privateView = new PrivateView(this.memberId, this.tableId, this.view)
+    this.view = this.privateView.effective
     this.fields = []
     this.members = new Map(options.members.map(member => [ member.id, member ]))
     this.ctx = { members: this.members, editable: this.editable }
@@ -74,21 +77,67 @@ export class LayoutHost {
 
   // --- The view's settings ---
 
+  get hasPrivateChanges() {
+    return this.privateView.active
+  }
+
+  syncSavedView(savedView, fields = this.fields) {
+    this.privateView.sync(savedView, fields)
+    this.view = this.privateView.effective
+  }
+
+  applyPrivate(patch) {
+    this.unpin?.()
+    const changed = this.privateView.apply(patch, this.fields)
+    this.view = this.privateView.effective
+    this.toolbar.render()
+    if (changed) this.load()
+  }
+
+  resetPrivate() {
+    if (!this.privateView.active) return
+    this.unpin?.()
+    this.privateView.reset()
+    this.view = this.privateView.effective
+    this.say("Reset to the shared view.")
+    this.toolbar.render()
+    this.load()
+  }
+
+  async savePrivate() {
+    if (!this.editable || !this.privateView.active) return
+    this.unpin?.()
+    const patch = this.privateView.savePatch()
+    if (Object.keys(patch).length === 0) return this.resetPrivate()
+    this.say("Saving for everyone…")
+    const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
+    if (!answer.ok) {
+      this.say(`The view is not saved: ${answer.errors.join(" ")}`)
+      return answer
+    }
+    this.privateView.reset()
+    this.syncSavedView(answer.data.view, this.fields)
+    this.say("Saved for everyone.")
+    this.toolbar.render()
+    this.load()
+    return answer
+  }
+
   // Saves settings (shown at once); the layout loads again when what it
   // reads changed. Answers { ok, errors }, as the grid's does.
   async saveView(patch) {
     this.unpin?.()
-    const before = this.view
-    this.view = withListChanges(applySettings(this.view, patch, this.fields), patch)
+    const savedBefore = this.privateView.saved
+    this.syncSavedView(withListChanges(applySettings(savedBefore, patch, this.fields), patch), this.fields)
     this.toolbar.render()
     const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
     if (!answer.ok) {
-      this.view = before
+      this.syncSavedView(savedBefore, this.fields)
       this.toolbar.render()
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
     }
-    this.view = answer.data.view
+    this.syncSavedView(answer.data.view, this.fields)
     this.toolbar.render()
     this.load()
     return answer
@@ -99,7 +148,7 @@ export class LayoutHost {
     const answer = await get(`/pages/${this.tableId}/views/${this.view.id}.json`)
     if (!answer.ok) return
     this.fields = answer.data.fields
-    this.view = answer.data.view
+    this.syncSavedView(answer.data.view, this.fields)
     this.toolbar.render()
     this.load()
   }

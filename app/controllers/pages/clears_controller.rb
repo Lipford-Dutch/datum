@@ -6,10 +6,12 @@
 # answers for it).
 class Pages::ClearsController < ApplicationController
   include PageAccess
+  include QueryParams
 
   def create
     table = find_table(:edit, params[:page_id])
-    ids = Rows::Clear.ids(Current.member, table.views.find(params[:view]), plain(params[:ranges]))
+    view = table.views.find(params[:view])
+    ids = Rows::Clear.ids(Current.member, view, plain(params[:ranges]), **view_query_overrides(view))
     keys = Array(plain(params[:fields])).map(&:to_s)
     # M6: fields that cannot be cleared are refused by name, as a paste refuses a cell.
     refused = Rows::Write.new(Current.member).clear_refusals(table, keys).map { |key, message| { field: key, message: message } }

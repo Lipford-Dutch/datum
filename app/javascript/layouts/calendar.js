@@ -145,7 +145,7 @@ export class Calendar extends LayoutHost {
     if (!this.fields.length) await this.readFields()
     const range = this.days
     const from = startOf(range[0]), to = startOf(addDays(range[range.length - 1], 1))
-    const query = new URLSearchParams({ from, to })
+    const query = this.privateView.appendParams(new URLSearchParams({ from, to }))
     const token = this.readStarted()
     const rows = []
     let total = 0
@@ -170,7 +170,8 @@ export class Calendar extends LayoutHost {
       total = answer.data.total
       if (answer.data.rows.length === 0) break
     } while (rows.length < total && !onePage)
-    const undated = this.startField ? await get(`${this.calendarUrl}?undated=1&offset=0`) : null
+    const undatedQuery = this.privateView.appendParams(new URLSearchParams({ undated: 1, offset: 0 }))
+    const undated = this.startField ? await get(`${this.calendarUrl}?${undatedQuery}`) : null
     if (!this.readCurrent(token)) return
     this.problem = null
     this.rows = rows
@@ -199,7 +200,7 @@ export class Calendar extends LayoutHost {
     if (!this.partial || this.loadingLater) return
     this.loadingLater = true
     const token = this.readStarted()
-    const query = new URLSearchParams({ ...this.range, offset: this.rows.length })
+    const query = this.privateView.appendParams(new URLSearchParams({ ...this.range, offset: this.rows.length }))
     const answer = await get(`${this.calendarUrl}?${query}`)
     this.loadingLater = false
     if (!this.readCurrent(token) || !answer.ok) return
@@ -216,14 +217,15 @@ export class Calendar extends LayoutHost {
     const answer = await get(`/pages/${this.tableId}/views/${this.view.id}.json`)
     if (!answer.ok) return
     this.fields = answer.data.fields
-    this.view = answer.data.view
+    this.syncSavedView(answer.data.view, this.fields)
     this.toolbar.render()
   }
 
   // The next rows with no date ("Show more").
   async loadUndated() {
     const known = new Set(this.undated.map(row => row.id))
-    const answer = await get(`${this.calendarUrl}?undated=1&offset=${this.undated.length}`)
+    const query = this.privateView.appendParams(new URLSearchParams({ undated: 1, offset: this.undated.length }))
+    const answer = await get(`${this.calendarUrl}?${query}`)
     if (!answer.ok) return
     this.undated = [ ...this.undated, ...answer.data.rows.filter(row => !known.has(row.id)) ]
     this.undatedTotal = answer.data.total
@@ -476,7 +478,7 @@ export class Calendar extends LayoutHost {
     openPanel({ anchor, returnTo: this.dayElement(day) || anchor, title: dayName(day), build: (body, popup) => {
       const list = element("ul", { className: "popup__list calendar-day-list" })
       const more = element("button", { type: "button", className: "button button--quiet calendar-day-list__more", text: "Loading…" })
-      const query = new URLSearchParams({ from: startOf(day), to: startOf(addDays(day, 1)), limit: DAY_PAGE })
+      const query = this.privateView.appendParams(new URLSearchParams({ from: startOf(day), to: startOf(addDays(day, 1)), limit: DAY_PAGE }))
       let shown = 0, loading = false
       const showMore = async () => {
         if (loading || !more.parentElement) return

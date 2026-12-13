@@ -5,6 +5,7 @@ import { Toolbar } from "grid/toolbar"
 import { closePopup } from "grid/menu"
 import { listen } from "grid/live"
 import { applySettings } from "grid/view_settings"
+import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
 import editing from "grid/editing"
 import clipboard from "grid/clipboard"
@@ -30,6 +31,8 @@ export class Grid {
   constructor(root, options) {
     this.element = root
     Object.assign(this, options) // tableId, view, members, editable, memberId, types, icons, el
+    this.privateView = new PrivateView(this.memberId, this.tableId, this.view)
+    this.view = this.privateView.effective
     this.fields = [] // from the first block of rows
     this.members = new Map(options.members.map(member => [ member.id, member ]))
     this.ctx = {
@@ -65,8 +68,13 @@ export class Grid {
     this.listening?.then(subscription => subscription.unsubscribe())
   }
 
+  get hasPrivateChanges() {
+    return this.privateView.active
+  }
+
   rowsUrl() {
-    return `/pages/${this.tableId}/rows.json?view=${this.view.id}`
+    const params = this.privateView.appendParams(new URLSearchParams({ view: this.view.id }))
+    return `/pages/${this.tableId}/rows.json?${params}`
   }
 
   // --- The page structure ---
@@ -147,6 +155,8 @@ export class Grid {
     }
     if (this.fields.length === 0 && this.source.fields) {
       this.fields = this.source.fields
+      this.privateView.sync(this.privateView.saved, this.fields)
+      this.view = this.privateView.effective
       this.reshape()
     }
     this.updateDisplay()
@@ -235,20 +245,64 @@ export class Grid {
     return Math.max(1, Math.floor((this.viewport.clientHeight - this.headHeight) / ROW_HEIGHT) - 1)
   }
 
+  // Applies a filter or sort change privately for this member only.
+  applyPrivate(patch) {
+    const changed = this.privateView.apply(patch, this.fields)
+    this.view = this.privateView.effective
+    this.reshape()
+    if (changed) this.reload()
+  }
+
+  // Discards private filter/sort overrides and returns to the shared view.
+  resetPrivate() {
+    if (!this.privateView.active) return
+    this.privateView.reset()
+    this.view = this.privateView.effective
+    this.say("Reset to the shared view.")
+    this.reshape()
+    this.reload()
+  }
+
+  // Saves private filter/sort overrides to the shared view for everyone (editors only).
+  async savePrivate() {
+    if (!this.editable || !this.privateView.active) return
+    const patch = this.privateView.savePatch()
+    if (Object.keys(patch).length === 0) return this.resetPrivate()
+    this.say("Saving for everyone…")
+    const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
+    if (!answer.ok) {
+      this.say(`The view is not saved: ${answer.errors.join(" ")}`)
+      return answer
+    }
+    const before = this.view
+    this.privateView.reset()
+    this.privateView.sync(answer.data.view, this.fields)
+    this.view = this.privateView.effective
+    this.say("Saved for everyone.")
+    const query = [ "filters", "sorts", "group_by" ]
+    if (query.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.view[key]))) this.reload()
+    else this.reshape()
+    return answer
+  }
+
   // Saves view settings (optimistically); the rows reload when their
   // filters, order or grouping changed. Answers { ok, errors }.
   async saveView(patch) {
     const before = this.view
-    this.view = applySettings(this.view, patch, this.fields)
+    const savedBefore = this.privateView.saved
+    this.privateView.sync(applySettings(savedBefore, patch, this.fields), this.fields)
+    this.view = this.privateView.effective
     this.reshape()
     const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
     if (!answer.ok) {
-      this.view = before
+      this.privateView.sync(savedBefore, this.fields)
+      this.view = this.privateView.effective
       this.reshape()
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
     }
-    this.view = answer.data.view
+    this.privateView.sync(answer.data.view, this.fields)
+    this.view = this.privateView.effective
     const query = [ "filters", "sorts", "group_by" ]
     if (query.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.view[key]))) this.reload()
     else this.reshape()
@@ -259,10 +313,12 @@ export class Grid {
   async reloadShape() {
     const answer = await get(`/pages/${this.tableId}/views/${this.view.id}.json`)
     if (!answer.ok) return
-    const query = [ "filters", "sorts", "group_by" ].map(key => JSON.stringify(answer.data.view[key])).join()
-    const changed = query !== [ "filters", "sorts", "group_by" ].map(key => JSON.stringify(this.view[key])).join()
+    const before = this.view
     this.fields = answer.data.fields
-    this.view = answer.data.view
+    this.privateView.sync(answer.data.view, this.fields)
+    this.view = this.privateView.effective
+    const query = [ "filters", "sorts", "group_by" ]
+    const changed = query.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.view[key]))
     this.reshape()
     changed ? this.reload() : this.refreshVisible()
   }

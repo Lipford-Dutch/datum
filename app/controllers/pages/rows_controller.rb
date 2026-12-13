@@ -4,6 +4,7 @@
 # form adds a row and goes back to the table, where the rows are listed.
 class Pages::RowsController < ApplicationController
   include PageAccess
+  include QueryParams
 
   before_action :set_table
 
@@ -43,26 +44,14 @@ class Pages::RowsController < ApplicationController
     def query
       if params[:view].present?
         view = @table.views.find(params[:view])
-        { filters: view.filters, sorts: view.sorts, group_by: view.group_by }
+        view_query_overrides(view).merge(group_by: view.group_by)
       else
-        { filters: list_param(:filters), sorts: list_param(:sorts), group_by: group_param }
+        { filters: query_list_param(:filters), sorts: query_list_param(:sorts), group_by: group_param }
       end
     end
 
     def set_table
       @table = find_table(action_name == "index" ? :view : :edit, params[:page_id])
-    end
-
-    # Filters and sorts come as JSON text in the query string; anything that
-    # is not a list of objects is refused by Rows::Query with a sentence.
-    def list_param(name)
-      given = params[name]
-      return [] if given.blank?
-      return given.map { plain(it) } if given.is_a?(Array)
-
-      JSON.parse(given.to_s)
-    rescue JSON::ParserError
-      raise Rows::Query::Invalid, [ "#{name.to_s.capitalize} must be JSON: a list of objects." ]
     end
 
     def group_param

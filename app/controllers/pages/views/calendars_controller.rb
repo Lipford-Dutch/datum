@@ -6,13 +6,14 @@
 # may not use answers the rule's sentence (422) in place of rows.
 class Pages::Views::CalendarsController < ApplicationController
   include PageAccess
+  include QueryParams
 
   def show
     table = find_table(:view, params[:page_id])
     view = table.views.find(params[:view_id])
     raise ActiveRecord::RecordNotFound unless view.calendar?
 
-    calendar = Views::Calendar.new(view, Current.member)
+    calendar = Views::Calendar.new(view, Current.member, **view_query_overrides(view))
     offset = params.fetch(:offset, 0)
     result = params[:undated].present? ? calendar.undated(offset: offset) : calendar.rows(from: params[:from], to: params[:to], offset: offset, limit: params[:limit])
     render json: { rows: Rows::Json.rows(result.rows, result.fields, access: access), total: result.total }

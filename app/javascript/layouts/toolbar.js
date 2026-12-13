@@ -8,7 +8,6 @@ import { isPhone } from "phone"
 // Each change sends only the item it changes, as the grid's controls do.
 export class LayoutToolbar extends Toolbar {
   render() {
-    if (!this.grid.editable) return this.summary()
     const { view } = this
     const button = (text, open, active) => element("button", {
       type: "button", className: `button grid-toolbar__button${active ? " grid-toolbar__button--on" : ""}`,
@@ -16,11 +15,17 @@ export class LayoutToolbar extends Toolbar {
     })
     const filters = view.filters.length
     const sorts = view.sorts.length
+    this.filterButton = button(filters ? `Filter: ${filters}` : "Filter", anchor => this.openFilters(anchor), filters)
+    this.sortButton = button(sorts ? `Sort: ${sorts}` : "Sort", anchor => this.openSorts(anchor), sorts)
+    if (!this.grid.editable) return this.viewerBar()
     const buttons = []
     // On a phone the layout's own settings are left to a larger screen (M14).
     if (isPhone()) {
-      this.filterButton = button(filters ? `Filter: ${filters}` : "Filter", anchor => this.openFilters(anchor), filters)
-      return this.element.replaceChildren(this.filterButton, button(sorts ? `Sort: ${sorts}` : "Sort", anchor => this.openSorts(anchor), sorts))
+      return this.element.replaceChildren(...[
+        this.filterButton,
+        this.sortButton,
+        this.grid.hasPrivateChanges ? this.privateBar() : null
+      ].filter(Boolean))
     }
     if (view.layout === "board") {
       const group = view.group_by && this.field(view.group_by.field)?.name
@@ -33,21 +38,24 @@ export class LayoutToolbar extends Toolbar {
     }
     const cards = view.card_fields.length
     buttons.push(button(cards ? `Card fields: ${cards}` : "Card fields", anchor => this.openCardFields(anchor), false))
-    this.filterButton = button(filters ? `Filter: ${filters}` : "Filter", anchor => this.openFilters(anchor), filters)
-    buttons.push(this.filterButton, button(sorts ? `Sort: ${sorts}` : "Sort", anchor => this.openSorts(anchor), sorts))
+    buttons.push(this.filterButton, this.sortButton)
+    if (this.grid.hasPrivateChanges) buttons.push(this.privateBar())
     this.element.replaceChildren(...buttons)
   }
 
-  // A viewer reads what the view does, with no controls.
-  summary() {
+  // A viewer gets private Filter and Sort controls, plus what the layout uses.
+  viewerBar() {
     const { view } = this
     const said = [
       view.layout === "board" && this.field(view.group_by?.field) && `columns by ${this.field(view.group_by.field).name}`,
-      view.layout === "calendar" && this.field(view.date_field) && `dates from ${this.field(view.date_field).name}`,
-      view.filters.length && (view.filters.length === 1 ? "1 filter" : `${view.filters.length} filters`),
-      view.sorts.length && `sorted by ${view.sorts.map(sort => this.field(sort.field)?.name).filter(Boolean).join(", then ")}`
+      view.layout === "calendar" && this.field(view.date_field) && `dates from ${this.field(view.date_field).name}`
     ].filter(Boolean)
-    this.element.replaceChildren(element("p", { className: "muted label", text: said.length ? `This view: ${said.join(" · ")}.` : "" }))
+    this.element.replaceChildren(...[
+      this.filterButton,
+      this.sortButton,
+      this.grid.hasPrivateChanges ? this.privateBar() : null,
+      said.length ? element("p", { className: "muted label", text: `This view: ${said.join(" · ")}.` }) : null
+    ].filter(Boolean))
   }
 
   // Which fields show on each card, after the title (a few).

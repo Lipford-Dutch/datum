@@ -9,13 +9,14 @@
 # place of columns and counts.
 class Pages::Views::BoardsController < ApplicationController
   include PageAccess
+  include QueryParams
 
   def show
     table = find_table(:view, params[:page_id])
     view = table.views.find(params[:view_id])
     raise ActiveRecord::RecordNotFound unless view.board?
 
-    board = Views::Board.new(view, Current.member)
+    board = Views::Board.new(view, Current.member, **view_query_overrides(view))
     fields = table.fields.to_a
     if params[:column].present?
       render json: { column: column_json(board, params[:column], fields, offset: params.fetch(:offset, 0), limit: params.fetch(:limit, Views::Board::PAGE)) }

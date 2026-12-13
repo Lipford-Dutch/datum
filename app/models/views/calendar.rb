@@ -9,12 +9,14 @@ class Views::Calendar
 
   attr_reader :view, :field
 
-  def initialize(view, member)
+  def initialize(view, member, filters: view.filters, sorts: view.sorts)
     raise ArgumentError, "not a calendar" unless view.calendar?
 
     @view = view
     @member = member
     @field = view.start_field
+    @filters = filters
+    @sorts = sorts
   end
 
   # Rows dated from from up to (not including) to, earliest first. With
@@ -24,13 +26,14 @@ class Views::Calendar
     need_field!
     from, to = Clock.today.beginning_of_month.iso8601, Clock.today.next_month.beginning_of_month.iso8601 if from.blank? && to.blank?
     within = { "field" => field.key, "end_field" => view.end_field&.key, "from" => from, "to" => to }
-    query(filters: view.filters, within: within, offset: offset, limit: page_size(limit))
+    query(filters: @filters, within: within, offset: offset, limit: page_size(limit))
   end
 
   # Rows with no date, in the view's order.
   def undated(offset: 0)
     need_field!
-    query(filters: view.filters + [ { "field" => field.key, "op" => "is_empty" } ], sorts: view.sorts, offset: offset, limit: UNDATED_PAGE)
+    filters = @filters.is_a?(Array) ? @filters + [ { "field" => field.key, "op" => "is_empty" } ] : @filters
+    query(filters: filters, sorts: @sorts, offset: offset, limit: UNDATED_PAGE)
   end
 
   private
@@ -53,7 +56,13 @@ class Views::Calendar
       end
     end
 
-    def query(filters:, sorts: [ { "field" => field.key, "direction" => "asc" } ] + view.sorts.reject { it["field"].to_s == field.key }, within: nil, offset: 0, limit: PAGE)
-      Rows::Query.new(view.table, member: @member, filters: filters, sorts: sorts.first(Rows::Query::MAXIMUM_SORTS), within: within, offset: offset, limit: limit).result
+    def query(filters:, sorts: default_sorts, within: nil, offset: 0, limit: PAGE)
+      Rows::Query.new(view.table, member: @member, filters: filters, sorts: sorts, within: within, offset: offset, limit: limit).result
+    end
+
+    def default_sorts
+      return @sorts unless @sorts.is_a?(Array)
+
+      ([ { "field" => field.key, "direction" => "asc" } ] + @sorts.reject { it.is_a?(Hash) && it["field"].to_s == field.key }).first(Rows::Query::MAXIMUM_SORTS)
     end
 end

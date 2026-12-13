@@ -147,8 +147,8 @@ export default {
     if (!column) return
     const field = column.field
     const anchor = this.headRow.querySelector(`[data-c="${c}"]`) || this.viewport
-    // Sorting from the header puts this field's sort first.
-    const sortBy = direction => this.saveView({ add_sorts: [ { field: field.key, direction, first: true } ] })
+    // Sorting from the header puts this field's sort first, privately until saved for everyone.
+    const sortBy = direction => this.applyPrivate({ add_sorts: [ { field: field.key, direction, first: true } ] })
     const items = [
       { label: "Edit field…", action: () => this.editFieldPanel(field, anchor) },
       { label: "Rename…", action: () => this.renamePanel(field, anchor) },

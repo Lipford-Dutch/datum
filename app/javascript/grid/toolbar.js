@@ -3,8 +3,9 @@ import { sortChanges, filterChanges } from "grid/view_settings"
 
 // The controls above the grid: which fields show, filters (each from its
 // field's declared operators, joined by "and"), sorts on several levels and
-// grouping by one field. Each change saves the view (save(patch) answers
-// { ok, errors }); a viewer sees what the view does, with no controls.
+// grouping by one field. Filters and sorts apply privately for the current
+// member (viewers included) until an editor chooses "Save for everyone" or
+// anyone clicks "Reset". Other view settings save directly (editors only).
 const OPERATORS = {
   contains: "contains", does_not_contain: "does not contain", is: "is", is_not: "is not",
   is_empty: "is empty", is_not_empty: "is not empty", is_error: "is an error", "=": "=", "!=": "≠", "<": "<", "<=": "≤", ">": ">", ">=": "≥",
@@ -29,32 +30,59 @@ export class Toolbar {
   render() {
     const { view } = this
     const filters = view.filters.length
-    const sorts = view.sorts.map(sort => this.field(sort.field)?.name).filter(Boolean)
+    const sorts = view.sorts.length
     const group = view.group_by && this.field(view.group_by.field)?.name
     const hidden = view.hidden_fields.length
-    if (!this.grid.editable) {
-      const said = [
-        filters && `${filters === 1 ? "1 filter" : `${filters} filters`}`,
-        sorts.length && `sorted by ${sorts.join(", then ")}`,
-        group && `grouped by ${group}`,
-        hidden && `${hidden === 1 ? "1 field" : `${hidden} fields`} hidden`
-      ].filter(Boolean)
-      this.element.replaceChildren(element("p", { className: "muted label", text: said.length ? `This view: ${said.join(" · ")}.` : "" }))
-      return
-    }
     const button = (text, open, active) => element("button", {
       type: "button", className: `button grid-toolbar__button${active ? " grid-toolbar__button--on" : ""}`,
       "aria-haspopup": "dialog", text, onclick: event => open(event.currentTarget)
     })
     this.filterButton = button(filters ? `Filter: ${filters}` : "Filter", anchor => this.openFilters(anchor), filters)
+    this.sortButton = button(sorts ? `Sort: ${sorts}` : "Sort", anchor => this.openSorts(anchor), sorts)
+    if (!this.grid.editable) {
+      const said = [
+        group && `grouped by ${group}`,
+        hidden && `${hidden === 1 ? "1 field" : `${hidden} fields`} hidden`
+      ].filter(Boolean)
+      this.element.replaceChildren(...[
+        this.filterButton,
+        this.sortButton,
+        this.grid.hasPrivateChanges ? this.privateBar() : null,
+        said.length ? element("p", { className: "muted label", text: `This view: ${said.join(" · ")}.` }) : null
+      ].filter(Boolean))
+      return
+    }
     // On a phone (the list of rows, M14) which fields show is the view's
     // layout, left to a larger screen; filters, sorts and grouping stay.
     this.element.replaceChildren(...[
       this.phone ? null : button(hidden ? `Fields: ${hidden} hidden` : "Fields", anchor => this.openFields(anchor), hidden),
       this.filterButton,
-      button(sorts.length ? `Sort: ${sorts.length}` : "Sort", anchor => this.openSorts(anchor), sorts.length),
-      button(group ? `Group: ${group}` : "Group", anchor => this.openGroup(anchor), group)
+      this.sortButton,
+      button(group ? `Group: ${group}` : "Group", anchor => this.openGroup(anchor), group),
+      this.grid.hasPrivateChanges ? this.privateBar() : null
     ].filter(Boolean))
+  }
+
+  privateBar() {
+    const bar = element("div", { className: "grid-toolbar__private", role: "group", "aria-label": "Private view changes" })
+    bar.append(element("span", { className: "label muted grid-toolbar__private-label", text: "Only for you" }))
+    if (this.grid.editable) {
+      bar.append(element("button", {
+        type: "button", className: "button button--primary", text: "Save for everyone",
+        onclick: () => this.grid.savePrivate()
+      }))
+    }
+    bar.append(element("button", {
+      type: "button", className: "button button--quiet", text: "Reset",
+      onclick: () => this.grid.resetPrivate()
+    }))
+    return bar
+  }
+
+  applyPrivate(patch, status) {
+    this.grid.applyPrivate(patch)
+    status.textContent = this.grid.hasPrivateChanges ? "Only for you." : "Matches the shared view."
+    this.render()
   }
 
   async save(patch, status) {
@@ -104,7 +132,7 @@ export class Toolbar {
         const complete = this.drafts.filter(filter => this.complete(filter))
         if (complete.length < this.drafts.length) status.textContent = "Choose a value for each filter to use it."
         const changes = filterChanges(this.view.filters, complete)
-        if (changes.remove_filters.length || changes.add_filters.length) this.save(changes, status)
+        if (changes.remove_filters.length || changes.add_filters.length) this.applyPrivate(changes, status)
       }
       // focus: [ a filter's place, its control's label ], for the keyboard to stay where it was.
       const draw = focus => {
@@ -199,7 +227,7 @@ export class Toolbar {
       let sorts = this.view.sorts.map(sort => ({ direction: "asc", ...sort }))
       const rows = element("div", { className: "popup__rows" })
       const status = this.status()
-      const save = () => this.save(sortChanges(this.view.sorts, sorts), status)
+      const save = () => this.applyPrivate(sortChanges(this.view.sorts, sorts), status)
       const draw = () => {
         rows.replaceChildren(...sorts.map((sort, index) => {
           const field = select("Field", sortable.map(f => [ f.name, f.key ]), sort.field)

@@ -153,7 +153,9 @@ export default {
       keys.forEach(key => this.applyValue(row.id, key, null))
     })
     this.say("Clearing…")
-    const answer = await send("POST", `/pages/${this.tableId}/clear`, { view: this.view.id, ranges: this.ranges(places), fields: keys })
+    const answer = await send("POST", `/pages/${this.tableId}/clear`, {
+      view: this.view.id, ranges: this.ranges(places), fields: keys, ...this.privateView.clearOverrides()
+    })
     if (!answer.ok) {
       this.say(`Not cleared: ${answer.errors.join(" ")}`)
       return this.refreshVisible()

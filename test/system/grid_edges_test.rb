@@ -360,6 +360,7 @@ class GridEdgesTest < ApplicationSystemTestCase
 
     find("[role=columnheader]", text: "Price").click
     within("[role=menu]") { click_on "Sort descending" }
+    click_on "Save for everyone"
     wait_for { view.reload.sorts.size == 2 }
     assert_equal [ [ @jobs.price.key, "desc" ], [ @jobs.name.key, "asc" ] ], view.sorts.map { it.values_at("field", "direction") }
 
@@ -369,6 +370,8 @@ class GridEdgesTest < ApplicationSystemTestCase
       all("select[aria-label=Field]").last.select("Price")
       all("select[aria-label=Operator]").last.select("is not empty")
     end
+    send_keys :escape
+    click_on "Save for everyone"
     wait_for { view.reload.filters.size == 2 }
     assert_equal [ [ @jobs.status.key, "is_not_empty" ], [ @jobs.price.key, "is_not_empty" ] ], view.filters.map { it.values_at("field", "op") }
   end
