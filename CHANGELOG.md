@@ -4,7 +4,13 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
-## Unreleased
+## 0.2.0 (2026-12-15)
+
+AI-forward open agent connectivity (#80), private view controls (#81), and signed desktop apps.
+
+- **Desktop apps** for macOS (signed and notarized `.dmg`), Windows (Azure Artifact Signing `.exe` NSIS installer), and Linux (`.deb` and `.AppImage`) powered by Tauri v2 with bundled portable Ruby 3.4.
+- **Open agent connectivity (#80):** page body Markdown read/write API, expanded MCP tools/resources/prompts, public zero-PII discovery (`/llms.txt`, `/.well-known/datum.json`), OpenAPI 3.1.0 spec, dynamic agent skill handbook, pull event feed (`/api/v1/events`), batch row operations, rules/webhooks/members API endpoints, and remote `bin/datum` CLI + MCP stdio bridge.
+- **Private view filters & sorts (#81):** viewers and editors can filter and sort views locally without mutating the shared view, with **Save for everyone** for editors.
 
 Easier to use, and at home in Safari (#73).
 

@@ -1226,7 +1226,7 @@ curl -s "$DATUM/api/v1/openapi.json" -H "Authorization: Bearer $TOKEN"
   "openapi": "3.1.0",
   "info": {
     "title": "datum API",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "paths": {}
 }
