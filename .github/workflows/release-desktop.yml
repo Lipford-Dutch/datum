@@ -35,7 +35,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             desktop/src-tauri/target
-          key: datum-tauri-macos-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
+            !desktop/src-tauri/target/release/resources
+            !desktop/src-tauri/target/release/bundle
+          key: datum-tauri-macos-v2-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
 
       - name: Install tauri-cli (prebuilt)
         run: npm install -g @tauri-apps/cli@2
@@ -84,7 +86,7 @@ jobs:
         working-directory: desktop
         run: |
           chmod -R u+w src-tauri/resources src-tauri/target 2>/dev/null || true
-          rm -rf src-tauri/target/release/bundle
+          rm -rf src-tauri/target/release/bundle src-tauri/target/release/resources
           tauri build --bundles app
 
       - name: Sign, Apple-notarize, staple DMG & upload
@@ -224,7 +226,8 @@ jobs:
             if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$TAG" dist/* -R "$GITHUB_REPOSITORY" --clobber
             else
-              gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --title "Datum $TAG" --generate-notes
+              gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --title "Datum $TAG" --generate-notes \
+                || gh release upload "$TAG" dist/* -R "$GITHUB_REPOSITORY" --clobber
             fi
           fi
 
@@ -260,7 +263,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             desktop/src-tauri/target
-          key: datum-tauri-windows-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
+            !desktop/src-tauri/target/release/resources
+            !desktop/src-tauri/target/release/bundle
+          key: datum-tauri-windows-v2-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
 
       - name: Install tauri-cli (prebuilt)
         shell: pwsh
@@ -311,7 +316,20 @@ jobs:
       - name: Build Datum Windows NSIS installer (Tauri v2)
         working-directory: desktop
         shell: pwsh
-        run: tauri build --bundles nsis
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($dir in @("src-tauri\target\release\resources", "src-tauri\target\release\bundle")) {
+            if (Test-Path $dir) {
+              Get-ChildItem -Path $dir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                $_.Attributes = "Normal"
+              }
+              Remove-Item -Recurse -Force $dir
+            }
+          }
+          Get-ChildItem -Path "src-tauri\resources" -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer } | ForEach-Object {
+            $_.IsReadOnly = $false
+          }
+          tauri build --bundles nsis
 
       - name: Check Azure Artifact Signing secrets & authenticate
         id: check-azure
@@ -365,6 +383,9 @@ jobs:
               gh release upload $tag dist\* -R $env:GITHUB_REPOSITORY --clobber
             } else {
               gh release create $tag dist\* -R $env:GITHUB_REPOSITORY --title "Datum $tag" --generate-notes
+              if ($LASTEXITCODE -ne 0) {
+                gh release upload $tag dist\* -R $env:GITHUB_REPOSITORY --clobber
+              }
             }
           }
 
@@ -395,7 +416,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             desktop/src-tauri/target
-          key: datum-tauri-linux-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
+            !desktop/src-tauri/target/release/resources
+            !desktop/src-tauri/target/release/bundle
+          key: datum-tauri-linux-v2-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
 
       - name: Install tauri-cli (prebuilt)
         run: npm install -g @tauri-apps/cli@2
@@ -444,7 +467,7 @@ jobs:
         working-directory: desktop
         run: |
           chmod -R u+w src-tauri/resources src-tauri/target 2>/dev/null || true
-          rm -rf src-tauri/target/release/bundle
+          rm -rf src-tauri/target/release/bundle src-tauri/target/release/resources
           tauri build --bundles deb,appimage
 
       - name: Package & upload Linux builds
@@ -465,7 +488,8 @@ jobs:
             if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release upload "$TAG" dist/* -R "$GITHUB_REPOSITORY" --clobber
             else
-              gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --title "Datum $TAG" --generate-notes
+              gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --title "Datum $TAG" --generate-notes \
+                || gh release upload "$TAG" dist/* -R "$GITHUB_REPOSITORY" --clobber
             fi
           fi
 
