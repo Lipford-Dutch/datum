@@ -1,113 +1,570 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Datum — Starting…</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Datum</title>
   <style>
+    /* Colors from tokens.css; light by default, dark with the system. */
     :root {
-      --bg: #161816;
-      --surface: #1b1e1c;
-      --accent: #5cc4a6;
-      --text: #ecede8;
-      --muted: #a3a89f;
-      --line: #353935;
-      --danger: #f97066;
-      --danger-surface: #381d1b;
+      --surface-canvas: #fafaf7;
+      --surface-raised: #ffffff;
+      --surface-subtle: #f1f1ec;
+      --line: #dcdcd4;
+      --line-strong: #82857d;
+      --ink: #1d201c;
+      --ink-muted: #5c6159;
+      --brand: #1f6f5c;
+      --brand-hover: #175748;
+      --on-brand: #ffffff;
+      --brand-tint: #dcefe8;
+      --danger: #b42318;
+      --danger-tint: #fceceb;
+      --focus: #1f6f5c;
     }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface-canvas: #161816;
+        --surface-raised: #1b1e1c;
+        --surface-subtle: #1f2220;
+        --line: #353935;
+        --line-strong: #7f847e;
+        --ink: #ecede8;
+        --ink-muted: #a3a89f;
+        --brand: #5cc4a6;
+        --brand-hover: #72d1b6;
+        --on-brand: #0f1a16;
+        --brand-tint: #1d3a32;
+        --danger: #f97066;
+        --danger-tint: #381d1b;
+        --focus: #5cc4a6;
+      }
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     html, body {
       height: 100%;
-      background: var(--bg);
-      color: var(--text);
-      font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--surface-canvas);
+      color: var(--ink);
+      font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 22px;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
       display: flex;
       align-items: center;
       justify-content: center;
+      padding: 32px;
       user-select: none;
+      overflow: auto;
     }
-    .card {
-      text-align: center;
-      padding: 40px 48px;
-      background: var(--surface);
-      border: 1px solid rgba(92, 196, 166, 0.2);
-      border-radius: 14px;
-      width: 420px;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+
+    .panel {
+      width: 100%;
+      max-width: 420px;
+      padding: 32px;
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      box-shadow: 0 1px 2px rgba(20, 24, 28, 0.04), 0 8px 24px rgba(20, 24, 28, 0.05);
     }
-    .logo {
+    @media (prefers-color-scheme: dark) {
+      .panel {
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      }
+    }
+    .panel.wide { max-width: 560px; }
+
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
       margin-bottom: 24px;
     }
-    .logo svg {
-      width: 172px;
-      height: auto;
+    .head svg { display: block; height: 32px; width: auto; }
+    .mark-frame { stroke: var(--brand); }
+    .mark-check { stroke: var(--ink); }
+    .wordmark { fill: var(--ink); }
+    .hidden { display: none !important; }
+
+    h1 {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      margin-bottom: 4px;
     }
-    .status {
-      font-size: 14px;
-      color: var(--muted);
-      margin-bottom: 18px;
+    .meta {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--ink-muted);
     }
-    .bar {
-      width: 100%;
-      height: 4px;
-      background: rgba(92, 196, 166, 0.16);
-      border-radius: 999px;
+    .lede { color: var(--ink-muted); margin-bottom: 20px; }
+
+    .target {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      margin-bottom: 8px;
       overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      user-select: text;
     }
-    .bar-fill {
-      width: 42%;
-      height: 100%;
-      background: var(--accent);
-      border-radius: 999px;
-      animation: slide 1.3s ease-in-out infinite;
+    .status-row { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
+    .spinner {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+      border: 2px solid var(--brand-tint);
+      border-top-color: var(--brand);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
     }
-    @keyframes slide {
-      0% { transform: translateX(-110%); }
-      100% { transform: translateX(260%); }
-    }
-    .error {
-      display: none;
-      margin-top: 18px;
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+    .error-box {
+      margin: 12px 0 24px;
       padding: 12px 14px;
-      background: var(--danger-surface);
-      border: 1px solid rgba(249, 112, 102, 0.45);
+      border: 1px solid var(--danger);
       border-radius: 8px;
-      color: var(--danger);
-      font-size: 13px;
-      text-align: left;
+      background: var(--danger-tint);
+      color: var(--ink);
       word-break: break-word;
       user-select: text;
     }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    button {
+      font: inherit;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1.5px solid var(--line-strong);
+      background: var(--surface-raised);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--surface-subtle); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    button:disabled { opacity: 0.55; cursor: default; }
+    button.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+    button.primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
+    button.quiet { border-color: transparent; background: transparent; color: var(--ink-muted); }
+    button.quiet:hover:not(:disabled) { background: var(--surface-subtle); color: var(--ink); }
+    button.danger { color: var(--danger); }
+    button.small { font-size: 12px; line-height: 16px; padding: 5px 10px; }
+
+    .hint { margin-top: 20px; }
+    kbd {
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      padding: 1px 5px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--surface-subtle);
+    }
+
+    .profiles { list-style: none; border-top: 1px solid var(--line); margin-bottom: 16px; }
+    .profile {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .profile-meta { min-width: 0; flex: 1; }
+    .profile-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .profile-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .profile-origin {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--ink-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      user-select: text;
+    }
+    .tag {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 4px;
+      background: var(--surface-subtle);
+      color: var(--ink-muted);
+    }
+    .tag.active { background: var(--brand-tint); color: var(--brand); }
+    .profile-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+
+    form { padding: 16px; margin-bottom: 16px; background: var(--surface-subtle); border-radius: 8px; }
+    .form-title { font-weight: 600; margin-bottom: 12px; }
+    .field { margin-bottom: 12px; }
+    label { display: block; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); margin-bottom: 4px; }
+    input {
+      width: 100%;
+      font: inherit;
+      padding: 7px 10px;
+      border: 1.5px solid var(--line-strong);
+      border-radius: 8px;
+      background: var(--surface-raised);
+      color: var(--ink);
+      user-select: text;
+    }
+    .form-error { color: var(--danger); margin-bottom: 12px; }
+    .footnote { margin-top: 8px; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <div class="logo">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 131 32" role="img" aria-label="datum">
-        <path fill="#5cc4a6" fill-rule="evenodd" d="M22.5 4H25.5A1.5 1.5 0 0 1 27 5.5V26A2 2 0 0 1 25 28H11A6 6 0 0 1 5 22V16A6 6 0 0 1 11 10H21V5.5A1.5 1.5 0 0 1 22.5 4ZM12 15.5A1.5 1.5 0 0 0 10.5 17V21A1.5 1.5 0 0 0 12 22.5H19.5A1.5 1.5 0 0 0 21 21V17A1.5 1.5 0 0 0 19.5 15.5Z"/>
-        <path fill="#ecede8" d="M51.94 24.59H51.79Q51.37 25.94 50.2 26.75Q49.03 27.56 47.47 27.56Q44.5 27.56 42.92 25.43Q41.35 23.3 41.35 19.34Q41.35 15.41 42.92 13.29Q44.5 11.18 47.47 11.18Q49.03 11.18 50.2 11.97Q51.37 12.77 51.79 14.12H51.94V5H55.78V27.2H51.94ZM48.7 24.38Q50.08 24.38 51.01 23.72Q51.94 23.06 51.94 21.83V16.85Q51.94 15.71 51.01 15.02Q50.08 14.33 48.7 14.33Q47.2 14.33 46.28 15.34Q45.37 16.34 45.37 18.02V20.72Q45.37 22.4 46.28 23.39Q47.2 24.38 48.7 24.38Z M71.59 27.2Q70.33 27.2 69.59 26.46Q68.86 25.73 68.68 24.5H68.5Q68.11 26.03 66.91 26.8Q65.71 27.56 63.94 27.56Q61.54 27.56 60.25 26.3Q58.96 25.04 58.96 22.94Q58.96 20.51 60.7 19.32Q62.44 18.14 65.65 18.14H68.32V17Q68.32 15.68 67.63 14.96Q66.94 14.24 65.41 14.24Q64.06 14.24 63.23 14.82Q62.41 15.41 61.84 16.22L59.56 14.18Q60.43 12.83 61.87 12Q63.31 11.18 65.68 11.18Q68.86 11.18 70.51 12.62Q72.16 14.06 72.16 16.76V24.14H73.72V27.2ZM65.23 24.77Q66.52 24.77 67.42 24.2Q68.32 23.63 68.32 22.52V20.45H65.86Q62.86 20.45 62.86 22.37V22.88Q62.86 23.84 63.48 24.3Q64.09 24.77 65.23 24.77Z M81.58 27.2Q79.6 27.2 78.56 26.16Q77.53 25.13 77.53 23.21V14.6H75.22V11.54H76.42Q77.29 11.54 77.6 11.13Q77.92 10.73 77.92 9.92V7.25H81.37V11.54H84.58V14.6H81.37V24.14H84.34V27.2Z M97.12 24.59H96.97Q96.76 25.19 96.41 25.71Q96.07 26.24 95.54 26.66Q95.02 27.08 94.28 27.32Q93.55 27.56 92.59 27.56Q90.16 27.56 88.87 25.97Q87.58 24.38 87.58 21.44V11.54H91.42V21.05Q91.42 22.67 92.05 23.52Q92.68 24.38 94.06 24.38Q94.63 24.38 95.19 24.23Q95.74 24.08 96.16 23.77Q96.58 23.45 96.85 22.98Q97.12 22.52 97.12 21.89V11.54H100.96V27.2H97.12Z M105.25 27.2V11.54H109.09V14.15H109.24Q109.69 12.92 110.68 12.05Q111.67 11.18 113.44 11.18Q115.06 11.18 116.23 11.96Q117.4 12.74 117.97 14.33H118.03Q118.45 13.01 119.69 12.09Q120.94 11.18 122.83 11.18Q125.14 11.18 126.38 12.77Q127.63 14.36 127.63 17.3V27.2H123.79V17.69Q123.79 14.33 121.27 14.33Q120.7 14.33 120.18 14.5Q119.65 14.66 119.25 14.97Q118.84 15.29 118.6 15.75Q118.36 16.22 118.36 16.85V27.2H114.52V17.69Q114.52 14.33 112 14.33Q111.46 14.33 110.94 14.5Q110.41 14.66 110 14.97Q109.6 15.29 109.34 15.75Q109.09 16.22 109.09 16.85V27.2Z"/>
+  <main id="panel" class="panel">
+    <div class="head">
+      <svg width="131" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 131 32" role="img" aria-label="datum">
+        <path fill="var(--brand)" fill-rule="evenodd" d="M22.5 4H25.5A1.5 1.5 0 0 1 27 5.5V26A2 2 0 0 1 25 28H11A6 6 0 0 1 5 22V16A6 6 0 0 1 11 10H21V5.5A1.5 1.5 0 0 1 22.5 4ZM12 15.5A1.5 1.5 0 0 0 10.5 17V21A1.5 1.5 0 0 0 12 22.5H19.5A1.5 1.5 0 0 0 21 21V17A1.5 1.5 0 0 0 19.5 15.5Z"/>
+        <path fill="var(--ink)" d="M51.94 24.59H51.79Q51.37 25.94 50.2 26.75Q49.03 27.56 47.47 27.56Q44.5 27.56 42.92 25.43Q41.35 23.3 41.35 19.34Q41.35 15.41 42.92 13.29Q44.5 11.18 47.47 11.18Q49.03 11.18 50.2 11.97Q51.37 12.77 51.79 14.12H51.94V5H55.78V27.2H51.94ZM48.7 24.38Q50.08 24.38 51.01 23.72Q51.94 23.06 51.94 21.83V16.85Q51.94 15.71 51.01 15.02Q50.08 14.33 48.7 14.33Q47.2 14.33 46.28 15.34Q45.37 16.34 45.37 18.02V20.72Q45.37 22.4 46.28 23.39Q47.2 24.38 48.7 24.38Z M71.59 27.2Q70.33 27.2 69.59 26.46Q68.86 25.73 68.68 24.5H68.5Q68.11 26.03 66.91 26.8Q65.71 27.56 63.94 27.56Q61.54 27.56 60.25 26.3Q58.96 25.04 58.96 22.94Q58.96 20.51 60.7 19.32Q62.44 18.14 65.65 18.14H68.32V17Q68.32 15.68 67.63 14.96Q66.94 14.24 65.41 14.24Q64.06 14.24 63.23 14.82Q62.41 15.41 61.84 16.22L59.56 14.18Q60.43 12.83 61.87 12Q63.31 11.18 65.68 11.18Q68.86 11.18 70.51 12.62Q72.16 14.06 72.16 16.76V24.14H73.72V27.2ZM65.23 24.77Q66.52 24.77 67.42 24.2Q68.32 23.63 68.32 22.52V20.45H65.86Q62.86 20.45 62.86 22.37V22.88Q62.86 23.84 63.48 24.3Q64.09 24.77 65.23 24.77Z M81.58 27.2Q79.6 27.2 78.56 26.16Q77.53 25.13 77.53 23.21V14.6H75.22V11.54H76.42Q77.29 11.54 77.6 11.13Q77.92 10.73 77.92 9.92V7.25H81.37V11.54H84.58V14.6H81.37V24.14H84.34V27.2Z M97.12 24.59H96.97Q96.76 25.19 96.41 25.71Q96.07 26.24 95.54 26.66Q95.02 27.08 94.28 27.32Q93.55 27.56 92.59 27.56Q90.16 27.56 88.87 25.97Q87.58 24.38 87.58 21.44V11.54H91.42V21.05Q91.42 22.67 92.05 23.52Q92.68 24.38 94.06 24.38Q94.63 24.38 95.19 24.23Q95.74 24.08 96.16 23.77Q96.58 23.45 96.85 22.98Q97.12 22.52 97.12 21.89V11.54H100.96V27.2H97.12Z M105.25 27.2V11.54H109.09V14.15H109.24Q109.69 12.92 110.68 12.05Q111.67 11.18 113.44 11.18Q115.06 11.18 116.23 11.96Q117.4 12.74 117.97 14.33H118.03Q118.45 13.01 119.69 12.09Q120.94 11.18 122.83 11.18Q125.14 11.18 126.38 12.77Q127.63 14.36 127.63 17.3V27.2H123.79V17.69Q123.79 14.33 121.27 14.33Q120.7 14.33 120.18 14.5Q119.65 14.66 119.25 14.97Q118.84 15.29 118.6 15.75Q118.36 16.22 118.36 16.85V27.2H114.52V17.69Q114.52 14.33 112 14.33Q111.46 14.33 110.94 14.5Q110.41 14.66 110 14.97Q109.6 15.29 109.34 15.75Q109.09 16.22 109.09 16.85V27.2Z"/>
       </svg>
+      <button id="btn-return" class="quiet small hidden" type="button">Back to workspace</button>
     </div>
-    <p id="status" class="status">Starting local database &amp; server…</p>
-    <div id="bar" class="bar"><div class="bar-fill"></div></div>
-    <div id="error" class="error"></div>
-  </div>
+
+    <!-- Starting or connecting -->
+    <section id="view-connecting" aria-live="polite">
+      <p id="connecting-target" class="target">Local Workspace</p>
+      <div class="status-row">
+        <div class="spinner" aria-hidden="true"></div>
+        <span id="status">Starting Datum…</span>
+      </div>
+      <div class="actions">
+        <button id="btn-switcher-from-connecting" class="quiet" type="button">Switch Server…</button>
+      </div>
+      <p class="hint meta">Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd> (<kbd>Cmd</kbd> on a Mac) to switch servers at any time.</p>
+    </section>
+
+    <!-- Could not start or reach the server -->
+    <section id="view-error" class="hidden">
+      <p id="error-target" class="target">Local Workspace</p>
+      <h1 id="error-heading">Could not start Datum</h1>
+      <div id="error" class="error-box" role="alert"></div>
+      <div class="actions">
+        <button id="btn-retry" class="primary" type="button">Retry</button>
+        <button id="btn-switcher-from-error" type="button">Switch Server…</button>
+        <button id="btn-use-local" class="hidden" type="button">Use Local Workspace</button>
+      </div>
+    </section>
+
+    <!-- Switcher -->
+    <section id="view-switcher" class="hidden">
+      <h1>Servers</h1>
+      <p class="lede">Use the local workspace on this computer, or connect to a self-hosted Datum server.</p>
+
+      <ul id="profiles" class="profiles"></ul>
+
+      <div id="add-row" class="actions">
+        <button id="btn-add" type="button">Add Remote Server</button>
+      </div>
+
+      <form id="remote-form" class="hidden" novalidate>
+        <p id="form-title" class="form-title">Add Remote Server</p>
+        <div class="field">
+          <label for="input-url">Server address</label>
+          <input id="input-url" type="url" placeholder="https://datum.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" required />
+        </div>
+        <div class="field">
+          <label for="input-name">Name (optional)</label>
+          <input id="input-name" type="text" placeholder="Team workspace" autocomplete="off" />
+        </div>
+        <p id="form-error" class="form-error hidden" role="alert"></p>
+        <div class="actions">
+          <button id="btn-form-submit" class="primary" type="submit">Save and connect</button>
+          <button id="btn-form-save" type="button">Save</button>
+          <button id="btn-form-cancel" class="quiet" type="button">Cancel</button>
+        </div>
+      </form>
+
+      <p class="footnote meta">
+        Enter the address only, starting with https:// (http:// works for localhost and 127.0.0.1). Sign in on the server’s own page. Datum never saves your password.
+      </p>
+    </section>
+  </main>
+
   <script>
-    window.__setStatus = function (msg) {
-      var el = document.getElementById("status");
-      if (el) el.textContent = msg;
-    };
-    window.__showError = function (msg) {
-      var bar = document.getElementById("bar");
-      var err = document.getElementById("error");
-      var st = document.getElementById("status");
-      if (bar) bar.style.display = "none";
-      if (st) st.textContent = "Datum could not start.";
-      if (err) {
-        err.style.display = "block";
-        err.textContent = msg;
+    (function () {
+      var tauri = window.__TAURI__;
+      var invoke = tauri && tauri.core && typeof tauri.core.invoke === "function" ? tauri.core.invoke : null;
+
+      var state = null;
+      var currentView = "connecting";
+      var editingId = null;
+
+      function $(id) { return document.getElementById(id); }
+      var panel = $("panel");
+      var views = { connecting: $("view-connecting"), error: $("view-error"), switcher: $("view-switcher") };
+      var statusEl = $("status");
+      var btnReturn = $("btn-return");
+      var btnUseLocal = $("btn-use-local");
+      var profilesEl = $("profiles");
+      var addRow = $("add-row");
+      var form = $("remote-form");
+      var formTitle = $("form-title");
+      var inputName = $("input-name");
+      var inputUrl = $("input-url");
+      var formError = $("form-error");
+      var btnSubmit = $("btn-form-submit");
+      var btnSave = $("btn-form-save");
+
+      function describe(profile) {
+        if (!profile) return "Local Workspace";
+        return profile.mode === "remote" && profile.url ? profile.name + " · " + profile.url : profile.name;
       }
-    };
+
+      function setView(view) {
+        currentView = view;
+        Object.keys(views).forEach(function (key) {
+          views[key].classList.toggle("hidden", key !== view);
+        });
+        panel.classList.toggle("wide", view === "switcher");
+        var canReturn = Boolean(view === "switcher" && state && state.active_origin);
+        btnReturn.classList.toggle("hidden", !canReturn);
+        if (canReturn) btnReturn.textContent = "Back to " + state.active_profile.name;
+      }
+
+      function renderConnecting() {
+        if (!state) return;
+        $("connecting-target").textContent = describe(state.active_profile);
+        if (state.status_message) statusEl.textContent = state.status_message;
+      }
+
+      function renderError(msg) {
+        var profile = state && state.active_profile;
+        var remote = Boolean(profile && profile.mode === "remote");
+        $("error-target").textContent = describe(profile);
+        $("error-heading").textContent = remote ? "Could not reach the server" : "Could not start Datum";
+        $("error").textContent = msg || "Something went wrong. Retry, or switch servers.";
+        btnUseLocal.classList.toggle("hidden", !remote);
+        setView("error");
+      }
+
+      function button(label, className, onClick) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = className;
+        b.textContent = label;
+        b.addEventListener("click", onClick);
+        return b;
+      }
+
+      function renderProfiles() {
+        profilesEl.textContent = "";
+        if (!state || !Array.isArray(state.profiles)) return;
+        state.profiles.forEach(function (profile) {
+          var active = profile.id === state.active_profile_id;
+          var li = document.createElement("li");
+          li.className = "profile";
+
+          var meta = document.createElement("div");
+          meta.className = "profile-meta";
+          var row = document.createElement("div");
+          row.className = "profile-name-row";
+          var name = document.createElement("span");
+          name.className = "profile-name";
+          name.textContent = profile.name;
+          row.appendChild(name);
+          if (active) {
+            var tag = document.createElement("span");
+            tag.className = "tag active";
+            tag.textContent = state.active_origin ? "In use" : "Selected";
+            row.appendChild(tag);
+          }
+          meta.appendChild(row);
+          var origin = document.createElement("div");
+          origin.className = "profile-origin";
+          origin.textContent = profile.mode === "local"
+            ? (state.local_running ? "On this computer · running" : "On this computer")
+            : profile.url || "";
+          meta.appendChild(origin);
+
+          var actions = document.createElement("div");
+          actions.className = "profile-actions";
+          actions.appendChild(button(active ? "Open" : "Connect", active ? "small" : "primary small", function () {
+            connect(profile.id);
+          }));
+          if (profile.mode === "remote") {
+            actions.appendChild(button("Edit", "small", function () { openForm(profile); }));
+            actions.appendChild(button("Remove", "danger small", function () { remove(profile.id); }));
+          }
+
+          li.appendChild(meta);
+          li.appendChild(actions);
+          profilesEl.appendChild(li);
+        });
+      }
+
+      function showFormError(msg) {
+        formError.textContent = msg ? String(msg) : "";
+        formError.classList.toggle("hidden", !msg);
+      }
+
+      function openForm(profile) {
+        editingId = profile ? profile.id : null;
+        formTitle.textContent = profile ? "Edit server" : "Add Remote Server";
+        btnSubmit.textContent = profile ? "Save changes" : "Save and connect";
+        btnSave.classList.toggle("hidden", Boolean(profile));
+        inputUrl.value = profile ? profile.url || "" : "";
+        inputName.value = profile ? profile.name || "" : "";
+        showFormError("");
+        addRow.classList.add("hidden");
+        form.classList.remove("hidden");
+        inputUrl.focus();
+      }
+
+      function closeForm() {
+        editingId = null;
+        showFormError("");
+        form.classList.add("hidden");
+        addRow.classList.remove("hidden");
+      }
+
+      async function openSwitcher() {
+        state = await invoke("open_switcher");
+        renderProfiles();
+        setView("switcher");
+      }
+
+      async function refresh() {
+        if (!invoke) return;
+        state = await invoke("get_desktop_state");
+        renderConnecting();
+        renderProfiles();
+      }
+
+      async function connect(id) {
+        if (!invoke) return;
+        closeForm();
+        setView("connecting");
+        try {
+          state = await invoke("connect_profile", { id: id });
+          if (state.last_error) return renderError(state.last_error);
+          renderConnecting();
+          renderProfiles();
+        } catch (err) {
+          renderError(String(err));
+        }
+      }
+
+      async function retry() {
+        if (!invoke) return;
+        setView("connecting");
+        try {
+          state = await invoke("retry_active");
+          if (state.last_error) return renderError(state.last_error);
+          renderConnecting();
+        } catch (err) {
+          renderError(String(err));
+        }
+      }
+
+      async function save(andConnect) {
+        if (!invoke) return;
+        showFormError("");
+        var name = inputName.value.trim();
+        var url = inputUrl.value.trim();
+        try {
+          if (editingId) {
+            state = await invoke("update_remote_profile", { id: editingId, name: name, url: url });
+            closeForm();
+            renderProfiles();
+            setView("switcher");
+            return;
+          }
+          var before = new Set((state ? state.profiles : []).map(function (p) { return p.id; }));
+          state = await invoke("add_remote_profile", { name: name, url: url });
+          closeForm();
+          renderProfiles();
+          if (andConnect) {
+            var created = state.profiles.find(function (p) { return !before.has(p.id); });
+            if (created) await connect(created.id);
+          }
+        } catch (err) {
+          showFormError(err);
+        }
+      }
+
+      async function remove(id) {
+        if (!invoke) return;
+        try {
+          state = await invoke("remove_remote_profile", { id: id });
+          if (editingId === id) closeForm();
+          renderProfiles();
+          setView("switcher");
+        } catch (err) {
+          renderError(String(err));
+        }
+      }
+
+      // Called from Rust while starting or switching.
+      window.__setStatus = function (msg) {
+        if (state) { state.status_message = msg; state.last_error = null; }
+        statusEl.textContent = msg;
+        if (state) $("connecting-target").textContent = describe(state.active_profile);
+        if (currentView !== "switcher") setView("connecting");
+      };
+      window.__showError = function (msg) {
+        if (state) state.last_error = msg;
+        if (currentView !== "switcher") renderError(msg);
+      };
+
+      $("btn-switcher-from-connecting").addEventListener("click", openSwitcher);
+      $("btn-switcher-from-error").addEventListener("click", openSwitcher);
+      $("btn-retry").addEventListener("click", retry);
+      btnUseLocal.addEventListener("click", function () { connect("local"); });
+      btnReturn.addEventListener("click", retry);
+      $("btn-add").addEventListener("click", function () { openForm(null); });
+      $("btn-form-cancel").addEventListener("click", closeForm);
+      btnSave.addEventListener("click", function () { save(false); });
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        save(!editingId);
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape") return;
+        if (!form.classList.contains("hidden")) {
+          closeForm();
+        } else if (currentView === "switcher" && state && state.active_origin) {
+          retry();
+        }
+      });
+
+      (async function init() {
+        if (!invoke) {
+          renderError("This page needs the Datum desktop app.");
+          return;
+        }
+        var view = new URLSearchParams(window.location.search).get("view");
+        try {
+          await refresh();
+        } catch (err) {
+          renderError(String(err));
+          return;
+        }
+        if (view === "switcher" || state.active_origin) {
+          await openSwitcher();
+        } else if (state && state.last_error) {
+          renderError(state.last_error);
+        } else {
+          setView("connecting");
+        }
+      })();
+    })();
   </script>
 </body>
 </html>
