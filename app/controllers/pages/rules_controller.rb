@@ -8,7 +8,7 @@ class Pages::RulesController < ApplicationController
   include PageAccess
 
   SETTINGS = %i[ version name trigger watch_field op value date_field offset_days offset_side action set_field set_value notify message url
-    allow_private runs_per_hour ].freeze
+    allow_private signing_format runs_per_hour ].freeze
 
   before_action :set_table
   before_action :set_rule, only: %i[ show update destroy ]
@@ -78,6 +78,7 @@ class Pages::RulesController < ApplicationController
     def secret_flash(result)
       return {} unless result.secret
 
-      { link: result.secret, link_button: "Copy secret", link_label: "The secret for this rule's webhook: each delivery is signed with it (X-Datum-Signature)." }
+      header = result.rule.action_settings["signing_format"] == "standard" ? "webhook-signature" : "X-Datum-Signature"
+      { link: result.secret, link_button: "Copy secret", link_label: "The secret for this rule's webhook: each delivery is signed with it (#{header})." }
     end
 end

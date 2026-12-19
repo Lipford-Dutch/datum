@@ -17,8 +17,9 @@ class WebhooksController < ApplicationController
   def create
     webhook = Webhook.new(created_by: Current.member, **settings)
     if webhook.save
+      header = webhook.standard_webhooks? ? "webhook-signature" : "X-Datum-Signature"
       redirect_to webhook_path(webhook), flash: { link: webhook.secret, link_button: "Copy secret",
-        link_label: "The secret for #{webhook.url}: each delivery is signed with it (X-Datum-Signature)." }
+        link_label: "The secret for #{webhook.url}: each delivery is signed with it (#{header})." }
     else
       redirect_to webhooks_path, alert: webhook.errors.full_messages.to_sentence
     end
@@ -70,6 +71,7 @@ class WebhooksController < ApplicationController
       given = params.fetch(:webhook, {})
       tables = given[:tables] == "some" ? Array(given[:table_ids]).filter_map { Integer(it.to_s, 10) rescue nil }.uniq : nil
       events = Array(given[:events]).map(&:to_s) & Webhook::EVENTS
-      { url: given[:url].to_s.strip, table_ids: tables, events: events, allow_private: given[:allow_private] == "1" }
+      signing_format = given[:signing_format].to_s.presence || "datum"
+      { url: given[:url].to_s.strip, table_ids: tables, events: events, allow_private: given[:allow_private] == "1", signing_format: signing_format }
     end
 end

@@ -40,14 +40,15 @@ class Webhooks::Queue
       by_key = fields.index_by(&:key)
       reading = json.rows(rows, fields)
       now = Time.current
+      table_data = { "id" => table.id, "title" => table.title, "url" => json.page_url(table) }.compact
       entries = rows.zip(reading).map do |row, values|
         payload = {
-          "event" => name, "table" => { "id" => table.id, "title" => table.title },
+          "event" => name, "table" => table_data,
           "row" => values, "changes" => changed(changes[row.id] || {}, by_key, json, row), "by" => actor(json),
           "restored" => (true if event == :restored)
         }.compact
-        { webhook_id: hook.id, url: hook.url, allow_private: hook.allow_private, event: name, payload: payload,
-          state: "pending", created_at: now, updated_at: now }
+        { webhook_id: hook.id, url: hook.url, allow_private: hook.allow_private, signing_format: hook.signing_format,
+          event: name, payload: payload, state: "pending", created_at: now, updated_at: now }
       end
       Delivery.insert_all(entries, returning: %w[id]).rows.flatten
     end

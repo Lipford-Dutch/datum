@@ -51,6 +51,7 @@ module Mcp::Tools
     "message" => { "type" => "string" },
     "url" => { "type" => "string" },
     "allow_private" => { "type" => "boolean" },
+    "signing_format" => { "type" => "string", "enum" => Webhooks::Secrets::FORMATS },
     "version" => { "type" => "string" }
   }.freeze
 

@@ -87,7 +87,7 @@ class Api::Events < Api::Base
 
     def serialize(event, fields_cache, shown)
       payload = redact_payload(event, fields_cache, shown)
-      {
+      data = {
         "id" => event.id,
         "kind" => event.kind,
         "page_id" => event.page_id,
@@ -96,6 +96,10 @@ class Api::Events < Api::Base
         "payload" => payload,
         "created_at" => event.created_at&.utc&.iso8601
       }
+      if (url = json.page_url(event.page_id))
+        data["url"] = url
+      end
+      data
     end
 
     def redact_payload(event, fields_cache, shown)

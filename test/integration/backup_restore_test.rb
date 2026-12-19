@@ -92,6 +92,44 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_match(/holds no manifest.json: it is not a datum backup/, restore(@scratch, data: @scratch.join("empty"))[2])
   end
 
+  test "restore pauses active webhooks and stops pending deliveries by default, unless --keep-connections is passed" do
+    db = SQLite3::Database.new(@data.join("production.sqlite3").to_s)
+    db.execute("CREATE TABLE webhooks (id INTEGER PRIMARY KEY, url TEXT, disabled_at TEXT, disabled_reason TEXT, updated_at TEXT)")
+    db.execute("CREATE TABLE deliveries (id INTEGER PRIMARY KEY, webhook_id INTEGER, state TEXT, next_attempt_at TEXT, updated_at TEXT)")
+    db.execute("INSERT INTO webhooks (id, url, disabled_at, disabled_reason, updated_at) VALUES (1, 'https://a.example/hook', NULL, NULL, '2026-12-01 00:00:00')")
+    db.execute("INSERT INTO webhooks (id, url, disabled_at, disabled_reason, updated_at) VALUES (2, 'https://b.example/hook', '2026-12-01 00:00:00', 'Already off', '2026-12-01 00:00:00')")
+    db.execute("INSERT INTO deliveries (id, webhook_id, state, next_attempt_at, updated_at) VALUES (10, 1, 'pending', '2026-12-02 00:00:00', '2026-12-01 00:00:00')")
+    db.execute("INSERT INTO deliveries (id, webhook_id, state, next_attempt_at, updated_at) VALUES (11, 1, 'delivered', NULL, '2026-12-01 00:00:00')")
+    db.close
+
+    assert_equal 0, backup(@scratch.join("backup")).first
+
+    paused_dir = @scratch.join("restored-paused")
+    status, out, err = restore(@scratch.join("backup"), data: paused_dir)
+    assert_equal 0, status, err
+    assert_match(/Paused 1 active webhook/, out)
+
+    paused_db = SQLite3::Database.new(paused_dir.join("production.sqlite3").to_s)
+    active_hook = paused_db.get_first_row("SELECT disabled_at, disabled_reason FROM webhooks WHERE id = 1")
+    assert_not_nil active_hook[0], "active webhook is paused on restore"
+    assert_equal Datum::Restore::PAUSED_REASON, active_hook[1]
+    existing_off = paused_db.get_first_row("SELECT disabled_at, disabled_reason FROM webhooks WHERE id = 2")
+    assert_equal [ "2026-12-01 00:00:00", "Already off" ], existing_off, "already-disabled webhook keeps its reason"
+    assert_equal [ "stopped", nil ], paused_db.get_first_row("SELECT state, next_attempt_at FROM deliveries WHERE id = 10")
+    assert_equal "delivered", paused_db.get_first_value("SELECT state FROM deliveries WHERE id = 11")
+    paused_db.close
+
+    kept_dir = @scratch.join("restored-kept")
+    status, out, err = restore(@scratch.join("backup"), "--keep-connections", data: kept_dir)
+    assert_equal 0, status, err
+    assert_no_match(/Paused/, out)
+
+    kept_db = SQLite3::Database.new(kept_dir.join("production.sqlite3").to_s)
+    assert_nil kept_db.get_first_value("SELECT disabled_at FROM webhooks WHERE id = 1"), "--keep-connections leaves active webhooks on"
+    assert_equal "pending", kept_db.get_first_value("SELECT state FROM deliveries WHERE id = 10")
+    kept_db.close
+  end
+
   # M15: Docker's backup is an archive on standard output, written by the
   # shell that runs the command, so it belongs to whoever ran it.
   test "a backup sent as a tar archive on standard output restores from standard input; its files stay private inside it" do

@@ -27,8 +27,9 @@ class Delivery < ApplicationRecord
   # It is signed with secret, checked by Webhooks::Address like a webhook's
   # URL (allow_private as the rule says), retried the same way, and sent
   # after the caller's transaction commits.
-  def self.send_once(url:, secret:, event:, payload:, allow_private: false)
-    create!(url: url, secret_ciphertext: Webhooks::Secrets.encrypt(secret), allow_private: allow_private, event: event, payload: payload).tap(&:enqueue_after_commit)
+  def self.send_once(url:, secret:, event:, payload:, allow_private: false, signing_format: "datum")
+    create!(url: url, secret_ciphertext: Webhooks::Secrets.encrypt(secret), allow_private: allow_private,
+      signing_format: signing_format, event: event, payload: payload).tap(&:enqueue_after_commit)
   end
 
   # After the caller's transaction commits: its webhook's drain (one job per
@@ -54,8 +55,9 @@ class Delivery < ApplicationRecord
     reload
     now = Time.current
     body = JSON.generate(payload.merge("delivery" => id, "sent_at" => now.utc.iso8601))
-    headers = { "X-Datum-Event" => event, "X-Datum-Delivery" => id.to_s, "X-Datum-Timestamp" => now.to_i.to_s,
-                "X-Datum-Signature" => Webhooks::Secrets.signature(secret, body) }
+    headers = Webhooks::Secrets.headers(
+      secret: secret, event: event, delivery_id: id, timestamp: now.to_i, body: body, signing_format: effective_signing_format
+    )
     result = Webhooks::Request.new(url, allow_private: allow_private).post(body, headers)
     finished = result.ok? ? delivered(claim, result) : failed(claim, result)
     return false unless finished
@@ -82,6 +84,8 @@ class Delivery < ApplicationRecord
   end
 
   def secret = webhook ? webhook.signing_secret : Webhooks::Secrets.decrypt(secret_ciphertext)
+
+  def effective_signing_format = webhook ? webhook.signing_format : signing_format
 
   private
     # Each answers whether this try still held the delivery.

@@ -2,7 +2,7 @@
 # Fields can be named by key or name; hidden-table field values are redacted
 # through Computed::Sources.
 class Api::Rules < Api::Base
-  SETTINGS = %w[name trigger action runs_per_hour watch_field op value date_field offset_days offset_side offset set_field set_value notify message url allow_private version].freeze
+  SETTINGS = %w[name trigger action runs_per_hour watch_field op value date_field offset_days offset_side offset set_field set_value notify message url allow_private signing_format version].freeze
 
   def list(table_id, params)
     params = input(params).only!(%w[offset limit])

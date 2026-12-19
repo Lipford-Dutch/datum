@@ -45,7 +45,7 @@ class Rules::Settings
     when "set_field" then given.merge!("set_field" => action["field"], "set_value" => form_value(rule.action_field, action["value"]))
     when "notify"
       given.merge!("notify" => action["member"] ? "member:#{action["member"]}" : "field:#{action["person_field"]}", "message" => Rules::Message.new(rule).display)
-    when "webhook" then given.merge!("url" => action["url"], "allow_private" => (action["allow_private"] ? "1" : "0"))
+    when "webhook" then given.merge!("url" => action["url"], "allow_private" => (action["allow_private"] ? "1" : "0"), "signing_format" => action["signing_format"] || "datum")
     end
     given
   end
@@ -232,7 +232,14 @@ class Rules::Settings
       refused = @addresses.fetch([ url, allow_private ]) { refusal_of(url, allow_private) }
       raise Field::Type::Invalid, refused if refused
 
-      { "url" => url, "allow_private" => allow_private }
+      signing_format = @given["signing_format"].to_s.strip.presence || "datum"
+      unless signing_format.in?(Webhooks::Secrets::FORMATS)
+        raise Field::Type::Invalid, "Signing format must be datum or standard."
+      end
+
+      result = { "url" => url, "allow_private" => allow_private }
+      result["signing_format"] = signing_format if signing_format == "standard"
+      result
     end
 
     def webhook_url = @given["url"].to_s.strip

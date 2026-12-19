@@ -37,10 +37,15 @@ class Api::Search < Api::Base
 
     def item(found)
       page = found.page
-      {
+      table = found.table && { "id" => found.table.id, "title" => found.table.title, "url" => json.page_url(found.table) }.compact
+      data = {
         "kind" => page.kind, "id" => page.id, "title" => page.title,
-        "table" => (found.table && { "id" => found.table.id, "title" => found.table.title }),
+        "table" => table,
         "field" => found.field, "snippet" => found.snippet&.join
       }
+      if (url = json.page_url(page))
+        data["url"] = url
+      end
+      data
     end
 end

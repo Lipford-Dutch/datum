@@ -8,6 +8,14 @@ class Api::Json
   def initialize(access)
     @access = access
     @shown = Computed::Shown.new(access)
+    @base_url = Datum::Deployment.new.base_url
+  end
+
+  def page_url(page_or_id)
+    return unless @base_url && page_or_id
+
+    id = page_or_id.respond_to?(:id) ? page_or_id.id : page_or_id
+    "#{@base_url}/pages/#{id}"
   end
 
   # parent_ids_shown: the parent ids this reader may view (a page shared
@@ -15,11 +23,15 @@ class Api::Json
   # parent's id is not theirs to learn).
   def page(page, parent_shown: nil)
     parent_shown = page.parent_id.nil? || access.allow?(:view, page.parent) if parent_shown.nil?
-    {
+    data = {
       "id" => page.id, "kind" => page.kind, "title" => page.title, "parent_id" => (page.parent_id if parent_shown),
       "position" => page.position, "restricted" => page.restricted?, "trashed" => page.trashed?,
       "created_at" => time(page.created_at), "updated_at" => time(page.updated_at)
     }
+    if (url = page_url(page))
+      data["url"] = url
+    end
+    data
   end
 
   # A page with its body: HTML and plain text, each attachment as a short
@@ -81,7 +93,7 @@ class Api::Json
   private
     def row_json(json, row)
       json = json.as_json.except("files")
-      json.merge("table_id" => row.parent_id, "version" => Rows::Write.version(row), "trashed" => (true if row.trashed?)).compact
+      json.merge("table_id" => row.parent_id, "version" => Rows::Write.version(row), "trashed" => (true if row.trashed?), "url" => page_url(row)).compact
     end
 
     def time(value) = value&.utc&.iso8601

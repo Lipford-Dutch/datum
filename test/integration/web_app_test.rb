@@ -38,6 +38,7 @@ class WebAppTest < ActionDispatch::IntegrationTest
     assert_select "h1", "You are offline"
     assert_select "meta[name=csrf-token]", 0
     assert_no_match members(:editor).email, response.body
+    assert_nil response.cookies["datum_session_id"]
     assert_nil response.cookies["session_id"]
   end
 

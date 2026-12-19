@@ -2,6 +2,8 @@ require "digest"
 require "fileutils"
 require "json"
 require "optparse"
+require "sqlite3"
+require "time"
 require "tmpdir"
 require "rubygems/package"
 require_relative "version"
@@ -23,8 +25,9 @@ module Datum
   class Restore
     STAGING = "restore-staging".freeze
     LOST_AND_FOUND = "lost+found".freeze # a disk's own folder, not ours to move
-    USAGE = "Usage: bin/datum restore <backup folder, or - for a tar archive on standard input> [--replace] " \
-            "(--replace deletes the data already in DATUM_DATA first)".freeze
+    PAUSED_REASON = "Paused on restore. Switch it back on if this install should send to it.".freeze
+    USAGE = "Usage: bin/datum restore <backup folder, or - for a tar archive on standard input> [--replace] [--keep-connections] " \
+            "(--replace deletes the data already in DATUM_DATA first; --keep-connections leaves active webhooks on)".freeze
 
     def initialize(argv, data: Datum.data_path, stdin: $stdin, stdout: $stdout, stderr: $stderr, migrate: nil, environment: nil)
       @argv, @data, @stdin, @stdout, @stderr = argv.dup, Pathname.new(data), stdin, stdout, stderr
@@ -34,14 +37,18 @@ module Datum
 
     def run
       replace = false
-      OptionParser.new { it.on("--replace") { replace = true } }.parse!(@argv)
+      keep_connections = false
+      OptionParser.new do |opts|
+        opts.on("--replace") { replace = true }
+        opts.on("--keep-connections") { keep_connections = true }
+      end.parse!(@argv)
       return usage unless @argv.size == 1
-      return from_archive(replace) if @argv.first == "-"
+      return from_archive(replace, keep_connections) if @argv.first == "-"
 
       source = Pathname.new(@argv.first).expand_path
       return fail("#{source} is inside #{@data}, which a restore replaces. Move the backup somewhere else first") if Datum.inside?(source, @data)
 
-      restore(source, replace)
+      restore(source, replace, keep_connections)
     rescue OptionParser::ParseError => error
       @stderr.puts "datum: #{error.message}", USAGE
       2
@@ -55,7 +62,7 @@ module Datum
       # into a folder of its own under the data folder (like Backup#staging,
       # so a container's small temporary layer is never filled), restored from
       # there, then removed.
-      def from_archive(replace)
+      def from_archive(replace, keep_connections)
         existed = @data.exist?
         Dir.mktmpdir("datum-restore", staging) do |root|
           archive = File.join(root, "archive.tar")
@@ -66,7 +73,7 @@ module Datum
           File.open(archive, "rb") { |file| unpack(file, stage) or return fail(NOT_AN_ARCHIVE) }
           return fail(NOT_AN_ARCHIVE) unless File.file?(File.join(stage, Backup::MANIFEST))
 
-          restore(Pathname.new(stage), replace)
+          restore(Pathname.new(stage), replace, keep_connections)
         end
       rescue Gem::Package::Error, ArgumentError, EOFError
         fail(NOT_AN_ARCHIVE)
@@ -107,7 +114,7 @@ module Datum
         true
       end
 
-      def restore(source, replace)
+      def restore(source, replace, keep_connections)
         manifest = read_manifest(source) or return 1
         problem = check(source, manifest) and return fail(problem)
         if holds_data? && !replace
@@ -116,10 +123,47 @@ module Datum
         put_in_place(source, manifest, replace)
         return fail("the files are back, but the migrations did not run. Run bin/rails db:prepare to see why") unless @migrate.call
 
+        paused = keep_connections ? 0 : pause_webhooks
         @stdout.puts "Restored the backup made by datum #{manifest["datum"]} on #{manifest["made_at"]} into #{@data}."
+        if paused.positive?
+          @stdout.puts "Paused #{paused} active #{paused == 1 ? "webhook" : "webhooks"} (pass --keep-connections to leave them on)."
+        end
         0
       rescue SystemCallError => error
         fail("the backup could not be restored: #{error.message}")
+      end
+
+      def pause_webhooks
+        db_path = @data.join("#{@environment}.sqlite3")
+        return 0 unless db_path.file?
+
+        database = SQLite3::Database.new(db_path.to_s)
+        database.busy_timeout = 5_000
+        tables = database.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('webhooks', 'deliveries')").flatten
+        return 0 unless tables.include?("webhooks")
+
+        now = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S.%6N")
+        paused_ids = []
+        database.transaction do
+          paused_ids = database.execute("SELECT id FROM webhooks WHERE disabled_at IS NULL").flatten
+          if paused_ids.any?
+            database.execute(
+              "UPDATE webhooks SET disabled_at = ?, disabled_reason = ?, updated_at = ? WHERE disabled_at IS NULL",
+              [ now, PAUSED_REASON, now ]
+            )
+            if tables.include?("deliveries")
+              placeholders = Array.new(paused_ids.size, "?").join(", ")
+              database.execute(
+                "UPDATE deliveries SET state = 'stopped', next_attempt_at = NULL, updated_at = ? " \
+                "WHERE webhook_id IN (#{placeholders}) AND state IN ('pending', 'sending')",
+                [ now, *paused_ids ]
+              )
+            end
+          end
+        end
+        paused_ids.size
+      ensure
+        database&.close
       end
 
       # Anything but a secret key (a new Docker volume's) or our own staging folder is data.

@@ -71,11 +71,27 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   test "the session cookie is HttpOnly, SameSite=Lax and lasts 30 days" do
     sign_in_as members(:editor)
 
-    cookie = response.headers["Set-Cookie"].then { Array(it).join("\n") }.lines.find { it.start_with?("session_id=") }
+    cookie = response.headers["Set-Cookie"].then { Array(it).join("\n") }.lines.find { it.start_with?("datum_session_id=") }
     assert_match(/httponly/i, cookie)
     assert_match(/samesite=lax/i, cookie)
     expires = Time.httpdate(cookie[/expires=([^;]+)/i, 1])
     assert_in_delta 30.days.from_now, expires, 1.minute
+  end
+
+  test "a legacy session_id cookie migrates seamlessly to datum_session_id without forced logout" do
+    session = members(:editor).sessions.create!(user_agent: "Test", ip_address: "127.0.0.1")
+    jar = ActionDispatch::Cookies::CookieJar.build(ActionDispatch::TestRequest.create, {})
+    jar.signed[:session_id] = session.id
+    cookies[:session_id] = jar[:session_id]
+
+    get root_path
+    assert_response :success
+    set_cookies = Array(response.headers["Set-Cookie"]).join("\n")
+    assert_match(/^datum_session_id=/, set_cookies, "migrates to datum_session_id")
+    assert_match(/^session_id=;/, set_cookies, "clears legacy session_id")
+
+    get root_path
+    assert_response :success
   end
 
   test "a session ends after 30 days without use" do
@@ -89,7 +105,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_response :success, "use keeps it going"
 
-    travel 30.days + 1.minute
+    travel_to (30.days + 1.minute).from_now
     get root_path
     assert_redirected_to new_session_path
   end
@@ -102,13 +118,17 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
   end
 
-  test "sign out ends the session" do
+  test "sign out ends the session and clears both current and legacy session cookies" do
     sign_in_as members(:editor)
+    cookies[:session_id] = "legacy-value"
     session_id = members(:editor).sessions.sole.id
 
     delete session_path
     assert_redirected_to new_session_path
     assert_not Session.exists?(session_id)
+    set_cookies = Array(response.headers["Set-Cookie"]).join("\n")
+    assert_match(/^datum_session_id=;/, set_cookies)
+    assert_match(/^session_id=;/, set_cookies)
     get root_path
     assert_redirected_to new_session_path
   end

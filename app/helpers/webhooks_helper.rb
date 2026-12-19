@@ -5,7 +5,8 @@ module WebhooksHelper
   def webhook_summary(webhook)
     tables = webhook.table_ids.nil? ? "every table" : webhook_tables(webhook)
     private_note = webhook.allow_private ? " · private addresses allowed" : ""
-    "#{webhook.events.join(", ")} on #{tables}#{private_note} · #{webhook.switched_on? ? "on" : "off"}"
+    signing_note = webhook.standard_webhooks? ? " · Standard Webhooks" : ""
+    "#{webhook.events.join(", ")} on #{tables}#{private_note}#{signing_note} · #{webhook.switched_on? ? "on" : "off"}"
   end
 
   def webhook_tables(webhook)

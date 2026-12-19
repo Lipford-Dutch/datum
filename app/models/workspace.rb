@@ -14,8 +14,10 @@ class Workspace < ApplicationRecord
   attribute :demo, :json, default: -> { {} }
 
   validates :week_start, inclusion: { in: 0..6, message: "must be a day of the week" }
+  validates :instance_id, presence: true
   validate :time_zone_known
 
+  before_validation(on: :create) { self.instance_id ||= SecureRandom.uuid }
   before_create { self.time_zone ||= Datum.default_time_zone.tzinfo.name }
 
   after_save { Current.time_zone = nil }

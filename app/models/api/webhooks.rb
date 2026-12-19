@@ -3,7 +3,7 @@
 # owners manage webhooks; only owners may allow private addresses or modify
 # webhooks that allow private addresses.
 class Api::Webhooks < Api::Base
-  SETTINGS = %w[url events table_ids allow_private].freeze
+  SETTINGS = %w[url events table_ids allow_private signing_format].freeze
 
   def list(params)
     require_editor!
@@ -21,13 +21,14 @@ class Api::Webhooks < Api::Base
 
   def create(params)
     require_editor!
-    params = input(params).only!(%w[url events table_ids allow_private])
+    params = input(params).only!(%w[url events table_ids allow_private signing_format])
     attrs = {
       created_by: member,
       url: params.string("url", required: true),
       events: params.key?("events") ? params.list("events", required: true) : Webhook::EVENTS.dup,
       table_ids: params.key?("table_ids") && !params["table_ids"].nil? ? params.list("table_ids", required: true) : nil,
-      allow_private: params.boolean("allow_private") || false
+      allow_private: params.boolean("allow_private") || false,
+      signing_format: params.key?("signing_format") ? params.string("signing_format", required: true) : "datum"
     }
     webhook = Webhook.new(attrs)
     refuse!(webhook.errors.full_messages.map { "#{it}." }) unless webhook.save
@@ -37,7 +38,7 @@ class Api::Webhooks < Api::Base
 
   def update(id, params)
     require_editor!
-    params = input(params).only!(%w[url events table_ids allow_private enabled])
+    params = input(params).only!(%w[url events table_ids allow_private signing_format enabled])
     webhook = find_webhook(id, edit: true)
     if SETTINGS.any? { params.key?(it) }
       # What it sends is decided by its maker's access: an editor may not repoint an owner's
@@ -55,6 +56,7 @@ class Api::Webhooks < Api::Base
       refuse!([ "Only an owner can let a webhook reach a private address." ]) if allow_private && !member.owner?
       webhook.allow_private = allow_private
     end
+    webhook.signing_format = params.string("signing_format", required: true) if params.key?("signing_format")
     refuse!(webhook.errors.full_messages.map { "#{it}." }) unless webhook.save
 
     if params.key?("enabled")
@@ -77,16 +79,17 @@ class Api::Webhooks < Api::Base
   def ping(id)
     require_editor!
     webhook = find_webhook(id, edit: true)
+    now = Time.current
     payload = JSON.generate({
       "event" => "webhook.ping",
       "webhook_id" => webhook.id,
-      "sent_at" => Time.current.utc.iso8601
+      "sent_at" => now.utc.iso8601
     })
-    signature = Webhooks::Secrets.signature(webhook.signing_secret, payload)
-    headers = {
-      "X-Datum-Event" => "webhook.ping",
-      "X-Datum-Signature" => signature
-    }
+    headers = Webhooks::Secrets.headers(
+      secret: webhook.signing_secret, event: "webhook.ping",
+      delivery_id: "msg_ping_#{SecureRandom.hex(8)}", timestamp: now.to_i,
+      body: payload, signing_format: webhook.signing_format
+    )
     result = Webhooks::Request.new(webhook.url, allow_private: webhook.allow_private?).post(payload, headers)
     {
       "data" => {
@@ -120,6 +123,7 @@ class Api::Webhooks < Api::Base
         "events" => webhook.events,
         "table_ids" => webhook.table_ids,
         "allow_private" => webhook.allow_private?,
+        "signing_format" => webhook.signing_format,
         "enabled" => webhook.switched_on?,
         "disabled_reason" => webhook.disabled_reason,
         "created_at" => webhook.created_at&.utc&.iso8601,

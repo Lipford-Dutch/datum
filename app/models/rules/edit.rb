@@ -35,7 +35,7 @@ class Rules::Edit
       attributes = settings.attributes or next Result.new(rule: nil, problems: settings.problems)
 
       rule = Rule.new(table: table, created_by: member, watch_from: Time.current, **attributes)
-      secret = rule.secret = Webhooks::Secrets.generate if rule.action == "webhook"
+      secret = rule.secret = Webhooks::Secrets.generate(format: rule.action_settings["signing_format"] || "datum") if rule.action == "webhook"
       rule.save!
       Result.new(rule: rule, problems: [], secret: secret)
     end
@@ -59,7 +59,9 @@ class Rules::Edit
       settings = Rules::Settings.new(table, member, given, rule: rule, addresses: addresses)
       attributes = settings.attributes or next Result.new(rule: rule, problems: settings.problems)
 
-      secret = rule.secret = Webhooks::Secrets.generate if attributes[:action] == "webhook" && rule.secret_ciphertext.blank?
+      signing_format = attributes[:action_settings]["signing_format"] || "datum"
+      signing_upgraded = signing_format == "standard" && rule.action_settings["signing_format"] != "standard"
+      secret = rule.secret = Webhooks::Secrets.generate(format: signing_format) if attributes[:action] == "webhook" && (rule.secret_ciphertext.blank? || signing_upgraded)
       rule.update!(**attributes, created_by: member, enabled: true, disabled_reason: nil, failures_in_a_row: 0, watch_from: Time.current)
       Result.new(rule: rule, problems: [], secret: secret)
     end

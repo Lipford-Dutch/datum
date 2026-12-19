@@ -8,9 +8,9 @@ module ApplicationCable
 
     private
       def set_current_member
-        if session = Session.resume(cookies.signed[:session_id])
-          self.current_member = session.member
-        end
+        session = Session.resume(cookies.signed[Authentication::SESSION_COOKIE]) ||
+                  Session.resume(cookies.signed[Authentication::LEGACY_SESSION_COOKIE])
+        self.current_member = session.member if session
       end
   end
 end

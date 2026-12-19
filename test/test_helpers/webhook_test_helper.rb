@@ -74,8 +74,8 @@ module WebhookTestHelper
   # owner: whose webhook it is (whose access its deliveries read with). Only
   # an owner may allow private addresses (#54), so an owner makes it and it
   # is then handed to them.
-  def create_webhook(url, table_ids: nil, events: Webhook::EVENTS, allow_private: true, owner: members(:owner))
-    Webhook.create!(created_by: members(:owner), url: url, table_ids: table_ids, events: events, allow_private: allow_private)
+  def create_webhook(url, table_ids: nil, events: Webhook::EVENTS, allow_private: true, signing_format: "datum", owner: members(:owner))
+    Webhook.create!(created_by: members(:owner), url: url, table_ids: table_ids, events: events, allow_private: allow_private, signing_format: signing_format)
       .tap { it.update_column(:created_by_id, owner.id) }
   end
 

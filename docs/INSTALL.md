@@ -75,7 +75,7 @@ DATUM_TIME_ZONE=America/New_York
 
 | Setting | What it does |
 |---|---|
-| `DATUM_PORT` | Where datum listens. `3000` by default, which anyone on your network can reach. `127.0.0.1:3000` takes visitors only from this computer: use it whenever a proxy or tunnel on this computer is in front, so nobody can get round it. |
+| `DATUM_PORT` | Where datum listens. `3000` by default, which anyone on your network can reach. `127.0.0.1:3000` takes visitors only from this computer: use it whenever a proxy or tunnel on this computer is in front, so nobody can get round it. When running datum alongside other self-hosted web apps on the same computer, pick a distinct port such as `3002` (`DATUM_PORT=3002` or `DATUM_PORT=127.0.0.1:3002`; or `PORT=3002` without Docker). |
 | `DATUM_URL` | The address your team opens. Set it when datum is behind HTTPS: `https://...` makes datum use HTTPS only (it sends a visitor who arrived over plain HTTP to the HTTPS address, marks its cookies secure, and tells browsers to keep to HTTPS), serve only that host name, and take live updates only from that address. Leave it out on a home network over plain HTTP. |
 | `DATUM_TRUSTED_PROXIES` | The address of the proxy or tunnel in front of datum, which datum then believes about each visitor's address. datum limits how often one address may try to sign in or send a public form, so behind a proxy it must know the visitor's real address, and must never believe anyone else who claims to say it. Leave it out when nothing is in front: datum then trusts nobody. Behind a proxy or tunnel on this computer it is `172.31.250.1` (below says why). It takes addresses and ranges, comma separated; `loopback` stands for this computer when datum runs without Docker. |
 | `DATUM_TIME_ZONE` | The time zone a new workspace starts with, for every date and time it shows. After that an owner changes it in datum, under Members → Workspace. |
@@ -143,6 +143,25 @@ Run `docker compose up -d` after changing `.env`, then check it.
    and run the `docker compose logs` line again: it shows that computer's
    real address, never `203.0.113.9`.
 
+### Running alongside other self-hosted apps
+
+When datum shares a server or developer machine with other self-hosted web
+apps:
+
+- **Use a distinct port.** Leave `DATUM_PORT` at `3000` for a standalone
+  install, or set `DATUM_PORT=3002` (`DATUM_PORT=127.0.0.1:3002` behind a
+  reverse proxy, or `PORT=3002` when running without Docker) so it does not
+  clash with another app on port `3000`. datum uses its own session cookie
+  name (`datum_session_id`), so signing in on `localhost` does not sign you
+  out of other apps on the same host.
+- **Give each app its own subdomain and scope HSTS carefully.** Serve datum
+  at its own subdomain (such as `datum.example.com`) rather than sharing a
+  hostname with another app. When `DATUM_URL=https://...` is set, datum sends
+  a `Strict-Transport-Security` (HSTS) header for its own host. Do not add
+  `includeSubDomains` to a parent domain's HSTS policy in your reverse proxy
+  unless every sibling subdomain is already served over HTTPS, or browsers
+  will refuse plain HTTP connections to those subdomains.
+
 ## Where the data lives
 
 Everything datum keeps is in one Docker volume, `datum-data` (Docker lists
@@ -180,7 +199,10 @@ that backs up at 2 in the morning, with the path to your `datum` folder:
 restore checks every file against the backup's checksums first and changes
 nothing if one is missing or damaged; `--replace` deletes the data that is
 there now, so be sure. A backup from an older version of datum is brought up
-to date as it is restored. Give it the backup's file:
+to date as it is restored. By default, restoring pauses any active webhooks
+so a staging or test restore does not send deliveries to live endpoints; pass
+`--keep-connections` if you are restoring the live install and want webhooks
+left on. Give it the backup's file:
 
 ```sh
 docker compose stop datum
