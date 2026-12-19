@@ -51,6 +51,7 @@ export default {
       }
       return
     }
+    if (this.display.item(r).groupFooter) return
     if (mod && event.key === "Enter") {
       event.preventDefault()
       const row = this.rowAt(r)
@@ -106,6 +107,7 @@ export default {
     }
     if (event.target.closest("[data-link]")) return // opened by the click (followLink)
     if (event.target.closest("[data-grip]")) return this.dragRow(event)
+    if (event.target.closest(".grid-summary")) return
     if (event.target.closest(".grid-row--head")) return this.headerPointer(event)
     const cell = event.target.closest("[data-c]")
     const line = Number(cell?.closest("[data-line]")?.dataset.line)
@@ -149,7 +151,7 @@ export default {
       event.preventDefault()
       const cell = event.target.closest("[data-c]")
       if (cell) this.headerMenu(Number(cell.dataset.c), { x: event.clientX, y: event.clientY })
-    } else if (!Number.isNaN(line) && !this.display.item(line).group) {
+    } else if (!Number.isNaN(line) && !this.display.item(line).group && !this.display.item(line).groupFooter) {
       event.preventDefault()
       const cell = event.target.closest("[data-c]")
       if (!this.selected(line, Number(cell?.dataset.c))) this.moveTo(line, Number(cell?.dataset.c || 0))

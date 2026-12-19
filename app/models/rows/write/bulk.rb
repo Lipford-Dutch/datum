@@ -56,6 +56,27 @@ class Rows::Write::Bulk
     [ rows, olds.transform_values { |values| values.transform_values { nil } }, olds ]
   end
 
+  # Sets field's value in the rows of the table named by ids (outside the
+  # trash), in one statement, logging each row that changed. A nil value
+  # removes the key. Answers [rows changed, { row id => old value }].
+  def set(ids, field, value)
+    olds = Page.rows.untrashed.where(parent_id: @table.id, id: ids).pluck(:id, :vals).filter_map do |id, vals|
+      current = vals.present? ? JSON.parse(vals)[field.key] : nil
+      [ id, current ] unless current == value
+    end.to_h
+    return [ [], {} ] if olds.empty?
+
+    changed = Page.where(id: olds.keys)
+    patch = JSON.generate({ field.key => value })
+    title_sql = field.primary? ? ", title = ?" : ""
+    binds = [ "vals = json_patch(coalesce(vals, '{}'), ?)#{title_sql}, updated_at = ?", patch ]
+    binds << value.to_s if field.primary?
+    binds << Time.current
+    changed.update_all(binds)
+    @log.field_values(field.key, olds.transform_values { value }, old: olds)
+    [ Page.where(id: olds.keys).to_a, olds ]
+  end
+
   private
     def path(field) = "$.\"#{field.key}\""
 end

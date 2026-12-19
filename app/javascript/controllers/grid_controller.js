@@ -11,7 +11,7 @@ import { settleRow } from "row_forms"
 // the same rows are a list of cards instead (RowList,
 // M14); turning the phone or resizing the window switches between them.
 export default class extends Controller {
-  static targets = [ "toolbar", "viewport", "list", "count", "status", "hint", "panel", "panelFrame", "panelLink", "panelTitle", "panelClose", "icon" ]
+  static targets = [ "toolbar", "bulk", "viewport", "list", "count", "status", "hint", "panel", "panelFrame", "panelLink", "panelTitle", "panelClose", "icon" ]
   static values = { table: Number, view: Object, members: Array, types: Object, editable: Boolean, member: Number }
 
   connect() {
@@ -57,6 +57,7 @@ export default class extends Controller {
     }
     this.element.querySelector(".grid-empty")?.remove()
     this.toolbarTarget.replaceChildren()
+    if (this.hasBulkTarget) { this.bulkTarget.replaceChildren(); this.bulkTarget.hidden = true }
     this.statusTarget.replaceChildren()
   }
 
@@ -76,7 +77,7 @@ export default class extends Controller {
       tableId: this.tableValue, view: this.viewValue, members: this.membersValue,
       types: this.typesValue, editable: this.editableValue, memberId: this.memberValue, icons,
       el: {
-        toolbar: this.toolbarTarget, viewport: this.viewportTarget, count: this.countTarget, status: this.statusTarget,
+        toolbar: this.toolbarTarget, bulk: this.hasBulkTarget ? this.bulkTarget : null, viewport: this.viewportTarget, count: this.countTarget, status: this.statusTarget,
         hint: this.hintTarget,
         // An embedded grid (M8) has no side panel; a row opens as its page.
         ...(this.hasPanelTarget && {

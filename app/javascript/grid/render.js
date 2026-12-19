@@ -35,7 +35,10 @@ export default {
     if (this.active.c >= this.columns.frozen && this.active.c < window[0]) window[0] = this.active.c
     const sideways = String(window) !== String(this.window)
     this.window = window
-    if (sideways) this.renderHead()
+    if (sideways) {
+      this.renderHead()
+      this.renderSummary()
+    }
 
     const keep = this.active.r >= 0 && this.active.r < count ? this.active.r : -1
     const spare = []
@@ -86,6 +89,9 @@ export default {
       el.dataset.layout = ""
       el.replaceChildren()
       return this.fillGroup(el, item)
+    }
+    if (item.groupFooter) {
+      return this.fillGroupSummary(el, item)
     }
 
     const row = this.source.row(item.row)

@@ -51,12 +51,38 @@ in a number field, say), the cell goes back and the reason shows beside it.
 If someone else changed the same cell while you were typing, datum tells you
 and offers **Keep mine**, or **Copy your text** so you can paste it again.
 
-## Selecting
+## Selecting and bulk actions
 
 - **Drag** across cells, or hold ++shift++ and click or use the arrow keys,
   to select a block.
 - Press ++delete++ or ++backspace++ to clear the selected cells. datum asks
   first when that is more than 1,000 cells.
+- When two or more rows are selected, editors and owners see a bulk action
+  bar above the grid (and matching items in the right-click row menu):
+    - **Edit field…** sets or clears one editable field across all selected
+      rows at once, logging every change and recalculating dependent formulas.
+      Inline bulk edits can be undone with **Ctrl+Z** (**Cmd+Z** on Mac).
+    - **Move to trash** moves all selected rows to the [trash](trash.md)
+      after confirmation, with **Undo** in the message that follows.
+    - Selections over 500 rows run in the background and report progress in
+      the footer. Viewers never see bulk mutating controls.
+
+## Column summaries
+
+A summary row stays pinned to the bottom of the grid (and under each open
+group when grouped), showing totals across every row matching the view's
+filters — not just the rows currently scrolled into view:
+
+- By default, the primary column shows **Count** and numeric columns
+  (number, currency, percent, and numeric formulas or rollups) show **Sum**,
+  formatted with the field's own currency symbol, percent sign and decimal
+  places.
+- Editors and owners can click any summary cell to choose a calculation and
+  save it on the view: **Sum**, **Average**, **Min**, **Max**, **Count**,
+  **Filled**, **Empty** or **None** for numeric fields; **Checked**,
+  **Unchecked**, **% Checked**, **Count** or **None** for checkboxes; and
+  **Filled**, **Empty**, **Count** or **None** for other fields.
+- Viewers see the saved totals read-only.
 
 ## Copy and paste
 

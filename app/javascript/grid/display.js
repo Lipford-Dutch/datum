@@ -1,17 +1,23 @@
 // What each line of the grid shows: a row, or, when the view is grouped, a
-// group's heading followed by its rows unless the group is collapsed.
+// group's heading followed by its rows (and an optional group summary footer)
+// unless the group is collapsed.
 // Lines are counted from 0; row indexes are the rows' places in the view.
 export class Display {
-  constructor(total, groups, collapsed) {
+  constructor(total, groups, collapsed, { groupFooters = false } = {}) {
     this.total = total
     this.groups = groups
+    this.groupFooters = groupFooters
     if (!groups) return
 
     this.heads = []
+    this.hasFooter = []
     let line = 0
     groups.forEach((group, g) => {
       this.heads.push(line)
-      line += 1 + (collapsed.has(groupKey(group)) ? 0 : group.count)
+      const open = !collapsed.has(groupKey(group))
+      const footer = open && groupFooters && !group.more && Boolean(group.summaries)
+      this.hasFooter.push(footer)
+      line += 1 + (open ? group.count + (footer ? 1 : 0) : 0)
     })
     this.lines = line
     this.collapsed = collapsed
@@ -21,7 +27,7 @@ export class Display {
     return this.groups ? this.lines : this.total
   }
 
-  // { row } or { group } (with the group's index g) for a line.
+  // { row }, { group }, or { groupFooter } (with the group's index g) for a line.
   item(line) {
     if (!this.groups) return { row: line }
 
@@ -33,7 +39,9 @@ export class Display {
     }
     const group = this.groups[low]
     const offset = line - this.heads[low]
-    return offset === 0 ? { group, g: low } : { row: group.start + offset - 1, g: low }
+    if (offset === 0) return { group, g: low }
+    if (this.hasFooter[low] && offset === group.count + 1) return { groupFooter: group, g: low }
+    return { row: group.start + offset - 1, g: low }
   }
 
   // The line a row index is on, or null when its group is collapsed.

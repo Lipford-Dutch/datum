@@ -5,7 +5,12 @@
 <%= tag.div class: class_names("grid", "grid--embedded": embedded), data: { controller: "grid", grid_table_value: table.id, grid_view_value: Computed::Shown.new(access).view(view).to_json,
       grid_members_value: members.to_json, grid_types_value: grid_types.to_json,
       grid_editable_value: editable, grid_member_value: Current.member.id } do %>
-  <div class="grid-toolbar" data-grid-target="toolbar"></div>
+  <div class="grid-bar">
+    <div class="grid-toolbar" data-grid-target="toolbar"></div>
+    <% if editable %>
+      <div class="grid-bulk" data-grid-target="bulk" role="toolbar" aria-label="Bulk row actions" hidden></div>
+    <% end %>
+  </div>
   <div class="grid-frame">
     <div class="grid-main">
       <div class="grid-viewport" data-grid-target="viewport" aria-label="Rows of <%= table.name %>"

@@ -170,6 +170,7 @@ export default {
     const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, body)
     if (answer.ok) {
       this.applyRow(answer.data.row)
+      this.soonSummaries()
       return true
     }
 

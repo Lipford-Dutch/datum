@@ -34,7 +34,8 @@ class Computed::Shown
 
     json.merge(filters: Array(json[:filters]).reject { hidden.include?(it["field"].to_s) },
       sorts: Array(json[:sorts]).reject { hidden.include?(it["field"].to_s) },
-      group_by: (json[:group_by] if json[:group_by].nil? || !hidden.include?(json[:group_by]["field"].to_s)))
+      group_by: (json[:group_by] if json[:group_by].nil? || !hidden.include?(json[:group_by]["field"].to_s)),
+      summaries: (json[:summaries].is_a?(Hash) ? json[:summaries].except(*hidden) : {}))
   end
 
   # The stored values a row form starts from (and names as expected): every

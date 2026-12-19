@@ -27,7 +27,7 @@ export default {
     const values = []
     for (let line = range.top; line <= range.bottom; line++) {
       const item = this.display.item(line)
-      if (item.group) continue
+      if (item.group || item.groupFooter) continue
       const row = this.source.loaded(item.row) ? this.source.row(item.row) : null
       if (!row) return null
       columns.forEach(column => {

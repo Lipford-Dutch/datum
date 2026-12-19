@@ -13,6 +13,8 @@ export function applySettings(view, patch, fields) {
   Object.entries(rest).forEach(([ name, value ]) => {
     if (name === "field_widths") {
       next.field_widths = Object.fromEntries(Object.entries({ ...view.field_widths, ...value }).filter(([ , width ]) => width !== null))
+    } else if (name === "summaries") {
+      next.summaries = Object.fromEntries(Object.entries({ ...(view.summaries || {}), ...value }).filter(([ , fn ]) => fn !== null))
     } else if (name === "hide") {
       next.hidden_fields = [ ...new Set([ ...next.hidden_fields, ...value ]) ]
     } else if (name === "show") {

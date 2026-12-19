@@ -43,12 +43,16 @@ class Rows::Query
   MAXIMUM_SORTS = 5
   MAXIMUM_GROUPS = 1_000
 
-  # groups: nil when not grouped; otherwise [{ value:, count:, start: }] in
+  # groups: nil when not grouped; otherwise [{ value:, count:, start:, summaries?: }] in
   # order, and a last { more: true, count:, start: } past MAXIMUM_GROUPS.
-  Result = Data.define(:rows, :total, :fields, :groups)
+  Result = Data.define(:rows, :total, :fields, :groups, :summaries) do
+    def initialize(rows:, total:, fields:, groups:, summaries: nil)
+      super
+    end
+  end
 
   # access: who is asking, when it is not a member (a public link).
-  def initialize(table, member:, access: Access.new(member), filters: [], sorts: [], group_by: nil, within: nil, offset: 0, limit: 100)
+  def initialize(table, member:, access: Access.new(member), filters: [], sorts: [], group_by: nil, within: nil, offset: 0, limit: 100, summaries: nil)
     @table = table
     @member = member
     @access = access
@@ -58,6 +62,7 @@ class Rows::Query
     @within = within
     @offset = offset
     @limit = limit
+    @summaries = summaries
   end
 
   # The sentences a request's filters, sorts and grouping would be refused
@@ -72,8 +77,18 @@ class Rows::Query
   # Invalid for a request it cannot answer.
   def result
     fields, rows, order, group, offset, limit = prepare(paged: true)
+    summary_data = @summaries.nil? ? nil : Rows::Summary.new(rows, fields, @summaries, access: @access).call
     Result.new(rows: rows.reorder(Arel.sql(order)).offset(offset).limit(limit).to_a, total: rows.count, fields: fields,
-      groups: (groups(rows, *group) if group))
+      groups: (groups(rows, fields, *group) if group), summaries: summary_data)
+  end
+
+  # Only the summary totals (and per-group summaries when grouped), without
+  # loading any row records. Used after single-cell edits to refresh footers.
+  def summary_result
+    fields, rows, _order, group, = prepare(paged: false)
+    summary_data = Rows::Summary.new(rows, fields, @summaries || {}, access: @access).call
+    group_data = group ? groups(rows, fields, *group) : nil
+    Result.new(rows: [], total: rows.count, fields: fields, groups: group_data, summaries: summary_data)
   end
 
   # The ids of the rows at places in this order: ranges are [first, last]
@@ -151,15 +166,20 @@ class Rows::Query
 
     # Each group's value (read from one of its rows, as the grid reads
     # values) and count, in the rows' order.
-    def groups(rows, field, direction)
+    def groups(rows, fields, field, direction)
       type = field.value_type
-      counts = rows.reorder(Arel.sql(grouped_order(field, direction).join(", "))).group(Arel.sql(type.group_sql))
+      order_sql = grouped_order(field, direction).join(", ")
+      counts = rows.reorder(Arel.sql(order_sql)).group(Arel.sql(type.group_sql))
         .limit(MAXIMUM_GROUPS + 1).pluck(Arel.sql("MIN(pages.id)"), Arel.sql("COUNT(*)"))
       shown = counts.first(MAXIMUM_GROUPS)
+      group_summaries = @summaries.nil? ? nil : Rows::Summary.new(rows, fields, @summaries, access: @access).by_group(field, order_sql, limit: MAXIMUM_GROUPS)
       samples = Page.where(id: shown.map(&:first)).select(:id, :kind, :vals, :created_at, :updated_at).index_by(&:id)
       start = 0
-      list = shown.map do |id, count|
-        { value: type.json(type.read(samples.fetch(id))), count: count, start: start }.tap { start += count }
+      list = shown.each_with_index.map do |(id, count), index|
+        entry = { value: type.json(type.read(samples.fetch(id))), count: count, start: start }
+        entry[:summaries] = group_summaries[index] if group_summaries && group_summaries[index]
+        start += count
+        entry
       end
       list << { more: true, count: rows.count - start, start: start } if counts.size > MAXIMUM_GROUPS
       list

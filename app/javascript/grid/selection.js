@@ -46,6 +46,7 @@ export default {
     if (target) target.tabIndex = 0
     if (target && focusInside && document.activeElement !== target) target.focus({ preventScroll: true })
     this.updateCount()
+    this.updateBulkBar()
   },
 
   // One line's part of the selection; answers its active cell, if it has it.
@@ -111,7 +112,7 @@ export default {
     const { r, c } = this.active
     if (r >= 0) {
       const y = r * ROW_HEIGHT
-      const room = vp.clientHeight - this.headHeight
+      const room = vp.clientHeight - this.headHeight - this.summaryHeight
       if (y < vp.scrollTop) vp.scrollTop = y
       else if (y + ROW_HEIGHT > vp.scrollTop + room) vp.scrollTop = y + ROW_HEIGHT - room
     }
@@ -134,6 +135,7 @@ export default {
     if (Number.isNaN(line)) return
     const c = Number(cell.dataset.c)
     if (line !== this.active.r || c !== this.active.c) {
+      if (this.selected(line, c)) return
       this.active = { r: line, c }
       this.anchor = { ...this.active }
       this.paintSelection()

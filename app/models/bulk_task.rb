@@ -14,7 +14,8 @@
 # self.after_stop (once the task has stopped for good). Every change of state
 # goes out as { event: "task", task } on the table's stream.
 class BulkTask < ApplicationRecord
-  KINDS = { "clear" => "Rows::Clear", "recalculate" => "Rows::Recalculation", "link" => "Rows::LinkChanges", "import" => "Import::Run" }.freeze
+  KINDS = { "clear" => "Rows::Clear", "recalculate" => "Rows::Recalculation", "link" => "Rows::LinkChanges", "import" => "Import::Run",
+            "bulk_edit" => "Rows::BulkEdit", "bulk_trash" => "Rows::BulkTrash" }.freeze
   STATES = %w[queued running done stopped].freeze
   CHUNK = 200
   # A task left queued or running this long, with no progress, was lost

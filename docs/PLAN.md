@@ -58,7 +58,7 @@ Decided on 2026-11-29.
 | 6 | Tables: create a table as a page; add, rename, retype, reorder and delete fields | v1 | M4 | Simple field types only; computed ones are row 10 |
 | 7 | Rows: create, edit, delete; a row opens as a page with its fields and a body | v1 | M4 | |
 | 8 | Change log: every write records who changed which field from what to what | v1 | M4 | Recorded from M4; shown in M10 |
-| 9 | Grid view: scroll 10,000 rows, arrow keys, an editor per field type, add rows and fields, resize and reorder fields, copy and paste, frozen first field, live edits from others | v1 | M5 | |
+| 9 | Grid view: scroll 10,000 rows, arrow keys, an editor per field type, add rows and fields, resize and reorder fields, copy and paste, frozen first field, live edits from others, multi-row bulk edit and trash, column summary totals | v1 | M5 | Bulk actions and footer/group column summaries added in #77 |
 | 10 | Saved views: each view keeps its own filters, sorts, grouping and visible fields | v1 | M5 | |
 | 11 | Link fields between tables, both directions visible; lookup and rollup through a link | v1 | M6 | Rollups: sum, average, min, max, count, count filled |
 | 12 | Formula fields, recalculated when anything they read changes | v1 | M6 | Circular formulas refused when saved |
