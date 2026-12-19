@@ -51,6 +51,14 @@ module Datum
 
     def https? = url&.scheme == "https"
 
+    # The configured base URL without a trailing slash, or nil when unset.
+    def base_url
+      uri = url
+      return unless uri
+
+      uri.to_s.sub(%r{/+\z}, "")
+    end
+
     # The host names served: DATUM_URL's, or any (an empty list) when unset.
     def hosts = url ? [ url.host ] : []
 

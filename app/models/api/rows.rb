@@ -90,7 +90,7 @@ class Api::Rows < Api::Base
     row = find_row(:edit, id)
     result = Rows::Write.new(member).trash(row)
     refuse!(result.problems) unless result.ok?
-    { "data" => { "id" => row.id, "trashed" => true } }
+    { "data" => { "id" => row.id, "trashed" => true, "url" => json.page_url(row) }.compact }
   end
 
   # { rows: [{ id, values }], add: [{ values }] } — partial batch update/create

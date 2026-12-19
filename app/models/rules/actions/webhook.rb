@@ -29,8 +29,10 @@ class Rules::Actions::Webhook
       return [ "ran", "Queued a delivery to #{uri.host}." ]
     end
 
+    signing_format = settings["signing_format"] || "datum"
     delivery = Delivery.transaction do
-      Delivery.send_once(url: url, secret: @rule.signing_secret, event: EVENT, payload: payload(access), allow_private: allow_private)
+      Delivery.send_once(url: url, secret: @rule.signing_secret, event: EVENT, payload: payload(access),
+        allow_private: allow_private, signing_format: signing_format)
         .tap { RuleRun.where(id: @run.id).update_all(delivery_id: it.id) }
     end
     @run.delivery_id = delivery.id
@@ -49,8 +51,10 @@ class Rules::Actions::Webhook
 
     def payload(access)
       table = @rule.table
+      json = Api::Json.new(access)
+      table_data = { "id" => table.id, "title" => table.title, "url" => json.page_url(table) }.compact
       { "event" => EVENT, "rule" => { "id" => @rule.id, "name" => @rule.label(access: access) },
-        "table" => { "id" => table.id, "title" => table.title },
-        "row" => Api::Json.new(access).row(@row, table.fields.to_a) }
+        "table" => table_data,
+        "row" => json.row(@row, table.fields.to_a) }
     end
 end

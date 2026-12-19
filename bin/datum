@@ -34,7 +34,8 @@ USAGE = <<~TEXT
                      empty), safely while datum runs; DIR - writes a tar
                      archive to standard output
     restore DIR      Put a backup back into an empty DATUM_DATA and run the
-                     migrations [--replace: delete what is there first];
+                     migrations [--replace: delete what is there first]
+                     [--keep-connections: leave active webhooks on];
                      DIR - reads a tar archive from standard input
     help             Show this help
 TEXT

@@ -2,6 +2,9 @@
 module Authentication
   extend ActiveSupport::Concern
 
+  SESSION_COOKIE = :datum_session_id
+  LEGACY_SESSION_COOKIE = :session_id
+
   included do
     before_action :require_authentication
     helper_method :authenticated?
@@ -32,8 +35,14 @@ module Authentication
     end
 
     def find_session_by_cookie
-      Session.resume(cookies.signed[:session_id])&.tap do |session|
+      if (session = Session.resume(cookies.signed[SESSION_COOKIE]))
         set_session_cookie(session) if session.mark_active
+        session
+      elsif (session = Session.resume(cookies.signed[LEGACY_SESSION_COOKIE]))
+        session.mark_active
+        set_session_cookie(session)
+        cookies.delete(LEGACY_SESSION_COOKIE)
+        session
       end
     end
 
@@ -58,7 +67,7 @@ module Authentication
 
     # HttpOnly and SameSite=Lax; it lasts as long as the session may sit idle.
     def set_session_cookie(session)
-      cookies.signed[:session_id] = {
+      cookies.signed[SESSION_COOKIE] = {
         value: session.id, httponly: true, same_site: :lax, secure: request.ssl?,
         expires: Session::IDLE_LIMIT.from_now
       }
@@ -69,6 +78,7 @@ module Authentication
         ended.destroy
         ended.member.disconnect # live updates stop with it
       end
-      cookies.delete(:session_id)
+      cookies.delete(SESSION_COOKIE)
+      cookies.delete(LEGACY_SESSION_COOKIE)
     end
 end

@@ -61,12 +61,15 @@
     <div class="rule-form__line rule-form__line--stack" data-rule-builder-target="part" data-for="webhook">
       <%= form.label :url, "URL" %>
       <%= form.url_field :url, value: v["url"], maxlength: Webhooks::Address::MAXIMUM, class: "input", placeholder: "https://example.com/hooks/datum" %>
+      <%= form.label :signing_format, "Signing" %>
+      <%= form.select :signing_format, [ [ "Datum (X-Datum-Signature)", "datum" ], [ "Standard Webhooks (webhook-signature)", "standard" ] ],
+            { selected: v["signing_format"] || "datum" }, class: "input" %>
       <% if Current.member.owner? %>
         <label class="checkbox-line"><%= form.check_box :allow_private, { checked: v["allow_private"] == "1" }, "1", "0" %> Allow private addresses</label>
       <% elsif v["allow_private"] == "1" %>
         <p class="hint">An owner allowed private addresses for this URL. Changing the URL takes that away.</p>
       <% end %>
-      <p class="hint">Datum sends a signed POST (X-Datum-Signature) with the rule and the row, and tries again if it fails. Addresses on this machine or its private network are refused<%= Current.member.owner? ? " unless allowed here" : "; an owner can allow them" %>.</p>
+      <p class="hint">Datum sends a signed POST with the rule and the row, and tries again if it fails. Addresses on this machine or its private network are refused<%= Current.member.owner? ? " unless allowed here" : "; an owner can allow them" %>.</p>
     </div>
   </fieldset>
 

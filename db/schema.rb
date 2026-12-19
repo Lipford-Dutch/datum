@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_100100) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -113,6 +113,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.string "last_error"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "signing_format", default: "datum", null: false
     t.index ["state", "next_attempt_at"], name: "index_deliveries_on_state_and_next_attempt_at"
     t.index ["webhook_id", "created_at"], name: "index_deliveries_on_webhook_id_and_created_at"
   end
@@ -416,6 +417,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.string "disabled_reason"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "signing_format", default: "datum", null: false
     t.index ["created_by_id"], name: "index_webhooks_on_created_by_id"
   end
 
@@ -441,6 +443,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.string "time_zone"
     t.date "today_on"
     t.text "demo", default: "{}", null: false
+    t.string "instance_id", null: false
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"

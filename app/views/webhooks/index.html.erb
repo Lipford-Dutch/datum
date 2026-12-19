@@ -26,6 +26,11 @@
         <label class="checkbox-line checkbox-line--inset"><%= check_box_tag "webhook[table_ids][]", table.id, false, id: "table_#{table.id}" %> <%= table.name %></label>
       <% end %>
     </fieldset>
+    <fieldset class="field">
+      <legend class="label">Signing</legend>
+      <label class="checkbox-line"><%= radio_button_tag "webhook[signing_format]", "datum", true %> Datum (<code>X-Datum-Signature</code>)</label>
+      <label class="checkbox-line"><%= radio_button_tag "webhook[signing_format]", "standard", false %> Standard Webhooks (<code>webhook-signature</code>)</label>
+    </fieldset>
     <div class="field">
       <% if Current.member.owner? %>
         <label class="checkbox-line"><%= form.check_box :allow_private %> Allow private addresses</label>

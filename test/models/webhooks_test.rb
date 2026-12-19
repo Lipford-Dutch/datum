@@ -234,4 +234,49 @@ class WebhooksTest < ActiveSupport::TestCase
     assert webhook.regenerate_secret!
     assert_not webhook.update(table_ids: [ 0, 1 ]), "but its tables, when chosen, must be tables"
   end
+
+  test "opt-in Standard Webhooks signing sends whsec_<base64> secret and webhook-id/timestamp/signature headers" do
+    webhook = create_webhook(@listener.url, signing_format: "standard")
+    assert webhook.standard_webhooks?
+    assert webhook.secret.start_with?("whsec_")
+    raw_key = Base64.strict_decode64(webhook.secret.delete_prefix("whsec_"))
+    assert_equal 32, raw_key.bytesize
+
+    perform_enqueued_jobs do
+      Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Gazebo")
+    end
+
+    request = @listener.next_request
+    delivery = Delivery.last
+    webhook_id = request.headers["webhook-id"]
+    timestamp = request.headers["webhook-timestamp"]
+    signature = request.headers["webhook-signature"]
+
+    assert_equal "msg_#{delivery.id}", webhook_id
+    assert_match(/\A\d+\z/, timestamp)
+    expected = "v1,#{Base64.strict_encode64(OpenSSL::HMAC.digest("SHA256", raw_key, "#{webhook_id}.#{timestamp}.#{request.body}"))}"
+    assert_equal expected, signature
+    assert_nil request.headers["x-datum-signature"]
+  end
+
+  test "a rule webhook with Standard Webhooks signing uses whsec_<base64> and Standard Webhooks headers" do
+    result = Rules::Edit.new(members(:owner), @jobs.table).create(
+      "trigger" => "created", "action" => "webhook",
+      "url" => @listener.url, "allow_private" => "1", "signing_format" => "standard"
+    )
+    assert result.ok?, result.problems.join(", ")
+    raw_key = Base64.strict_decode64(result.secret.delete_prefix("whsec_"))
+    assert_equal 32, raw_key.bytesize
+
+    perform_enqueued_jobs do
+      Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Pergola")
+    end
+
+    request = @listener.next_request
+    webhook_id = request.headers["webhook-id"]
+    timestamp = request.headers["webhook-timestamp"]
+    expected = "v1,#{Base64.strict_encode64(OpenSSL::HMAC.digest("SHA256", raw_key, "#{webhook_id}.#{timestamp}.#{request.body}"))}"
+    assert_equal expected, request.headers["webhook-signature"]
+    assert_nil request.headers["x-datum-signature"]
+  end
 end

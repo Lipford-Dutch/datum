@@ -10,6 +10,7 @@
 # is switched off, and says so, until an owner switches it on again.
 class Webhook < ApplicationRecord
   EVENTS = %w[row.created row.updated row.deleted].freeze
+  SIGNING_FORMATS = Webhooks::Secrets::FORMATS
   FAILING_FOR = 1.day
   SENDS_PER_MINUTE = 60 # deliveries sent to one webhook in a minute; the rest wait
   NO_TABLES = "Switched off: every table this webhook listened to was deleted. Add a new webhook.".freeze
@@ -24,6 +25,7 @@ class Webhook < ApplicationRecord
   attr_reader :secret
 
   validates :events, presence: { message: "needs at least one event" }
+  validates :signing_format, inclusion: { in: SIGNING_FORMATS, message: "must be datum or standard" }
   validate :events_known
   # Asked only of tables being chosen: one deleted since must not stop the
   # webhook from being switched off or failing.
@@ -31,7 +33,7 @@ class Webhook < ApplicationRecord
   validate :private_by_owner, if: -> { allow_private && (new_record? || will_save_change_to_allow_private?) }
   validate :url_usable, if: -> { new_record? || will_save_change_to_url? || will_save_change_to_allow_private? }
 
-  before_validation(on: :create) { self.secret = Webhooks::Secrets.generate if secret_ciphertext.blank? }
+  before_validation(on: :create) { self.secret = Webhooks::Secrets.generate(format: signing_format) if secret_ciphertext.blank? }
 
   scope :switched_on, -> { where(disabled_at: nil) }
 
@@ -49,10 +51,12 @@ class Webhook < ApplicationRecord
 
   # A new secret, shown once; deliveries from now on are signed with it.
   def regenerate_secret!
-    self.secret = Webhooks::Secrets.generate
+    self.secret = Webhooks::Secrets.generate(format: signing_format)
     save!
     secret
   end
+
+  def standard_webhooks? = signing_format == "standard"
 
   def switched_on? = disabled_at.nil?
 
