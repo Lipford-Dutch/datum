@@ -10,6 +10,8 @@ class BulkTaskJob < ApplicationJob
 
   def perform(task)
     task.run
+  rescue Import::Refused
+    task.stop(:refused)
   rescue Access::Denied
     task.stop(:denied)
   end

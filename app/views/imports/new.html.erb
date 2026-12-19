@@ -2,9 +2,14 @@
 
 <h1 class="page-title">Import a file</h1>
 <p class="muted">
-  A CSV, TSV or Excel (.xlsx) file becomes a new table<% if @parent %> inside <%= @parent.name %><% end %>.
-  You see the first rows and the field types datum guesses before anything is made.
-  Up to <%= Import::Source::MAXIMUM_BYTES / 1.megabyte %> MB and <%= Import::MAXIMUM_ROWS.to_fs(:delimited) %> rows.
+  <% if @table %>
+    Add rows to <strong><%= @table.name %></strong> from a CSV, TSV or Excel (.xlsx) file.
+    You can match columns to fields before adding any rows.
+  <% else %>
+    A CSV, TSV or Excel (.xlsx) file becomes a new table<% if @parent %> inside <%= @parent.name %><% end %>.
+    You see the first rows and the field types datum guesses before anything is made.
+  <% end %>
+  Up to <%= [ Import::Source::MAXIMUM_BYTES / 1.megabyte, Datum.max_upload_mb ].min %> MB and <%= Import::MAXIMUM_ROWS.to_fs(:delimited) %> rows.
 </p>
 
 <% if @problem %>
@@ -12,7 +17,7 @@
 <% end %>
 
 <%= form_with url: imports_path, multipart: true, class: "form section" do |form| %>
-  <%= hidden_field_tag :parent_id, @parent&.id %>
+  <%= @table ? hidden_field_tag(:table_id, @table.id) : hidden_field_tag(:parent_id, @parent&.id) %>
   <div class="field">
     <%= label_tag :file, "File" %>
     <%= file_field_tag :file, accept: ".csv,.tsv,.tab,.txt,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

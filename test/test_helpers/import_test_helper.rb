@@ -19,8 +19,8 @@ module ImportTestHelper
   end
 
   # Uploads content and reads it in the background, as the app does.
-  def upload_import(content, name = "jobs.csv", member: members(:owner), parent: nil)
-    import = Import.upload(member, parent: parent, file: uploaded(content, name))
+  def upload_import(content, name = "jobs.csv", member: members(:owner), parent: nil, table: nil)
+    import = Import.upload(member, parent: parent, table: table, file: uploaded(content, name))
     perform_enqueued_jobs(only: ImportReadJob)
     import.reload
   end

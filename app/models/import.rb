@@ -1,4 +1,4 @@
-# A file imported into a new table (M13), from its preview to its report.
+# A file imported into a new or existing table, from its preview to its report.
 #
 #   upload   keeps the file after the cheap checks (Import::Source.check),
 #            in the request; nothing else is read there.
@@ -18,9 +18,8 @@
 # report by line and column with the sentence; the row's other values are
 # imported. The change log shows the import as one event: every change it
 # makes carries its id (changes.import_id), and the activity panel shows one
-# entry per import (Activity, Activity::Sentences). A cancelled or failed
-# import removes the table it made, so there is the whole table or none,
-# and its message says which.
+# entry per import (Activity, Activity::Sentences). Cancellation or failure
+# removes only a newly created table. Appends keep committed chunks.
 class Import < ApplicationRecord
   # Raised with a sentence for the member when a file or a choice is refused.
   class Refused < StandardError; end
@@ -54,15 +53,16 @@ class Import < ApplicationRecord
   # it is text or a workbook of parts that fit) and reads it in the
   # background. Raises Access::Denied when the member may not add a table
   # under parent, and Refused with a sentence for a file it will not take.
-  def self.upload(member, parent:, file:)
-    raise Access::Denied, "#{member.name} may not add a table here" unless Access.new(member).allow?(:edit, parent)
+  def self.upload(member, parent: nil, table: nil, file:)
+    raise Access::Denied if table && !table.table?
+    raise Access::Denied unless Access.new(member).allow?(:edit, table || parent)
     raise Refused, "Choose a file to import." unless file.respond_to?(:path) && file.respond_to?(:original_filename)
 
     filename = File.basename(file.original_filename.to_s.scrub).unicode_normalize.first(255)
     format = Import::Source.format_for(filename) or raise Refused, "datum imports .csv, .tsv and .xlsx files; #{filename.truncate(60)} is not one."
     Import::Source.check(file.path, format)
-    import = new(member: member, parent: parent, filename: filename, format: format, state: "reading",
-      settings: { "name" => File.basename(filename, ".*").squish.first(Page::TITLE_MAXIMUM) })
+    import = new(member: member, parent: parent, table: table, filename: filename, format: format, state: "reading",
+      settings: { "append" => table.present?, "name" => table&.name || File.basename(filename, ".*").squish.first(Page::TITLE_MAXIMUM) })
     File.open(file.path, "rb") do |io|
       import.file.attach(io: io, filename: filename, content_type: "application/octet-stream")
       import.save!
@@ -76,6 +76,8 @@ class Import < ApplicationRecord
   # refused, with the sentence.
   def read!
     return unless state == "reading"
+
+    raise Refused, "The table is no longer available." if appending? && !table
 
     top = []
     long = []
@@ -116,8 +118,19 @@ class Import < ApplicationRecord
 
   def columns = Array(settings["columns"])
   def header = settings["header"].to_i
-  def primary = settings["primary"].to_i
   def name = settings["name"].to_s
+
+  # Both flows have a table once started. Only a new table belongs to the import.
+  def appending? = settings["append"] == true
+  def primary = appending? ? nil : settings["primary"].to_i
+
+  def target_fields = table.fields.where(type: TYPES + %w[multi_select person]).index_by(&:key)
+
+  def check_destination!
+    return unless appending?
+
+    raise Access::Denied unless table&.table? && Access.new(member).allow?(:edit, table)
+  end
 
   def preview? = state == "preview"
   def reading? = state == "reading"
@@ -144,6 +157,8 @@ class Import < ApplicationRecord
   # that is refused, raises Refused and changes nothing. Another header row
   # works the guesses out again from those the read kept, without the file.
   def change(choices)
+    return with_lock { change_mapping(choices) } if appending?
+
     raise Refused, "This import is no longer being set up." unless preview?
 
     choices = Import::Choices.new(choices, columns: columns.size)
@@ -161,6 +176,13 @@ class Import < ApplicationRecord
 
   # What stops the import from starting, as sentences.
   def problems
+    found = appending? ? mapping_problems : new_table_problems
+    found << "There are no rows to import below the header." if row_count <= 0
+    found << "The file has more than #{MAXIMUM_ROWS.to_fs(:delimited)} rows. Split it into smaller files." if row_count > MAXIMUM_ROWS
+    found
+  end
+
+  def new_table_problems
     found = []
     kept = columns.each_with_index.reject { |column, index| column["skip"] && index != primary }
     found << "The primary field is a row's title, so its column cannot be skipped." if columns[primary]&.dig("skip")
@@ -172,8 +194,6 @@ class Import < ApplicationRecord
     end
     duplicate = kept.map { it.first["name"].to_s.downcase }.tally.find { |name, count| name.present? && count > 1 }
     found << "Two fields would be called #{duplicate.first}: give one of them another name." if duplicate
-    found << "There are no rows to import below the header." if row_count <= 0
-    found << "The file has more than #{MAXIMUM_ROWS.to_fs(:delimited)} rows. Split it into smaller files." if row_count > MAXIMUM_ROWS
     found
   end
 
@@ -183,18 +203,18 @@ class Import < ApplicationRecord
   # nothing). The file is not read here. Raises Refused with a sentence, or
   # Access::Denied.
   def start!
-    found = problems
-    raise Refused, found.first if found.any? && preview?
-
     task = transaction do
       claimed = self.class.where(id: id, state: "preview").update_all(state: "queued", updated_at: Time.current)
       reload
       next if claimed.zero?
 
-      raise Access::Denied, "#{member.name} may not add a table here" unless Access.new(member).allow?(:edit, parent)
+      check_destination!
+      raise Access::Denied unless appending? || Access.new(member).allow?(:edit, parent)
+      found = problems
+      raise Refused, found.first if found.any?
 
-      made = Page.add_table(parent: parent, created_by: member, title: name)
-      keys = make_fields(made)
+      made = appending? ? table : Page.add_table(parent: parent, created_by: member, title: name)
+      keys = appending? ? mapped_keys : make_fields(made)
       Change.create!(page: made, field_key: made.primary_field.key, member: member, import_id: id) # the import, on the table's log
       task = BulkTask.create!(kind: "import", table: made, member: member, items: (0...row_count).to_a, total: row_count, options: { "import" => id })
       update!(table: made, bulk_task_id: task.id, total: row_count, settings: settings.merge("keys" => keys))
@@ -205,7 +225,7 @@ class Import < ApplicationRecord
   rescue Page::Tree::InvalidMove => error
     reload
     raise Refused, "#{error.message}."
-  rescue Access::Denied
+  rescue Access::Denied, Refused
     reload
     raise
   end
@@ -225,7 +245,7 @@ class Import < ApplicationRecord
     when "reading" then "Reading the file…"
     when "preview" then "Not started yet."
     when "queued", "running" then "Importing… #{rows_done.to_fs(:delimited)} of #{total.to_fs(:delimited)} rows done."
-    when "cancelling" then "Cancelling… the table will be removed."
+    when "cancelling" then appending? ? "Cancelling… rows already imported will stay." : "Cancelling… the table will be removed."
     else message.to_s
     end
   end
@@ -256,26 +276,92 @@ class Import < ApplicationRecord
   # For Import::Run: every chunk is done (or was skipped once cancelled).
   def finish
     reload
+    return if finished?
+
     if state == "cancelling"
+      return stop_append("cancelled") if appending?
+
       removed = remove_table
       update!(state: "cancelled", message: removed ? "You cancelled the import. The table was removed, so nothing was imported." : removed_failed_message)
-    elsif state != "done"
+    else
       blanks = refused_count.zero? ? "" : " #{refused_count.to_fs(:delimited)} #{refused_count == 1 ? "value was" : "values were"} not imported and #{refused_count == 1 ? "was" : "were"} left blank: see the report."
       update!(state: "done", message: "Imported #{imported.to_fs(:delimited)} #{imported == 1 ? "row" : "rows"} into #{name.presence || "Untitled"}.#{blanks}")
       file.purge_later
     end
   end
 
-  # For Import::Run: the task stopped and will not finish. The table goes.
+  # For Import::Run: the task stopped and will not finish.
   def failed
     reload
     return if finished?
+
+    return stop_append("failed") if appending?
 
     removed = remove_table
     update!(state: "failed", message: removed ? "The import stopped after #{rows_done.to_fs(:delimited)} of #{total.to_fs(:delimited)} rows and could not finish. The table was removed, so nothing was imported. Try again." : removed_failed_message)
   end
 
   private
+    def stop_append(state)
+      reason = state == "cancelled" ? "You cancelled the import." : "The import stopped before it could finish."
+      update!(state: state, message: "#{reason} #{imported.to_fs(:delimited)} #{imported == 1 ? "row was" : "rows were"} added to #{name} and kept.")
+      file.purge_later
+    end
+
+    def change_mapping(given)
+      check_destination!
+      raise Refused, "This import is no longer being set up." unless preview?
+
+      choices = Import::Choices.new(given, columns: columns.size)
+      if choices.header && choices.header != header
+        # The form still contains the old header's targets.
+        prepare(header: choices.header, name: name)
+      else
+        fields = target_fields
+        choices.columns.each do |index, choice|
+          column = columns[index]
+          if choice.key?("target")
+            key = choice["target"].presence
+            raise Refused, "Choose an editable field in this table." if key && !fields.key?(key)
+
+            map_column(column, fields[key])
+          end
+          column["date_format"] = choice["date_format"].presence_in(DATE_FORMATS.keys) if choice.key?("date_format")
+        end
+      end
+      save!
+      problems
+    end
+
+    def map_column(column, field)
+      column.merge!("target" => field&.key, "type" => field&.type, "skip" => field.nil?)
+    end
+
+    def mapped_keys
+      columns.each_with_index.to_h { |column, index| [ index.to_s, column["target"] ] }.compact
+    end
+
+    def mapping_problems
+      fields = target_fields
+      keys = mapped_keys
+      return [ "Choose at least one field to import." ] if keys.empty?
+
+      found = []
+      keys.each do |index, key|
+        field = fields[key]
+        column = columns[index.to_i]
+        if !field || field.type != column["type"]
+          found << "The field for column #{index.to_i + 1} changed. Choose a field again."
+        elsif field.type == "date" && column["date_format"].blank?
+          found << "Choose how the dates in #{field.name} are written."
+        end
+      end
+      keys.values.tally.each do |key, count|
+        found << "Only one column can go into #{fields[key].name}. Skip or remap the other column." if count > 1 && fields[key]
+      end
+      found
+    end
+
     # Sets the columns for a header row from what the read kept: the names
     # from that row, and each guess from the rows the read guessed over
     # (those below the first HEADER_CHOICES) and the kept rows below the header.
@@ -292,7 +378,11 @@ class Import < ApplicationRecord
         { "name" => names[index], "type" => guess["type"], "options" => guess["options"], "date_format" => guess["date_format"],
           "guessed" => guess["type"], "skip" => false }
       end
-      self.settings = { "header" => header, "primary" => 0, "name" => name, "columns" => columns }
+      if appending?
+        fields = target_fields.values.index_by { it.name.downcase }
+        columns.each_with_index { |column, index| map_column(column, fields[titles[index].to_s.squish.downcase]) }
+      end
+      self.settings = settings.merge("header" => header, "primary" => 0, "name" => name, "columns" => columns)
     end
 
     # Names unique ignoring capitals: "Name", "Name 2".
@@ -348,6 +438,8 @@ class Import < ApplicationRecord
     # The table this import made, deleted for good by datum itself.
     # Answers whether it is gone.
     def remove_table
+      raise Refused if appending?
+
       file.purge_later if file.attached?
       made = Page.find_by(id: table_id)
       made&.destroy_for_good(by: nil)

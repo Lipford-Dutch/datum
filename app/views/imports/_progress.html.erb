@@ -12,14 +12,14 @@
       <p class="hint">You can leave this page: the import goes on, and the table shows how far it has got.</p>
       <% if import.state != "cancelling" %>
         <%= button_to "Cancel the import", import_cancellation_path(import), class: "button button--danger",
-              form: { data: { turbo_confirm: "Cancel the import? The table and the rows imported so far are removed." } } %>
+              form: { data: { turbo_confirm: import.appending? ? "Cancel the import? Rows already imported will stay." : "Cancel the import? The table and the rows imported so far are removed." } } %>
       <% end %>
     <% end %>
     <% if import.refused? %>
-      <%= link_to "Import another file", new_import_path(parent_id: import.parent_id), class: "button button--primary" %>
+      <%= link_to "Import another file", new_import_path(parent_id: import.parent_id, table_id: import.table_id), class: "button button--primary" %>
     <% end %>
     <div class="inline-form">
-      <% if import.state == "done" && import.table && !import.table.in_trash? %>
+      <% if (import.state == "done" || import.appending?) && import.table && !import.table.in_trash? %>
         <%= link_to "Open #{import.table.name}", page_path(import.table), class: "button button--primary" %>
       <% end %>
       <% if import.refused_count.positive? %>

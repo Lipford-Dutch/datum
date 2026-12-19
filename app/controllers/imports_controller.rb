@@ -1,4 +1,4 @@
-# Importing a file into a new table (M13): upload it (new, create), choose
+# Importing a file into a new or existing table (M13): upload it (new, create), choose
 # on the preview what the table gets (show, update), then start it
 # (Imports::StartsController). An import is its member's own: anyone else
 # gets 404. Where the table goes is asked of Access when the file is uploaded
@@ -9,16 +9,15 @@ class ImportsController < ApplicationController
   include TextParams
 
   require_role :editor, only: %i[ new create ]
-  skip_after_action :verify_access_checked, only: %i[ show update ] # the member's own import; no page is read
+  skip_after_action :verify_access_checked, only: %i[ show update ] # set_import checks existing tables
   before_action :set_import, only: %i[ show update ]
+  before_action :set_destination, only: %i[ new create ]
 
   def new
-    @parent = find_parent(:edit, text_param(:parent_id))
   end
 
   def create
-    @parent = find_parent(:edit, text_param(:parent_id))
-    import = Import.upload(Current.member, parent: @parent, file: params[:file])
+    import = Import.upload(Current.member, parent: @parent, table: @table, file: params[:file])
     redirect_to import
   rescue Import::Refused => refused
     @problem = refused.message
@@ -51,7 +50,16 @@ class ImportsController < ApplicationController
   end
 
   private
+    def set_destination
+      if params.key?(:table_id)
+        @table = find_table(:edit, text_param(:table_id))
+      else
+        @parent = find_parent(:edit, text_param(:parent_id))
+      end
+    end
+
     def set_import
       @import = Import.find_by!(id: params[:id], member: Current.member)
+      @import.check_destination!
     end
 end

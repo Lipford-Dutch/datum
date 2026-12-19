@@ -1533,7 +1533,12 @@ Rules that hold the design together:
 
 ### Import, export and search (settled in M13)
 
-- **Importing a file** makes a new table (`Import`, `app/models/import.rb`):
+- **Import rows** on an existing table uses the same file reader, preview,
+  task and report. Headers match writable fields by name ignoring case.
+  The preview stores field keys and types, checked at start and per chunk.
+  Unmapped columns are skipped. Existing fields and select choices are
+  preserved. Cancellation or failure keeps committed rows.
+- **Importing a file** from the sidebar or a page makes a new table (`Import`, `app/models/import.rb`):
   "Import a file" in the sidebar and "Import a file inside" on a page,
   for a member who may add a table there. `.csv`, `.tsv` and `.xlsx`, up to
   10 MB and 10,000 rows (`Import::MAXIMUM_ROWS`) and 200 columns; more is

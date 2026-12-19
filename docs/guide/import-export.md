@@ -2,6 +2,8 @@
 
 ## Importing a spreadsheet
 
+### Create a new table
+
 Bring a CSV, TSV or Excel (.xlsx) file in as a **new table**. You see the
 first rows and the field types datum guesses before anything is made.
 
@@ -40,11 +42,28 @@ field, with the reason.
 Only the first sheet of an Excel workbook is read, and only its values:
 formulas, macros and links in it are not.
 
+### Add rows to an existing table
+
+1. Open a table you can edit. Choose **⋯** (Page actions) → **Import rows**.
+2. Choose a CSV, TSV or Excel (.xlsx) file and press **Preview**. The same
+   limits apply, including any lower upload limit set for your workspace.
+3. Check **Header row** first. Changing it matches the columns again.
+   Headers match field names regardless of capitalization. Unmatched columns
+   start on **Skip this column**. Choose a field for each column you want
+   to keep. Each field can receive only one column.
+4. Check the date order, press **Save choices**, then **Import**.
+
+Each file row adds a new row, even if its title already exists. The import
+keeps the table's fields and select choices. Add any missing fields or
+choices before importing. Separate multiple choices with commas. You can
+map a person by name or email. Links, attachments, calculated fields and
+fields set by datum are unavailable.
+
+Check the report for values left blank, including unknown choices.
+If you cancel or the import stops, rows already added stay in the table.
+Check how many were added before retrying to avoid duplicates.
+
 !!! note "Not yet"
-    - Importing into an **existing** table is not available: an import always
-      makes a new table. To add rows to a table you have, copy them from
-      your spreadsheet and [paste them into the grid](grid.md#copy-and-paste)
-      (500 rows at a time).
     - Importers for Airtable bases and Notion exports are not available.
 
 ## Exporting a view to CSV
