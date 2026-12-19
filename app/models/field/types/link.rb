@@ -11,8 +11,18 @@
 # adds titles to it), { add: [ids], remove: [ids] } (changing one item at a
 # time, as the grid sends it), or text: rows named by title, as a paste
 # sends them.
+#
+# A filter (#77) names linked rows by id: "has any of" keeps the rows linked
+# to at least one of them, "has none of" the rows linked to none. Only a
+# reader who may view the linked table may filter by it at all
+# (Computed::Sources, asked by Rows::Query), so an id never tells anyone
+# else whether a row exists. A rule cannot compare with rows.
 class Field::Types::Link < Field::Type
-  def self.operators = %w[is_empty is_not_empty]
+  MAXIMUM_FILTER_ROWS = 100
+
+  def self.operators = %w[has_any_of has_none_of is_empty is_not_empty]
+
+  def self.rule_operators = %w[is_empty is_not_empty]
 
   def self.sortable? = false
 
@@ -107,11 +117,28 @@ class Field::Types::Link < Field::Type
     case op
     when "is_empty" then [ "(#{sql} IS NULL OR json_array_length(#{sql}) = 0)" ]
     when "is_not_empty" then [ "json_array_length(#{sql}) > 0" ]
+    when "has_any_of", "has_none_of"
+      linked = "SELECT 1 FROM json_each(pages.vals, '$.\"#{key}\"') AS linked WHERE linked.value IN (?)"
+      [ op == "has_any_of" ? "EXISTS (#{linked})" : "NOT EXISTS (#{linked})", filter_rows(raw) ]
     else super
     end
   end
 
+  def rule_operators = self.class.rule_operators
+
   private
+    # A filter's rows: ids as whole numbers (or their digits), one at least.
+    # Whether each exists is not checked: one that does not matches nothing.
+    def filter_rows(raw)
+      raw = raw.values if raw.is_a?(Hash)
+      ids = Array(raw).map { it.is_a?(Integer) ? it : Integer(it.to_s.strip, 10) }.uniq
+      invalid "needs at least one row to compare with" if ids.empty?
+      invalid "can be compared with at most #{MAXIMUM_FILTER_ROWS} rows" if ids.size > MAXIMUM_FILTER_ROWS
+      ids
+    rescue ArgumentError, TypeError
+      invalid "is compared with rows by id, as whole numbers"
+    end
+
     def target_name = target&.name.presence || "the linked table"
 
     def changed_list(ops, current)

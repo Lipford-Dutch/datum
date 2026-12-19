@@ -59,7 +59,7 @@ Decided on 2026-11-29.
 | 7 | Rows: create, edit, delete; a row opens as a page with its fields and a body | v1 | M4 | |
 | 8 | Change log: every write records who changed which field from what to what | v1 | M4 | Recorded from M4; shown in M10 |
 | 9 | Grid view: scroll 10,000 rows, arrow keys, an editor per field type, add rows and fields, resize and reorder fields, copy and paste, frozen first field, live edits from others, multi-row bulk edit and trash, column summary totals | v1 | M5 | Bulk actions and footer/group column summaries added in #77 |
-| 10 | Saved views: each view keeps its own filters, sorts, grouping and visible fields | v1 | M5 | |
+| 10 | Saved views: each view keeps its own filters, sorts, grouping and visible fields | v1 | M5 | #77 added matching any filter (`{ "any": [...] }` groups), "me" on person fields, relative dates and filtering by linked rows |
 | 11 | Link fields between tables, both directions visible; lookup and rollup through a link | v1 | M6 | Rollups: sum, average, min, max, count, count filled |
 | 12 | Formula fields, recalculated when anything they read changes | v1 | M6 | Circular formulas refused when saved |
 | 13 | Board view: cards in columns by a select field; drag to change | v1 | M7 | |
@@ -361,6 +361,21 @@ Rules that hold the design together:
   of its choices; a person by name. Multi select and attachment do not sort.
   10,000 rows of 30 fields filter, sort and count in about 30 ms
   (`test/integration/rows_scale_test.rb`).
+  #77: the filters in the list all hold; an item may instead be a group,
+  `{ "any": [filters] }`, which holds when one of its filters does (one
+  level deep, every filter in it counting towards the 20), so a plain list
+  means what it always has and appending a filter (a board's column, a
+  calendar's undated rows, the API's filters after a view's) still narrows.
+  A person filter's `"me"` is the member reading, resolved in `Rows::Query`
+  when the rows are read (no member: it matches no row). `within` on a
+  date, created time or updated time (and a formula giving a date) takes a
+  `Field::RelativeDate` preset (`today`, `yesterday`, `tomorrow`,
+  `this_week`, `past_7_days`, `next_7_days`, `this_month`, `overdue`),
+  worked out on the workspace's clock and week start. A link takes
+  `has_any_of` and `has_none_of` with row ids, only for a reader who may
+  view the linked table (`Computed::Sources`); the refusal names neither
+  the table nor whether a row exists. Rules keep to `rule_operators`: no
+  relative dates and no linked rows.
 - **The grid's JSON** (session cookie, CSRF token, Access; 401 signed out,
   404 without access, 422 with `errors` sentences, 409 for a conflict):
   `GET /pages/:table/rows.json` (`fields`, `rows`, `total`; `filters` and
@@ -600,7 +615,7 @@ Rules that hold the design together:
   `move_field: { field, before }` change one field each; `add_sorts`
   (`{ field, direction, before | first }`), `remove_sorts` (field keys),
   `add_filters` and `remove_filters` (whole filters, matched by field,
-  operator and value) change one sort or filter each, removals first; the
+  operator and value, or a whole group by its filters in order) change one sort or filter each, removals first; the
   other settings replace what was there. The grid sends nothing else, so one
   member hiding a field never undoes another's resize, and two members
   adding a sort at once both keep theirs.

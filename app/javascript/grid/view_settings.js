@@ -36,7 +36,29 @@ function movedOrder(order, fields, key, before) {
   return full
 }
 
-const sameFilter = (a, b) => JSON.stringify([ a.field, a.op, a.value ]) === JSON.stringify([ b.field, b.op, b.value ])
+// A filter is { field, op, value }, or a group { any: [filters] } that holds
+// when any of its filters does (#77); the list's items all hold.
+const filterKey = filter => (Array.isArray(filter?.any) ? { any: filter.any.map(filterKey) } : [ filter?.field, filter?.op, filter?.value ])
+const sameFilter = (a, b) => JSON.stringify(filterKey(a)) === JSON.stringify(filterKey(b))
+
+// The filters a list holds, groups opened up.
+export function conditionsOf(filters) {
+  return (filters || []).flatMap(filter => (Array.isArray(filter?.any) ? filter.any : [ filter ]))
+}
+
+// A list as the filter panel shows it: { match: "all" | "any", conditions },
+// or null when it mixes the two in a way the panel cannot (set through the API).
+export function filterShape(filters) {
+  const list = filters || []
+  if (list.every(filter => !Array.isArray(filter?.any))) return { match: "all", conditions: list }
+  if (list.length === 1) return { match: "any", conditions: list[0].any }
+  return null
+}
+
+// The list for a match and its conditions: "any" groups two or more.
+export function filtersFor(match, conditions) {
+  return match === "any" && conditions.length > 1 ? [ { any: conditions } ] : conditions
+}
 
 function withSorts(sorts, removed, added) {
   const gone = [ ...removed, ...added.map(sort => sort.field) ]

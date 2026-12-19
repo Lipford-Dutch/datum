@@ -15,12 +15,13 @@ class Computed::Shown
   def allowed?(field) = @sources.allowed?(field)
 
   # A field's definition as the grid reads it; for a field this reader may
-  # not see, without what it reads from the other table.
+  # not see, without what it reads from the other table, and with no
+  # operators, as the query refuses to filter by it.
   def field(field)
     json = field.as_json
     return json if allowed?(field)
 
-    json.merge(options: json[:options].except("target"))
+    json.merge(options: json[:options].except("target"), operators: [], sortable: false)
   end
 
   def fields(fields) = fields.map { field(it) }
@@ -32,7 +33,9 @@ class Computed::Shown
     json = view.as_json
     return json if hidden.empty?
 
-    json.merge(filters: Array(json[:filters]).reject { hidden.include?(it["field"].to_s) },
+    # A group goes whole when any filter in it names such a field (#77).
+    on_hidden = ->(filter) { Array(filter["any"] || [ filter ]).any? { hidden.include?(it["field"].to_s) } }
+    json.merge(filters: Array(json[:filters]).reject { on_hidden.(it) },
       sorts: Array(json[:sorts]).reject { hidden.include?(it["field"].to_s) },
       group_by: (json[:group_by] if json[:group_by].nil? || !hidden.include?(json[:group_by]["field"].to_s)),
       summaries: (json[:summaries].is_a?(Hash) ? json[:summaries].except(*hidden) : {}))

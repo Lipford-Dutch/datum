@@ -56,8 +56,37 @@ in a field's header menu.
 ### Filter
 
 **Filter** → **Add a filter**, then choose a field, how to compare, and a
-value. A row shows only if it matches **every** filter. A view can have up
-to 20 filters. **Remove** takes one away.
+value. A view can have up to 20 filters. **Remove** takes one away.
+
+With two filters or more, **Match** chooses how they join:
+
+- **all of these filters** (the first choice): a row shows only if it
+  matches every filter. Each line after the first starts with "and".
+- **any of these filters**: a row shows if it matches at least one. Each
+  line after the first starts with "or".
+
+A view saved through the API can mix the two (some filters that must all
+match, and a group of which any may). The panel says so and offers
+**Clear the filters** to start again; it cannot change them one by one.
+
+Three kinds of value move with who is looking or with the calendar:
+
+- **Me** — a person field's value can be **Me (whoever is looking)**. The
+  view then shows each member their own rows: one shared "My open jobs"
+  view is a different list for each member. An agent's "me" is the agent.
+  Through a public link, where nobody is signed in, it matches no row.
+- **Relative dates** — a date, created time or updated time field (or a
+  formula giving a date) **is** Today, Yesterday, Tomorrow, This week, In
+  the past 7 days (today and the six days before), In the next 7 days
+  (today and the six days after), This month, or Before today (overdue).
+  They are worked out on the workspace's clock each time the view is read,
+  and a week starts on the day set for calendars. A date with a time counts
+  as the day it falls on in the workspace's time zone.
+- **Linked rows** — a link field **has any of** or **has none of** the rows
+  you pick: type part of a title in **Find a row**, then choose rows in the
+  list (Ctrl or Cmd adds more). Only someone who can see the linked table
+  can filter by its rows; for anyone else the field is not offered, and a
+  saved filter on it is not shown to them.
 
 What you can compare depends on the field:
 
@@ -65,14 +94,15 @@ What you can compare depends on the field:
 |---|---|
 | Text, long text, URL, email, phone | contains, does not contain, is, is not, is empty, is not empty |
 | Number, currency, percent | =, ≠, <, ≤, >, ≥, is empty, is not empty |
-| Date | =, ≠, <, ≤, >, ≥, is empty, is not empty |
-| Created time, updated time | <, ≤, >, ≥ |
+| Date | =, ≠, <, ≤, >, ≥, is (a relative date), is empty, is not empty |
+| Created time, updated time | <, ≤, >, ≥, is (a relative date) |
 | Autonumber | =, ≠, <, ≤, >, ≥ |
 | Checkbox | is |
 | Single select | is, is not, is any of, is none of, is empty, is not empty |
 | Multi select | has any of, has all of, has none of, is empty, is not empty |
-| Person | is, is not, is any of, is empty, is not empty |
-| Link, attachment | is empty, is not empty |
+| Person | is, is not, is any of (each can be Me), is empty, is not empty |
+| Link | has any of, has none of, is empty, is not empty |
+| Attachment | is empty, is not empty |
 | Formula, lookup, rollup | as the type of value it gives, plus **is an error** |
 
 ### Sort

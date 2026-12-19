@@ -459,6 +459,11 @@
 .popup__row, .popup__form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .popup__row .input, .popup__form .input { width: auto; max-width: 200px; }
 .popup__row .label { min-width: 48px; }
+/* #77: match all or any, shown once there are two filters to join. */
+.grid-filters__match[hidden] { display: none; }
+/* #77: the rows a link filter names: a search above a list to tick. */
+.grid-filters__rows { display: inline-grid; gap: var(--space-1); min-width: 180px; }
+.grid-filters__rows .input { max-width: 240px; }
 .popup__list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 
 /* The row panel beside the grid */

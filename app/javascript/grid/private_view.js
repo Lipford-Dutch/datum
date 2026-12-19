@@ -71,10 +71,11 @@ export class PrivateView {
     this.saved = savedView
     if (fields && fields.length) {
       const byKey = new Map(fields.map(field => [ field.key, field ]))
-      const validFilter = filter => {
-        const field = byKey.get(filter.field)
+      const validCondition = filter => {
+        const field = byKey.get(filter?.field)
         return Boolean(field && field.operators.includes(filter.op))
       }
+      const validFilter = filter => (Array.isArray(filter?.any) ? filter.any.length > 0 && filter.any.every(validCondition) : validCondition(filter))
       const validSort = sort => Boolean(byKey.get(sort.field)?.sortable)
       if (Array.isArray(this.draft.filters)) this.draft.filters = this.draft.filters.filter(validFilter)
       if (Array.isArray(this.draft.baseFilters)) this.draft.baseFilters = this.draft.baseFilters.filter(validFilter)

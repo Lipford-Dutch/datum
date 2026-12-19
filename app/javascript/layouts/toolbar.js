@@ -1,4 +1,5 @@
 import { Toolbar } from "grid/toolbar"
+import { conditionsOf } from "grid/view_settings"
 import { openPanel, element, select } from "grid/menu"
 import { isPhone } from "phone"
 
@@ -13,7 +14,7 @@ export class LayoutToolbar extends Toolbar {
       type: "button", className: `button grid-toolbar__button${active ? " grid-toolbar__button--on" : ""}`,
       "aria-haspopup": "dialog", text, onclick: event => open(event.currentTarget)
     })
-    const filters = view.filters.length
+    const filters = conditionsOf(view.filters).length
     const sorts = view.sorts.length
     this.filterButton = button(filters ? `Filter: ${filters}` : "Filter", anchor => this.openFilters(anchor), filters)
     this.sortButton = button(sorts ? `Sort: ${sorts}` : "Sort", anchor => this.openSorts(anchor), sorts)

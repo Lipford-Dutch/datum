@@ -8,12 +8,12 @@ module RulesHelper
   # Each field the rule may watch, with its operators and its choices for the builder.
   def rule_watch_options(settings)
     settings.watchable.map do |field|
-      [ field.name, field.key, { data: { operators: field.value_type.operators.join(" "), choices: rule_choices_id(field) } } ]
+      [ field.name, field.key, { data: { operators: field.value_type.rule_operators.join(" "), choices: rule_choices_id(field) } } ]
     end
   end
 
   def rule_operator_options
-    ops = Field::TYPES.flat_map { Field.type_class(it).operators }.uniq
+    ops = Field::TYPES.flat_map { Field.type_class(it).rule_operators }.uniq
     ops.map { [ Rules::Sentence.operator_words(it), it ] }
   end
 
