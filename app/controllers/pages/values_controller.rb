@@ -12,18 +12,19 @@ class Pages::ValuesController < ApplicationController
   def update
     @page = find_row(:edit, params[:page_id])
     write = Rows::Write.new(Current.member)
+    undo = {}
     result =
       if params.key?(:before_id)
         write.update_and_move(@page, plain(params[:values]), expected: expected, before: before_row)
       else
-        write.update(@page, plain(params[:values]), expected: expected)
+        write.update(@page, plain(params[:values]), expected: expected) { |edits| undo[@page.id] = edits }
       end
     respond_to do |format|
       format.html { result.ok? ? redirect_to(@page, notice: "Saved.") : show_again(result) }
       format.json do
         if result.ok?
           row = Rows::Json.rows([ result.row ], @page.table.fields.to_a, access: access).first
-          render json: { row: row, changed: row[:values].slice(*result.changed.keys), tasks: result.tasks }
+          render json: { row: row, undo: undo, changed: row[:values].slice(*result.changed.keys), tasks: result.tasks }
         else
           render json: { errors: result.problems }, status: result.conflict ? :conflict : :unprocessable_entity
         end

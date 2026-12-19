@@ -78,13 +78,20 @@ between datum and Excel, Google Sheets or Numbers.
 - Each value is checked by its field. Values that are refused are listed,
   and the rest are saved.
 
-!!! note "Not yet"
-    - There is **no undo** of a value changed in the grid. A change saves at once. To put a
-      value back, look it up in the row's [change log](comments.md#the-change-log)
-      and type it again; a deleted row can be restored from the
-      [trash](trash.md).
-    - There is no fill handle to drag. Fill by copying and pasting into a
-      selection, as above.
+## Fill, undo and redo
+
+Drag the small square in the bottom-right corner of a selection up, down,
+left or right to repeat its values. Fill skips read-only fields and files.
+Like a paste, it checks each value and fills up to 500 rows at once.
+
+With the grid focused, press **Ctrl+Z** (**Cmd+Z** on Mac) to undo an edit,
+paste, fill or clear. Add **Shift** to redo, or use **Ctrl+Y** outside macOS.
+Inside an editor these shortcuts work on the text you are typing.
+
+Each tab keeps the last 50 changes until the view reloads. If someone else
+changed a cell, the whole undo or redo stops. Undoing a paste clears the
+values in any new rows and keeps the rows. Clears of more than 500 rows
+run in the background and reset the undo history.
 
 ## Adding, moving and deleting rows
 

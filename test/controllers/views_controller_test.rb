@@ -102,9 +102,25 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ { "row" => @jobs.roof.id, "field" => @jobs.status.key, "message" => "Status has no choice called Nope." } ], body["refused"]
     assert_equal 15, body["rows"].sole.dig("values", @jobs.price.key)
     assert_equal "Shed", body["added"].sole["title"]
+    assert_equal({ @jobs.price.key => [ 1200, 15 ] }, body["undo"].fetch(@jobs.roof.id.to_s))
+    assert_equal [ nil, "Shed" ], body["undo"].dig(body["added"].sole["id"].to_s, @jobs.name.key)
 
     patch page_cells_path(@jobs.table), as: :json, params: { rows: "everything" }
     assert_response :unprocessable_entity
+  end
+
+  test "a stale expected value rolls back the whole batch" do
+    sign_in_as members(:editor)
+    key = @jobs.price.key
+    assert_no_difference "Change.count" do
+      patch page_cells_path(@jobs.table), as: :json, params: { rows: [
+        { id: @jobs.roof.id, values: { key => 10 }, expected: { key => 1200 } },
+        { id: @jobs.fence.id, values: { key => 20 }, expected: { key => 400 } }
+      ] }
+    end
+    assert_response :conflict
+    assert_equal 1200, @jobs.roof.reload.value(@jobs.price)
+    assert_equal 450.5, @jobs.fence.reload.value(@jobs.price)
   end
 
   test "rows.json groups on request and refuses a view of another table" do
@@ -156,7 +172,8 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     Views::Edit.new(members(:owner), @jobs.table).update(view, "sorts" => [ { "field" => @jobs.price.key, "direction" => "asc" } ])
     post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ 0, 0 ] ], fields: [ @jobs.price.key ] }
     assert_response :success
-    assert_equal({ "cleared" => 1, "rows" => 1, "refused" => [] }, response.parsed_body)
+    undo = { @jobs.fence.id.to_s => { @jobs.price.key => [ 450.5, nil ] } }
+    assert_equal({ "cleared" => 1, "rows" => 1, "refused" => [], "undo" => undo }, response.parsed_body)
     assert_nil @jobs.fence.reload.value(@jobs.price), "the cheapest row, first in the view's order"
     assert_equal 1200, @jobs.roof.reload.value(@jobs.price)
 

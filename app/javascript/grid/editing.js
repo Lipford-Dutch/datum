@@ -167,7 +167,7 @@ export default {
     this.applyValue(rowId, key, shown)
     const body = { values: { [key]: raw } }
     if (expected) body.expected = { [key]: stored(start) }
-    const answer = await send("PATCH", `/pages/${rowId}/values`, body)
+    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, body)
     if (answer.ok) {
       this.applyRow(answer.data.row)
       return true
@@ -351,7 +351,7 @@ export default {
   async saveLinks(field, ops) {
     const rowId = this.editing?.rowId
     if (!rowId) return { ok: false, error: "This row is no longer here." }
-    const answer = await send("PATCH", `/pages/${rowId}/values`, { values: { [field.key]: ops } })
+    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, { values: { [field.key]: ops } })
     if (!answer.ok) return { ok: false, error: answer.errors.join(" ") }
     this.applyRow(answer.data.row)
     return { ok: true, value: answer.data.row.values[field.key] }
@@ -366,7 +366,7 @@ export default {
     if (keep.length === 0 && added.length === 0) form.append(name, "")
     keep.forEach(id => form.append(name, id))
     added.forEach(file => form.append(name, file))
-    const answer = await send("PATCH", `/pages/${rowId}/values`, form)
+    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, form)
     if (!answer.ok) return { ok: false, error: answer.errors.join(" ") }
     this.applyRow(answer.data.row)
     return { ok: true, value: answer.data.row.values[field.key] }

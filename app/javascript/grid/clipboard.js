@@ -1,6 +1,5 @@
 import { cellFor } from "grid/cells"
 import { toTsv, fromTsv } from "grid/tsv"
-import { send } from "grid/api"
 import { confirm } from "confirm"
 
 // Copy, paste and clearing, mixed into Grid. What counts is the selection,
@@ -117,8 +116,8 @@ export default {
 
   // Sends a batch of cells (Rows::Batch) and shows what came of it.
   async sendCells(batch, verb, leftOut = 0) {
-    this.say("Pasting…")
-    const answer = await send("PATCH", `/pages/${this.tableId}/cells`, batch)
+    this.say(verb === "Filled" ? "Filling…" : "Pasting…")
+    const answer = await this.history.write("PATCH", `/pages/${this.tableId}/cells`, batch)
     if (!answer.ok) {
       this.say(`Not saved: ${answer.errors.join(" ")}`)
       this.refreshVisible()
@@ -127,7 +126,8 @@ export default {
     const { rows, added, refused, saved } = answer.data
     this.refused.clear()
     refused.forEach(({ row, field, message }) => field && this.refused.set(`${row}:${field}`, message))
-    rows.forEach(row => this.applyRow(row))
+    rows.forEach(row => this.source.replace(row))
+    this.repaint()
     if (added.length) await this.refreshVisible()
     const said = [ `${verb} ${saved === 1 ? "1 value" : `${saved} values`}.` ]
     if (added.length) said.push(`Added ${added.length === 1 ? "1 row" : `${added.length} rows`}.`)
@@ -153,7 +153,7 @@ export default {
       keys.forEach(key => this.applyValue(row.id, key, null))
     })
     this.say("Clearing…")
-    const answer = await send("POST", `/pages/${this.tableId}/clear`, {
+    const answer = await this.history.write("POST", `/pages/${this.tableId}/clear`, {
       view: this.view.id, ranges: this.ranges(places), fields: keys, ...this.privateView.clearOverrides()
     })
     if (!answer.ok) {

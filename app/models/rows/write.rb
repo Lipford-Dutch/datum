@@ -96,7 +96,7 @@ class Rows::Write
   # outside the trash; others are skipped), CHUNK rows per transaction, each
   # value logged. Answers how many values it blanked; yields the rows done
   # so far after each chunk. System fields are not cleared.
-  def clear(table, ids, keys)
+  def clear(table, ids, keys, undo: nil)
     raise ArgumentError, "not a table" unless table&.table?
     only_adds!
 
@@ -117,6 +117,7 @@ class Rows::Write
         rules.rows(:changed, table, rows, before: rows.to_h { [ it.id, it.values.merge(olds.fetch(it.id, {})) ] })
         Event.record_batch!(rows.map { |row| { kind: "row.updated", page_id: row.id, table_id: table.id, member_id: member&.id, payload: { "fields" => cleared.fetch(row.id).keys } } })
         @signal = Signal.new(table, :changed, rows: rows, fields: fields, changed: clearable.to_h { [ it, nil ] }, by: member) if rows.any?
+        undo&.merge!(olds.transform_values { |values| values.transform_values { [ it, nil ] } })
         cleared.values.sum(&:size)
       end
       done_rows += chunk.size
@@ -153,6 +154,7 @@ class Rows::Write
         write_values(row, fields, changed)
         Search::Index.rows(table, [ row ], fields: fields) if Search::Text.affected?(fields, changed.keys) # M13
         edits = changed.to_h { |key, value| [ key, [ current[key], value ] ] }
+        yield edits if block_given?
         logged(row, fields, edits)
         changed = changed.merge(after_write(:changed, row, changed))
         webhooks.rows(:changed, table, [ row ], fields, changes: { row.id => edits })
