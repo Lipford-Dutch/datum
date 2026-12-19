@@ -158,7 +158,7 @@ export default {
       "-",
       field.sortable && { label: "Sort ascending", action: () => sortBy("asc") },
       field.sortable && { label: "Sort descending", action: () => sortBy("desc") },
-      { label: "Filter by this field…", action: () => this.filterBy(field) },
+      field.operators.length > 0 && { label: "Filter by this field…", action: () => this.filterBy(field) },
       { label: c < this.columns.frozen && c > 0 ? "Unfreeze" : "Freeze up to here", action: () => this.saveView({ frozen_fields: c < this.columns.frozen && c > 0 ? c : Math.min(c + 1, 10) }) },
       "-",
       c > 1 && { label: "Move left", action: () => this.moveField(c, c - 1) },

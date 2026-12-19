@@ -642,7 +642,7 @@ curl -s -X DELETE "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN
 
 ### GET /api/v1/tables/:table_id/rows
 
-A table's rows. `filter` is a list of `{ "field", "op", "value" }` (an operator the field takes; JSON text in a query string); `sort` is a list of `{ "field", "direction" }`, or `Price,-Name` (a minus for highest first). `view` uses a saved view's filters and sorts: given filters are added to its own, a given sort replaces its own. Ties keep the table's order; blanks sort last.
+A table's rows. `filter` is a list of `{ "field", "op", "value" }` (an operator the field takes; JSON text in a query string), all of which a row must match; an item may instead be `{ "any": [filters] }`, matched when any one of its filters is (one level deep; every filter counts towards the 20). A person field takes `"me"`, the member the token belongs to (an agent's own id). A date, created time or updated time takes `within` with `today`, `yesterday`, `tomorrow`, `this_week`, `past_7_days`, `next_7_days`, `this_month` or `overdue`, on the workspace's clock. A link takes `has_any_of` or `has_none_of` with a list of row ids, only when the token may view the linked table; `sort` is a list of `{ "field", "direction" }`, or `Price,-Name` (a minus for highest first). `view` uses a saved view's filters and sorts: given filters are added to its own, a given sort replaces its own. Ties keep the table's order; blanks sort last.
 
 ```sh
 curl -s -G "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" --data-urlencode 'filter=[{"field":"Status","op":"is","value":"Open"}]' --data-urlencode 'sort=-Price' --data-urlencode 'limit=50'

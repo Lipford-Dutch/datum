@@ -8,11 +8,15 @@ module Mcp::Tools
     "offset" => { "type" => "integer", "minimum" => 0, "description" => "How many to skip, for the next page of results. Default 0." },
     "limit" => { "type" => "integer", "minimum" => 1, "maximum" => 500, "description" => "How many to return, 1 to 500. Default 100." }
   }.freeze
+  CONDITION = { "type" => "object", "required" => %w[field op], "additionalProperties" => false,
+                "properties" => { "field" => { "type" => "string" }, "op" => { "type" => "string" }, "value" => {} } }.freeze
   FILTER = {
     "type" => "array", "maxItems" => 20,
-    "description" => "Only rows matching every filter. Each names a field (by key or name), an operator the field takes (read_table lists each field's operators) and a value, e.g. {\"field\": \"Status\", \"op\": \"is\", \"value\": \"Open\"}.",
-    "items" => { "type" => "object", "required" => %w[field op], "additionalProperties" => false,
-                 "properties" => { "field" => { "type" => "string" }, "op" => { "type" => "string" }, "value" => {} } }
+    "description" => "Only rows matching every filter. Each names a field (by key or name), an operator the field takes (read_table lists each field's operators) and a value, e.g. {\"field\": \"Status\", \"op\": \"is\", \"value\": \"Open\"}. " \
+      "{\"any\": [filters]} matches rows meeting any one of them. A person field takes \"me\" (the member asking); a date takes \"within\" with today, yesterday, tomorrow, this_week, past_7_days, next_7_days, this_month or overdue; a link takes has_any_of or has_none_of with row ids.",
+    "items" => { "anyOf" => [ CONDITION,
+      { "type" => "object", "required" => %w[any], "additionalProperties" => false,
+        "properties" => { "any" => { "type" => "array", "minItems" => 1, "maxItems" => 20, "items" => CONDITION } } } ] }
   }.freeze
   SORT = {
     "type" => "array", "maxItems" => 5,

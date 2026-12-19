@@ -5,8 +5,9 @@
 # the link's token. Everyone sees a view the same way; changing
 # one goes through Views::Edit, which asks Access.
 #
-# Filters, sorts and grouping are in Rows::Query's shape and are checked by
-# it when saved, so a view can only hold what the query can answer. The field
+# Filters, sorts and grouping are in Rows::Query's shape (filters all hold,
+# or a group { "any" => [...] } holds when one of its filters does) and are
+# checked by it when saved, so a view can only hold what the query can answer. The field
 # lists are cosmetic: keys the table does not have are dropped, not refused.
 # When a field is deleted or retyped, or a choice removed, fit_to_fields!
 # drops the parts that no longer fit, so every view stays valid.
@@ -119,8 +120,9 @@ class View < ApplicationRecord
   #                   whose sort it goes ahead of; first: true puts it first;
   #                   neither: last). A field sorts once.
   #   remove_sorts:   [field keys]
-  #   add_filters:    [{ field, op, value }] (one already there is not doubled)
-  #   remove_filters: [{ field, op, value }] (each removes one that is the same)
+  #   add_filters:    [{ field, op, value } or { any: [...] }] (one already
+  #                   there is not doubled)
+  #   remove_filters: [the same] (each removes one that is the same)
   def apply(settings)
     settings = settings.to_h.stringify_keys
     @form_shape_problem = nil
@@ -160,7 +162,7 @@ class View < ApplicationRecord
   # Drops every filter, sort or grouping the table's fields can no longer
   # answer, and field keys it no longer has. Saves when anything changed.
   def fit_to_fields!
-    self.filters = Array(filters).select { fits?(filters: [ it ]) }
+    self.filters = Array(filters).filter_map { fitting_filter(it) }
     self.sorts = Array(sorts).select { fits?(sorts: [ it ]) }
     self.group_by = nil if group_by.present? && !fits?(group_by: group_by)
     self.group_by = nil if board? && group_by.present? && group_field&.type != "single_select"
@@ -190,11 +192,29 @@ class View < ApplicationRecord
     def apply_filters(removed, added)
       return if removed.nil? && added.nil?
 
-      same = ->(a, b) { a.is_a?(Hash) && b.is_a?(Hash) && JSON.generate(a.stringify_keys.slice("field", "op", "value")) == JSON.generate(b.stringify_keys.slice("field", "op", "value")) }
+      same = ->(a, b) { a.is_a?(Hash) && b.is_a?(Hash) && JSON.generate(filter_shape(a)) == JSON.generate(filter_shape(b)) }
       list = Array(filters).dup
       Array(removed).each { |filter| (at = list.index { same.(it, filter) }) && list.delete_at(at) }
       Array(added).each { |filter| list << filter unless list.any? { same.(it, filter) } }
       self.filters = list
+    end
+
+    # What makes two filters the same: a filter's field, operator and value,
+    # or a group's filters (#77), in order.
+    def filter_shape(filter)
+      filter = filter.to_h.stringify_keys
+      return filter.slice("field", "op", "value") unless filter.key?("any")
+
+      { "any" => Array(filter["any"]).map { it.is_a?(Hash) ? filter_shape(it) : it } }
+    end
+
+    # The filter as far as it still fits the table: a group keeps the filters
+    # in it that do, and goes when none does; nil when it no longer fits.
+    def fitting_filter(filter)
+      return (filter if fits?(filters: [ filter ])) unless filter.is_a?(Hash) && filter.stringify_keys.key?("any")
+
+      kept = Array(filter.stringify_keys["any"]).select { fits?(filters: [ it ]) }
+      { "any" => kept } if kept.any?
     end
 
     # field_order with key just before before (nil: last). The order covers

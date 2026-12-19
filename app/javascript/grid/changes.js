@@ -9,6 +9,7 @@
 // outside the lines on screen (below a small embedded grid, say) are said
 // in the footer, "1 new row", with a button to go to them.
 import { ROW_HEIGHT } from "grid/constants"
+import { conditionsOf } from "grid/view_settings"
 
 export default {
   heard(signal) {
@@ -123,6 +124,6 @@ export default {
   // The fields the view's filters, sorts and grouping read.
   queryKeys() {
     const { filters, sorts, group_by: group } = this.view
-    return new Set([ ...filters.map(f => f.field), ...sorts.map(s => s.field), group?.field ].filter(Boolean))
+    return new Set([ ...conditionsOf(filters).map(f => f.field), ...sorts.map(s => s.field), group?.field ].filter(Boolean))
   }
 }

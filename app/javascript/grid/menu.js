@@ -121,7 +121,7 @@ export function openPanel({ anchor, title, build, returnTo, onClose }) {
       event.preventDefault()
       popup.close()
     } else if (event.key === "Tab") {
-      const focusable = [ ...panel.querySelectorAll("button, input, select, textarea, a[href]") ].filter(el => !el.disabled)
+      const focusable = [ ...panel.querySelectorAll("button, input, select, textarea, a[href]") ].filter(el => !el.disabled && shown(el))
       const first = focusable[0], last = focusable[focusable.length - 1]
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
@@ -130,9 +130,12 @@ export function openPanel({ anchor, title, build, returnTo, onClose }) {
   const popup = track(panel, returnTo || anchor, onClose)
   build(body, popup)
   place(panel, anchor)
-  panel.querySelector("input, select, button")?.focus()
+  ;[ ...panel.querySelectorAll("input, select, button") ].find(shown)?.focus()
   return popup
 }
+
+// Whether a control is drawn (a part of a panel may be hidden until needed).
+const shown = el => el.checkVisibility?.() ?? true
 
 // Small builders for panel contents.
 export function element(tag, attributes = {}, ...children) {

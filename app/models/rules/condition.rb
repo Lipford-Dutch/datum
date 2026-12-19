@@ -45,7 +45,7 @@ class Rules::Condition
   # The fragment and its bound values; raises Invalid with the field's sentence.
   def sql
     raise Field::Type::Invalid, "The field this rule watches was deleted." unless field
-    raise Field::Type::Invalid, "#{field.name} cannot be compared with #{op}." unless field.value_type.operators.include?(op)
+    raise Field::Type::Invalid, "#{field.name} cannot be compared with #{op}." unless field.value_type.rule_operators.include?(op)
 
     field.value_type.filter_sql(op, value)
   rescue ArgumentError

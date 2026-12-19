@@ -17,6 +17,10 @@ class Field::Type
   # A refused value or option. The message is a sentence naming the field.
   class Invalid < StandardError; end
 
+  # Operators a view's filter takes but a rule's condition does not: a
+  # relative date (#77) moves with the clock, and nothing "becomes" it.
+  VIEW_ONLY_OPERATORS = %w[within].freeze
+
   # The SQL each comparison operator compiles to, so an operator from a request
   # is only ever a key into this list.
   COMPARISONS = { "=" => "=", "<" => "<", "<=" => "<=", ">" => ">", ">=" => ">=" }.freeze
@@ -27,6 +31,9 @@ class Field::Type
     def operators = %w[is_empty is_not_empty]
 
     def sortable? = true
+
+    # The operators a rule's condition may use (Rules::Settings).
+    def rule_operators = operators - VIEW_ONLY_OPERATORS
 
     # Values set by datum, refused when submitted.
     def system? = false
@@ -45,6 +52,8 @@ class Field::Type
 
   delegate :key, :options, to: :field
   delegate :label, :operators, :sortable?, :system?, :option_specs, :cell, to: :class
+
+  def rule_operators = operators - VIEW_ONLY_OPERATORS
 
   def initialize(field)
     @field = field

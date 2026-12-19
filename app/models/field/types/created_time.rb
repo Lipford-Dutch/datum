@@ -1,9 +1,9 @@
 # When the row was added: the row's own created_at, read on the
-# workspace's clock.
+# workspace's clock. "within" (#77) takes a Field::RelativeDate preset.
 class Field::Types::CreatedTime < Field::Type
   include Field::Types::System
 
-  def self.operators = %w[< <= > >=]
+  def self.operators = %w[< <= > >= within]
 
   def read(row) = row.created_at
 
@@ -14,6 +14,12 @@ class Field::Types::CreatedTime < Field::Type
   def text(value) = json(value).to_s
 
   def sql = "pages.#{column}"
+
+  def filter_sql(op, raw)
+    return super unless op == "within"
+
+    Field::RelativeDate.filter_sql(sql, raw, field) { |day| Clock.zone.local(day.year, day.month, day.day) }
+  end
 
   private
     def column = "created_at"

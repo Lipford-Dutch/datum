@@ -144,7 +144,7 @@ class Rules::Settings
     def condition
       field = field(@given["watch_field"], watchable, choose: "Choose a field to watch.", refuse: "A rule cannot watch %s: it is set when a row is added.")
       op = @given["op"].to_s
-      raise Field::Type::Invalid, "Choose how #{field.name} is compared." unless field.value_type.operators.include?(op)
+      raise Field::Type::Invalid, "Choose how #{field.name} is compared." unless field.value_type.rule_operators.include?(op)
 
       value = operand(field, op)
       Rules::Condition.new(field, op, value).sql # checks the value as a view's filter would

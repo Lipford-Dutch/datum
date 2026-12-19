@@ -1,18 +1,29 @@
 import { openPanel, element, select } from "grid/menu"
-import { sortChanges, filterChanges } from "grid/view_settings"
+import { sortChanges, filterChanges, conditionsOf, filterShape, filtersFor } from "grid/view_settings"
+import { get } from "grid/api"
 
 // The controls above the grid: which fields show, filters (each from its
-// field's declared operators, joined by "and"), sorts on several levels and
-// grouping by one field. Filters and sorts apply privately for the current
-// member (viewers included) until an editor chooses "Save for everyone" or
-// anyone clicks "Reset". Other view settings save directly (editors only).
+// field's declared operators, joined by "and", or by "or" when the member
+// chooses to match any), sorts on several levels and grouping by one field.
+// Filters and sorts apply privately for the current member (viewers
+// included) until an editor chooses "Save for everyone" or anyone clicks
+// "Reset". Other view settings save directly (editors only).
 const OPERATORS = {
   contains: "contains", does_not_contain: "does not contain", is: "is", is_not: "is not",
   is_empty: "is empty", is_not_empty: "is not empty", is_error: "is an error", "=": "=", "!=": "≠", "<": "<", "<=": "≤", ">": ">", ">=": "≥",
-  is_any_of: "is any of", is_none_of: "is none of", has_any_of: "has any of", has_all_of: "has all of", has_none_of: "has none of"
+  is_any_of: "is any of", is_none_of: "is none of", has_any_of: "has any of", has_all_of: "has all of", has_none_of: "has none of",
+  within: "is"
 }
 const NO_VALUE = [ "is_empty", "is_not_empty", "is_error" ]
 const MANY = [ "is_any_of", "is_none_of", "has_any_of", "has_all_of", "has_none_of" ]
+// #77: the relative dates "within" takes, counted from today on the workspace's clock.
+const RELATIVE_DATES = [
+  [ "Today", "today" ], [ "Yesterday", "yesterday" ], [ "Tomorrow", "tomorrow" ], [ "This week", "this_week" ],
+  [ "In the past 7 days", "past_7_days" ], [ "In the next 7 days", "next_7_days" ], [ "This month", "this_month" ],
+  [ "Before today (overdue)", "overdue" ]
+]
+const MATCHES = [ [ "all of these filters", "all" ], [ "any of these filters", "any" ] ]
+let pickers = 0
 
 export class Toolbar {
   constructor(element, grid) {
@@ -29,7 +40,7 @@ export class Toolbar {
 
   render() {
     const { view } = this
-    const filters = view.filters.length
+    const filters = conditionsOf(view.filters).length
     const sorts = view.sorts.length
     const group = view.group_by && this.field(view.group_by.field)?.name
     const hidden = view.hidden_fields.length
@@ -121,35 +132,63 @@ export class Toolbar {
     } })
   }
 
+  // The fields a member may filter by: those with operators (not one
+  // derived from a table they may not view).
+  get filterable() {
+    return this.fields.filter(field => field.operators.length > 0)
+  }
+
   // added: a filter to start with (the header's "Filter by this field").
+  // The panel shows one list joined by "and" (match all) or "or" (match
+  // any); a list that mixes both, set through the API, can only be cleared.
   openFilters(anchor, added) {
     openPanel({ anchor, title: "Filters", returnTo: this.opener(anchor), build: body => {
-      this.drafts = this.view.filters.map(filter => ({ ...filter }))
+      const status = this.status()
+      const shape = filterShape(this.view.filters)
+      if (!shape) return this.mixedFilters(body, status)
+      this.match = shape.match
+      this.drafts = shape.conditions.map(filter => ({ ...filter }))
       if (added) this.drafts.push(added)
       const rows = element("div", { className: "popup__rows" })
-      const status = this.status()
       const save = () => {
         const complete = this.drafts.filter(filter => this.complete(filter))
-        if (complete.length < this.drafts.length) status.textContent = "Choose a value for each filter to use it."
-        const changes = filterChanges(this.view.filters, complete)
+        status.textContent = complete.length < this.drafts.length ? "Choose a value for each filter to use it." : ""
+        const changes = filterChanges(this.view.filters, filtersFor(this.match, complete))
         if (changes.remove_filters.length || changes.add_filters.length) this.applyPrivate(changes, status)
       }
+      const match = select("Match", MATCHES, this.match)
+      match.addEventListener("change", () => {
+        this.match = match.value
+        draw()
+        save()
+      })
+      const matchRow = element("div", { className: "popup__row grid-filters__match" }, element("span", { className: "label muted", text: "Match" }), match)
       // focus: [ a filter's place, its control's label ], for the keyboard to stay where it was.
       const draw = focus => {
+        matchRow.hidden = this.drafts.length < 2
         rows.replaceChildren(...this.drafts.map((filter, index) => this.filterRow(filter, index, draw, save)))
         if (this.drafts.length === 0) rows.append(element("p", { className: "muted", text: "No filters: every row shows." }))
         if (focus) (rows.children[focus[0]]?.querySelector(`[aria-label="${focus[1]}"]`) || add).focus()
       }
       const add = element("button", { type: "button", className: "button", text: "Add a filter", onclick: () => {
-        const field = this.fields[0]
+        const field = this.filterable[0]
+        if (!field) return
         this.drafts.push({ field: field.key, op: field.operators[0] })
         draw()
         rows.lastElementChild?.querySelector("select")?.focus()
       } })
       draw()
-      body.append(rows, add, status)
+      body.append(matchRow, rows, add, status)
       if (added) save()
     } })
+  }
+
+  // Filters this panel cannot show: say so, and offer to clear them.
+  mixedFilters(body, status) {
+    const clear = element("button", { type: "button", className: "button", text: "Clear the filters", onclick: () => {
+      this.applyPrivate(filterChanges(this.view.filters, []), status)
+    } })
+    body.append(element("p", { className: "muted", text: `This view has ${conditionsOf(this.view.filters).length} filters, some matching all and some any, set through the API. This panel cannot change them; clear them to start again here.` }), clear, status)
   }
 
   complete(filter) {
@@ -159,8 +198,8 @@ export class Toolbar {
   }
 
   filterRow(filter, index, draw, save) {
-    const field = this.field(filter.field) || this.fields[0]
-    const fieldSelect = select("Field", this.fields.map(f => [ f.name, f.key ]), field.key)
+    const field = this.field(filter.field) || this.filterable[0]
+    const fieldSelect = select("Field", this.filterable.map(f => [ f.name, f.key ]), field.key)
     fieldSelect.addEventListener("change", () => {
       const next = this.field(fieldSelect.value)
       this.drafts[index] = { field: next.key, op: next.operators[0] }
@@ -183,16 +222,23 @@ export class Toolbar {
       this.drafts[index] = { ...this.drafts[index], value }
       save()
     })
-    return element("div", { className: "popup__row" }, element("span", { className: "label muted", text: index === 0 ? "Where" : "and" }), fieldSelect, opSelect, value, remove)
+    const joined = index === 0 ? "Where" : this.match === "any" ? "or" : "and"
+    return element("div", { className: "popup__row" }, element("span", { className: "label muted", text: joined }), fieldSelect, opSelect, value, remove)
   }
 
   // The value input that suits the field and operator.
   valueInput(field, filter, changed) {
     const many = MANY.includes(filter.op)
+    if (filter.op === "within") {
+      const input = select("Value", [ [ "Choose…", "" ], ...RELATIVE_DATES ], filter.value)
+      input.addEventListener("change", () => changed(input.value))
+      return input
+    }
+    if (field.type === "link") return this.linkedRows(field, filter, changed)
     const listed = this.listedOptions(field)
     let input
     if (listed) {
-      input = select("Value", many ? listed : [ [ "Choose…", "" ], ...listed ], filter.value, many ? { multiple: true, size: Math.min(5, listed.length) } : {})
+      input = select("Value", many ? listed : [ [ "Choose…", "" ], ...listed ], many ? (filter.value || []).map(String) : filter.value, many ? { multiple: true, size: Math.min(5, listed.length) } : {})
       input.addEventListener("change", () => {
         const chosen = [ ...input.selectedOptions ].map(option => option.value)
         changed(many ? chosen : chosen[0] || "")
@@ -212,11 +258,67 @@ export class Toolbar {
     return input
   }
 
+  // #77: rows of the linked table to filter by, found by title on the
+  // server (the link editor's search, which answers only a member who may
+  // view that table). The rows chosen stay listed, ticked, above the ones found.
+  linkedRows(field, filter, changed) {
+    const url = `/pages/${this.grid.tableId}/fields/${field.id}/link_rows.json`
+    const chosen = new Map((filter.value || []).map(id => [ Number(id), null ]))
+    const id = `grid-filter-rows-${++pickers}`
+    const search = element("input", { className: "input", type: "search", "aria-label": "Find a row", placeholder: "Find a row", "aria-controls": id })
+    const list = element("select", { className: "input", id, multiple: true, size: 5, "aria-label": "Value" })
+    const note = element("span", { className: "hint", role: "status" })
+    let found = []
+    let asked = 0
+    const draw = () => {
+      const options = [ ...[ ...chosen ].map(([ rowId, title ]) => [ rowId, title ]), ...found.filter(row => !chosen.has(row.id)).map(row => [ row.id, row.title ]) ]
+      list.replaceChildren(...options.map(([ rowId, title ]) => {
+        const option = element("option", { value: String(rowId), text: title ?? "…" })
+        option.selected = chosen.has(rowId)
+        return option
+      }))
+    }
+    const ask = async query => {
+      const mine = ++asked
+      const answer = await get(`${url}?${query}`)
+      if (mine !== asked) return null
+      if (!answer.ok) note.textContent = "You cannot see the rows of the linked table."
+      return answer.ok ? answer.data.rows : null
+    }
+    const find = async () => {
+      const rows = await ask(`q=${encodeURIComponent(search.value.trim())}`)
+      if (rows) found = rows.map(row => ({ id: row.id, title: row.title || "Untitled" }))
+      draw()
+    }
+    list.addEventListener("change", () => {
+      const ticked = new Set([ ...list.selectedOptions ].map(option => Number(option.value)))
+      ;[ ...chosen.keys() ].forEach(rowId => ticked.has(rowId) || chosen.delete(rowId))
+      ticked.forEach(rowId => chosen.has(rowId) || chosen.set(rowId, found.find(row => row.id === rowId)?.title ?? "…"))
+      changed([ ...chosen.keys() ])
+    })
+    let timer
+    search.addEventListener("input", () => {
+      clearTimeout(timer)
+      timer = setTimeout(find, 250)
+    })
+    ;(async () => {
+      if (chosen.size) {
+        const rows = await get(`${url}?ids=${[ ...chosen.keys() ].join(",")}`)
+        if (rows.ok) rows.data.rows.forEach(row => chosen.set(row.id, row.title || "Untitled"))
+        ;[ ...chosen ].forEach(([ rowId, title ]) => title === null && chosen.set(rowId, "A row that was deleted"))
+      }
+      await find()
+    })()
+    draw()
+    return element("span", { className: "grid-filters__rows" }, search, list, note)
+  }
+
   // [label, value] for fields whose values are a list to pick from.
   listedOptions(field) {
     if (field.type === "checkbox") return [ [ "Ticked", "true" ], [ "Not ticked", "false" ] ]
     if (field.options?.result_type === "boolean") return [ [ "TRUE", "true" ], [ "FALSE", "false" ] ] // M6: a formula giving TRUE or FALSE
-    if (field.type === "person") return [ ...this.grid.members.values() ].map(member => [ member.name, String(member.id) ])
+    // #77: "Me" is whoever reads the view, so one shared view shows each member their own rows.
+    if (field.type === "person") return [ [ "Me (whoever is looking)", "me" ], ...[ ...this.grid.members.values() ].map(member => [ member.name, String(member.id) ]) ]
     if (field.options?.choices) return field.options.choices.map(choice => [ choice.name, choice.id ])
     return null
   }

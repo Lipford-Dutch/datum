@@ -37,7 +37,12 @@ class Api::FieldRefs
   def query_list(list)
     return list unless list.is_a?(Array) && list.all? { it.is_a?(Hash) }
 
-    list.map { |item| item.stringify_keys.then { it.key?("field") ? it.merge("field" => find!(it["field"]).key) : it } }
+    list.map do |item|
+      item = item.stringify_keys
+      next item.merge("any" => query_list(item["any"])) if item.key?("any") # a group of filters (#77)
+
+      item.key?("field") ? item.merge("field" => find!(item["field"]).key) : item
+    end
   end
 
   # The table's fields as every row answer names them: key, name and type.

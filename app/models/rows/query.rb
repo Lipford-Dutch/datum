@@ -8,6 +8,14 @@
 # text, and values are bound. Rows with no value sort last either way; ties
 # go by the table's own order (position, then id).
 #
+# #77: filters in the list all hold (and); an item may instead be a group,
+# { "any" => [filter, ...] }, which holds when any of its filters does (or).
+# Groups go one level deep, and every filter in them counts towards
+# MAXIMUM_FILTERS, so a plain list means what it always has. A person
+# filter may name "me": the member reading, worked out when the rows are
+# read, so one saved view shows each member their own rows; read with no
+# member (a public link, a view's own check) it matches no row.
+#
 # Grouping (group_by: { "field" => key, "direction" => "asc" | "desc" }) puts
 # rows in the order of the group field first, blanks last, and the result
 # carries each group's value and count, at most MAXIMUM_GROUPS of them (the
@@ -42,6 +50,11 @@ class Rows::Query
   MAXIMUM_FILTERS = 20
   MAXIMUM_SORTS = 5
   MAXIMUM_GROUPS = 1_000
+
+  # The person filter value that names the member reading (#77).
+  ME = "me"
+  # A condition that holds for no row ("me" with no member reading).
+  NOTHING = [ "0 = 1" ].freeze
 
   # groups: nil when not grouped; otherwise [{ value:, count:, start:, summaries?: }] in
   # order, and a last { more: true, count:, start: } past MAXIMUM_GROUPS.
@@ -135,7 +148,7 @@ class Rows::Query
     def compile(fields)
       by_key = fields.index_by(&:key)
       problems = []
-      filters = list(@filters, "Filters", MAXIMUM_FILTERS, problems).filter_map { filter(it, by_key, problems) }
+      filters = filter_list(by_key, problems)
       order = list(@sorts, "Sorts", MAXIMUM_SORTS, problems).filter_map { sort(it, by_key, problems) }
       group = grouping(by_key, problems)
       [ [ filters, order, group ], problems ]
@@ -263,6 +276,30 @@ class Rows::Query
       field
     end
 
+    # Each item's condition: a filter's, or a group's filters joined by OR.
+    def filter_list(by_key, problems)
+      items = list(@filters, "Filters", MAXIMUM_FILTERS, problems)
+      count = items.sum { group?(it) && it["any"].is_a?(Array) ? it["any"].size : 1 }
+      too_many = "Filters: at most #{MAXIMUM_FILTERS}."
+      problems << too_many if count > MAXIMUM_FILTERS && !problems.include?(too_many)
+      items.filter_map { group?(it) ? any_of(it, by_key, problems) : filter(it, by_key, problems) }
+    end
+
+    def group?(item) = item.key?("any")
+
+    def any_of(given, by_key, problems)
+      members = given["any"]
+      unless given.keys == [ "any" ] && members.is_a?(Array) && members.any? && members.all? { it.is_a?(Hash) && !it.transform_keys(&:to_s).key?("any") }
+        problems << %(A group of filters is {"any": [filters]}: one filter or more, and no group inside another.)
+        return
+      end
+
+      conditions = members.first(MAXIMUM_FILTERS).map { filter(it.transform_keys(&:to_s), by_key, problems) }
+      return if conditions.any?(&:nil?)
+
+      [ "(#{conditions.map { "(#{it.first})" }.join(" OR ")})", *conditions.flat_map { it.drop(1) } ]
+    end
+
     def filter(given, by_key, problems)
       field = field_for(given, by_key, problems) or return
       return unless usable?(field, "filter by", problems)
@@ -272,10 +309,29 @@ class Rows::Query
         problems << "#{field.name} cannot be filtered with #{op.truncate(40).inspect}. It takes: #{type.operators.join(", ")}."
         return
       end
-      type.filter_sql(op, given["value"])
+      value = given["value"]
+      if field.type == "person" && op.in?(%w[is is_not is_any_of]) && names_me?(value)
+        value = as_me(value)
+        return NOTHING if value.nil?
+      end
+      type.filter_sql(op, value)
     rescue Field::Type::Invalid => invalid
       problems << invalid.message
       nil
+    end
+
+    def names_me?(value) = Array(value).any? { me?(it) }
+
+    def me?(value) = value.is_a?(String) && value.strip.casecmp?(ME)
+
+    # A person filter's value with "me" as the reader's id; nil when there
+    # is no reader to be "me" and nothing else is named.
+    def as_me(value)
+      reader = (@member || @access.member)&.id
+      return (reader if me?(value)) unless value.is_a?(Array)
+
+      list = value.filter_map { me?(it) ? reader : it }
+      list.presence
     end
 
     def sort(given, by_key, problems)

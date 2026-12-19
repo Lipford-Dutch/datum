@@ -6,12 +6,16 @@
 # field takes the date as written and ignores any time and offset; a time
 # with no offset is one on the workspace's clock (Clock). The stored year is
 # 1 to 9999.
+#
+# "within" (#77) keeps the dates in a span counted from today, named by a
+# Field::RelativeDate preset (today, this_week, overdue...), worked out on
+# the workspace's clock each time the filter is read.
 class Field::Types::Date < Field::Type
   WRITTEN = /\A(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:(Z)|([+-])(\d{2}):?(\d{2}))?)?\z/i
 
   STORED_TIME = /\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\z/
 
-  def self.operators = %w[= != < <= > >= is_empty is_not_empty]
+  def self.operators = %w[= != < <= > >= within is_empty is_not_empty]
 
   def self.option_specs
     [ { name: "include_time", label: "Include a time", kind: :boolean, default: false } ]
@@ -50,6 +54,15 @@ class Field::Types::Date < Field::Type
     return "" if value.nil?
 
     include_time? ? Clock.local(value).strftime("%Y-%m-%dT%H:%M:%S") : value
+  end
+
+  def filter_sql(op, raw)
+    return super unless op == "within"
+
+    # A day as stored: its text, or the instant it starts at the workspace.
+    Field::RelativeDate.filter_sql(sql, raw, field) do |day|
+      include_time? ? Clock.zone.local(day.year, day.month, day.day).utc.iso8601 : day.iso8601
+    end
   end
 
   private
