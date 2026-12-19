@@ -123,6 +123,10 @@ export class Calendar extends LayoutHost {
     return this.rows.find(row => row.id === id) || this.undated.find(row => row.id === id)
   }
 
+  rowOrder() {
+    return [ ...this.rows, ...this.undated ]
+  }
+
   // --- Reading ---
 
   get startField() { return this.field(this.view.date_field) }

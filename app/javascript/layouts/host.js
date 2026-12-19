@@ -204,7 +204,7 @@ export class LayoutHost {
 
   // On a phone the row's page opens full screen instead (M14), so the back
   // gesture comes back to the layout.
-  async openRow(row) {
+  async openRow(row, { keepFocus = false } = {}) {
     if (this.media.matches) return window.Turbo.visit(`/pages/${row.id}`)
     const opener = document.activeElement
     if (!this.el.panel.hidden && !(await leaveRow(this.el.panelFrame))) return
@@ -213,10 +213,48 @@ export class LayoutHost {
     panelLink.href = `/pages/${row.id}`
     panelFrame.src = `/pages/${row.id}`
     panel.hidden = false
-    this.returnFocus = opener
+    if (!keepFocus) this.returnFocus = opener
     this.returnRow = row.id
     this.element.classList.add("layout--panel-open")
-    this.el.panelClose.focus()
+    this.updatePanelNav()
+    if (!keepFocus) this.el.panelClose.focus()
+  }
+
+  rowOrder() {
+    return []
+  }
+
+  updatePanelNav() {
+    const { panel, panelPrev, panelNext, panelPos } = this.el
+    if (!panel || panel.hidden || !panelPrev || !panelNext) return
+    const list = this.rowOrder()
+    const index = list.findIndex(row => row.id === this.returnRow)
+    if (index < 0 || list.length === 0) {
+      panelPrev.disabled = true
+      panelNext.disabled = true
+      if (panelPos) panelPos.textContent = ""
+      return
+    }
+    panelPrev.disabled = index <= 0
+    panelNext.disabled = index >= list.length - 1
+    if (panelPos) panelPos.textContent = `${index + 1} of ${list.length.toLocaleString()}`
+  }
+
+  async stepRow(delta) {
+    if (!this.el.panel || this.el.panel.hidden || this.steppingRow) return
+    const list = this.rowOrder()
+    const index = list.findIndex(row => row.id === this.returnRow)
+    const next = list[index + delta]
+    if (index < 0 || !next) return
+    this.steppingRow = true
+    try {
+      await this.openRow(next, { keepFocus: true })
+      if (document.activeElement?.disabled && this.el.panel.contains(document.activeElement)) {
+        this.el.panelClose.focus()
+      }
+    } finally {
+      this.steppingRow = false
+    }
   }
 
   // Closes the panel once its row's changes are saved.

@@ -8,7 +8,6 @@
 // refresh rather than the grid jumping. Rows someone else added that land
 // outside the lines on screen (below a small embedded grid, say) are said
 // in the footer, "1 new row", with a button to go to them.
-import { ROW_HEIGHT } from "grid/constants"
 import { conditionsOf } from "grid/view_settings"
 
 export default {
@@ -93,8 +92,8 @@ export default {
   // when known, else the end, where an unsorted view adds rows.
   heardNewRows({ row, rows, by }) {
     if (by === this.memberId || this.closed || !this.display) return
-    const first = Math.floor(this.viewport.scrollTop / ROW_HEIGHT)
-    const last = first + Math.max(0, Math.floor((this.viewport.clientHeight - this.headHeight) / ROW_HEIGHT) - 1)
+    const first = Math.floor(this.viewport.scrollTop / this.rowHeight)
+    const last = first + Math.max(0, Math.floor((this.viewport.clientHeight - this.headHeight) / this.rowHeight) - 1)
     const unseen = (rows || [ row ]).filter(id => {
       const line = this.lineOfRow(id)
       return line === null || line < first || line > last

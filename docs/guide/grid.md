@@ -20,6 +20,7 @@ Click a cell to make it the **active cell** (outlined in green).
 | ++home++ / ++end++ | First / last field of the row |
 | ++ctrl+home++ / ++ctrl+end++ | First cell of the first row / last cell of the last row |
 | ++ctrl+enter++ | Open the row (on a Mac, ++cmd+enter++ too) |
+| ++ctrl+f++ | Find in this table (on a Mac, ++cmd+f++ too) |
 | ++shift+f10++ or the context-menu key | The row's menu |
 | ++escape++ | Shrink the selection back to the active cell |
 
@@ -132,6 +133,9 @@ run in the background and reset the undo history.
 
 Open a row's menu with a right-click, ++shift+f10++, or the context-menu key.
 It also has **Open row** (the panel beside the grid) and **Open as a page**.
+Inside the row panel, use **Previous** and **Next** (or ++k++/++j++, ++up++/++down++
+when not typing in a field, or ++alt+up++/++alt+down++) to step through rows in the
+view's current filtered and sorted order.
 
 If a new row does not fit the view's filter, datum says "The row is added.
 This view's filter does not show it."
@@ -160,8 +164,16 @@ The **+** after the last header adds a field.
 
 ## The toolbar
 
-Above the grid: **Fields**, **Filter**, **Sort** and **Group**. They change
-the view you are on, for everyone who uses it. See [Views](views.md).
+Above the grid: **Fields**, **Filter**, **Sort**, **Group**, **Row height** and
+**Find**. See [Views](views.md).
+
+- **Row height** chooses **Compact** (1 line), **Medium** (2 lines) or **Tall**
+  (4 lines). Medium and Tall wrap text and long-text cells cleanly while keeping
+  headers, summaries, selection and the fill handle aligned. Editors and owners
+  save the height on the view; viewers can adjust it locally for themselves.
+- **Find** (or ++ctrl+f++ / ++cmd+f++) opens an inline find bar that filters
+  and highlights matching text across the current table without leaving the
+  grid. Press ++escape++ or **Close** to clear it.
 
 ## Live changes
 

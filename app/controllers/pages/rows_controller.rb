@@ -13,14 +13,15 @@ class Pages::RowsController < ApplicationController
       format.html { redirect_to page_path(@table) }
       format.json do
         q = query
+        find = params[:q].is_a?(String) ? params[:q].presence : nil
         if ActiveModel::Type::Boolean.new.cast(params[:summaries_only])
-          result = Rows::Query.new(@table, member: Current.member, **q).summary_result
+          result = Rows::Query.new(@table, member: Current.member, **q, q: find).summary_result
           render json: { total: result.total, groups: result.groups, summaries: result.summaries }.compact
         else
           offset = params.fetch(:offset, 0)
           summaries_config = q.delete(:summaries)
           include_summaries = summaries_config && offset.to_s == "0"
-          result = Rows::Query.new(@table, member: Current.member, **q, offset: offset, limit: params.fetch(:limit, 100),
+          result = Rows::Query.new(@table, member: Current.member, **q, q: find, offset: offset, limit: params.fetch(:limit, 100),
             summaries: (summaries_config if include_summaries)).result
           render json: { fields: Computed::Shown.new(access).fields(result.fields), rows: Rows::Json.rows(result.rows, result.fields, access: access),
             total: result.total, groups: result.groups, summaries: result.summaries }.compact

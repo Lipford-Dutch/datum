@@ -61,7 +61,10 @@
 .view-tabs__panel form { margin: 0; }
 
 /* The grid's frame: toolbar + bulk bar, viewport (with the row panel beside it), footer */
-.grid { display: grid; gap: var(--space-2); margin-top: var(--space-2); min-width: 0; }
+.grid { --grid-row-height: 32px; display: grid; gap: var(--space-2); margin-top: var(--space-2); min-width: 0; }
+.grid--height-compact { --grid-row-height: 32px; }
+.grid--height-medium { --grid-row-height: 56px; }
+.grid--height-tall { --grid-row-height: 88px; }
 .grid-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 36px; }
 .grid-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .grid-toolbar p { margin: 0; }
@@ -94,6 +97,24 @@
   border-left: 1px solid var(--line);
 }
 .grid-toolbar__private-label { white-space: nowrap; }
+.grid-find {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.grid-find__input {
+  width: 200px;
+  min-height: 30px;
+  padding: 2px 8px;
+  font: var(--type-label);
+}
+.grid-find__count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grid-find-match {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: var(--option-yellow);
+  color: inherit;
+}
 @media (min-width: 961px), (min-width: 601px) and (not (pointer: coarse)) {
   .grid-toolbar .button,
   .grid-bulk .button {
@@ -148,7 +169,7 @@
 .grid-head { position: sticky; top: 0; z-index: 3; width: max-content; min-width: 100%; }
 .grid-body { position: relative; }
 .grid-row { display: flex; height: 32px; }
-.grid-body .grid-row { position: absolute; top: 0; left: 0; }
+.grid-body .grid-row { position: absolute; top: 0; left: 0; height: var(--grid-row-height, 32px); }
 .grid-layer { position: absolute; top: 32px; left: 0; z-index: 5; width: 0; height: 0; }
 .grid-spacer { flex: none; }
 
@@ -166,6 +187,30 @@
   background: var(--surface-100);
   white-space: nowrap;
   cursor: default;
+}
+.grid-body .grid-cell { height: var(--grid-row-height, 32px); }
+.grid--height-medium .grid-body .grid-cell--wrap,
+.grid--height-tall .grid-body .grid-cell--wrap {
+  align-items: flex-start;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.grid--height-medium .grid-body .grid-cell--wrap .grid-cell__value,
+.grid--height-tall .grid-body .grid-cell--wrap .grid-cell__value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.grid--height-medium .grid-body .grid-cell--wrap .grid-cell__value { -webkit-line-clamp: 2; }
+.grid--height-tall .grid-body .grid-cell--wrap .grid-cell__value { -webkit-line-clamp: 4; }
+.grid--height-medium .grid-body .grid-cell--wrap .grid-open,
+.grid--height-medium .grid-body .grid-cell--wrap .grid-grip,
+.grid--height-tall .grid-body .grid-cell--wrap .grid-open,
+.grid--height-tall .grid-body .grid-cell--wrap .grid-grip {
+  margin-top: -2px;
 }
 .grid-cell--end { justify-content: flex-end; font-variant-numeric: tabular-nums; }
 .grid-cell--center { justify-content: center; }
@@ -411,6 +456,7 @@
 .grid-summary__cell--editable:focus-visible .grid-summary__placeholder { opacity: 1; }
 .grid-summary__tail { width: 44px; border-right: 0; }
 .grid-row--group-summary .grid-summary__cell {
+  height: var(--grid-row-height, 32px);
   border-bottom: 1px solid var(--line);
   background: var(--surface-100);
 }
@@ -480,6 +526,8 @@
 }
 .row-panel[hidden] { display: none; }
 .row-panel__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+.row-panel__nav { display: inline-flex; align-items: center; gap: var(--space-1); margin-right: auto; }
+.row-panel__pos { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .row-panel__title { flex: 1; margin: 0; font: var(--type-heading); overflow-wrap: anywhere; }
 .row-panel__body .page-title { font: var(--type-title); }
 

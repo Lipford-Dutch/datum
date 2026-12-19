@@ -8,14 +8,18 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static targets = [ "dialog", "frame" ]
 
-  open() {
-    this.dialogTarget.showModal()
+  open(event) {
+    const id = event?.params?.id
+    const dialog = id ? document.getElementById(id) : this.dialogTarget
+    if (!dialog) return
+    dialog.showModal()
     for (const frame of this.frameTargets) {
-      if (!frame.getAttribute("src")) frame.src = frame.dataset.src
+      if (dialog.contains(frame) && !frame.getAttribute("src")) frame.src = frame.dataset.src
     }
   }
 
-  close() {
-    this.dialogTarget.close()
+  close(event) {
+    const dialog = event?.target?.closest?.("dialog") || this.dialogTarget
+    dialog?.close()
   }
 }

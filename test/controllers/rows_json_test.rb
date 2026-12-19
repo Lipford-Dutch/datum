@@ -186,4 +186,14 @@ class RowsJsonTest < ActionDispatch::IntegrationTest
     assert_equal 1200, Page.find(@jobs.roof.id).value(@jobs.price)
     assert_nil Page.find(@jobs.fence.id).value(@jobs.price)
   end
+
+  test "q filters rows in the table through rows.json" do
+    view = @jobs.table.default_view
+    sign_in_as members(:viewer)
+
+    get page_rows_path(@jobs.table, format: :json), params: { view: view.id, q: "enc" }
+    assert_response :ok
+    assert_equal %w[Fence], response.parsed_body["rows"].map { it["title"] }
+    assert_equal 1, response.parsed_body["total"]
+  end
 end

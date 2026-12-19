@@ -23,6 +23,11 @@ const RELATIVE_DATES = [
   [ "Before today (overdue)", "overdue" ]
 ]
 const MATCHES = [ [ "all of these filters", "all" ], [ "any of these filters", "any" ] ]
+const ROW_HEIGHT_OPTIONS = [
+  [ "compact", "Compact", "1 line" ],
+  [ "medium", "Medium", "2 lines" ],
+  [ "tall", "Tall", "4 lines" ]
+]
 let pickers = 0
 
 export class Toolbar {
@@ -50,6 +55,10 @@ export class Toolbar {
     })
     this.filterButton = button(filters ? `Filter: ${filters}` : "Filter", anchor => this.openFilters(anchor), filters)
     this.sortButton = button(sorts ? `Sort: ${sorts}` : "Sort", anchor => this.openSorts(anchor), sorts)
+    const heightName = this.grid.rowHeightName || "compact"
+    const heightLabel = heightName === "compact" ? "Row height" : `Row height: ${heightName[0].toUpperCase()}${heightName.slice(1)}`
+    this.heightButton = this.phone ? null : button(heightLabel, anchor => this.openRowHeight(anchor), heightName !== "compact")
+    const findControl = this.phone ? null : this.findControl()
     if (!this.grid.editable) {
       const said = [
         group && `grouped by ${group}`,
@@ -58,6 +67,8 @@ export class Toolbar {
       this.element.replaceChildren(...[
         this.filterButton,
         this.sortButton,
+        this.heightButton,
+        findControl,
         this.grid.hasPrivateChanges ? this.privateBar() : null,
         said.length ? element("p", { className: "muted label", text: `This view: ${said.join(" · ")}.` }) : null
       ].filter(Boolean))
@@ -70,8 +81,70 @@ export class Toolbar {
       this.filterButton,
       this.sortButton,
       button(group ? `Group: ${group}` : "Group", anchor => this.openGroup(anchor), group),
+      this.heightButton,
+      findControl,
       this.grid.hasPrivateChanges ? this.privateBar() : null
     ].filter(Boolean))
+  }
+
+  findControl() {
+    if (!this.grid.findOpen) {
+      return element("button", {
+        type: "button", className: "button grid-toolbar__button",
+        text: "Find", title: "Find in this table (Ctrl+F)",
+        onclick: () => this.grid.openFind()
+      })
+    }
+    if (!this.findBar) {
+      const input = element("input", {
+        type: "search", className: "input grid-find__input",
+        placeholder: "Find in this table…", "aria-label": "Find in this table"
+      })
+      const count = element("span", { className: "label muted grid-find__count", role: "status" })
+      const close = element("button", {
+        type: "button", className: "button button--quiet grid-find__close",
+        text: "Close", "aria-label": "Close find", onclick: () => this.grid.closeFind()
+      })
+      input.addEventListener("input", () => {
+        clearTimeout(this.grid.findTimer)
+        this.grid.findTimer = setTimeout(() => this.grid.setFind(input.value), 150)
+      })
+      input.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+          event.preventDefault()
+          this.grid.closeFind()
+        } else if (event.key === "Enter") {
+          event.preventDefault()
+          clearTimeout(this.grid.findTimer)
+          this.grid.setFind(input.value)
+          if (this.grid.display?.count > 0) this.grid.moveTo(0, 0)
+        }
+      })
+      this.findInput = input
+      this.findCount = count
+      this.findBar = element("div", { className: "grid-find", role: "search", "aria-label": "Find in this table" }, input, count, close)
+    }
+    this.updateFindCount()
+    return this.findBar
+  }
+
+  focusFind() {
+    if (!this.findInput) return
+    if (this.findInput.value !== this.grid.findQuery && !document.activeElement?.isSameNode(this.findInput)) {
+      this.findInput.value = this.grid.findQuery
+    }
+    this.findInput.focus()
+    this.findInput.select()
+  }
+
+  updateFindCount() {
+    if (!this.findCount) return
+    if (!this.grid.findQuery) {
+      this.findCount.textContent = ""
+      return
+    }
+    const total = this.grid.source?.total ?? 0
+    this.findCount.textContent = total === 0 ? "No matches" : (total === 1 ? "1 row" : `${total.toLocaleString()} rows`)
   }
 
   privateBar() {
@@ -355,6 +428,27 @@ export class Toolbar {
       } })
       draw()
       body.append(rows, add, status)
+    } })
+  }
+
+  openRowHeight(anchor) {
+    openPanel({ anchor, title: "Row height", returnTo: this.opener(anchor), build: body => {
+      const status = this.status()
+      const current = this.grid.rowHeightName || "compact"
+      const group = element("div", { className: "popup__list", role: "radiogroup", "aria-label": "Row height" })
+      ROW_HEIGHT_OPTIONS.forEach(([ value, label, note ]) => {
+        const input = element("input", { type: "radio", name: "grid-row-height", id: `grid-row-height-${value}`, value })
+        input.checked = current === value
+        input.addEventListener("change", async () => {
+          if (!input.checked) return
+          status.textContent = this.grid.editable ? "Saving…" : ""
+          const answer = await this.grid.setRowHeight(value)
+          status.textContent = answer.local ? "Only for you." : (answer.ok ? "Saved." : `Not saved: ${answer.errors.join(" ")}`)
+          this.render()
+        })
+        group.append(element("div", { className: "field--check" }, input, element("label", { for: input.id, text: `${label} (${note})` })))
+      })
+      body.append(group, status)
     } })
   }
 

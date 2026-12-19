@@ -65,6 +65,23 @@
 }
 .board-column--collapsed { width: auto; max-width: 160px; justify-items: start; }
 .board-column__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-1); }
+.board-column__head--draggable { cursor: grab; }
+.board-column__rename { display: grid; gap: var(--space-2); width: 100%; }
+.board-column__rename-input { width: 100%; }
+.board-column__rename-actions { display: flex; gap: var(--space-1); }
+.board-column-drop { flex: none; width: 4px; align-self: stretch; min-height: 120px; border-radius: var(--radius-sm); background: var(--brand); }
+.board-add-column {
+  flex: none;
+  width: 240px;
+  padding: var(--space-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+}
+.board-add-column__trigger { width: 100%; justify-content: flex-start; }
+.board-add-column__form { display: grid; gap: var(--space-2); }
+.board-add-column__input { width: 100%; }
+.board-add-column__actions { display: flex; gap: var(--space-1); }
 .board-column__name { display: flex; flex: 1; gap: var(--space-2); align-items: baseline; min-width: 0; margin: 0; font: var(--type-heading); overflow-wrap: anywhere; }
 /* Rows as tall as their cards: a card's min-height (44px on a phone) would
    otherwise let a column with more cards than fit squeeze them. */

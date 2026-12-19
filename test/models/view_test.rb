@@ -11,6 +11,19 @@ class ViewTest < ActiveSupport::TestCase
   test "a new table has one grid view called All rows" do
     assert_equal [ [ "All rows", "grid" ] ], @jobs.table.views.map { [ it.name, it.layout ] }
     assert_equal 1, @view.frozen_fields
+    assert_equal "compact", @view.row_height
+  end
+
+  test "row_height accepts compact, medium and tall and refuses other values" do
+    %w[compact medium tall].each do |height|
+      assert Views::Edit.new(members(:owner), @jobs.table).update(@view, "row_height" => height).ok?
+      assert_equal height, @view.reload.row_height
+      assert_equal height, @view.as_json[:row_height]
+    end
+
+    result = Views::Edit.new(members(:owner), @jobs.table).update(@view, "row_height" => "giant")
+    refute result.ok?
+    assert_equal "tall", @view.reload.row_height
   end
 
   test "a filter with an operator its field type does not declare is refused, with a sentence" do

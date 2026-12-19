@@ -4,6 +4,12 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
+## Unreleased
+
+- **Board column management (#77):** editors and owners can add, rename and reorder single-select columns inline from the board header without breaking existing row values; viewers and public links remain strictly read-only.
+- **Grid row height & wrapping (#77):** added a **Row height** selector (**Compact**, **Medium**, **Tall**) in the grid toolbar (persisted per view for editors, adjustable locally for viewers) with multi-line text wrapping for text and long-text cells.
+- **Daily table ergonomics (#77):** added **Previous** / **Next** row navigation inside the row detail panel (buttons + `K`/`J` and arrow shortcuts), **Find in this table** (`Cmd+F` / `Ctrl+F` and toolbar Find bar with inline highlighting), and **Duplicate table…** (structure-only or with rows).
+
 ## 0.2.0 (2026-12-15)
 
 AI-forward open agent connectivity (#80), private view controls (#81), and signed desktop apps.

@@ -23,7 +23,7 @@ import tasks from "grid/tasks"
 import bulk from "grid/bulk"
 import summary from "grid/summary"
 
-import { ROW_HEIGHT, BUFFER } from "grid/constants"
+import { ROW_HEIGHT, ROW_HEIGHTS, BUFFER } from "grid/constants"
 
 // The grid of one view. This class wires it together: the page structure,
 // the row source, the columns, and saving the view. The rest is in modules
@@ -43,6 +43,7 @@ export class Grid {
     this.ctx = {
       members: this.members,
       editable: this.editable,
+      wrapped: false,
       addChoice: (field, name) => this.addChoice(field, name),
       saveFiles: (field, keep, added) => this.saveFiles(field, keep, added),
       saveLinks: (field, ops) => this.saveLinks(field, ops), // M6: the link editor
@@ -54,6 +55,8 @@ export class Grid {
     this.rendered = new Map()
     this.collapsed = new Set()
     this.refused = new Map() // "row:key" => sentence, from the last paste or clear
+    this.findQuery = ""
+    this.findOpen = false
 
     this.viewport = this.el.viewport
     this.build()
@@ -66,10 +69,20 @@ export class Grid {
     })
     this.source.load(0)
     this.listening = listen(this.tableId, this)
+    this.findKey = event => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        if (this.element.classList.contains("grid--embedded") && !this.element.contains(document.activeElement)) return
+        event.preventDefault()
+        this.openFind()
+      }
+    }
+    document.addEventListener("keydown", this.findKey)
   }
 
   destroy() {
     clearTimeout(this.summaryTimer)
+    clearTimeout(this.findTimer)
+    document.removeEventListener("keydown", this.findKey)
     this.cancelFill?.()
     this.history = null
     closePopup()
@@ -82,7 +95,33 @@ export class Grid {
 
   rowsUrl() {
     const params = this.privateView.appendParams(new URLSearchParams({ view: this.view.id }))
+    if (this.findQuery) params.set("q", this.findQuery)
     return `/pages/${this.tableId}/rows.json?${params}`
+  }
+
+  openFind() {
+    this.findOpen = true
+    this.toolbar.render()
+    this.toolbar.focusFind?.()
+  }
+
+  closeFind() {
+    if (!this.findOpen && !this.findQuery) return
+    clearTimeout(this.findTimer)
+    const hadQuery = Boolean(this.findQuery)
+    this.findOpen = false
+    this.findQuery = ""
+    this.toolbar.render()
+    if (hadQuery) this.reload()
+    this.focus()
+  }
+
+  setFind(query) {
+    const next = (query || "").trim()
+    if (next === this.findQuery) return
+    this.findQuery = next
+    this.reload()
+    this.toolbar.updateFindCount?.()
   }
 
   // --- The page structure ---
@@ -143,12 +182,42 @@ export class Grid {
     this.window = columnWindow(this.columns, this.viewport.scrollLeft, this.viewport.clientWidth)
     this.sortable = this.editable && this.view.sorts.length === 0 && !this.view.group_by
     this.viewport.setAttribute("role", this.view.group_by ? "treegrid" : "grid")
+    this.applyRowHeight()
     this.keepEditorOnItsField()
     this.clampActive()
     this.toolbar.render()
     this.renderHead()
     this.renderSummary()
+    if (this.display) this.body.style.height = `${this.display.count * this.rowHeight}px`
     this.repaint()
+  }
+
+  get rowHeightName() {
+    const chosen = this.localRowHeight || this.view.row_height
+    return ROW_HEIGHTS[chosen] ? chosen : "compact"
+  }
+
+  get rowHeight() {
+    return ROW_HEIGHTS[this.rowHeightName]
+  }
+
+  applyRowHeight() {
+    const name = this.rowHeightName
+    this.ctx.wrapped = name !== "compact"
+    this.element.classList.toggle("grid--height-compact", name === "compact")
+    this.element.classList.toggle("grid--height-medium", name === "medium")
+    this.element.classList.toggle("grid--height-tall", name === "tall")
+  }
+
+  async setRowHeight(name) {
+    if (!ROW_HEIGHTS[name]) return { ok: false, errors: [ "Row height must be compact, medium or tall." ] }
+    if (this.editable) {
+      this.localRowHeight = null
+      return this.saveView({ row_height: name })
+    }
+    this.localRowHeight = name
+    this.reshape()
+    return { ok: true, local: true }
   }
 
   get headHeight() {
@@ -200,10 +269,12 @@ export class Grid {
   updateDisplay() {
     this.display = new Display(this.source.total, this.source.groups, this.collapsed, { groupFooters: this.hasActiveSummaries() })
     this.viewport.setAttribute("aria-rowcount", String(this.display.count + 1))
-    this.body.style.height = `${this.display.count * ROW_HEIGHT}px`
+    this.body.style.height = `${this.display.count * this.rowHeight}px`
     this.clampActive()
     this.updateCount()
     this.updateBulkBar()
+    this.updatePanelNav?.()
+    this.toolbar.updateFindCount?.()
     this.renderSummary()
     this.showEmpty()
   }
@@ -216,8 +287,9 @@ export class Grid {
       this.empty = null
       return
     }
+    const searching = Boolean(this.findQuery)
     const filtered = this.view.filters.length > 0
-    const text = filtered ? "No rows match this view's filters." : "No rows yet."
+    const text = searching ? `No rows match "${this.findQuery}".` : (filtered ? "No rows match this view's filters." : "No rows yet.")
     if (!this.empty) {
       this.empty = document.createElement("div")
       this.empty.className = "grid-empty"
@@ -225,7 +297,14 @@ export class Grid {
     const said = document.createElement("p")
     said.textContent = text
     this.empty.replaceChildren(said)
-    if (!filtered && this.editable) {
+    if (searching) {
+      const clear = document.createElement("button")
+      clear.type = "button"
+      clear.className = "button"
+      clear.textContent = "Clear find"
+      clear.addEventListener("click", () => this.closeFind())
+      this.empty.append(clear)
+    } else if (!filtered && this.editable) {
       const add = document.createElement("button")
       add.type = "button"
       add.className = "button button--primary"
@@ -250,8 +329,8 @@ export class Grid {
   // Reads the rows on screen again, keeping them shown until the answer.
   async refreshVisible() {
     if (this.closed) return
-    const first = Math.floor(this.viewport.scrollTop / ROW_HEIGHT)
-    const last = first + Math.ceil(this.viewport.clientHeight / ROW_HEIGHT) + BUFFER
+    const first = Math.floor(this.viewport.scrollTop / this.rowHeight)
+    const last = first + Math.ceil(this.viewport.clientHeight / this.rowHeight) + BUFFER
     const index = line => this.display?.item(Math.min(line, Math.max(0, this.display.count - 1)))?.row ?? 0
     if (await this.source.refresh(index(Math.max(0, first - BUFFER)), Math.max(index(last), index(first)))) {
       this.hint(false)
@@ -274,13 +353,13 @@ export class Grid {
       this.active = { r: Math.min(this.active.r, 0), c: this.active.c }
       this.anchor = { ...this.active }
     }
-    this.source.load(Math.floor(this.viewport.scrollTop / ROW_HEIGHT / BLOCK))
+    this.source.load(Math.floor(this.viewport.scrollTop / this.rowHeight / BLOCK))
     this.repaint()
   }
 
   // Rows in one Page Up or Page Down.
   get page() {
-    return Math.max(1, Math.floor((this.viewport.clientHeight - this.headHeight - this.summaryHeight) / ROW_HEIGHT) - 1)
+    return Math.max(1, Math.floor((this.viewport.clientHeight - this.headHeight - this.summaryHeight) / this.rowHeight) - 1)
   }
 
   // Applies a filter or sort change privately for this member only.

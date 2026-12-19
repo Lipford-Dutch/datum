@@ -48,6 +48,7 @@ Rails.application.routes.draw do
       resources :children, only: :index
       resource :body, only: :update
       resource :move, only: %i[ edit update ]
+      resource :duplicate, only: :create
       # A table's fields and rows, and a row's values. The grid's JSON is here too.
       resources :fields, only: %i[ new edit create update destroy ] do
         scope module: :fields do
