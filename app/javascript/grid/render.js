@@ -1,6 +1,6 @@
 import { cellFor } from "grid/cells"
 import { columnWindow } from "grid/columns"
-import { ROW_HEIGHT, BUFFER } from "grid/constants"
+import { BUFFER } from "grid/constants"
 import { addressOf, VERB } from "web_address"
 
 // Drawing, mixed into Grid: only the lines on screen (and BUFFER either
@@ -28,8 +28,8 @@ export default {
     const count = this.display.count
     const top = this.viewport.scrollTop
     const height = this.viewport.clientHeight
-    const first = Math.max(0, Math.floor(top / ROW_HEIGHT) - BUFFER)
-    const last = Math.min(count - 1, Math.ceil((top + height) / ROW_HEIGHT) + BUFFER)
+    const first = Math.max(0, Math.floor(top / this.rowHeight) - BUFFER)
+    const last = Math.min(count - 1, Math.ceil((top + height) / this.rowHeight) + BUFFER)
     const window = columnWindow(this.columns, this.viewport.scrollLeft, this.viewport.clientWidth)
     if (this.active.c >= window[1] && this.active.c < this.columns.list.length) window[1] = this.active.c + 1
     if (this.active.c >= this.columns.frozen && this.active.c < window[0]) window[0] = this.active.c
@@ -79,7 +79,7 @@ export default {
   fill(el, line) {
     el.dataset.line = line
     el.setAttribute("aria-rowindex", String(line + 2))
-    el.style.transform = `translateY(${line * ROW_HEIGHT}px)`
+    el.style.transform = `translateY(${line * this.rowHeight}px)`
     el.style.width = `${this.columns.width}px`
     el.removeAttribute("aria-expanded")
     if (this.view.group_by) el.setAttribute("aria-level", "2")
@@ -103,7 +103,7 @@ export default {
     const indexes = []
     for (let c = 0; c < frozen; c++) indexes.push(c)
     for (let c = from; c < to; c++) indexes.push(c)
-    const layout = `${list.map(column => `${column.field.key}:${column.width}`).join()}|${frozen}|${from}|${to}`
+    const layout = `${list.map(column => `${column.field.key}:${column.width}`).join()}|${frozen}|${from}|${to}|${this.rowHeightName}|${this.findQuery || ""}`
     if (el.dataset.layout === layout) {
       const cells = [ ...el.children ].filter(child => child.dataset.c)
       indexes.forEach((c, k) => this.cell(row, c, cells[k]))
@@ -131,6 +131,7 @@ export default {
     const cell = reuse || document.createElement("div")
     cell.replaceChildren()
     cell.className = `grid-cell grid-cell--${type.align}`
+    if (this.wrapsField(field)) cell.classList.add("grid-cell--wrap")
     cell.setAttribute("role", "gridcell")
     cell.setAttribute("aria-colindex", String(c + 1))
     cell.dataset.c = c
@@ -149,6 +150,7 @@ export default {
     const value = document.createElement("span")
     value.className = "grid-cell__value"
     type.draw(value, row.values[field.key], field, this.ctx, row)
+    if (this.findQuery) this.highlightFind(value, this.findQuery)
     if (field.primary) {
       value.classList.add("grid-cell__title")
       cell.append(...this.rowControls(row), value, this.openButton(row))
@@ -200,6 +202,42 @@ export default {
     button.title = "Open the row (Ctrl+Enter)"
     button.append(this.icon("maximize-2"))
     return button
+  },
+
+  wrapsField(field) {
+    return [ "text", "long_text", "url", "email", "phone" ].includes(field.type) ||
+      (field.type === "formula" && field.options?.result_type === "text")
+  },
+
+  highlightFind(root, query) {
+    const needle = query.toLowerCase()
+    if (!needle) return
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    const nodes = []
+    let node
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue && node.nodeValue.toLowerCase().includes(needle)) nodes.push(node)
+    }
+    for (const textNode of nodes) {
+      const text = textNode.nodeValue
+      const lower = text.toLowerCase()
+      const frag = document.createDocumentFragment()
+      let at = 0
+      while (at < text.length) {
+        const hit = lower.indexOf(needle, at)
+        if (hit < 0) {
+          frag.append(text.slice(at))
+          break
+        }
+        if (hit > at) frag.append(text.slice(at, hit))
+        const mark = document.createElement("mark")
+        mark.className = "grid-find-match"
+        mark.textContent = text.slice(hit, hit + needle.length)
+        frag.append(mark)
+        at = hit + needle.length
+      }
+      textNode.replaceWith(frag)
+    }
   },
 
   icon(name) {

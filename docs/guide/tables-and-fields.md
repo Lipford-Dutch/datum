@@ -12,6 +12,11 @@ You need to be an editor or owner.
 - **Inside a page:** open the page and choose **+ Add** → **Add a table inside**.
 - **From a spreadsheet:** press **Import a file** (see
   [Import and export](import-export.md)).
+- **From an existing table:** open the table's **⋯** actions menu and choose
+  **Duplicate table…**. Choose a name and optionally tick **Copy rows as well**
+  (leave it unticked for a structure-only copy). Duplicating preserves fields,
+  select choices, formulas and views without copying webhooks, rules, shares or
+  form public links.
 
 A new table is called "Untitled" and has one field, **Name**, and one view,
 **All rows**. Click the title to rename it.

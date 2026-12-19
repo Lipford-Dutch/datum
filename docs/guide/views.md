@@ -133,8 +133,13 @@ shows the row's title and up to 6 more fields.
   column's choice.
 - The **…** on a card opens its menu: **Open row**, **Open as a page**,
   **Move to** another column, **Move up**, **Move down**.
-- The **…** on a column heading: **Collapse** or **Hide** it. A collapsed
-  column has an **Expand** button.
+- The **…** on a column heading: **Rename column** (double-click the heading
+  too), **Move left**, **Move right** (or drag the column heading), **Collapse**
+  or **Hide** it. A collapsed column has an **Expand** button.
+- Editors and owners also have **Add a column** at the end of the board to add
+  a new choice to the grouping single-select field inline. Renaming or
+  reordering a column updates the select field without breaking existing row
+  values. Viewers and public links never see column editing controls.
 
 On the keyboard: focus a card, then use the arrow keys to move between
 cards and columns, ++home++ and ++end++ within a column, ++enter++ to open

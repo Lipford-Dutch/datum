@@ -3,6 +3,11 @@
   <div class="row-panel__head">
     <%# The row's page below shows its title; this names the panel. %>
     <h2 id="row-panel-title" class="row-panel__title visually-hidden" data-<%= name %>-target="panelTitle"></h2>
+    <div class="row-panel__nav" role="group" aria-label="Row navigation">
+      <button type="button" class="button button--quiet" data-<%= name %>-target="panelPrev" data-action="<%= name %>#previousRow" aria-label="Previous row" title="Previous row (K or ↑)" disabled>Previous</button>
+      <span class="label muted row-panel__pos" data-<%= name %>-target="panelPos" aria-live="polite"></span>
+      <button type="button" class="button button--quiet" data-<%= name %>-target="panelNext" data-action="<%= name %>#nextRow" aria-label="Next row" title="Next row (J or ↓)" disabled>Next</button>
+    </div>
     <a class="button button--quiet" data-<%= name %>-target="panelLink" href="<%= page_path(table) %>">Open as a page</a>
     <button type="button" class="button button--quiet" data-<%= name %>-target="panelClose" data-action="<%= name %>#closeRow">Close</button>
   </div>

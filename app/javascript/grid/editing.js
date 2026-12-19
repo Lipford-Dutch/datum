@@ -1,7 +1,6 @@
 import { cellFor } from "grid/cells"
 import { editorFor } from "grid/editors"
 import { send } from "grid/api"
-import { ROW_HEIGHT } from "grid/constants"
 
 // Editing cells, mixed into Grid. A save shows at once, is written through
 // the row's values endpoint with the value the member started from
@@ -109,7 +108,7 @@ export default {
     try {
       this.editor = new Editor({
         layer: this.layer,
-        box: { top: line * ROW_HEIGHT, left, width: column.width, height: ROW_HEIGHT },
+        box: { top: line * this.rowHeight, left, width: column.width, height: this.rowHeight },
         field, value: row.values[field.key], initial, ctx: this.ctx,
         onDone: result => this.finishEdit(result)
       })
@@ -301,7 +300,7 @@ export default {
     const note = document.createElement("div")
     note.className = "grid-problem"
     note.setAttribute("role", "alert")
-    note.style.top = `${(line + 1) * ROW_HEIGHT}px`
+    note.style.top = `${(line + 1) * this.rowHeight}px`
     note.style.left = `${c < this.columns.frozen ? this.viewport.scrollLeft + column.left : column.left}px`
     const words = document.createElement("span")
     words.textContent = text

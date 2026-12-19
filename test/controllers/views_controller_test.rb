@@ -270,6 +270,19 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 3, @jobs.status.reload.value_type.choices.size
   end
 
+  test "row_height saves for editors and is refused for viewers" do
+    sign_in_as members(:editor)
+    patch page_view_path(@jobs.table, @first), as: :json, params: { view: { row_height: "medium" } }
+    assert_response :ok
+    assert_equal "medium", response.parsed_body.dig("view", "row_height")
+    assert_equal "medium", @first.reload.row_height
+
+    sign_in_as members(:viewer)
+    patch page_view_path(@jobs.table, @first), as: :json, params: { view: { row_height: "tall" } }
+    assert_response :not_found
+    assert_equal "medium", @first.reload.row_height
+  end
+
   private
     # Every job queued, and every retry they queue, until none is left.
     def work_off_jobs

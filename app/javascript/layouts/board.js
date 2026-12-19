@@ -133,6 +133,18 @@ export class Board extends LayoutHost {
     return this.view.sorts.length > 0
   }
 
+  get groupField() {
+    return this.groupKey ? this.field(this.groupKey) : null
+  }
+
+  choiceColumns() {
+    return this.columns.filter(column => !column.hidden && column.id !== NO_VALUE)
+  }
+
+  rowOrder() {
+    return this.columns.filter(column => !column.hidden && !column.collapsed).flatMap(column => column.rows || [])
+  }
+
   findRow(id) {
     if (this.pinned?.row.id === id) return this.pinned.row
     for (const column of this.columns) {
@@ -261,7 +273,9 @@ export class Board extends LayoutHost {
       return
     }
     const shown = this.columns.filter(column => !column.hidden)
-    reconcile(this.el.columns, shown.map(column => this.columnSection(column)))
+    const nodes = shown.map(column => this.columnSection(column))
+    if (this.editable && this.groupField) nodes.push(this.addColumnElement())
+    reconcile(this.el.columns, nodes)
     const kept = new Set(this.columns.flatMap(column => (column.rows || []).map(row => row.id)))
     if (this.pinned) kept.add(this.pinned.row.id)
     this.cards.forEach((_, id) => kept.has(id) || this.cards.delete(id))
@@ -277,11 +291,17 @@ export class Board extends LayoutHost {
   clearDrawn() {
     this.sections?.clear()
     this.cards?.clear()
+    this.addColumnEl = null
   }
 
   // A column's section, kept while it stays open or collapsed.
   columnSection(column) {
     const section = this.sections.get(column.id)
+    if (this.renamingColumn === column.id && section) {
+      const list = section.querySelector(".board-column__cards")
+      if (list) reconcile(list, this.listItems(column))
+      return section
+    }
     if (!section || section.dataset.collapsed !== String(Boolean(column.collapsed)) || section.dataset.name !== column.name) {
       const fresh = this.columnElement(column)
       this.sections.set(column.id, fresh)
@@ -313,6 +333,21 @@ export class Board extends LayoutHost {
         heading, this.editable ? expand : null)
     }
     const head = element("header", { className: "board-column__head" }, heading)
+    if (this.editable && column.id !== NO_VALUE) {
+      head.classList.add("board-column__head--draggable")
+      heading.addEventListener("dblclick", () => now() && this.startRenameColumn(now()))
+      head.addEventListener("pointerdown", event => {
+        if (event.target.closest("button, input, form") || this.renamingColumn) return
+        const current = now()
+        if (!current) return
+        startDrag(event, {
+          host: this, item: head.closest("[data-column]"),
+          over: x => this.columnDropAt(x),
+          drop: target => this.columnDropped(current, target),
+          done: () => this.columnMarker?.remove()
+        })
+      })
+    }
     if (this.editable) {
       head.append(element("button", { type: "button", className: "button button--quiet board-column__menu", text: "…", "aria-label": `Options for the column ${column.name}`,
         "aria-haspopup": "menu", onclick: event => now() && this.columnMenu(now(), event.currentTarget) }))
@@ -396,10 +431,225 @@ export class Board extends LayoutHost {
   // --- Menus ---
 
   columnMenu(column, anchor) {
-    openMenu({ anchor, label: `Column ${column.name}`, items: [
+    const items = []
+    if (column.id !== NO_VALUE) {
+      const visible = this.choiceColumns()
+      const at = visible.findIndex(other => other.id === column.id)
+      items.push({ label: "Rename column", action: () => this.startRenameColumn(column), keepFocus: true })
+      if (at > 0) items.push({ label: "Move left", action: () => this.moveColumn(column, -1) })
+      if (at >= 0 && at < visible.length - 1) items.push({ label: "Move right", action: () => this.moveColumn(column, 1) })
+      items.push("-")
+    }
+    items.push(
       { label: "Collapse", action: () => this.saveView({ collapse_columns: [ column.id ] }) },
       { label: "Hide", action: () => this.saveView({ hide_columns: [ column.id ] }) }
-    ] })
+    )
+    openMenu({ anchor, label: `Column ${column.name}`, items })
+  }
+
+  // --- Column management (editors only) ---
+
+  addColumnElement() {
+    if (this.addColumnEl) return this.addColumnEl
+    const wrap = element("div", { className: "board-add-column" })
+    const showTrigger = () => {
+      const trigger = element("button", {
+        type: "button", className: "button button--quiet board-add-column__trigger",
+        text: "Add a column", onclick: () => showForm()
+      })
+      wrap.replaceChildren(trigger)
+    }
+    const showForm = () => {
+      const input = element("input", {
+        type: "text", className: "input board-add-column__input", name: "name",
+        placeholder: "Column name", "aria-label": "New column name", maxlength: 100
+      })
+      const submit = element("button", { type: "submit", className: "button button--primary", text: "Add" })
+      const cancel = element("button", {
+        type: "button", className: "button button--quiet", text: "Cancel",
+        onclick: () => { showTrigger(); wrap.querySelector("button")?.focus() }
+      })
+      const form = element("form", { className: "board-add-column__form" },
+        input, element("div", { className: "board-add-column__actions" }, submit, cancel))
+      form.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+          event.preventDefault()
+          showTrigger()
+          wrap.querySelector("button")?.focus()
+        }
+      })
+      form.addEventListener("submit", async event => {
+        event.preventDefault()
+        const name = input.value.trim()
+        if (!name) return input.focus()
+        submit.disabled = true
+        const ok = await this.addColumn(name)
+        submit.disabled = false
+        if (ok) showTrigger()
+        else input.focus()
+      })
+      wrap.replaceChildren(form)
+      input.focus()
+    }
+    showTrigger()
+    this.addColumnEl = wrap
+    return wrap
+  }
+
+  async addColumn(name) {
+    const field = this.groupField
+    if (!this.editable || !field) return false
+    this.startWrite()
+    const answer = await send("POST", `/pages/${this.tableId}/fields/${field.id}/choices`, { name })
+    if (!answer.ok) {
+      this.say(`Column not added: ${answer.errors.join(" ")}`)
+      this.endWrite()
+      return false
+    }
+    this.replaceField(answer.data.field)
+    this.say(`${answer.data.choice.name} is added.`)
+    this.endWrite()
+    await this.load()
+    return true
+  }
+
+  startRenameColumn(column) {
+    if (!this.editable || column.id === NO_VALUE) return
+    const section = this.sections.get(column.id)
+    const head = section?.querySelector(".board-column__head")
+    if (!head) return
+    this.renamingColumn = column.id
+    const input = element("input", {
+      type: "text", className: "input board-column__rename-input",
+      value: column.name, "aria-label": "Column name", maxlength: 100
+    })
+    const save = element("button", { type: "submit", className: "button button--primary", text: "Save" })
+    const cancel = element("button", {
+      type: "button", className: "button button--quiet", text: "Cancel",
+      onclick: () => this.cancelRenameColumn(column.id)
+    })
+    const form = element("form", { className: "board-column__rename" },
+      input, element("div", { className: "board-column__rename-actions" }, save, cancel))
+    form.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        event.preventDefault()
+        this.cancelRenameColumn(column.id)
+      }
+    })
+    form.addEventListener("submit", async event => {
+      event.preventDefault()
+      const name = input.value.trim()
+      if (!name) return input.focus()
+      if (name === column.name) return this.cancelRenameColumn(column.id)
+      save.disabled = true
+      const ok = await this.renameColumn(column, name)
+      save.disabled = false
+      if (!ok) input.focus()
+    })
+    head.replaceChildren(form)
+    input.focus()
+    input.select()
+  }
+
+  cancelRenameColumn(id) {
+    if (this.renamingColumn !== id) return
+    this.renamingColumn = null
+    this.sections.delete(id)
+    this.draw()
+    this.sections.get(id)?.querySelector(".board-column__menu")?.focus()
+  }
+
+  async renameColumn(column, name) {
+    const field = this.groupField
+    if (!this.editable || !field) return false
+    const current = field.options?.choices || []
+    const shown = current.map(choice => choice.id)
+    const updated = current.map(choice => (choice.id === column.id
+      ? { id: choice.id, name, color: choice.color }
+      : { id: choice.id, name: choice.name, color: choice.color }))
+    this.startWrite()
+    const answer = await send("PATCH", `/pages/${this.tableId}/fields/${field.id}`, {
+      field: { choices: updated, choices_shown: shown }
+    })
+    if (!answer.ok) {
+      this.say(`Column not renamed: ${answer.errors.join(" ")}`)
+      this.endWrite()
+      return false
+    }
+    this.renamingColumn = null
+    this.replaceField(answer.data.field)
+    this.sections.delete(column.id)
+    this.say(`Column renamed to ${name}.`)
+    this.endWrite()
+    await this.load()
+    this.sections.get(column.id)?.querySelector(".board-column__menu")?.focus()
+    return true
+  }
+
+  async moveColumn(column, delta) {
+    const visible = this.choiceColumns()
+    const at = visible.findIndex(other => other.id === column.id)
+    const target = visible[at + delta]
+    if (!target) return
+    await this.reorderColumn(column.id, target.id, delta > 0 ? "after" : "before")
+    this.sections.get(column.id)?.querySelector(".board-column__menu")?.focus()
+  }
+
+  columnDropAt(x) {
+    const choiceSections = this.sectionsShown.filter(section => section.dataset.column !== NO_VALUE && !section.classList.contains("is-dragged"))
+    if (choiceSections.length === 0) {
+      this.columnMarker?.remove()
+      return null
+    }
+    let index = choiceSections.findIndex(section => {
+      const rect = section.getBoundingClientRect()
+      return x < rect.left + rect.width / 2
+    })
+    if (index < 0) index = choiceSections.length
+    this.columnMarker ||= element("div", { className: "board-column-drop", "aria-hidden": "true" })
+    const before = choiceSections[index] || this.el.columns.querySelector(`[data-column="${NO_VALUE}"]`) || this.addColumnEl
+    before ? this.el.columns.insertBefore(this.columnMarker, before) : this.el.columns.append(this.columnMarker)
+    return { beforeId: choiceSections[index]?.dataset.column || null, afterId: choiceSections[index - 1]?.dataset.column || null }
+  }
+
+  columnDropped(column, target) {
+    if (!target) return this.release()
+    if (target.beforeId && target.beforeId !== column.id) return this.reorderColumn(column.id, target.beforeId, "before")
+    if (target.afterId && target.afterId !== column.id) return this.reorderColumn(column.id, target.afterId, "after")
+    this.release()
+  }
+
+  async reorderColumn(id, anchorId, side) {
+    const field = this.groupField
+    if (!this.editable || !field) return false
+    const current = field.options?.choices || []
+    const shown = current.map(choice => choice.id)
+    const moving = current.find(choice => choice.id === id)
+    if (!moving) return false
+    const rest = current.filter(choice => choice.id !== id)
+    const anchorIndex = rest.findIndex(choice => choice.id === anchorId)
+    if (anchorIndex < 0) return false
+    rest.splice(side === "after" ? anchorIndex + 1 : anchorIndex, 0, moving)
+    const updated = rest.map(choice => ({ id: choice.id, name: choice.name, color: choice.color }))
+    this.startWrite()
+    const answer = await send("PATCH", `/pages/${this.tableId}/fields/${field.id}`, {
+      field: { choices: updated, choices_shown: shown }
+    })
+    if (!answer.ok) {
+      this.say(`Column not moved: ${answer.errors.join(" ")}`)
+      this.endWrite()
+      return false
+    }
+    this.replaceField(answer.data.field)
+    this.say(`${moving.name} is moved.`)
+    this.endWrite()
+    await this.load()
+    return true
+  }
+
+  replaceField(updated) {
+    if (!updated) return
+    this.fields = this.fields.map(field => (field.id === updated.id ? updated : field))
   }
 
   cardMenu(row, column, anchor) {

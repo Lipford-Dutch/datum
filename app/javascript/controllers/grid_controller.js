@@ -11,7 +11,7 @@ import { settleRow } from "row_forms"
 // the same rows are a list of cards instead (RowList,
 // M14); turning the phone or resizing the window switches between them.
 export default class extends Controller {
-  static targets = [ "toolbar", "bulk", "viewport", "list", "count", "status", "hint", "panel", "panelFrame", "panelLink", "panelTitle", "panelClose", "icon" ]
+  static targets = [ "toolbar", "bulk", "viewport", "list", "count", "status", "hint", "panel", "panelFrame", "panelLink", "panelTitle", "panelClose", "panelPrev", "panelNext", "panelPos", "icon" ]
   static values = { table: Number, view: Object, members: Array, types: Object, editable: Boolean, member: Number }
 
   connect() {
@@ -82,7 +82,10 @@ export default class extends Controller {
         // An embedded grid (M8) has no side panel; a row opens as its page.
         ...(this.hasPanelTarget && {
           panel: this.panelTarget, panelFrame: this.panelFrameTarget, panelLink: this.panelLinkTarget,
-          panelTitle: this.panelTitleTarget, panelClose: this.panelCloseTarget
+          panelTitle: this.panelTitleTarget, panelClose: this.panelCloseTarget,
+          panelPrev: this.hasPanelPrevTarget ? this.panelPrevTarget : null,
+          panelNext: this.hasPanelNextTarget ? this.panelNextTarget : null,
+          panelPos: this.hasPanelPosTarget ? this.panelPosTarget : null
         })
       }
     })
@@ -100,8 +103,27 @@ export default class extends Controller {
     this.grid.closeRow?.()
   }
 
-  // Escape in the side panel closes it (unless something inside used the key).
+  previousRow() {
+    this.grid.stepRow?.(-1)
+  }
+
+  nextRow() {
+    this.grid.stepRow?.(1)
+  }
+
+  // Escape in the side panel closes it; J/K or Up/Down (when not typing in a
+  // field) or Alt+Up/Down steps to the previous or next row in view order.
   panelKey(event) {
-    if (event.key === "Escape" && !event.defaultPrevented) this.grid.closeRow?.()
+    if (event.defaultPrevented) return
+    if (event.key === "Escape") return this.grid.closeRow?.()
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (event.key === "ArrowUp") { event.preventDefault(); return this.grid.stepRow?.(-1) }
+      if (event.key === "ArrowDown") { event.preventDefault(); return this.grid.stepRow?.(1) }
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    if (event.target?.closest?.("input, textarea, select, [contenteditable='true'], lexxy-editor, trix-editor")) return
+    const key = event.key.toLowerCase()
+    if (key === "k" || event.key === "ArrowUp") { event.preventDefault(); this.grid.stepRow?.(-1) }
+    else if (key === "j" || event.key === "ArrowDown") { event.preventDefault(); this.grid.stepRow?.(1) }
   }
 }

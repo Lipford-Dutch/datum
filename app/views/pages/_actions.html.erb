@@ -22,6 +22,7 @@
     <div class="menu__panel menu__panel--end" role="menu">
       <% if page.table? %>
         <%= link_to "Import rows", new_import_path(table_id: page.id), class: "menu__item", role: "menuitem" %>
+        <button type="button" class="menu__item" role="menuitem" aria-haspopup="dialog" data-action="menu#close dialog#open" data-dialog-id-param="duplicate-table-dialog">Duplicate table…</button>
       <% end %>
       <% unless page.row? %>
         <button type="button" class="menu__item" role="menuitem" aria-haspopup="dialog" data-action="menu#close dialog#open">Move to…</button>
@@ -39,5 +40,24 @@
       </turbo-frame>
       <button type="button" class="button button--quiet dialog__close" data-action="dialog#close">Cancel</button>
     </dialog>
+    <% if page.table? %>
+      <dialog class="dialog" id="duplicate-table-dialog" aria-labelledby="duplicate-table-title">
+        <h2 id="duplicate-table-title" class="dialog__title">Duplicate <span data-page-name="<%= page.id %>"><%= page.name %></span></h2>
+        <%= form_with url: page_duplicate_path(page), method: :post, class: "stack-form" do |form| %>
+          <div class="field">
+            <%= form.label :name, "New table name" %>
+            <%= form.text_field :name, value: "Copy of #{page.name}".truncate(Page::TITLE_MAXIMUM), class: "input", maxlength: Page::TITLE_MAXIMUM, required: true %>
+          </div>
+          <div class="field field--check">
+            <%= form.check_box :include_rows, { id: "duplicate_include_rows" }, "1", "0" %>
+            <%= form.label :include_rows, "Copy rows as well (structure only when unticked)", for: "duplicate_include_rows" %>
+          </div>
+          <div class="actions">
+            <%= form.submit "Duplicate table", class: "button button--primary" %>
+            <button type="button" class="button button--quiet" data-action="dialog#close">Cancel</button>
+          </div>
+        <% end %>
+      </dialog>
+    <% end %>
   <% end %>
 </div>

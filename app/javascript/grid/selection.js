@@ -1,5 +1,3 @@
-import { ROW_HEIGHT } from "grid/constants"
-
 // The active cell and the selection, mixed into Grid. The header is line
 // -1 and rows are lines 0 and on; one cell at a time is in the tab order
 // (roving focus), and the selection is the rectangle from the anchor to it.
@@ -111,10 +109,10 @@ export default {
     const vp = this.viewport
     const { r, c } = this.active
     if (r >= 0) {
-      const y = r * ROW_HEIGHT
+      const y = r * this.rowHeight
       const room = vp.clientHeight - this.headHeight - this.summaryHeight
       if (y < vp.scrollTop) vp.scrollTop = y
-      else if (y + ROW_HEIGHT > vp.scrollTop + room) vp.scrollTop = y + ROW_HEIGHT - room
+      else if (y + this.rowHeight > vp.scrollTop + room) vp.scrollTop = y + this.rowHeight - room
     }
     const column = this.columns.list[c]
     if (column && c >= this.columns.frozen) {

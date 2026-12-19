@@ -4,7 +4,7 @@ require "test_helper"
 # read from the app, so a new route or controller is covered (or fails here)
 # without editing this test.
 class PageRoutesAccessTest < ActionDispatch::IntegrationTest
-  PAGE_CONTROLLERS = %w[ home pages pages/trees pages/children pages/bodies pages/moves trashes trash/pages trash/restorations
+  PAGE_CONTROLLERS = %w[ home pages pages/trees pages/children pages/bodies pages/moves pages/duplicates trashes trash/pages trash/restorations
     tables pages/fields pages/fields/retypes pages/fields/moves pages/rows pages/values
     pages/sharings pages/shares pages/public_links pages/shared_with_you
     pages/comments pages/activities pages/mentions
@@ -27,7 +27,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     api/v1/views api/v1/views/boards api/v1/views/calendars api/v1/views/exports api/v1/views/form_links
     api/v1/rules api/v1/rules/switches api/v1/members api/v1/webhooks api/v1/webhooks/pings api/v1/events api/v1/skills api/v1/openapis ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
-  TABLE_CONTROLLERS = %w[ pages/fields pages/fields/retypes pages/fields/moves pages/rows
+  TABLE_CONTROLLERS = %w[ pages/duplicates pages/fields pages/fields/retypes pages/fields/moves pages/rows
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/bulk_actions pages/tasks pages/tasks/resumptions
     pages/views/submissions pages/views/form_links
     pages/fields/link_rows pages/formulas

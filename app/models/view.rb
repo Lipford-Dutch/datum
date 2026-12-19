@@ -29,6 +29,7 @@ class View < ApplicationRecord
   NAME_MAXIMUM = 100
   WIDTHS = 60..800
   FROZEN = 1..10
+  ROW_HEIGHTS = %w[compact medium tall].freeze
 
   belongs_to :table, class_name: "Page"
 
@@ -51,6 +52,7 @@ class View < ApplicationRecord
   validates :name, presence: { message: "is needed" }, length: { maximum: NAME_MAXIMUM }
   validates :layout, inclusion: { in: LAYOUTS, message: "is not a view layout" }
   validates :frozen_fields, inclusion: { in: FROZEN, message: "must be a whole number from #{FROZEN.min} to #{FROZEN.max}" }
+  validates :row_height, inclusion: { in: ROW_HEIGHTS, message: "must be compact, medium or tall" }
   validate :query_fits_table
   validate :form_fits
   validate :layout_fits_fields
@@ -61,7 +63,7 @@ class View < ApplicationRecord
 
   # The settings a member can change, as the grid sends them.
   SETTINGS = %w[
-    name filters sorts group_by hidden_fields field_order field_widths summaries frozen_fields
+    name filters sorts group_by hidden_fields field_order field_widths summaries frozen_fields row_height
     card_fields hidden_columns collapsed_columns date_field end_date_field
   ].freeze
 
@@ -90,7 +92,7 @@ class View < ApplicationRecord
   def as_json(*)
     { id: id, name: name, layout: layout, position: position, filters: filters, sorts: sorts, group_by: group_by,
       hidden_fields: hidden_fields, field_order: field_order, field_widths: field_widths, summaries: summaries, frozen_fields: frozen_fields,
-      card_fields: card_fields, hidden_columns: hidden_columns, collapsed_columns: collapsed_columns,
+      row_height: row_height, card_fields: card_fields, hidden_columns: hidden_columns, collapsed_columns: collapsed_columns,
       date_field: date_field, end_date_field: end_date_field }
   end
 

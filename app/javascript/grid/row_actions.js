@@ -2,7 +2,6 @@ import { openMenu, element } from "grid/menu"
 import { send } from "grid/api"
 import { toast } from "toast"
 import { leaveRow } from "row_forms"
-import { ROW_HEIGHT } from "grid/constants"
 import { addressOf, VERB } from "web_address"
 
 // Rows from the grid, mixed into Grid: adding one at the end or below the
@@ -144,8 +143,8 @@ export default {
     let target = from
     const move = over => {
       const y = over.clientY - this.viewport.getBoundingClientRect().top - this.headHeight + this.viewport.scrollTop
-      target = Math.max(0, Math.min(this.display.count, Math.round(y / ROW_HEIGHT)))
-      marker.style.top = `${target * ROW_HEIGHT}px`
+      target = Math.max(0, Math.min(this.display.count, Math.round(y / this.rowHeight)))
+      marker.style.top = `${target * this.rowHeight}px`
       if (!marker.isConnected) this.layer.append(marker)
     }
     const up = async () => {
@@ -167,7 +166,7 @@ export default {
 
   // The row's page in the side panel; the grid stays as it is. A grid with
   // no panel (embedded in a page) opens the row as its page.
-  async openRow(id) {
+  async openRow(id, { keepFocus = false } = {}) {
     if (this.el.panel && !this.el.panel.hidden && !(await leaveRow(this.el.panelFrame))) return
     const { panel, panelFrame, panelLink, panelTitle } = this.el
     if (!panel) return window.Turbo ? window.Turbo.visit(`/pages/${id}`) : window.location.assign(`/pages/${id}`)
@@ -178,7 +177,52 @@ export default {
     panelFrame.src = `/pages/${id}`
     panel.hidden = false
     this.element.classList.add("grid--panel-open")
-    this.el.panelClose.focus()
+    this.updatePanelNav()
+    if (!keepFocus) this.el.panelClose.focus()
+  },
+
+  updatePanelNav() {
+    const { panel, panelPrev, panelNext, panelPos } = this.el
+    if (!panel || panel.hidden || !panelPrev || !panelNext) return
+    const index = this.source.indexOf(this.openRowId)
+    const total = this.source.total
+    if (index === undefined || total === 0) {
+      panelPrev.disabled = true
+      panelNext.disabled = true
+      if (panelPos) panelPos.textContent = ""
+      return
+    }
+    panelPrev.disabled = index <= 0
+    panelNext.disabled = index >= total - 1
+    if (panelPos) panelPos.textContent = `${index + 1} of ${total.toLocaleString()}`
+  },
+
+  async stepRow(delta) {
+    if (!this.el.panel || this.el.panel.hidden || this.steppingRow) return
+    const index = this.source.indexOf(this.openRowId)
+    if (index === undefined) return
+    const target = index + delta
+    if (target < 0 || target >= this.source.total) return
+    this.steppingRow = true
+    try {
+      await this.source.ensure(target, target)
+      const next = this.source.row(target)
+      if (!next) return
+      await this.openRow(next.id, { keepFocus: true })
+      const line = this.lineOfRow(next.id)
+      if (line !== null) {
+        this.active = { r: line, c: this.active.c }
+        this.anchor = { ...this.active }
+        this.reveal()
+        this.render()
+        this.paintSelection()
+      }
+      if (document.activeElement?.disabled && this.el.panel.contains(document.activeElement)) {
+        this.el.panelClose.focus()
+      }
+    } finally {
+      this.steppingRow = false
+    }
   },
 
   // Closes the panel once its row's changes are saved.
