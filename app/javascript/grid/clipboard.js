@@ -129,6 +129,7 @@ export default {
     rows.forEach(row => this.source.replace(row))
     this.repaint()
     if (added.length) await this.refreshVisible()
+    else this.soonSummaries()
     const said = [ `${verb} ${saved === 1 ? "1 value" : `${saved} values`}.` ]
     if (added.length) said.push(`Added ${added.length === 1 ? "1 row" : `${added.length} rows`}.`)
     if (leftOut > 0) said.push(`${leftOut === 1 ? "1 value" : `${leftOut} values`} past the last field ${leftOut === 1 ? "was" : "were"} left out.`)

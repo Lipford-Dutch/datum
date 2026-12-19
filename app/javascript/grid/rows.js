@@ -28,6 +28,7 @@ export class RowSource {
     this.onFailed = onFailed
     this.total = 0
     this.groups = null
+    this.summaries = null
     this.requests = 0
     this.blocks = new Map()
     this.index = new Map() // row id => place
@@ -109,7 +110,12 @@ export class RowSource {
 
   store(block, data) {
     this.total = data.total
-    this.groups = data.groups || null
+    if (data.summaries) this.summaries = data.summaries
+    if (!data.groups) {
+      this.groups = null
+    } else if (data.summaries || !this.groups) {
+      this.groups = data.groups
+    }
     this.fields = data.fields
     this.unindex(block)
     this.blocks.set(block, { state: "loaded", rows: data.rows, tries: 0 })

@@ -12,8 +12,19 @@ class Pages::RowsController < ApplicationController
     respond_to do |format|
       format.html { redirect_to page_path(@table) }
       format.json do
-        result = Rows::Query.new(@table, member: Current.member, **query, offset: params.fetch(:offset, 0), limit: params.fetch(:limit, 100)).result
-        render json: { fields: Computed::Shown.new(access).fields(result.fields), rows: Rows::Json.rows(result.rows, result.fields, access: access), total: result.total, groups: result.groups }.compact
+        q = query
+        if ActiveModel::Type::Boolean.new.cast(params[:summaries_only])
+          result = Rows::Query.new(@table, member: Current.member, **q).summary_result
+          render json: { total: result.total, groups: result.groups, summaries: result.summaries }.compact
+        else
+          offset = params.fetch(:offset, 0)
+          summaries_config = q.delete(:summaries)
+          include_summaries = summaries_config && offset.to_s == "0"
+          result = Rows::Query.new(@table, member: Current.member, **q, offset: offset, limit: params.fetch(:limit, 100),
+            summaries: (summaries_config if include_summaries)).result
+          render json: { fields: Computed::Shown.new(access).fields(result.fields), rows: Rows::Json.rows(result.rows, result.fields, access: access),
+            total: result.total, groups: result.groups, summaries: result.summaries }.compact
+        end
       rescue Rows::Query::Invalid => invalid
         render json: { errors: invalid.problems }, status: :unprocessable_entity
       end
@@ -44,7 +55,7 @@ class Pages::RowsController < ApplicationController
     def query
       if params[:view].present?
         view = @table.views.find(params[:view])
-        view_query_overrides(view).merge(group_by: view.group_by)
+        view_query_overrides(view).merge(group_by: view.group_by, summaries: view.summaries)
       else
         { filters: query_list_param(:filters), sorts: query_list_param(:sorts), group_by: group_param }
       end

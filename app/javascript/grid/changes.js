@@ -45,6 +45,7 @@ export default {
     this.source.clear()
     this.source.total = 0
     this.source.groups = null
+    this.source.summaries = null
     this.updateDisplay()
     this.repaint()
     this.hint(false)
@@ -78,7 +79,10 @@ export default {
         redraw = true
         if (by !== this.memberId) flash.push(key)
       })
-      if (redraw) this.redrawRow(id, flash)
+      if (redraw) {
+      this.redrawRow(id, flash)
+      this.soonSummaries()
+    }
     }
     if (keys.some(key => this.queryKeys().has(key))) this.hint(true)
   },

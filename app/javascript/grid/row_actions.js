@@ -30,12 +30,22 @@ export default {
     const address = field && addressOf(field.type, row.values[field.key])
     if (address) items.unshift({ label: `${VERB[field.type]} ${row.values[field.key]}`, href: address, newTab: field.type === "url" }, "-")
     if (this.editable) {
+      const selectedCount = this.selectedRows().length
       items.push(
         "-",
         { label: "Insert a row below", action: () => this.insertBelow(), keepFocus: true },
-        { label: "Duplicate row", action: () => this.duplicateRow(row), keepFocus: true },
-        { label: "Delete row", danger: true, action: () => this.deleteRow(row) }
+        { label: "Duplicate row", action: () => this.duplicateRow(row), keepFocus: true }
       )
+      if (selectedCount > 1) {
+        const label = `${selectedCount.toLocaleString()} rows`
+        items.push(
+          "-",
+          { label: `Edit ${label}…`, action: () => this.openBulkEdit(anchor), keepFocus: true },
+          { label: `Move ${label} to trash`, danger: true, action: () => this.bulkTrashRows() }
+        )
+      } else {
+        items.push({ label: "Delete row", danger: true, action: () => this.deleteRow(row) })
+      }
     }
     openMenu({ anchor, point, label: `Row ${row.title || "Untitled"}`, items, returnTo: anchor })
   },

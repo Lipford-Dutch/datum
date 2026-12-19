@@ -43,6 +43,12 @@ class Rows::Write
     def ok? = problems.empty?
   end
 
+  BulkResult = Data.define(:changed, :problems) do
+    def ok? = problems.empty?
+  end
+
+  BULK_UNSUPPORTED_TYPES = %w[attachment link].freeze
+
   attr_reader :member, :form, :import, :rule
 
   # import (M13): the Import these writes belong to. Their changes carry its
@@ -124,6 +130,132 @@ class Rows::Write
       yield done_rows if block_given?
       count
     end
+  end
+
+  # Validates and casts a single field value for bulk_update. Answers
+  # [field, cast_value, problems].
+  def cast_bulk_value(table, key, value, fields: nil)
+    fields ||= table.fields.to_a
+    field = fields.find { it.key == key.to_s }
+    return [ nil, nil, [ "This table has no field #{key.to_s.truncate(40).inspect}." ] ] unless field
+    return [ nil, nil, [ "#{field.name} is #{field.computed? ? "worked out" : "set"} by datum and cannot be changed." ] ] if field.value_type.system?
+    return [ nil, nil, [ "#{field.name} cannot be bulk edited." ] ] if field.type.in?(BULK_UNSUPPORTED_TYPES)
+
+    cast, problems, = Cast.new(fields, row: nil, access: access).call({ field.key => value })
+    [ field, cast[field.key], problems ]
+  end
+
+  # Sets one editable field to value (or clears it when nil/blank) across all
+  # live rows of table named by ids, CHUNK rows per transaction, with full
+  # logging, recalculation, webhooks, rules, events and signals.
+  def bulk_update(table, ids, key, value, undo: nil)
+    raise ArgumentError, "not a table" unless table&.table?
+    only_adds!
+
+    if ids.empty?
+      return in_transaction(:edit, table) do
+        _, _, problems = cast_bulk_value(table, key, value, fields: table.fields.reload.to_a)
+        BulkResult.new(changed: 0, problems: problems)
+      end
+    end
+
+    total_changed = 0
+    ids.each_slice(CHUNK) do |chunk|
+      problems = nil
+      count = in_transaction(:edit, table) do
+        fields = table.fields.reload.to_a
+        field, cast_value, problems = cast_bulk_value(table, key, value, fields: fields)
+        next 0 if problems.any?
+
+        rows, olds = Bulk.new(table, log: log).set(chunk, field, cast_value)
+        next 0 if rows.empty?
+
+        Search::Index.rows(table, rows, fields: fields) if Search::Text.affected?(fields, [ field.key ])
+        batch = Recalc.new(member, plans: plans, later: @later)
+        rows.each do |row|
+          after_write(:changed, row, { field.key => cast_value }, batch: batch, table: table)
+          Activity::Signal.new(row).send_after_commit
+        end
+        rows.each(&:reload) if finish_batch(batch).any?
+        webhooks.rows(:changed, table, rows, fields, changes: olds.transform_values { |old| { field.key => [ old, cast_value ] } })
+        rules.rows(:changed, table, rows, before: rows.to_h { [ it.id, it.values.merge(field.key => olds[it.id]) ] })
+        Event.record_batch!(rows.map { |row| { kind: "row.updated", page_id: row.id, table_id: table.id, member_id: member&.id, payload: { "fields" => [ field.key ] } } })
+        @signal = Signal.new(table, :changed, rows: rows, fields: fields, changed: { field.key => cast_value }, by: member)
+        undo&.merge!(olds.transform_values { |old| { field.key => [ old, cast_value ] } })
+        rows.size
+      end
+      return BulkResult.new(changed: total_changed, problems: problems) if problems&.any?
+
+      total_changed += count
+      yield total_changed if block_given?
+    end
+    BulkResult.new(changed: total_changed, problems: [])
+  end
+
+  # Moves many live rows of table to the trash, CHUNK rows per transaction.
+  # Answers the ids of the rows moved to the trash.
+  def bulk_trash(table, ids)
+    raise ArgumentError, "not a table" unless table&.table?
+    only_adds!
+
+    if ids.empty?
+      in_transaction(:edit, table) { [] }
+      return []
+    end
+
+    trashed_ids = []
+    ids.each_slice(CHUNK) do |chunk|
+      in_transaction(:edit, table) do
+        fields = table.fields.reload.to_a
+        rows = Page.rows.untrashed.where(parent_id: table.id, id: chunk).to_a
+        next if rows.empty?
+
+        now = Time.current
+        Page.where(id: rows.map(&:id)).update_all(trashed_at: now, updated_at: now)
+        rows.each { it.trashed_at = now }
+        batch = Recalc.new(member, plans: plans, later: @later)
+        rows.each { |row| after_write(:trashed, row, {}, batch: batch, table: table) }
+        finish_batch(batch)
+        webhooks.rows(:trashed, table, rows, fields)
+        Event.record_batch!(rows.map { |row| { kind: "row.deleted", page_id: row.id, table_id: table.id, member_id: member&.id } })
+        @signal = Signal.new(table, :trashed, rows: rows, fields: fields, by: member)
+        trashed_ids.concat(rows.map(&:id))
+      end
+      yield trashed_ids.size if block_given?
+    end
+    trashed_ids
+  end
+
+  # Restores many trashed rows of table (undoing a bulk trash), CHUNK rows
+  # per transaction. Answers the ids of the rows restored.
+  def bulk_restore(table, ids)
+    raise ArgumentError, "not a table" unless table&.table?
+    only_adds!
+
+    if ids.empty?
+      in_transaction(:edit, table) { [] }
+      return []
+    end
+
+    restored_ids = []
+    ids.each_slice(CHUNK) do |chunk|
+      in_transaction(:edit, table) do
+        fields = table.fields.reload.to_a
+        rows = Page.rows.trashed.where(parent_id: table.id, id: chunk).to_a
+        next if rows.empty?
+
+        Page.where(id: rows.map(&:id)).update_all(trashed_at: nil, updated_at: Time.current)
+        rows.each(&:reload)
+        batch = Recalc.new(member, plans: plans, later: @later)
+        rows.each { |row| after_write(:restored, row, {}, batch: batch, table: table) }
+        rows.each(&:reload) if finish_batch(batch).any?
+        webhooks.rows(:restored, table, rows, fields)
+        Event.record_batch!(rows.map { |row| { kind: "row.restored", page_id: row.id, table_id: table.id, member_id: member&.id } })
+        @signal = Signal.new(table, :restored, rows: rows, fields: fields, by: member)
+        restored_ids.concat(rows.map(&:id))
+      end
+    end
+    restored_ids
   end
 
   # Changes some of row's values. With expected (the stored values the

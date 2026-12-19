@@ -37,6 +37,7 @@ class View < ApplicationRecord
   attribute :hidden_fields, :json, default: -> { [] }
   attribute :field_order, :json, default: -> { [] }
   attribute :field_widths, :json, default: -> { {} }
+  attribute :summaries, :json, default: -> { {} }
   attribute :form_settings, :json, default: -> { {} }
   attribute :card_fields, :json, default: -> { [] }
   attribute :hidden_columns, :json, default: -> { [] }
@@ -59,7 +60,7 @@ class View < ApplicationRecord
 
   # The settings a member can change, as the grid sends them.
   SETTINGS = %w[
-    name filters sorts group_by hidden_fields field_order field_widths frozen_fields
+    name filters sorts group_by hidden_fields field_order field_widths summaries frozen_fields
     card_fields hidden_columns collapsed_columns date_field end_date_field
   ].freeze
 
@@ -87,7 +88,7 @@ class View < ApplicationRecord
 
   def as_json(*)
     { id: id, name: name, layout: layout, position: position, filters: filters, sorts: sorts, group_by: group_by,
-      hidden_fields: hidden_fields, field_order: field_order, field_widths: field_widths, frozen_fields: frozen_fields,
+      hidden_fields: hidden_fields, field_order: field_order, field_widths: field_widths, summaries: summaries, frozen_fields: frozen_fields,
       card_fields: card_fields, hidden_columns: hidden_columns, collapsed_columns: collapsed_columns,
       date_field: date_field, end_date_field: end_date_field }
   end
@@ -127,6 +128,8 @@ class View < ApplicationRecord
     apply_filters(settings.delete("remove_filters"), settings.delete("add_filters"))
     widths = settings.delete("field_widths")
     self.field_widths = field_widths.merge(widths.stringify_keys).compact if widths.is_a?(Hash)
+    given_summaries = settings.delete("summaries")
+    self.summaries = summaries.merge(given_summaries.stringify_keys).compact if given_summaries.is_a?(Hash)
     hide = Array(settings.delete("hide")).map(&:to_s)
     show = Array(settings.delete("show")).map(&:to_s)
     self.hidden_fields = (hidden_fields - show + hide).uniq if hide.any? || show.any?
@@ -248,11 +251,13 @@ class View < ApplicationRecord
     # Field lists keep only this table's keys, once each; the primary field is
     # never hidden (its cell opens the row). Widths are whole pixels in range.
     def tidy_field_lists
-      keys = table ? table.fields.map(&:key) : []
+      fields_by_key = table ? table.fields.index_by(&:key) : {}
+      keys = fields_by_key.keys
       primary = table&.primary_field&.key
       self.hidden_fields = key_list(hidden_fields, keys) - [ primary ]
       self.field_order = key_list(field_order, keys)
       self.field_widths = field_widths.is_a?(Hash) ? field_widths.to_h { |key, width| [ key.to_s, width_of(width) ] }.slice(*keys).compact : {}
+      self.summaries = tidy_summaries(fields_by_key)
       self.card_fields = (key_list(card_fields, keys) - [ primary ]).first(CARD_FIELDS)
       self.date_field = date_field.presence&.to_s
       self.end_date_field = end_date_field.presence&.to_s
@@ -275,5 +280,16 @@ class View < ApplicationRecord
       Integer(given.to_s, 10).clamp(WIDTHS)
     rescue ArgumentError
       nil
+    end
+
+    def tidy_summaries(fields_by_key)
+      return {} unless summaries.is_a?(Hash)
+
+      summaries.each_with_object({}) do |(key, fn), clean|
+        field = fields_by_key[key.to_s]
+        next unless field && fn.present? && Rows::Summary.valid_for?(field, fn)
+
+        clean[field.key] = fn.to_s
+      end
     end
 end

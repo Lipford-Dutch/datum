@@ -20,6 +20,8 @@ import keys from "grid/keys"
 import groups from "grid/groups"
 import footer from "grid/footer"
 import tasks from "grid/tasks"
+import bulk from "grid/bulk"
+import summary from "grid/summary"
 
 import { ROW_HEIGHT, BUFFER } from "grid/constants"
 
@@ -67,6 +69,7 @@ export class Grid {
   }
 
   destroy() {
+    clearTimeout(this.summaryTimer)
     this.cancelFill?.()
     this.history = null
     closePopup()
@@ -100,9 +103,15 @@ export class Grid {
     this.body = document.createElement("div")
     this.body.className = "grid-body"
     this.body.setAttribute("role", "rowgroup")
+    this.summary = document.createElement("div")
+    this.summary.className = "grid-summary"
+    this.summary.hidden = true
+    this.summaryRow = document.createElement("div")
+    this.summaryRow.className = "grid-summary__row"
+    this.summary.append(this.summaryRow)
     this.layer = document.createElement("div")
     this.layer.className = "grid-layer"
-    vp.replaceChildren(this.head, this.body, this.layer)
+    vp.replaceChildren(this.head, this.body, this.summary, this.layer)
 
     let queued = false
     vp.addEventListener("scroll", () => {
@@ -138,11 +147,16 @@ export class Grid {
     this.clampActive()
     this.toolbar.render()
     this.renderHead()
+    this.renderSummary()
     this.repaint()
   }
 
   get headHeight() {
     return this.head.offsetHeight || ROW_HEIGHT
+  }
+
+  get summaryHeight() {
+    return this.summary && !this.summary.hidden ? (this.summary.offsetHeight || ROW_HEIGHT) : 0
   }
 
   // --- Rows and lines ---
@@ -184,11 +198,13 @@ export class Grid {
   }
 
   updateDisplay() {
-    this.display = new Display(this.source.total, this.source.groups, this.collapsed)
+    this.display = new Display(this.source.total, this.source.groups, this.collapsed, { groupFooters: this.hasActiveSummaries() })
     this.viewport.setAttribute("aria-rowcount", String(this.display.count + 1))
     this.body.style.height = `${this.display.count * ROW_HEIGHT}px`
     this.clampActive()
     this.updateCount()
+    this.updateBulkBar()
+    this.renderSummary()
     this.showEmpty()
   }
 
@@ -264,7 +280,7 @@ export class Grid {
 
   // Rows in one Page Up or Page Down.
   get page() {
-    return Math.max(1, Math.floor((this.viewport.clientHeight - this.headHeight) / ROW_HEIGHT) - 1)
+    return Math.max(1, Math.floor((this.viewport.clientHeight - this.headHeight - this.summaryHeight) / ROW_HEIGHT) - 1)
   }
 
   // Applies a filter or sort change privately for this member only.
@@ -347,4 +363,4 @@ export class Grid {
 
 }
 
-Object.assign(Grid.prototype, render, selection, fillHandle, keys, groups, footer, tasks, editing, clipboard, header, rowActions, changes)
+Object.assign(Grid.prototype, render, selection, fillHandle, keys, groups, footer, tasks, bulk, summary, editing, clipboard, header, rowActions, changes)

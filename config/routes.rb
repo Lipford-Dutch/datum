@@ -85,6 +85,7 @@ Rails.application.routes.draw do
       end
       resource :cells, only: :update
       resource :clear, only: :create
+      resource :bulk_action, only: :create
       resources :tasks, only: :show do
         resource :resumption, only: :create, module: :tasks
       end

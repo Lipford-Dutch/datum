@@ -16,6 +16,16 @@ const WORDS = {
     doing: ({ done, total }) => `Recalculating… ${done.toLocaleString()} of ${total.toLocaleString()} rows done.`,
     done: ({ total }) => `Recalculated ${total === 1 ? "1 row" : `${total.toLocaleString()} rows`}.`,
     rest: "Recalculate the rest"
+  },
+  bulk_edit: {
+    doing: ({ done, total }) => (done ? `Updating… ${done.toLocaleString()} of ${total.toLocaleString()} rows done.` : `Updating ${total.toLocaleString()} rows…`),
+    done: ({ count }) => `Updated ${count === 1 ? "1 row" : `${count.toLocaleString()} rows`}.`,
+    rest: "Update the rest"
+  },
+  bulk_trash: {
+    doing: ({ done, total }) => (done ? `Moving to trash… ${done.toLocaleString()} of ${total.toLocaleString()} rows done.` : `Moving ${total.toLocaleString()} rows to trash…`),
+    done: ({ count }) => `${count === 1 ? "1 row is" : `${count.toLocaleString()} rows are`} in the trash.`,
+    rest: "Move the rest to trash"
   }
 }
 const FINAL = [ "done", "stopped" ]
