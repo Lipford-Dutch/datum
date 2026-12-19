@@ -89,6 +89,7 @@ nav:
   - Home: index.md
   - Getting started:
       - Install: INSTALL.md
+      - Desktop workspaces: DESKTOP.md
       - First run: getting-started/first-run.md
       - Updating: getting-started/updating.md
       - Backup and restore: getting-started/backup.md

@@ -1,7 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default desktop capabilities for Datum",
+  "description": "The Datum bundled launcher and switcher only. No \"remote\" entry: server pages never get desktop IPC.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default"],
+  "local": true
 }
