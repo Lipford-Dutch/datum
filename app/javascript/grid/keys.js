@@ -10,6 +10,17 @@ export default {
     const lastCol = this.columns.list.length - 1
     const mod = event.ctrlKey || event.metaKey
     const extend = event.shiftKey
+    if (this.cancelFill && event.key === "Escape") {
+      event.preventDefault()
+      return this.cancelFill()
+    }
+    const key = event.key.toLowerCase()
+    const redoY = event.ctrlKey && !event.metaKey && !extend && key === "y" && !/Mac/.test(navigator.platform)
+    if (this.editable && mod && !event.altKey && (key === "z" || redoY) &&
+        event.target.matches(".grid-cell, .grid-head__cell")) {
+      event.preventDefault()
+      return this.history.replay(extend || redoY)
+    }
     const go = (line, col) => {
       event.preventDefault()
       this.moveTo(line, col, { extend })
@@ -87,6 +98,7 @@ export default {
 
   pointerDown(event) {
     if (event.button !== 0 || this.editor?.element.contains(event.target)) return
+    if (event.target.closest(".grid-fill-handle")) return this.dragFill(event)
     const open = event.target.closest("[data-open]")
     if (open) {
       event.preventDefault()

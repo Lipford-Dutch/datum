@@ -9,6 +9,15 @@
 class Rows::Batch
   MAXIMUM_ROWS = 500
 
+  class ReplayError < StandardError
+    attr_reader :result
+
+    def initialize(result)
+      @result = result
+      super(result.problems.to_sentence)
+    end
+  end
+
   # rows and added: the rows written, as Rows::Write left them. refused:
   # [{ row:, field:, message: }]. saved: how many values were accepted.
   # problems: sentences when the request itself has the wrong shape.
@@ -25,13 +34,18 @@ class Rows::Batch
   end
 
   # Raises Access::Denied for a member who may not edit the table.
-  def call(rows: [], add: [])
+  def call(rows: [], add: [], undo: nil)
     raise Access::Denied, "#{@member&.name || "Nobody"} may not change #{@table.name}" unless Access.new(@member).allow?(:edit, @table)
 
     rows = Array(rows.presence)
     add = Array(add.presence)
     problems = shape_problems(rows, add)
     return Result.new(rows: [], added: [], refused: [], saved: 0, problems: problems) if problems.any?
+
+    @undo = undo
+    if rows.any? { it.key?("expected") }
+      return replay(rows, add)
+    end
 
     refused = []
     found = Access.new(@member).rows_of(@table).where(id: rows.map { it["id"].to_i }).index_by(&:id)
@@ -41,6 +55,25 @@ class Rows::Batch
   end
 
   private
+    # Undo and redo are one operation. A stale cell anywhere rolls back
+    # every row, including the change log and after-commit signals.
+    def replay(rows, add)
+      unless add.empty? && rows.all? { it["expected"].is_a?(Hash) && it["expected"].keys.sort == it["values"].keys.sort }
+        return Result.new(rows: [], added: [], refused: [], saved: 0, problems: [ "Supply expected values for every cell." ])
+      end
+
+      Page.transaction(requires_new: true) do
+        found = Access.new(@member).rows_of(@table).where(id: rows.pluck("id")).index_by(&:id)
+        written = rows.map do |given|
+          row = found.fetch(given["id"].to_i) { raise ActiveRecord::RecordNotFound }
+          result = @write.update(row, given["values"], expected: given["expected"])
+          raise ReplayError.new(result) unless result.ok?
+          result.row
+        end
+        Result.new(rows: written, added: [], refused: [], saved: rows.sum { it["values"].size }, problems: [])
+      end
+    end
+
     # Each existing row in its own transaction, then the new ones in chunks.
     # Answers [rows written, rows added, values saved].
     def write_all(rows, add, found, refused)
@@ -52,7 +85,7 @@ class Rows::Batch
           next
         end
 
-        result = @write.update(row, given["values"], partial: true)
+        result = @write.update(row, given["values"], partial: true) { |edits| @undo[row.id] = edits if @undo }
         saved += note(result, given["values"], refused, row.id)
         result.row
       rescue Access::Denied # trashed since it was found
@@ -62,6 +95,8 @@ class Rows::Batch
       results = @write.create_rows(@table, add.map { it["values"] }, partial: true)
       added = add.zip(results).filter_map do |given, result|
         saved += note(result, given["values"], refused, result.row.id)
+        values = result.row.values.slice(*given["values"].keys).except(*result.refused.keys)
+        @undo[result.row.id] = values.transform_values { [ nil, it ] } if @undo && values.any?
         result.row
       end
       [ written, added, saved ]

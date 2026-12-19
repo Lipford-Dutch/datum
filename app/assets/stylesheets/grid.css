@@ -428,3 +428,17 @@
 
 /* The active cell takes typed text (an input method) but shows no caret: the editor does the editing. */
 .grid-cell[contenteditable] { caret-color: transparent; }
+
+.grid-cell:not(.grid-cell--frozen):has(.grid-fill-handle) { position: relative; }
+.grid-fill-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--surface-100);
+  background: var(--brand);
+  cursor: crosshair;
+  touch-action: none;
+}
+.grid-cell.grid-cell--fill { background: var(--selection); box-shadow: inset 0 0 0 1px var(--brand); }

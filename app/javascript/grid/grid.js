@@ -7,6 +7,8 @@ import { listen } from "grid/live"
 import { applySettings } from "grid/view_settings"
 import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
+import { GridHistory } from "grid/history"
+import fillHandle from "grid/fill_handle"
 import editing from "grid/editing"
 import clipboard from "grid/clipboard"
 import header from "grid/header"
@@ -31,6 +33,7 @@ export class Grid {
   constructor(root, options) {
     this.element = root
     Object.assign(this, options) // tableId, view, members, editable, memberId, types, icons, el
+    this.history = new GridHistory(this)
     this.privateView = new PrivateView(this.memberId, this.tableId, this.view)
     this.view = this.privateView.effective
     this.fields = [] // from the first block of rows
@@ -64,6 +67,8 @@ export class Grid {
   }
 
   destroy() {
+    this.cancelFill?.()
+    this.history = null
     closePopup()
     this.listening?.then(subscription => subscription.unsubscribe())
   }
@@ -241,6 +246,8 @@ export class Grid {
   // Everything again from the server (the view's filters or order changed).
   reload() {
     if (this.closed) return
+    this.cancelFill?.()
+    this.history = new GridHistory(this)
     this.source.url = this.rowsUrl()
     this.source.clear()
     this.refused.clear()
@@ -340,4 +347,4 @@ export class Grid {
 
 }
 
-Object.assign(Grid.prototype, render, selection, keys, groups, footer, tasks, editing, clipboard, header, rowActions, changes)
+Object.assign(Grid.prototype, render, selection, fillHandle, keys, groups, footer, tasks, editing, clipboard, header, rowActions, changes)

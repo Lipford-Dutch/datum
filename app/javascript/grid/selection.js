@@ -59,6 +59,9 @@ export default {
       if (!cell.dataset.c) continue
       const c = Number(cell.dataset.c)
       const active = line === this.active.r && (c === this.active.c || Boolean(cell.dataset.group))
+      const fill = this.fillRange
+      cell.classList.toggle("grid-cell--fill", Boolean(fill && line >= fill.top && line <= fill.bottom &&
+        c >= fill.left && c <= fill.right && !cell.hasAttribute("aria-readonly") && !cell.dataset.group))
       const chosen = inRows && c >= range.left && c <= range.right
       cell.classList.toggle("grid-cell--active", active)
       cell.classList.toggle("grid-cell--selected", chosen)
@@ -79,6 +82,7 @@ export default {
       }
       if (active) target = cell
     }
+    this.paintHandle(line, el, range)
     return target
   },
 

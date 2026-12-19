@@ -36,6 +36,8 @@ export default {
     this.editor?.destroy()
     this.editor = null
     this.editing = null
+    this.cancelFill?.()
+    this.history = null
     this.editable = false
     this.ctx.editable = false
     this.element.dataset.live = "closed"

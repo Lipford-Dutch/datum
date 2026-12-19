@@ -16,9 +16,9 @@ class Rows::Clear
 
   # Clears keys in the rows named by ids now, or in a BulkTask when there are
   # more than INLINE. Answers the number of values cleared, or the task.
-  def self.start(member, table, ids, keys)
+  def self.start(member, table, ids, keys, undo: nil)
     keys = Array(keys).map(&:to_s)
-    return Rows::Write.new(member).clear(table, ids, keys) if ids.size <= INLINE
+    return Rows::Write.new(member).clear(table, ids, keys, undo: undo) if ids.size <= INLINE
 
     BulkTask.start(kind: "clear", table: table, member: member, items: ids, options: { "keys" => keys })
   end

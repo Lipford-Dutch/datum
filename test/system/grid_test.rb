@@ -7,6 +7,87 @@ class GridTest < ApplicationSystemTestCase
     @jobs = create_jobs_table
   end
 
+  test "undo and redo each edit, paste and clear as a single change" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    enter_grid
+    edit "Roof", "Price", "99"
+    assert_value @jobs.roof, @jobs.price, 99
+    send_keys [ :control, "z" ]
+    assert_value @jobs.roof, @jobs.price, 1200
+    send_keys [ :control, :shift, "z" ]
+    assert_value @jobs.roof, @jobs.price, 99
+
+    go_to "Roof", "Price"
+    clipboard_event("paste", "10\n20")
+    assert_text "Pasted 2 values"
+    send_keys :delete
+    assert_text "Cleared 2 values"
+    send_keys [ :control, "z" ]
+    assert_value @jobs.roof, @jobs.price, 10
+    assert_value @jobs.fence, @jobs.price, 20
+    send_keys [ :control, "z" ]
+    assert_value @jobs.roof, @jobs.price, 99
+    assert_value @jobs.fence, @jobs.price, 450.5
+    send_keys [ :control, :shift, "z" ]
+    assert_value @jobs.fence, @jobs.price, 20
+    send_keys [ :control, :shift, "z" ]
+    assert_value @jobs.roof, @jobs.price, nil
+    assert_value @jobs.fence, @jobs.price, nil
+  end
+
+  test "a conflicting undo leaves both the other member's edit and the rest of the paste intact" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    enter_grid
+    go_to "Roof", "Price"
+    clipboard_event("paste", "10\n20")
+    assert_text "Pasted 2 values"
+    Rows::Write.new(members(:owner)).update(@jobs.fence, { @jobs.price.key => 30 })
+    send_keys [ :control, "z" ]
+    assert_text "Undo failed. Someone else changed Price"
+    assert_value @jobs.roof, @jobs.price, 10
+    assert_value @jobs.fence, @jobs.price, 30
+  end
+
+  test "dragging a selection fills editable cells in one undo step" do
+    add_field(@jobs.table, "Twice", "formula", { "formula" => "{Price} * 2" })
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    enter_grid
+    go_to "Roof", "Twice"
+    assert_no_selector ".grid-fill-handle"
+    go_to "Roof", "Price"
+    send_keys [ :shift, :right ]
+    find(".grid-fill-handle").drag_to(find(cell_selector("Fence", "Status")))
+    assert_text "Filled 2 values"
+    assert_value @jobs.fence, @jobs.price, 1200
+    assert_value @jobs.fence, @jobs.status, @jobs.open
+    send_keys [ :control, "z" ]
+    assert_value @jobs.fence, @jobs.price, 450.5
+    assert_value @jobs.fence, @jobs.status, @jobs.done
+  end
+
+  test "horizontal fill skips formulas, reports invalid cells and drops redo after a new edit" do
+    twice = add_field(@jobs.table, "Twice", "formula", { "formula" => "{Price} * 2" })
+    notes = add_field(@jobs.table, "Notes", "text")
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    enter_grid
+    go_to "Roof", "Name"
+    find(".grid-fill-handle").drag_to(find(cell_selector("Roof", "Notes")))
+    assert_text "Filled 1 value."
+    assert_text "2 refused"
+    assert_value @jobs.roof, notes, "Roof"
+    assert_value @jobs.roof, twice, 2400
+    send_keys [ :control, "z" ]
+    assert_value @jobs.roof, notes, nil
+    edit "Roof", "Price", "80"
+    assert_value @jobs.roof, @jobs.price, 80
+    send_keys [ :control, :shift, "z" ]
+    assert_text "Nothing to redo."
+  end
+
   test "the whole grid works from the keyboard: move, select, edit each field type, add a row, open a row" do
     fields = add_every_type
     sign_in_as members(:editor)
@@ -262,6 +343,7 @@ class GridTest < ApplicationSystemTestCase
     assert_no_button "Save for everyone"
     assert_button "Filter"
     assert_button "Sort"
+    assert_no_selector ".grid-fill-handle", visible: :all
     assert_no_selector ".grid-grip", visible: :all
 
     enter_grid
