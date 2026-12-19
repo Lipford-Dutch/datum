@@ -3,7 +3,7 @@
 # columns is an object of column numbers to objects. Anything else raises
 # Import::Refused with a sentence, and nothing is stored.
 class Import::Choices
-  COLUMN_KEYS = %w[name type date_format skip].freeze
+  COLUMN_KEYS = %w[name type date_format skip target].freeze
 
   attr_reader :header, :primary, :name, :columns
 

@@ -92,6 +92,7 @@ agents are deactivated and every token of theirs is revoked.
 | | Owner | Editor | Viewer |
 |---|---|---|---|
 | Import a CSV or Excel file as a new table | ✓ | ✓ where they may add a table | ✗ |
+| Import rows into an existing table | ✓ | ✓ where they may edit the table | ✗ |
 | Export a view to CSV | ✓ | ✓ | ✓ (any table they may see) |
 | Export the whole workspace | ✓ (people only, not agents) | ✗ | ✗ |
 | Download a backup of the whole install | ✓ (people only, not agents) | ✗ | ✗ |

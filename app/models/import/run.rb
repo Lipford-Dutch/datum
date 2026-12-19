@@ -8,13 +8,13 @@
 # so a chunk done before a crash is skipped, never added twice. A chunk that
 # raises is written row by row instead, so one bad row cannot stop the rest:
 # that row is reported. Once the import is cancelling, the remaining chunks
-# do nothing and the finish removes the table.
+# do nothing and the finish removes a table created by the import.
 class Import::Run
   def self.stopped_message(task, _reason)
     "The import stopped after #{task.done.to_fs(:delimited)} of #{task.total.to_fs(:delimited)} rows."
   end
 
-  # BulkTask#stop: the import cannot finish, so its table goes.
+  # BulkTask#stop: the import cannot finish, so report how far it got.
   def self.after_stop(task)
     Import.find_by(id: task.options["import"])&.failed
   end
@@ -35,7 +35,14 @@ class Import::Run
         next 0 if Import.where(id: @import.id).pick(:rows_done) >= indexes.last + 1
 
         rows = data_rows(indexes)
-        add_choices(rows)
+        if @import.appending?
+          fields = @import.target_fields
+          raise Import::Refused unless keys.all? { |index, key| fields[key]&.type == @import.columns[index.to_i]["type"] }
+
+          @column_names = fields.transform_values(&:name)
+        else
+          add_choices(rows)
+        end
         values = rows.map { |_, cells| cells_to_values(cells) }
         results = write(values)
         refusals = rows.zip(values, results).flat_map { |(line, _), row_values, result| refusals_for(line, row_values, result) }

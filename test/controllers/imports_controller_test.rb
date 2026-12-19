@@ -5,6 +5,78 @@ require "test_helper"
 class ImportsControllerTest < ActionDispatch::IntegrationTest
   CONTENT = "Name,Price,Due\nRoof,1200,03/04/2026\nGate,lots,01/02/2026\n".freeze
 
+  test "an editor maps columns in an existing table and sees the destination field in the report" do
+    jobs = create_jobs_table
+    total = add_field(jobs.table, "Total", "formula", { formula: "{Price} * 2" })
+    sign_in_as members(:editor)
+    get page_path(jobs.table)
+    assert_select "a[href=?]", new_import_path(table_id: jobs.table.id), text: "Import rows"
+    post imports_path, params: { table_id: jobs.table.id, file: uploaded("NAME,Cost\nGate,lots\n") }
+    perform_enqueued_jobs(only: ImportReadJob)
+    import = Import.last
+    get import_path(import)
+    assert_select "#import_column_0_target option[selected]", text: "Name"
+    assert_select "option[value=?]", total.key, count: 0
+    patch import_path(import), params: { import: { columns: { "1" => { target: total.key } } } }
+    assert_response :unprocessable_entity
+    patch import_path(import), params: { import: { columns: { "1" => { target: jobs.name.key } } } }
+    follow_redirect!
+    assert_select "[role=alert]", text: /Only one column can go into Name/
+    assert_select "button[disabled]", text: "Import 1 row"
+    patch import_path(import), params: { import: { columns: { "1" => { target: jobs.price.key } } } }
+    post import_start_path(import)
+    perform_enqueued_jobs(only: BulkTaskJob)
+    get import_path(import)
+    assert_includes response.body, "Imported 1 row into Jobs."
+    assert_includes import.reload.report_csv, "2,Price,lots,"
+  end
+
+  test "an append observes the workspace upload limit before keeping the file" do
+    previous = ENV["DATUM_MAX_UPLOAD_MB"]
+    ENV["DATUM_MAX_UPLOAD_MB"] = "1"
+    table = create_jobs_table.table
+    sign_in_as members(:editor)
+    get new_import_path(table_id: table.id)
+    assert_includes response.body, "Up to 1 MB"
+    assert_no_difference "Import.count" do
+      post imports_path, params: { table_id: table.id, file: uploaded("Name\n" + "x" * 1.megabyte) }
+      assert_response :content_too_large
+    end
+  ensure
+    ENV["DATUM_MAX_UPLOAD_MB"] = previous
+  end
+
+  test "viewers cannot open or submit the table import and restricted tables stay private" do
+    table = create_jobs_table.table
+    sign_in_as members(:viewer)
+    get page_path(table)
+    assert_select "a", text: "Import rows", count: 0
+    get new_import_path(table_id: table.id)
+    assert_response :not_found
+    post imports_path, params: { table_id: table.id, file: uploaded(CONTENT) }
+    assert_response :not_found
+    sign_out
+
+    sign_in_as members(:editor)
+    get new_import_path(table_id: pages(:projects).id)
+    assert_response :not_found
+    import = upload_import(CONTENT, member: members(:editor), table: table)
+    Sharing.new(members(:owner), table).restrict
+    get new_import_path(table_id: table.id)
+    assert_response :not_found
+    post imports_path, params: { table_id: table.id, file: uploaded(CONTENT) }
+    assert_response :not_found
+    get import_path(import)
+    assert_response :not_found
+    patch import_path(import), params: { import: { header: "1" } }
+    assert_response :not_found
+    post import_start_path(import)
+    assert_response :not_found
+    get import_report_path(import, format: :csv)
+    assert_response :not_found
+    assert_equal "preview", import.reload.state
+  end
+
   test "an editor uploads a file, sees the preview, chooses, starts it, and reads the report" do
     sign_in_as members(:editor)
     get new_import_path(parent_id: pages(:projects).id)
