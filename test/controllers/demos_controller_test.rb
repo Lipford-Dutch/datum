@@ -21,7 +21,7 @@ class DemosControllerTest < ActionDispatch::IntegrationTest
     post demo_path
     assert_equal "The sample workspace is already here. Remove it first to build it again.", flash[:alert]
 
-    get members_path
+    get workspace_path
     assert_select "a[href=?]", demo_path, text: "Remove the sample workspace…"
     get demo_path
     assert_select "p", /What the sample made: Welcome, Customers, Deals, and Tasks, with the \d+ rows/

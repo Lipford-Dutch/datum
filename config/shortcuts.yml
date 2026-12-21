@@ -1,0 +1,135 @@
+# The keyboard shortcuts datum has, listed once (#100): the Help sheet shows
+# them (help/_sheet) and docs/guide/shortcuts.md repeats every line, which a
+# test checks (test/models/shortcuts_test.rb). Adding a shortcut is adding a
+# line here and the line the test asks for in the guide.
+#
+# keys: the ways to press it, each a set of key names joined by "+". "Mod" is
+# Cmd on a Mac and Ctrl elsewhere; "Alt" is Option on a Mac. A way that does
+# not work on a Mac is written { keys: ..., mac: false }. Key names are those
+# in Shortcuts::KEYS.
+# does: what it does, in a sentence's words.
+- group: Anywhere
+  shortcuts:
+    - keys: [ "/", "Mod+K" ]
+      does: Go to the search box
+    - keys: [ "?" ]
+      does: Show these keyboard shortcuts, when you are not typing
+    - keys: [ "Escape" ]
+      does: Close a menu, a dialog or this sheet
+
+- group: "Grid: moving around"
+  shortcuts:
+    - keys: [ "Up", "Down", "Left", "Right" ]
+      does: Move one cell
+    - keys: [ "Tab", "Shift+Tab" ]
+      does: Move right or left, wrapping to the next or previous row
+    - keys: [ "PageUp", "PageDown" ]
+      does: Move a screen up or down
+    - keys: [ "Home", "End" ]
+      does: Go to the first or last field of the row
+    - keys: [ "Mod+Home", "Mod+End" ]
+      does: Go to the first cell of the first row, or the last cell of the last row
+
+- group: "Grid: editing"
+  shortcuts:
+    - keys: [ "Enter", "F2" ]
+      does: Edit the active cell (or start typing to replace its value)
+    - keys: [ "Enter" ]
+      does: While editing, save and move down
+    - keys: [ "Tab", "Shift+Tab" ]
+      does: While editing, save and move right or left
+    - keys: [ "Shift+Enter" ]
+      does: While editing long text, start a new line
+    - keys: [ "Escape" ]
+      does: While editing, cancel
+    - keys: [ "Space" ]
+      does: Tick or untick a checkbox
+    - keys: [ "Delete", "Backspace" ]
+      does: Clear the selected cells
+    - keys: [ "Shift+Enter" ]
+      does: Insert a row below
+    - keys: [ "Enter", "Space", "F2" ]
+      does: On a field's header, open the field's menu
+
+- group: "Grid: selecting"
+  shortcuts:
+    - keys: [ "Shift+Up", "Shift+Down", "Shift+Left", "Shift+Right" ]
+      does: Grow or shrink the selection
+    - keys: [ "Escape" ]
+      does: Shrink the selection back to the active cell
+
+- group: "Grid: copy, paste, undo and fill"
+  shortcuts:
+    - keys: [ "Mod+C" ]
+      does: Copy the selected cells
+    - keys: [ "Mod+V" ]
+      does: Paste from the active cell, or fill the selection
+    - keys: [ "Mod+Z" ]
+      does: Undo an edit, paste, fill or clear
+    - keys: [ "Mod+Shift+Z", { keys: "Ctrl+Y", mac: false } ]
+      does: Redo
+    - keys: [ "Escape" ]
+      does: Stop a fill while dragging its handle
+
+- group: "Grid: find and rows"
+  shortcuts:
+    - keys: [ "Mod+F" ]
+      does: Find in this table
+    - keys: [ "Enter" ]
+      does: In the find box, go to the first row found
+    - keys: [ "Escape" ]
+      does: In the find box, close it
+    - keys: [ "Mod+Enter" ]
+      does: Open the active cell's row
+    - keys: [ "Shift+F10", "ContextMenu" ]
+      does: Open the row's menu
+
+- group: A row beside the grid, board or calendar
+  shortcuts:
+    - keys: [ "J", "K" ]
+      does: Next or previous row, when you are not typing
+    - keys: [ "Down", "Up" ]
+      does: Next or previous row, when you are not typing in a field
+    - keys: [ "Alt+Down", "Alt+Up" ]
+      does: Next or previous row, even while typing
+    - keys: [ "Escape" ]
+      does: Close the row
+
+- group: Board
+  shortcuts:
+    - keys: [ "Up", "Down" ]
+      does: Move to the card above or below
+    - keys: [ "Left", "Right" ]
+      does: Move to a card in the column before or after
+    - keys: [ "Home", "End" ]
+      does: Move to the first or last card of the column
+    - keys: [ "Enter", "Space" ]
+      does: Open the card's row
+    - keys: [ "Shift+F10", "ContextMenu" ]
+      does: Open the card's menu
+    - keys: [ "Escape" ]
+      does: While dragging a card or a calendar entry, put it back
+
+- group: Calendar
+  shortcuts:
+    - keys: [ "Left", "Right" ]
+      does: Move a day back or forward
+    - keys: [ "Up", "Down" ]
+      does: Move a week back or forward
+    - keys: [ "Home", "End" ]
+      does: Go to the first or last day of the week
+    - keys: [ "PageUp", "PageDown" ]
+      does: Show the month or week before or after
+    - keys: [ "Enter", "Space" ]
+      does: Show the day's rows, or add a row on an empty day
+
+- group: Sidebar
+  shortcuts:
+    - keys: [ "Up", "Down" ]
+      does: Move to the page above or below
+    - keys: [ "Right" ]
+      does: Open a page's children, or move into them
+    - keys: [ "Left" ]
+      does: Close a page's children, or move to its parent
+    - keys: [ "Home", "End" ]
+      does: Move to the first or last page

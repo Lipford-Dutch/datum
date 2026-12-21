@@ -443,8 +443,8 @@ every time the row is looked at.
 `TODAY()` and `NOW()` are the exception: a formula that uses them is worked
 out when its row is written, and once a day for every row, just after
 midnight. In between, it keeps the value it had then. "Today" and "midnight"
-are in the workspace's time zone, which an owner sets on the members page,
-under Workspace. A new workspace starts with the zone whoever runs datum
+are in the workspace's time zone, which an owner sets on the Workspace
+screen, in the account menu. A new workspace starts with the zone whoever runs datum
 gave it (the `DATUM_TIME_ZONE` setting, such as `America/New_York`), or UTC.
 Changing the zone works out every formula that uses `TODAY()` or `NOW()`
 again.

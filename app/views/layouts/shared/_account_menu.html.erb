@@ -1,0 +1,43 @@
+<%# The account menu in the header (#100: Workspace for owners, and Help for everyone). %>
+<details class="menu header-menu" data-controller="menu" data-action="keydown.esc@window->menu#close click@window->menu#clickOutside">
+  <summary class="header-menu__trigger" aria-label="Account menu">
+    <span class="avatar" aria-hidden="true"><%= member_initials(Current.member) %></span>
+    <span class="header-menu__name"><%= Current.member.name %></span>
+    <%= icon "chevron-down", class_name: "icon header-menu__chevron" %>
+  </summary>
+  <div class="menu__panel menu__panel--end header-menu__panel">
+    <div class="header-menu__identity">
+      <strong class="header-menu__full-name"><%= Current.member.name %></strong>
+      <span class="muted label"><%= Current.member.role.capitalize %></span>
+    </div>
+    <div class="menu__divider" role="separator"></div>
+    <%= link_to "Account", account_path, class: "menu__item" %>
+    <% if Current.member.owner? %>
+      <%= link_to "Members", members_path, class: "menu__item" %>
+      <%= link_to "Workspace", workspace_path, class: "menu__item" %>
+      <%= link_to "Export", exports_path, class: "menu__item" %>
+    <% end %>
+    <% if Current.member.editor? %>
+      <%= link_to "Webhooks", webhooks_path, class: "menu__item" %>
+    <% end %>
+    <div class="menu__divider" role="separator"></div>
+    <span class="header-menu__heading label muted" id="help-menu-heading">Help</span>
+    <div role="group" aria-labelledby="help-menu-heading" class="header-menu__group">
+      <%= link_to Datum.docs_url, class: "menu__item", target: "_blank", rel: "noopener" do %>Docs<span class="visually-hidden"> (opens in a new tab)</span><% end %>
+      <button type="button" class="menu__item" data-action="help#open">Keyboard shortcuts</button>
+    </div>
+    <div class="menu__divider" role="separator"></div>
+    <div class="theme-switcher" data-controller="theme" role="group" aria-label="Theme">
+      <span class="theme-switcher__label label muted">Theme</span>
+      <div class="theme-switcher__options">
+        <button type="button" class="theme-switcher__option" data-theme-target="option" data-theme-value="system" data-action="theme#select" aria-pressed="false">System</button>
+        <button type="button" class="theme-switcher__option" data-theme-target="option" data-theme-value="light" data-action="theme#select" aria-pressed="false">Light</button>
+        <button type="button" class="theme-switcher__option" data-theme-target="option" data-theme-value="dark" data-action="theme#select" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+    <div class="menu__divider" role="separator"></div>
+    <%# A whole page load: nothing of this document (Turbo's memory included) survives signing out. %>
+    <%= button_to "Sign out", session_path, method: :delete, class: "menu__item menu__item--danger", form_class: "menu__form", form: { data: { turbo: false } } %>
+    <p class="header-menu__version label muted">datum <%= Datum::VERSION %></p>
+  </div>
+</details>

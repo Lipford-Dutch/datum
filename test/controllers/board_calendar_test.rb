@@ -184,10 +184,10 @@ class BoardCalendarTest < ActionDispatch::IntegrationTest
 
     sign_out
     sign_in_as members(:owner)
-    get members_path
+    get workspace_path
     assert_select "select[name='workspace[week_start]'] option[selected]", "Sunday"
     patch workspace_path, params: { workspace: { week_start: 1 } }
-    assert_redirected_to members_path
+    assert_redirected_to workspace_path
     assert_equal "Weeks now start on Monday.", flash[:notice]
     get page_view_path(@jobs.table, @calendar)
     assert_select "[data-calendar-week-start-value='1']"
@@ -202,11 +202,11 @@ class BoardCalendarTest < ActionDispatch::IntegrationTest
 
     sign_out
     sign_in_as members(:owner)
-    get members_path
+    get workspace_path
     assert_select "select[name='workspace[time_zone]'] option[selected][value='Etc/UTC']"
     assert_select "select[name='workspace[time_zone]'] option[value='America/New_York']", "(GMT-05:00) Eastern Time (US & Canada)"
     patch workspace_path, params: { workspace: { time_zone: "America/New_York" } }
-    assert_redirected_to members_path
+    assert_redirected_to workspace_path
     assert_equal "The workspace's time zone is now America/New_York. Formulas that read today's date are worked out again.", flash[:notice]
     assert_equal "America/New_York", Datum.time_zone.tzinfo.name
     patch workspace_path, params: { workspace: { time_zone: "Nowhere/Atall" } }

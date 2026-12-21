@@ -97,9 +97,10 @@ If you are the only owner and have lost your own password, see
 
 ## The workspace settings
 
-Also under **Members**, the **Workspace** section holds the settings that
-apply to everyone: the first day of the week in calendars, and the time zone
-for today's date in formulas. See [Settings](../reference/settings.md#in-the-app).
+The settings that apply to everyone are not under **Members** but on their
+own **Workspace** screen in the account menu (owners only): the first day of
+the week in calendars, the time zone for every date and time, and adding or
+removing the sample workspace. See [Settings](../reference/settings.md#in-the-app).
 
 ## Agents are members too
 

@@ -6,8 +6,8 @@ computer; and **in the app**, by owners.
 
 ## In the app
 
-Owners find these under **Members**, in the **Workspace** section. Each has
-its own **Save** button.
+Owners find these on the **Workspace** screen, in the account menu. Each
+saves as soon as it is changed and says so in a line below it.
 
 | Setting | What it does |
 |---|---|
@@ -31,6 +31,7 @@ which and why.
 | `DATUM_TRUSTED_PROXIES` | unset (trust nobody) | The address of the proxy or tunnel in front of datum, whose word datum then takes for each visitor's real address. Addresses and ranges, comma separated; `loopback` means this computer. With Docker behind a proxy on the same computer: `172.31.250.1`. See [Putting it behind HTTPS](../INSTALL.md#putting-it-behind-https). |
 | `DATUM_TIME_ZONE` | UTC | The time zone a **new** workspace starts with, such as `America/New_York`. After that, an owner changes it in the app. |
 | `DATUM_API_RATE_LIMIT` | 600 | Requests a minute one API token may make, through the REST API and MCP together. A whole number. |
+| `DATUM_DOCS_URL` | `https://lipfordutch.com/datum/docs/` | Where **Help** → **Docs** in the account menu goes. Set it when your team keeps docs of its own. An `http://` or `https://` address. |
 | `DATUM_MAX_UPLOAD_MB` | 25 | The largest file anyone may add, in megabytes. A whole number. (A public form takes at most 10 MB a file whatever this says.) A file added and never saved into anything is deleted after a day. |
 | `DATUM_DATA` | `storage/` (from source); `/data` in Docker | The folder that holds every SQLite database, every uploaded file and the secret key. |
 

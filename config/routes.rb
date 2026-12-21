@@ -110,8 +110,9 @@ Rails.application.routes.draw do
   resources :notifications, only: %i[ index show ] do
     resource :reading, only: :create, module: :notifications
   end
-  # M7: the workspace's settings (owners only): the first day of the week.
-  resource :workspace, only: :update
+  # The workspace's settings (owners only): the first day of the week (M7),
+  # the time zone (M15) and the sample, on a screen of their own (#100).
+  resource :workspace, only: %i[ show update ]
 
   resource :trash, only: %i[ show destroy ]
   namespace :trash do
