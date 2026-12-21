@@ -247,6 +247,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # A release never ships an unsigned Windows installer. Dry runs (no tag)
+      # still build one, unsigned, as an artifact.
+      - name: Refuse an unsigned release
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.release_tag }}"
+          if (-not $tag -and $env:GITHUB_REF -like "refs/tags/v*") { $tag = $env:GITHUB_REF_NAME }
+          if ($tag -and -not ($env:AZURE_CLIENT_ID -and $env:AZURE_CLIENT_SECRET -and $env:AZURE_TENANT_ID)) {
+            Write-Host "::error::Release $tag needs the Azure signing secrets (AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_TENANT_ID). Refusing to build an unsigned Windows installer for it."
+            exit 1
+          }
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
