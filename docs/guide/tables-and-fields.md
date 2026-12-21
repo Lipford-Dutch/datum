@@ -83,7 +83,10 @@ red, orange, yellow, green, blue, purple or pink. A new choice takes the
 color the field uses least. Change a field's choices under **Fields** →
 **Change**:
 
-- rename a choice, and every row that has it keeps it, renamed;
+- rename a choice, and every row that has it keeps it, renamed. A formula
+  that compares this field with the old name, such as
+  `IF({Stage} = "Won", {Value}, 0)`, is changed to the new name at the same
+  time, and datum says which formulas it updated;
 - clear a choice's name to remove it from the field and every row;
 - add new choices, one per line, then press **Save choices**.
 

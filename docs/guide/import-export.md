@@ -22,7 +22,8 @@ rows.
       which you can change; it says when you have changed it), and **Skip
       this column** to leave it out;
     - for a date column whose dates read either way (03/04/2026), choose how
-      **Dates are written**: year first, month first, or day first.
+      **Dates are written**: month first or day first. datum does not ask
+      when the dates read only one way, such as 2026-03-04 or 25/03/2026.
 4. Press **Save choices** if you changed anything, then **Create the table
    and import** (with the number of rows).
 
@@ -51,15 +52,19 @@ formulas, macros and links in it are not.
    Headers match field names regardless of capitalization. Unmatched columns
    start on **Skip this column**. Choose a field for each column you want
    to keep. Each field can receive only one column.
-4. Check the date order, press **Save choices**, then **Import**.
+4. If a select column has values that are not choices yet, the preview lists
+   them under **Values that are not choices yet**. **Add these choices** is
+   ticked: the import adds them to the field. Untick it to leave those
+   values blank and list them in the report.
+5. If a date column's dates read either way (03/04/2026), choose how
+   **Dates are written**. Press **Save choices**, then **Import**.
 
 Each file row adds a new row, even if its title already exists. The import
-keeps the table's fields and select choices. Add any missing fields or
-choices before importing. Separate multiple choices with commas. You can
-map a person by name or email. Links, attachments, calculated fields and
-fields set by datum are unavailable.
+keeps the table's fields. Add any missing fields before importing. Separate
+multiple choices with commas. You can map a person by name or email. Links,
+attachments, calculated fields and fields set by datum are unavailable.
 
-Check the report for values left blank, including unknown choices.
+Check the report for values left blank.
 If you cancel or the import stops, rows already added stay in the table.
 Check how many were added before retrying to avoid duplicates.
 
