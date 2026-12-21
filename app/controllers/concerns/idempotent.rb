@@ -36,6 +36,10 @@ module Idempotent
       return render_error(Api::Error.invalid([ "This Idempotency-Key was used for a different request." ])) unless claim.fingerprint == fingerprint
 
       response.headers["Idempotent-Replayed"] = "true"
-      render json: replay(claim.ids, many: claim.many?), status: claim.status
+      render json: replay_answer(claim), status: claim.status
     end
+
+    # The first answer, read again; a controller whose answer is more than
+    # the things it made (a batch) reads the claim itself.
+    def replay_answer(claim) = replay(claim.ids, many: claim.many?)
 end

@@ -50,13 +50,29 @@ class IdempotencyKey < ApplicationRecord
 
   def answered? = status.present?
 
-  # Records what the answer named: the id of the thing in "data", or of each in a list.
+  # Records what the answer named: the id of the thing in "data", or of each
+  # in a list; for a batch (rows and added), the ids of each list, how many
+  # values it saved and what it refused (the agent's own input, never a
+  # value read from a row).
   def answered!(status, body)
     data = JSON.parse(body.to_s)["data"] rescue nil
-    ids = data.is_a?(Array) ? data.filter_map { it["id"] if it.is_a?(Hash) } : [ data.is_a?(Hash) ? data["id"] : nil ].compact
-    update!(status: status, resource_ids: { "ids" => ids, "many" => data.is_a?(Array) })
+    update!(status: status, resource_ids: self.class.kept(data))
+  end
+
+  def self.kept(data)
+    ids_of = ->(list) { Array(list).filter_map { it["id"] if it.is_a?(Hash) } }
+    if data.is_a?(Hash) && data["rows"].is_a?(Array) && data["added"].is_a?(Array)
+      { "ids" => ids_of.(data["rows"]), "added" => ids_of.(data["added"]), "saved" => data["saved"], "refused" => data["refused"], "batch" => true }
+    elsif data.is_a?(Array)
+      { "ids" => ids_of.(data), "many" => true }
+    else
+      { "ids" => [ data.is_a?(Hash) ? data["id"] : nil ].compact, "many" => false }
+    end
   end
 
   def ids = Array(resource_ids&.dig("ids"))
   def many? = resource_ids&.dig("many") == true
+
+  # A batch's answer as kept: { ids, added, saved, refused }.
+  def batch = resource_ids.to_h.slice("ids", "added", "saved", "refused")
 end
