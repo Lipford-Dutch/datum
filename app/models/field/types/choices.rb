@@ -54,7 +54,7 @@ module Field::Types::Choices
 
     known = Array(current["choices"]).index_by { it["id"] }
     list = choice_list(raw["choices"])
-    by_name = known.except(*list.filter_map { it["id"].presence&.to_s }).values.index_by { it["name"].to_s.downcase }
+    free = known.except(*list.filter_map { it["id"].presence&.to_s }).values # the choices a bare name may still be
     cleaned = list.map do |given|
       name = given["name"].to_s.squish
       raise Field::Type::Invalid, "Each choice needs a name." if name.empty?
@@ -63,7 +63,7 @@ module Field::Types::Choices
 
       id = given["id"].presence&.to_s
       raise Field::Type::Invalid, deleted_choice if id && !known.key?(id)
-      id ||= by_name.delete(name.downcase)&.fetch("id")
+      id ||= free.delete(named(free, name))&.fetch("id")
 
       color = given["color"].presence
       raise Field::Type::Invalid, "#{color.to_s.truncate(40)} is not a choice color. Use one of #{COLORS.to_sentence(last_word_connector: " or ")}." if color && !color.in?(COLORS)
@@ -76,6 +76,8 @@ module Field::Types::Choices
 
     duplicate = cleaned.group_by { it["name"].downcase }.find { |_, same| same.size > 1 }
     raise Field::Type::Invalid, "There are two choices called #{duplicate.last.first["name"]}." if duplicate
+    twice = cleaned.group_by { it["id"] }.values.find { it.size > 1 }
+    raise Field::Type::Invalid, "The choice #{twice.first["name"].truncate(40)} is listed twice." if twice
 
     { "choices" => cleaned }
   end
@@ -97,6 +99,15 @@ module Field::Types::Choices
         else raise Field::Type::Invalid, "Each choice is a name, or an id and a name."
         end
       end
+    end
+
+    # The one of choices with this name: spelled the same first, then
+    # ignoring capitals (as choice_named does), whichever way its accents
+    # are encoded.
+    def named(choices, name)
+      nfc = name.unicode_normalize(:nfc)
+      choices.find { it["name"].to_s.unicode_normalize(:nfc) == nfc } ||
+        choices.find { it["name"].to_s.unicode_normalize(:nfc).casecmp?(nfc) }
     end
 
     # The choices still without a color take the least used, in list order.

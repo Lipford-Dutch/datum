@@ -56,6 +56,34 @@ class ChoicesByNameTest < ActiveSupport::TestCase
     assert_equal [ @open, @done ], choices.map { it["id"] }
   end
 
+  test "a name is the same however its accents are encoded and whatever its capitals, in any language" do
+    assert @shape.update_choices(@status, [ { "id" => @open, "name" => "Café" }, { "id" => @done, "name" => "Straße" } ]).ok?
+    assert @shape.update_choices(@status, [ "Café".unicode_normalize(:nfd), "STRASSE" ]).ok?
+    assert_equal [ @open, @done ], choices.map { it["id"] }
+    assert_equal @open, status_of(@jobs.roof)
+    assert_equal @done, status_of(@jobs.fence)
+  end
+
+  test "two choices that differ only by capitals each keep their own" do
+    assert @shape.update_choices(@status, [ { "id" => @open, "name" => "Straße" }, { "id" => @done, "name" => "STRASSE" } ]).ok?
+    assert @shape.update_choices(@status, %w[STRASSE Straße Neu]).ok?
+    assert_equal [ [ @done, "STRASSE" ], [ @open, "Straße" ] ], choices.first(2).map { [ it["id"], it["name"] ] }
+    assert_equal @open, status_of(@jobs.roof)
+  end
+
+  test "one id listed twice is refused, and nothing changes" do
+    result = @shape.update_choices(@status, [ { "id" => @open, "name" => "X" }, { "id" => @open, "name" => "Y" }, "Done" ])
+    assert_not result.ok?
+    assert_match "listed twice", result.problems.to_sentence
+    assert_equal [ [ @open, "Open" ], [ @done, "Done" ] ], choices.map { [ it["id"], it["name"] ] }
+  end
+
+  test "a choice removed in the field form and typed again in the same save is kept, with its rows" do
+    assert @shape.update_choices(@status, [ { "id" => @open, "name" => "Open" }, "Done" ], shown: [ @open, @done ]).ok?
+    assert_equal [ @open, @done ], choices.map { it["id"] }
+    assert_equal @done, status_of(@jobs.fence)
+  end
+
   test "a multi select keeps each row's choices by name too" do
     tags = add_field(@jobs.table, "Tags", "multi_select", { choices: %w[Urgent Outdoor] })
     urgent, outdoor = tags.value_type.choices.map { it["id"] }

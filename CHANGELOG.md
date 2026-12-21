@@ -18,8 +18,10 @@ Two fixes to 0.2.0 (#92).
   (`PATCH /api/v1/fields/:id`) and MCP (`update_field`), a choice sent as a
   bare name that the field already has, ignoring capitals, is now that same
   choice. Before, it was made again with a new id and the field was blanked
-  on every row. A choice left out of the list is still removed from every
-  row; `update_field` now says so and is marked destructive.
+  on every row. Names match whatever their capitals and however their accents
+  are encoded, and the field form follows the same rule. A choice left out of
+  the list is still removed from every row; `update_field` now says so and is
+  marked destructive. One id listed twice is refused.
 - **On a phone, a table's list of rows is the full width of the screen** and
   ends above "Add a row". Before, it took the right half and covered the
   button.
