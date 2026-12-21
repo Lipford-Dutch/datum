@@ -1,8 +1,30 @@
 # Desktop workspaces
 
 Datum starts in **Local Workspace** on first launch. The bundled Ruby runtime
-runs Rails on a free port on `127.0.0.1`. Your SQLite databases, files and
-Rails secret stay in the app data directory on this computer.
+runs Rails on `127.0.0.1` only. Your SQLite databases, files and Rails secret
+stay in the app data directory on this computer.
+
+Local Workspace uses the same port each time you open Datum, so your theme
+and the pages you had open in the sidebar are still there after a restart.
+If another program has taken that port, Datum picks a free one; the theme and
+open pages start fresh that once, and stay from then on.
+
+## Quitting, opening twice and after a crash
+
+- **Quitting.** When you quit, or switch to a remote server, Datum asks the
+  local server to stop and gives it up to 10 seconds to finish what it is
+  doing: a row you just edited, a comment, an import. Background jobs stop
+  with it. Quit from the menu or with **Cmd+Q** (**Ctrl+Q** on Windows and
+  Linux) and the window closes at once while Datum finishes in the
+  background. Quitting from the Dock on macOS keeps the window open until the
+  server has stopped. If the server is still busy after 10 seconds, Datum
+  stops it anyway.
+- **Opening Datum twice.** Datum runs once. Opening it again brings the open
+  window to the front and starts nothing new.
+- **After a crash.** If Datum stopped without closing its local server, the
+  next launch finds that server, stops it the same gentle way and starts a
+  fresh one. Datum only stops a server it can show it started itself, from
+  the record it keeps in its app data directory (`local-server.json`).
 
 ## Connect to a remote server
 
