@@ -71,11 +71,11 @@ class Rows::RicherFiltersTest < ActiveSupport::TestCase
     assert_equal %w[Deck], titles(filter(@owner_field, "is", " ME "), member: members(:owner))
   end
 
-  test "me with nobody reading matches no row, and is never refused" do
+  test "me with nobody reading: is me matches no row, is not me every row, and it is never refused" do
     link = Share.new_link(page: @shop.jobs, created_by: members(:owner)).tap(&:save!)
     rows = ->(filters) { Rows::Query.new(@shop.jobs, member: nil, access: Access.new(nil, link: link), filters: filters).result.rows.map(&:title).sort }
     assert_equal [], rows.(filter(@owner_field, "is", "me"))
-    assert_equal [], rows.(filter(@owner_field, "is_not", "me"))
+    assert_equal %w[Deck Fence Gate Shed], rows.(filter(@owner_field, "is_not", "me")), "B24: nobody is me, so no row is mine"
     assert_equal %w[Deck], rows.(filter(@owner_field, "is_any_of", [ "me", members(:owner).id ]))
     assert_empty Rows::Query.new(@shop.jobs, member: nil, filters: filter(@owner_field, "is", "me")).problems
   end
