@@ -16,6 +16,7 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     [ "POST", "/api/v1/pages/:page_id/comments" ] => %w[text extra],
     [ "GET", "/api/v1/tables/:id" ] => %w[extra],
     [ "POST", "/api/v1/tables/:table_id/fields" ] => %w[name type options extra],
+    [ "POST", "/api/v1/tables/:table_id/duplicate" ] => %w[name include_rows copy_links extra],
     [ "PATCH", "/api/v1/fields/:id" ] => %w[name choices options type extra],
     [ "DELETE", "/api/v1/fields/:id" ] => %w[extra],
     [ "GET", "/api/v1/tables/:table_id/rows" ] => %w[view filter sort offset limit extra],

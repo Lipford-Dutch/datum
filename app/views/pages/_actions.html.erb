@@ -52,6 +52,22 @@
             <%= form.check_box :include_rows, { id: "duplicate_include_rows" }, "1", "0" %>
             <%= form.label :include_rows, "Copy rows as well (structure only when unticked)", for: "duplicate_include_rows" %>
           </div>
+          <%# #96: what the copy does to other tables and who will see it, said before it is made. %>
+          <% duplicate = Tables::Duplicate.new(Current.member, page) %>
+          <% if (linked = duplicate.linked_tables).any? %>
+            <p class="hint" id="duplicate_links_hint"><%= linked.map(&:name).to_sentence %> will <%= linked.one? ? "gain a link field" : "each gain a link field" %> to the copy.</p>
+            <div class="field field--check">
+              <%= form.check_box :copy_links, { id: "duplicate_copy_links", checked: true, aria: { describedby: "duplicate_links_hint" } }, "1", "0" %>
+              <%= form.label :copy_links, "Copy links to other tables", for: "duplicate_copy_links" %>
+            </div>
+            <p class="hint">Unticked, the links to <%= linked.one? ? "it" : "them" %> and the lookups and rollups that read through them are left out of the copy.</p>
+          <% end %>
+          <% if (fixed = duplicate.unchangeable_tables).any? %>
+            <p class="hint">Links to <%= fixed.map(&:name).to_sentence %> are left out: you cannot change <%= fixed.one? ? "its" : "their" %> fields.</p>
+          <% end %>
+          <% if Access.decider(page) == page %>
+            <p class="hint">The copy will be restricted to the same members as <%= page.name %>.</p>
+          <% end %>
           <div class="actions">
             <%= form.submit "Duplicate table", class: "button button--primary" %>
             <button type="button" class="button button--quiet" data-action="dialog#close">Cancel</button>

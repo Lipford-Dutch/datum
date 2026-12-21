@@ -11,11 +11,13 @@
 # reported by key and the rest still go. Pasted text never holds a new file.
 class Rows::Write::Cast
   # access: the writer's, for the types that ask it (a link names rows of a
-  # table the member must be able to see).
-  def initialize(fields, row:, access: nil)
+  # table the member must be able to see). files_from: a bulk copy's source
+  # table, whose rows' files a value may name (#96).
+  def initialize(fields, row:, access: nil, files_from: nil)
     @by_key = fields.index_by(&:key)
     @row = row
     @access = access
+    @files_from = files_from
   end
 
   # [{ key => stored value }, problems, { key => problem }]
@@ -42,7 +44,11 @@ class Rows::Write::Cast
         next refused[key] = "#{field.name} takes files, which cannot be pasted." if partial && field.type == "attachment" && !Array(raw).all? { it.is_a?(String) }
 
         type = field.value_type
-        cast[key] = type.class.takes_access? ? type.cast(raw, row: @row, access: @access) : type.cast(raw, row: @row)
+        cast[key] =
+          if type.class.takes_access? then type.cast(raw, row: @row, access: @access)
+          elsif @files_from && field.type == "attachment" then type.cast(raw, row: @row, from: @files_from)
+          else type.cast(raw, row: @row)
+          end
       rescue Field::Type::Invalid => invalid
         refused[key] = invalid.message
       end

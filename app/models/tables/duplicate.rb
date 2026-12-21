@@ -1,11 +1,26 @@
-# Duplicates a table's schema and views into a new table, optionally copying
-# its live rows through Rows::Write. Preserves field types, select choices
-# (with their stable ids and colors), formulas (remapping field keys to the
-# new table's fields) and views (including filters, sorts, grouping, row
-# height, summaries and board/calendar settings). Never duplicates webhooks,
-# rules, shares, public links, form public tokens, comments or change history.
+# Duplicates a table's fields and views into a new table beside it,
+# optionally with its rows. Keeps field types, select choices (with their
+# stable ids and colors), links (Tables::Duplicate::Fields), lookups,
+# rollups, formulas (remapping field keys to the copy's fields) and views
+# (filters, sorts, grouping, row height, summaries and board and calendar
+# settings).
+#
+# A table restricted on itself gives the copy the same list of members, in
+# the transaction that makes it (#96); a restriction from a page above
+# applies already, as the copy has the same parent. Never duplicated:
+# webhooks, rules, other shares, public links, form public tokens, comments
+# and change history.
+#
+# Rows are copied in the background, by a BulkTask of kind "duplicate"
+# (Tables::Duplicate::Rows), made in the same transaction; the request
+# answers with the table and the task at once.
 class Tables::Duplicate
-  Result = Data.define(:table, :problems) do
+  # left_out: the names of the source's fields the copy does not have.
+  Result = Data.define(:table, :problems, :task, :left_out) do
+    def initialize(table:, problems:, task: nil, left_out: [])
+      super
+    end
+
     def ok? = problems.empty?
   end
 
@@ -19,22 +34,31 @@ class Tables::Duplicate
     @access = Access.new(member)
   end
 
-  def call(name: nil, include_rows: false)
+  # The other tables this one links to that would each gain a link field to
+  # the copy: those the member may change.
+  def linked_tables = targets.select { access.allow?(:edit, it) }
+
+  # Those the member may see but not change: links to them are left out.
+  def unchangeable_tables = targets.select { access.allow?(:view, it) && !access.allow?(:edit, it) }
+
+  def call(name: nil, include_rows: false, copy_links: true)
     allow!
     target_parent = destination_parent!
     title = name.to_s.strip.presence || "Copy of #{source.name}".truncate(Page::TITLE_MAXIMUM)
-    include_rows = ActiveModel::Type::Boolean.new.cast(include_rows)
+    include_rows = cast(include_rows)
+    copy_links = copy_links.nil? || cast(copy_links)
 
-    copy = nil
-    key_map = {}
+    copy = task = fields = nil
     ActiveRecord::Base.transaction do
       copy = Page.add_table(created_by: member, parent: target_parent, title: title)
-      key_map = copy_fields(copy)
-      copy_views(copy, key_map)
+      keep_restriction(copy)
+      fields = Tables::Duplicate::Fields.new(member, source, copy, copy_links: copy_links).call
+      copy_views(copy, fields.key_map)
+      task = Tables::Duplicate::Rows.start(member, source, copy, fields) if include_rows
     end
 
-    copy_rows(copy, key_map) if include_rows
-    Result.new(table: copy, problems: [])
+    task&.enqueue
+    Result.new(table: copy, problems: [], task: task, left_out: fields.left_out)
   rescue Access::Denied => denied
     Result.new(table: nil, problems: [ denied.message ])
   rescue ActiveRecord::RecordInvalid => invalid
@@ -43,6 +67,24 @@ class Tables::Duplicate
 
   private
     attr_reader :access
+
+    def cast(value) = ActiveModel::Type::Boolean.new.cast(value) || false
+
+    def targets
+      @targets ||= source.fields.ordered.select(&:link?).filter_map { it.value_type.target }.reject { it.id == source.id }.uniq
+    end
+
+    # The source's own list, member for member, at the same levels: the
+    # copy is never open to more members than the source.
+    def keep_restriction(copy)
+      return unless source.restricted?
+
+      source.shares.for_members.find_each do |share|
+        copy.shares.create!(member_id: share.member_id, level: share.level, created_by: member)
+      end
+      copy.update_columns(restricted: true)
+      ActiveRecord.after_all_transactions_commit { copy.signal_sharing_changed }
+    end
 
     def allow!
       raise Access::Denied, "#{member&.name || "Nobody"} may not duplicate #{source.name}" unless access.allow?(:edit, source)
@@ -54,82 +96,6 @@ class Tables::Duplicate
       raise Access::Denied, "#{member&.name || "Nobody"} may not add a table inside #{source.parent.name}" unless access.allow?(:edit, source.parent)
 
       source.parent
-    end
-
-    def copy_fields(copy)
-      source_fields = source.fields.ordered.to_a
-      source_primary = source_fields.find(&:primary?)
-      copy_primary = copy.primary_field
-      key_map = {}
-
-      if source_primary
-        copy_primary.update!(name: source_primary.name, options: source_primary.options.deep_dup)
-        key_map[source_primary.key] = copy_primary.key
-      end
-
-      others = source_fields.reject(&:primary?)
-
-      # Pass 1: plain, select, and system fields.
-      others.reject { it.link? || it.computed? }.each do |field|
-        options = field.options.deep_dup
-        options["last"] = 0 if field.type == "autonumber"
-        created = copy.fields.create!(name: field.name, type: field.type, position: field.position, options: options)
-        key_map[field.key] = created.key
-      end
-
-      # Pass 2: link fields (only when the member can edit the linked table,
-      # creating a fresh partner field rather than reusing external IDs).
-      others.select(&:link?).each do |field|
-        target = field.value_type.target
-        next unless target
-
-        target_id = target.id == source.id ? copy.id : target.id
-        next unless target_id == copy.id || access.allow?(:edit, target)
-
-        result = Fields::Shape.new(member, copy).add(
-          name: field.name,
-          type: "link",
-          options: { "table" => target_id, "many" => field.value_type.many? }
-        )
-        next unless result.ok?
-
-        result.field.update_column(:position, field.position)
-        key_map[field.key] = result.field.key
-      end
-
-      # Pass 3: lookups and rollups whose link field was copied.
-      others.select { it.type.in?(%w[lookup rollup]) }.each do |field|
-        new_link_key = key_map[field.options["link"]]
-        next unless new_link_key
-
-        options = field.options.deep_dup
-        options["link"] = new_link_key
-        source_link = source_fields.find { it.key == field.options["link"] }
-        if source_link&.options&.dig("table") == source.id
-          options["field"] = key_map[options["field"]] || options["field"]
-        end
-        created = copy.fields.create!(name: field.name, type: field.type, position: field.position, options: options)
-        key_map[field.key] = created.key
-      end
-
-      # Pass 4: formulas. Create records first so every formula gets its new
-      # key in key_map, then rewrite canonical {f<id>} references.
-      formula_pairs = others.select { it.type == "formula" }.map do |field|
-        created = copy.fields.create!(name: field.name, type: "formula", position: field.position, options: field.options.deep_dup)
-        key_map[field.key] = created.key
-        [ field, created ]
-      end
-
-      formula_pairs.each do |original, created|
-        canonical = original.options["formula"].to_s.gsub(/\{(f\d+)\}/) { "{#{key_map.fetch(Regexp.last_match(1), Regexp.last_match(1))}}" }
-        created.update_column(:options, created.options.merge("formula" => canonical))
-      end
-
-      copy.fields.reload.ordered.each_with_index do |field, index|
-        field.update_column(:position, index) if field.position != index
-      end
-      copy.fields.reload
-      key_map
     end
 
     def copy_views(copy, key_map)
@@ -164,25 +130,6 @@ class Tables::Duplicate
 
       default_views.each(&:destroy!) if copy.views.reload.count > default_views.size
       copy.fit_views!
-    end
-
-    def copy_rows(copy, key_map)
-      source_fields = source.fields.ordered.to_a
-      writable = source_fields.select do |field|
-        key_map.key?(field.key) && !field.computed? && !field.link? && !field.value_type.system? && field.type != "attachment"
-      end
-      writer = Rows::Write.new(member)
-
-      source.live_rows.ordered.each do |row|
-        values = {}
-        writable.each do |field|
-          raw = field.value_type.read(row)
-          next if raw.nil? || raw == false || (raw.is_a?(Array) && raw.empty?)
-
-          values[key_map[field.key]] = raw.is_a?(Numeric) ? raw.to_s : raw
-        end
-        writer.create(copy, values)
-      end
     end
 
     def remap_keys(list, key_map)

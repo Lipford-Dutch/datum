@@ -1,0 +1,27 @@
+<%# Where a copy's rows have got (Tables::Duplicate::Rows), on the copy's page. While they go in it asks
+    again every two seconds (poll); once they are in, it opens the table again, so the grid shows them.
+    A table that was never copied into has nothing to show. %>
+<turbo-frame id="duplicate_progress" target="_top">
+  <% rows = task&.options&.dig("rows").to_i %>
+  <% if task.nil? %>
+  <% elsif task.finished? %>
+    <div data-controller="poll" data-poll-visit-value="<%= page_path(table) %>"><p class="flash import-notice" role="status"><%= task.message %></p></div>
+  <% elsif task.state == "stopped" %>
+    <div class="flash flash--alert import-notice" role="status">
+      <p><%= task.message %></p>
+      <%= button_to "Copy the rest", page_duplicate_path(table), method: :patch, class: "button" if editable %>
+    </div>
+  <% else %>
+    <div class="flash import-notice" data-controller="poll" data-poll-frame-value="duplicate_progress" data-poll-url-value="<%= page_duplicate_path(table) %>">
+      <p role="status">
+        <% if task.done < rows || rows.zero? %>
+          Copying rows… <%= [ task.done, rows ].min.to_fs(:delimited) %> of <%= rows.to_fs(:delimited) %> done.
+        <% else %>
+          Linking the copied rows to each other…
+        <% end %>
+      </p>
+      <progress class="import-progress__bar" max="<%= [ task.total, 1 ].max %>" value="<%= task.done %>" aria-label="Rows copied"><%= task.done %> of <%= task.total %></progress>
+      <p class="hint">You can leave this page: the copy goes on.</p>
+    </div>
+  <% end %>
+</turbo-frame>

@@ -14,9 +14,22 @@ You need to be an editor or owner.
   [Import and export](import-export.md)).
 - **From an existing table:** open the table's **⋯** actions menu and choose
   **Duplicate table…**. Choose a name and optionally tick **Copy rows as well**
-  (leave it unticked for a structure-only copy). Duplicating preserves fields,
-  select choices, formulas and views without copying webhooks, rules, shares or
-  form public links.
+  (leave it unticked for a structure-only copy). Duplicating keeps fields,
+  select choices, links, lookups, rollups, formulas and views, without copying
+  webhooks, rules, comments, history, public links or form links.
+  - **Rows** are copied in the background, with their links and files: the
+    copy opens at once and shows how far the rows have got, and you can leave
+    the page while they go in. If the copy stops, it says how far it got and
+    offers **Copy the rest**. Copying rows notifies nobody.
+  - **Links:** a link to the table itself links the copy to itself. A link to
+    another table is kept, and that table gains a link field to the copy; the
+    dialog names those tables. Untick **Copy links to other tables** to leave
+    those links, and the lookups and rollups that read through them, out of the
+    copy. Whatever is left out is named when the copy is made.
+  - **Who sees it:** a table restricted to some members gives the copy the
+    same members, and the dialog says so.
+  - **Files** are shared with the original, not stored twice: deleting the
+    copy leaves the original's files where they are.
 
 A new table is called "Untitled" and has one field, **Name**, and one view,
 **All rows**. Click the title to rename it.

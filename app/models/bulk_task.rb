@@ -9,13 +9,13 @@
 # Each kind is a class in KINDS, made with the task, that does one chunk of
 # items and answers how much it changed, and words its own messages
 # (Rows::Clear for "clear", Rows::Recalculation for "recalculate",
-# Import::Run for "import"). A kind may also answer finish (after its last
+# Import::Run for "import", Tables::Duplicate::Rows for "duplicate"). A kind may also answer finish (after its last
 # chunk, before the task is done; it must be safe to do twice) and
 # self.after_stop (once the task has stopped for good). Every change of state
 # goes out as { event: "task", task } on the table's stream.
 class BulkTask < ApplicationRecord
   KINDS = { "clear" => "Rows::Clear", "recalculate" => "Rows::Recalculation", "link" => "Rows::LinkChanges", "import" => "Import::Run",
-            "bulk_edit" => "Rows::BulkEdit", "bulk_trash" => "Rows::BulkTrash" }.freeze
+            "bulk_edit" => "Rows::BulkEdit", "bulk_trash" => "Rows::BulkTrash", "duplicate" => "Tables::Duplicate::Rows" }.freeze
   STATES = %w[queued running done stopped].freeze
   CHUNK = 200
   # A task left queued or running this long, with no progress, was lost

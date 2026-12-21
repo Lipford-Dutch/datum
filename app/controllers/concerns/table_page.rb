@@ -15,6 +15,7 @@ module TablePage
       @editable = access.allow?(:edit, table)
       @activity_page = table # the table's own log, below the table (M10)
       @import = Import.underway.find_by(table_id: table.id) # M13: rows still coming in
+      @duplicate = table.bulk_tasks.where(kind: "duplicate").where.not(state: "done").last # #96: rows still being copied
       @members = Member.includes(:owner).order(:name).map { { id: it.id, name: it.label, active: it.active? } }
       render "tables/show", status: status
     end

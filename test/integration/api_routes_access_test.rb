@@ -71,6 +71,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
       "update_page_body" => { "id" => @private.id, "markdown" => "Sneaky" },
       "trash_page" => { "id" => @private.id },
       "read_table" => { "id" => @jobs.table.id },
+      "duplicate_table" => { "table_id" => @jobs.table.id, "include_rows" => true },
       "add_field" => { "table_id" => @jobs.table.id, "name" => "Peek", "type" => "text" },
       "update_field" => { "id" => @jobs.price.id, "name" => "Renamed" },
       "delete_field" => { "id" => @jobs.price.id },

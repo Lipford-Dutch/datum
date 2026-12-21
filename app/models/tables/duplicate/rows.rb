@@ -1,0 +1,105 @@
+# The kind of BulkTask that copies a table's rows into its copy (BulkTask::KINDS
+# "duplicate", #96), started by Tables::Duplicate. Its items are the source's
+# live rows, in order, as row ids; then, when the table links to itself, a
+# ["links", row id] for each row with such a link.
+#
+# A row is copied through Rows::Write#create_rows as a bulk copy (copy: the
+# source), so it notifies nobody and may share the source row's files; a
+# value a field refuses is left out and the row's others are written. Links
+# to other tables keep their rows. The ids of the copied rows are kept in
+# the task (options "map": source row id => copy row id), saved in each
+# chunk's transaction, so a chunk done again after a crash copies nothing
+# twice; the second pass points the copy's links to itself at the copied
+# rows through that map.
+class Tables::Duplicate::Rows
+  # Makes the task (queued once the copy commits) for copy's fields:
+  # Tables::Duplicate::Fields after it ran.
+  def self.start(member, source, copy, fields)
+    ids = source.live_rows.ordered.pluck(:id)
+    keys = fields.key_map.slice(*writable(source, fields))
+    linked = fields.self_links.any? ? linked_rows(source, ids, fields.self_links.keys) : []
+    items = ids + linked.map { [ "links", it ] }
+    BulkTask.create!(kind: "duplicate", table: copy, member: member, items: items, total: items.size,
+      options: { "source" => source.id, "rows" => ids.size, "keys" => keys, "self_links" => fields.self_links, "map" => {} })
+  end
+
+  def self.stopped_message(task, _reason)
+    rows = task.options["rows"].to_i
+    "The copy stopped after #{[ task.done, rows ].min.to_fs(:delimited)} of #{rows.to_fs(:delimited)} rows."
+  end
+
+  # The source's fields whose values are copied as they are: not worked out
+  # or set by datum, and not a link to the table itself (the second pass).
+  def self.writable(source, fields)
+    source.fields.reject { it.computed? || it.value_type.system? || it.key.in?(fields.self_link_keys) }.map(&:key)
+  end
+
+  def self.linked_rows(source, ids, keys)
+    Page.where(id: ids).filter_map { |row| row.id if keys.any? { Array(row.values[it]).any? } }
+  end
+  private_class_method :writable, :linked_rows
+
+  def initialize(task)
+    @task = task
+    @source = Page.find_by(id: task.options["source"], kind: "table")
+    @writer = Rows::Write.new(task.member, copy: @source)
+  end
+
+  # One chunk of items. Answers the rows copied.
+  def call(items)
+    raise Access::Denied unless @source && !@source.in_trash? && Access.new(@task.member).allow?(:view, @source)
+
+    rows, links = items.partition { it.is_a?(Integer) }
+    Page.transaction do
+      Page.uncached do
+        map = BulkTask.find(@task.id).options.fetch("map", {})
+        copied = copy_rows(rows.reject { map.key?(it.to_s) }, map)
+        link_rows(links.map(&:last), map)
+        @task.update_columns(options: @task.options.merge("map" => map)) if rows.any?
+        copied
+      end
+    end
+  end
+
+  # BulkTask#run, after the last chunk.
+  def finish
+    count = @task.count
+    @task.update!(message: "Copied #{count.to_fs(:delimited)} #{count == 1 ? "row" : "rows"} into #{@task.table.name}.")
+  end
+
+  private
+    def keys = @task.options.fetch("keys")
+
+    def self_links = @task.options.fetch("self_links", {})
+
+    # Adds the rows, in order, and notes each in map (nil: no longer there).
+    def copy_rows(ids, map)
+      return 0 if ids.empty?
+
+      found = Page.rows.untrashed.where(parent_id: @source.id, id: ids).index_by(&:id)
+      present = ids.select { found.key?(it) }
+      (ids - present).each { map[it.to_s] = nil }
+      results = @writer.create_rows(@task.table, present.map { values(found.fetch(it)) }, partial: true)
+      present.zip(results).each { |id, result| map[id.to_s] = result.row&.id }
+      results.count { it.row }
+    end
+
+    def values(row)
+      keys.each_with_object({}) do |(source_key, copy_key), out|
+        raw = row.values[source_key]
+        next if raw.nil? || raw == false || (raw.is_a?(Array) && raw.empty?)
+
+        out[copy_key] = raw.is_a?(Numeric) ? raw.to_s : raw
+      end
+    end
+
+    # The copy's links to itself, pointed at the copied rows.
+    def link_rows(ids, map)
+      ids.each do |id|
+        copy_row = Page.find_by(id: map[id.to_s]) or next
+        source_row = Page.find_by(id: id) or next
+        values = self_links.to_h { |source_key, copy_key| [ copy_key, Array(source_row.values[source_key]).filter_map { map[it.to_s] } ] }
+        @writer.update(copy_row, values.reject { |_, list| list.empty? }, partial: true)
+      end
+    end
+end

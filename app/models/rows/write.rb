@@ -49,17 +49,22 @@ class Rows::Write
 
   BULK_UNSUPPORTED_TYPES = %w[attachment link].freeze
 
-  attr_reader :member, :form, :import, :rule
+  attr_reader :member, :form, :import, :rule, :copy
 
   # import (M13): the Import these writes belong to. Their changes carry its
   # id, so the log shows the import as one event; M11's webhooks and M12's
   # rules can tell an import's rows by it in after_write (and batch or rate
   # limit them there).
-  def initialize(member, form: nil, import: nil, rule: nil, depth: 0)
+  # copy (#96): a bulk copy (Tables::Duplicate's rows, the sample workspace).
+  # It notifies nobody; otherwise it is logged, fires webhooks and events and
+  # sets off rules as an import does. When it is a table, a value may name a
+  # file on one of that table's rows: the copy shares the stored file.
+  def initialize(member, form: nil, import: nil, rule: nil, depth: 0, copy: nil)
     @member = member
     @form = form
     @import = import
     @rule = rule
+    @copy = copy
     @depth = depth
     @access = rule ? Access.new(rule.created_by) : Access.new(member, form: form)
   end
@@ -475,7 +480,7 @@ class Rows::Write
     def add_rows(table, list, partial:, strict: false)
       in_transaction(:edit, table) do
         fields = table.fields.reload.to_a
-        casts = list.map { Cast.new(fields, row: nil, access: access).call(it, partial: partial) }
+        casts = list.map { Cast.new(fields, row: nil, access: access, files_from: files_from).call(it, partial: partial) }
         next casts.map { refused(nil, it[1]).with(refused: it[2]) } if strict && casts.any? { it[1].any? }
 
         taken = casts.each_index.select { |i| partial || casts[i][1].empty? }
@@ -487,7 +492,7 @@ class Rows::Write
         batch.links = Links.new(log: log, recalc: batch)
         fields.select(&:link?).each { |link| batch.links.created(link, rows.to_h { [ it.id, it.values[link.key] ] }) }
         rows.each do |row|
-          notifier.people_set(row, fields, row.values.transform_values { [ nil, it ] }, change_ids[row.id])
+          people_set(row, fields, row.values.transform_values { [ nil, it ] }, change_ids[row.id])
           after_write(:created, row, row.values, batch: batch, table: table)
         end
         rows.each(&:reload) if finish_batch(batch).any?
@@ -546,6 +551,12 @@ class Rows::Write
     end
 
     def notifier = @notifier ||= Notifier.new(member)
+
+    # A bulk copy notifies nobody (#96); every other write tells the members
+    # a person field was set to.
+    def people_set(...) = copy ? nil : notifier.people_set(...)
+
+    def files_from = copy.is_a?(Page) ? copy : nil
 
     def allow!(level, page, trashed: false)
       raise Access::Denied, "#{rule ? "The rule #{rule.name}" : member&.name || "Nobody"} may not change #{page.name}" unless access.allow?(level, page, trashed: trashed)
@@ -659,7 +670,7 @@ class Rows::Write
     # members a person field was set to, and signals the row's activity panel.
     def logged(row, fields, changes)
       ids = log.values(row, changes)
-      notifier.people_set(row, fields, changes, ids)
+      people_set(row, fields, changes, ids)
       Activity::Signal.new(row).send_after_commit
     end
 

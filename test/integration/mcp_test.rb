@@ -29,7 +29,7 @@ class McpTest < ActionDispatch::IntegrationTest
 
     tools = rpc("tools/list").dig("result", "tools")
     assert_operator tools.size, :>=, 27
-    %w[list_pages read_page create_page update_page update_page_body trash_page read_table add_field update_field delete_field preview_formula list_rows read_row create_row update_row trash_row batch_rows create_view update_view delete_view read_board read_calendar list_comments add_comment list_events list_members list_attachments search list_rules create_rule update_rule toggle_rule delete_rule].each do |name|
+    %w[list_pages read_page create_page update_page update_page_body trash_page read_table duplicate_table add_field update_field delete_field preview_formula list_rows read_row create_row update_row trash_row batch_rows create_view update_view delete_view read_board read_calendar list_comments add_comment list_events list_members list_attachments search list_rules create_rule update_rule toggle_rule delete_rule].each do |name|
       assert_includes tools.map { it["name"] }, name
     end
     tools.each do |tool|
@@ -42,6 +42,18 @@ class McpTest < ActionDispatch::IntegrationTest
       assert_equal false, annotations["openWorldHint"], tool["name"]
       %w[readOnlyHint destructiveHint idempotentHint].each { |hint| assert_includes [ true, false ], annotations[hint], "#{tool["name"]} #{hint}" }
     end
+  end
+
+  test "duplicate_table makes the copy beside the table, as the API does" do
+    copied = call("duplicate_table", "table_id" => @jobs.table.id, "name" => "Jobs again", "include_rows" => true, "copy_links" => false)
+    assert_not copied["isError"], copied.dig("content", 0, "text")
+    data = copied["structuredContent"]
+    assert_equal [ "Jobs again", "duplicate", 2 ], [ data.dig("data", "title"), data.dig("task", "kind"), data.dig("task", "rows") ]
+    assert_equal [ @jobs.table.parent_id ].compact, [ Page.find(data.dig("data", "id")).parent_id ].compact
+
+    _, viewer_token = create_agent(members(:owner), role: "viewer", name: "Reader")
+    @token = viewer_token
+    assert call("duplicate_table", "table_id" => @jobs.table.id)["isError"]
   end
 
   test "each tool does what the API does" do

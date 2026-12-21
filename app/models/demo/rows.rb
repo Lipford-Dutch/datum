@@ -1,6 +1,7 @@
 # The sample workspace's rows (Demo::Sample), added through Rows::Write as
 # a paste or an import adds them, a table at a time, so the links' other
-# sides and every lookup, rollup and formula are worked out as they go.
+# sides and every lookup, rollup and formula are worked out as they go. As
+# a bulk copy (#96): a person field naming a member notifies nobody.
 class Demo::Rows
   def initialize(owner, tables, fields, today:)
     @owner, @tables, @fields, @today = owner, tables, fields, today
@@ -25,7 +26,7 @@ class Demo::Rows
     # Adds the rows, values named by field name, and answers their ids in order.
     def add(table, list)
       fields = @fields.fetch(table)
-      results = Rows::Write.new(@owner).create_rows(@tables.fetch(table), list.map { |values| values.compact.to_h { |name, value| [ fields.fetch(name).key, value ] } })
+      results = Rows::Write.new(@owner, copy: true).create_rows(@tables.fetch(table), list.map { |values| values.compact.to_h { |name, value| [ fields.fetch(name).key, value ] } })
       refused = results.find { !it.ok? }
       raise Demo::Refused, "#{table}: #{refused.problems.to_sentence}" if refused
 

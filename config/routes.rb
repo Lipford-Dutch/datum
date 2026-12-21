@@ -48,7 +48,7 @@ Rails.application.routes.draw do
       resources :children, only: :index
       resource :body, only: :update
       resource :move, only: %i[ edit update ]
-      resource :duplicate, only: :create
+      resource :duplicate, only: %i[ show create update ] # #96: show is the copy's progress, update copies the rest
       # A table's fields and rows, and a row's values. The grid's JSON is here too.
       resources :fields, only: %i[ new edit create update destroy ] do
         scope module: :fields do
@@ -141,6 +141,7 @@ Rails.application.routes.draw do
       patch "pages/:id" => "pages#update", as: nil
       put "pages/:id/body" => "pages/bodies#update", as: nil
       resources :tables, only: :show do
+        post "duplicate" => "tables/duplicates#create", as: :duplicate # #96
         resources :fields, only: :create
         resources :rows, only: %i[ index create ] do
           collection do
