@@ -8,7 +8,7 @@
   <% if import.appending? %>
     <% targets = import.target_fields.values.map { [ it.name, it.key ] } %>
     Choose a field in <strong><%= import.table.name %></strong> for each column you want to keep.
-    Existing rows and select choices stay unchanged.
+    Existing rows stay unchanged.
   <% else %>
     Nothing is made until you create the table.
   <% end %>
@@ -48,6 +48,25 @@
     <% end %>
   </div>
 
+  <% if import.appending? && (new_choices = import.new_choices).any? %>
+    <%# B19: the select values that are not choices yet; added unless unticked. %>
+    <% fields = import.target_fields %>
+    <fieldset class="import-preview__choices">
+      <legend>Values that are not choices yet</legend>
+      <ul class="import-preview__choice-list">
+        <% new_choices.each do |key, names| %>
+          <li><strong><%= fields[key].name %>:</strong> <%= names.first(20).join(", ") %><%= " and #{names.size - 20} more" if names.size > 20 %></li>
+        <% end %>
+      </ul>
+      <input type="hidden" name="import[add_choices]" value="0">
+      <label class="import-preview__skip checkbox-line" for="import_add_choices">
+        <input type="checkbox" id="import_add_choices" name="import[add_choices]" value="1" <%= "checked" if import.add_choices? %>>
+        Add these choices
+      </label>
+      <% unless import.add_choices? %><p class="hint">Unticked, these values are left blank and listed in the report.</p><% end %>
+    </fieldset>
+  <% end %>
+
   <div class="import-preview__scroll">
     <table class="import-preview__table">
       <thead>
@@ -80,13 +99,14 @@
                 <% end %>
               <% end %>
               <% unless index == import.primary %>
-                <% if column["type"] == "date" %>
+                <%# B28: asked only when its dates read two ways (03/04/2026), or were set otherwise. %>
+                <% if column["type"] == "date" && (column["date_hint"].nil? || column["date_format"] != column["date_hint"]) %>
                   <div class="field">
                     <label for="<%= id %>_date_format">Dates are written</label>
                     <select id="<%= id %>_date_format" name="import[columns][<%= index %>][date_format]" class="input">
                       <%= options_for_select([ [ "Choose…", "" ] ] + Import::DATE_FORMATS.map { |key, label| [ label, key ] }, column["date_format"]) %>
                     </select>
-                    <% if column["date_format"].blank? %><p class="hint">Every date here reads either way. Which is it?</p><% end %>
+                    <% if column["date_format"].blank? %><p class="hint">These dates read either way: 03/04/2026 could be March 4 or 3 April. Which is it?</p><% end %>
                   </div>
                 <% end %>
                 <% unless import.appending? %>

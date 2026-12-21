@@ -2,7 +2,12 @@
    and the link to export a view. Tokens only. */
 .import-preview { display: grid; gap: var(--space-4); }
 .import-preview__settings { display: flex; flex-wrap: wrap; gap: var(--space-4); }
-.import-preview__settings .field { flex: 1 1 240px; max-width: 400px; }
+.import-preview__settings .field { flex: 1 1 240px; min-width: 0; max-width: 400px; }
+/* A select as wide as its field, however long its options (B21). */
+.import-preview__settings .input { width: 100%; min-width: 0; }
+.import-preview__choices { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-4) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.import-preview__choices legend { padding: 0 var(--space-1); font: var(--type-label); }
+.import-preview__choice-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .import-preview__scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-md); }
 .import-preview__table { border-collapse: collapse; min-width: 100%; }
 .import-preview__table th, .import-preview__table td {

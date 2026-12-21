@@ -5,7 +5,7 @@
 class Import::Choices
   COLUMN_KEYS = %w[name type date_format skip target].freeze
 
-  attr_reader :header, :primary, :name, :columns
+  attr_reader :header, :primary, :name, :columns, :add_choices
 
   # given: the parameters as sent (nil: no choices). columns: how many the file has.
   def initialize(given, columns:)
@@ -18,6 +18,7 @@ class Import::Choices
     @primary = whole(given, "primary", 0..(columns - 1), "Choose one of the file's columns as the primary field.")
     @name = text(given, "name")&.squish&.first(Page::TITLE_MAXIMUM)
     @columns = column_choices(given["columns"], columns)
+    @add_choices = ActiveModel::Type::Boolean.new.cast(text(given, "add_choices")) if given.key?("add_choices") # B19: appending only
   end
 
   private

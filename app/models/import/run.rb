@@ -3,7 +3,8 @@
 # chunk of row numbers takes the next rows, turned into values
 # (Import::Cells), and adds them through Rows::Write#create_rows, partially:
 # a value its field refuses is left out and reported. A select's choices are
-# added as their values first come (Fields::Shape#add_choice), in that order.
+# added as their values first come (Fields::Shape#add_choice), in that order;
+# into an existing table, only when the member left "Add these choices" on.
 # The chunk's rows and the import's progress are saved in one transaction,
 # so a chunk done before a crash is skipped, never added twice. A chunk that
 # raises is written row by row instead, so one bad row cannot stop the rest:
@@ -40,9 +41,8 @@ class Import::Run
           raise Import::Refused unless keys.all? { |index, key| fields[key]&.type == @import.columns[index.to_i]["type"] }
 
           @column_names = fields.transform_values(&:name)
-        else
-          add_choices(rows)
         end
+        add_choices(rows) if @import.add_choices?
         values = rows.map { |_, cells| cells_to_values(cells) }
         results = write(values)
         refusals = rows.zip(values, results).flat_map { |(line, _), row_values, result| refusals_for(line, row_values, result) }
@@ -102,13 +102,15 @@ class Import::Run
     end
 
     def select_fields
-      @select_fields ||= keys.filter_map { |index, key| [ index.to_i, key ] if @import.columns[index.to_i]["type"] == "single_select" && index.to_i != @import.primary }
+      @select_fields ||= keys.filter_map { |index, key| [ index.to_i, key ] if @import.columns[index.to_i]["type"].in?(Fields::Shape::SELECTS) && index.to_i != @import.primary }
     end
 
-    # The choices this chunk's select values need that their fields lack yet.
+    # The choices this chunk's select values need that their fields lack yet
+    # (a multi select's values are split at commas, as its field reads them).
     def add_choices(rows)
       select_fields.each do |index, key|
-        names = rows.filter_map { |_, cells| Import::Cells.choice(cells[index]) }.uniq(&:downcase)
+        multi = @import.columns[index]["type"] == "multi_select"
+        names = rows.flat_map { |_, cells| multi ? cells[index].to_s.split(",").filter_map { Import::Cells.choice(it) } : Array(Import::Cells.choice(cells[index])) }.uniq(&:downcase)
         next if names.empty?
 
         field = Field.find_by!(table_id: table.id, key: key)

@@ -10,6 +10,12 @@
 # all as day and month with a four-digit year. When they all read either way
 # (03/04/2026), the guess is a date with no format, and the preview asks
 # which it is (Import#problems refuses to start until then).
+#
+# Two things are kept beside the guess, for a column put into an existing
+# field: the different values as written (names, as a select's choices are
+# matched), and the order its dates are written in, read from the values
+# that are dates at all (date_hint), so one value that is not a date does
+# not make datum ask about dates that read only one way (B19, B28).
 class Import::Guess
   NUMBER = /\A[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\z/
   LEADING_ZERO = /\A[-+]?0\d/
@@ -26,6 +32,9 @@ class Import::Guess
   # values, each appearing twice on average.
   SELECT_MAXIMUM = 12
   SELECT_MINIMUM_VALUES = 4
+  # Different values kept as written: one more than a select may have choices.
+  NAMES_KEPT = Field::Types::Choices::MAXIMUM + 1
+  DAY_MONTH_FORMATS = %w[mdy dmy].freeze
 
   # { "type", "options", "date_format" } for a list of values.
   def self.call(values) = values.each_with_object(new) { |value, guess| guess.add(value) }.result
@@ -36,7 +45,7 @@ class Import::Guess
     @state = state ? state.deep_dup : {
       "count" => 0, "checkbox" => true, "number" => true, "percent" => true, "email" => true, "url" => true,
       "currency" => nil, "currency_ok" => true, "dates" => DATE_FORMATS.dup, "timed" => false, "long" => false,
-      "distinct" => [], "select_ok" => true
+      "distinct" => [], "select_ok" => true, "names" => [], "day_month" => DAY_MONTH_FORMATS.dup, "day_month_seen" => false
     }
   end
 
@@ -64,7 +73,23 @@ class Import::Guess
       s["timed"] ||= value.match(ISO_DATE)&.[](4).present?
     end
     add_distinct(value)
+    add_name(value)
+    add_day_month(value)
     self
+  end
+
+  # The different values, squished, as first written; at most NAMES_KEPT.
+  def names = Array(@state["names"])
+
+  # The order the dates are written in, when the values that are dates read
+  # only one way: "ymd" when none is written day and month first; nil when
+  # those read either way (03/04/2026), or when the guess was kept before
+  # this was (an old preview).
+  def date_hint
+    return unless @state.key?("day_month")
+    return "ymd" unless @state["day_month_seen"]
+
+    @state["day_month"].one? ? @state["day_month"].first : nil
   end
 
   def result
@@ -144,6 +169,25 @@ class Import::Guess
       end
       key = name.downcase
       @state["distinct"] << key unless @state["distinct"].include?(key) || @state["distinct"].size > SELECT_MAXIMUM
+    end
+
+    def add_name(value)
+      names = @state["names"] or return
+      name = value.squish
+      return if names.size >= NAMES_KEPT || name.length > Field::Types::Choices::NAME_MAXIMUM || names.any? { it.casecmp?(name) }
+
+      names << name
+    end
+
+    # Narrows the day-and-month orders to those that read every such date.
+    def add_day_month(value)
+      return unless @state.key?("day_month") && value.match?(DAY_MONTH)
+
+      fits = DAY_MONTH_FORMATS.select { self.class.date(value, it) }
+      return if fits.empty? # not a date at all, such as 99/99/2026
+
+      @state["day_month_seen"] = true
+      @state["day_month"] &= fits
     end
 
     # Few different values, each one used more than once on average, none long.
