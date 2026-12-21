@@ -48,10 +48,14 @@ new values, who made the change (a member, an agent with its person, or a
 public form), the delivery number and when it was sent. The full example is
 in the [REST API reference](../API.md#webhooks).
 
-Only rows written fire events. A value worked out again on its own (a
-rollup changing because a linked row changed), the other side of a link,
-and a field deleted or retyped do not. A restored row is `row.created` with
-`"restored": true`.
+A row whose lookup, rollup or formula changed because a linked row changed
+is sent as `row.updated` too, with those fields in its changes. When more
+than 500 rows of a table change that way at once, none of them are sent:
+the [events feed](../API.md#get-apiv1events) has one `table.recalculated`
+for the table instead. The other side of a link, and a field deleted,
+retyped or losing a choice, send nothing; the events feed has one
+`field.updated` or `field.deleted`, meaning "read the table again". A
+restored row is `row.created` with `"restored": true`.
 
 ## Checking the signature
 
