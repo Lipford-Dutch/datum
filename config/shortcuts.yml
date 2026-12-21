@@ -89,7 +89,7 @@
     - keys: [ "J", "K" ]
       does: Next or previous row, when you are not typing
     - keys: [ "Down", "Up" ]
-      does: Next or previous row, when you are not typing in a field
+      does: Scroll the row; they never change row
     - keys: [ "Alt+Down", "Alt+Up" ]
       does: Next or previous row, even while typing
     - keys: [ "Escape" ]

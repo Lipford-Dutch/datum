@@ -73,7 +73,7 @@ are not listed here.
 | Keys | Does |
 |---|---|
 | ++j++ ++k++ | Next or previous row, when you are not typing |
-| ++down++ ++up++ | Next or previous row, when you are not typing in a field |
+| ++down++ ++up++ | Scroll the row; they never change row |
 | ++alt+down++ ++alt+up++ (on a Mac: ++option+down++ ++option+up++) | Next or previous row, even while typing |
 | ++escape++ | Close the row |
 
