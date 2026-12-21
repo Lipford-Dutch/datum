@@ -82,6 +82,8 @@ DATUM_TIME_ZONE=America/New_York
 | `DATUM_DOCS_URL` | Where Help → Docs in the account menu goes: datum's own docs by default. Set it when your team keeps docs of its own. |
 | `DATUM_MAX_UPLOAD_MB` | The largest file anyone may add, in megabytes: 25 by default. |
 | `DATUM_API_RATE_LIMIT` | Requests a minute one API token may make: 600 by default. |
+| `DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS` | Private address ranges every webhook may send to, comma separated, such as `100.64.0.0/10` for a receiver on Tailscale or `192.168.1.0/24` for one on your home network. Unset, a webhook reaches a private address only when an owner ticks **Allow private addresses** for it. |
+| `DATUM_DISCOVERY` | `0` hides `/llms.txt` and `/.well-known/datum.json`, which tell anyone who asks that this is datum, and which version. On by default, so agents can find the API. |
 | `DATUM_SUBNET` | The address range of datum's own Docker network, `172.31.250.0/24`. Change it only if it clashes with your network, and then `DATUM_TRUSTED_PROXIES` is its `.1`. |
 
 ## Putting it behind HTTPS

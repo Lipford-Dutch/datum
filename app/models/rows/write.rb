@@ -384,6 +384,10 @@ class Rows::Write
     Bulk.new(table, log: log).replace(field, new_values.reject { |id, value| same?(old[id], value) }, old: old, files: files)
   end
 
+  # Fields::Shape's table, whose field event already says its values may
+  # have changed: its recalculation records no event of its own (Recalc).
+  attr_accessor :field_event_on
+
   # Rows that a recalculation (rows/write/recalc.rb) works out at once in
   # Fields::Shape's transaction; a table with more gets a BulkTask.
   RECALCULATE_INLINE = 500
@@ -416,18 +420,20 @@ class Rows::Write
         options: { "dirty" => dirty == :all ? "all" : Array(dirty) })
     end
 
-    recalculate(table, ids, dirty)
+    recalculate(table, ids, dirty, quiet: field_event_on)
     nil
   end
 
   # Works out dirty again in the rows named, and what that reaches through
   # links, in one transaction (joining one already open). Datum's own work:
   # it asks no access (the values follow from edits already allowed), and is
-  # not logged. Answers how many rows changed.
-  def recalculate(table, ids, dirty)
+  # not logged. Answers how many rows changed. events: what goes into the
+  # event feed (Recalc): one table.recalculated a table unless the work
+  # follows an edit (:rows); quiet: a table whose own field event says it.
+  def recalculate(table, ids, dirty, events: :table, quiet: nil)
     Page.transaction do
       Page.uncached do
-        recalc = Recalc.new(member, plans: plans, later: @later)
+        recalc = Recalc.new(member, plans: plans, later: @later, events: events, quiet: quiet)
         recalc.add(table, ids, dirty, here: true)
         finish_batch(recalc).size
       end
@@ -450,7 +456,7 @@ class Rows::Write
       if ids.size > RECALCULATE_INLINE && member
         BulkTask.start(kind: "recalculate", table: table, member: member, items: ids, options: { "dirty" => keys })
       else
-        recalculate(table, ids, keys)
+        recalculate(table, ids, keys, events: :rows) # it follows the paste's edits
       end
     end
   end
@@ -461,7 +467,7 @@ class Rows::Write
   # is worked out again (past Recalc::FANOUT rows, in a task of the member
   # deleting; by datum itself, here).
   def deleting_rows(ids)
-    recalc = Recalc.new(member, plans: plans, later: @later)
+    recalc = Recalc.new(member, plans: plans, later: @later, events: member ? :rows : :table) # nil: the 30-day purge
     recalc.links = Links.new(log: nil, recalc: recalc)
     recalc.links.deleting(ids) { yield }
     finish_batch(recalc)

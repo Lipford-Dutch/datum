@@ -99,7 +99,7 @@ class Fields::Shape
       writer.replace_field(table, field, new, old: old)
       table.fit_views!
       Search::Index.table(table) unless before == field.definition # M13: a renamed choice reads differently
-      log(field, before, field.definition) unless before == field.definition
+      log(field, before, field.definition, rows_changed: changed_count(old, new)) unless before == field.definition
       done(field, tasks: before == field.definition ? [] : reread_by_readers(field))
     rescue Field::Type::Invalid => invalid
       refused(field.reload, [ invalid.message ])
@@ -161,8 +161,9 @@ class Fields::Shape
     in_transaction do
       partner = delete_partner_of!(field)
       affected = break_readers(field) + Array(partner && break_readers(partner))
+      with_value = values_of(field, Page.rows.where(parent_id: table.id)).count { |_, value| !value.nil? }
       writer.remove_field(table, field)
-      log(field, field.definition, nil)
+      log(field, field.definition, nil, rows_changed: with_value)
       field.destroy!
       table.fit_views!
       remove_partner(partner) if partner
@@ -205,7 +206,7 @@ class Fields::Shape
       writer.replace_field(table, field, new, old: old, files: source.is_a?(Field::Types::Attachment))
       table.fit_views!
       Search::Index.table(table) if searched || Search::Text.searched?(field) # M13
-      log(field, before, field.definition)
+      log(field, before, field.definition, rows_changed: changed_count(old, new))
       done(field, tasks: reread_by_readers(field))
     rescue Field::Type::Invalid => invalid
       refused(field.reload, [ invalid.message ])
@@ -219,7 +220,8 @@ class Fields::Shape
       raise Access::Denied, "#{member&.name || "Nobody"} may not change the fields of #{table.name}" unless access.allow?(:edit, table)
     end
 
-    def writer = @writer ||= Rows::Write.new(member)
+    # Its recalculations add no event for this table: the field event says it (Recalc).
+    def writer = @writer ||= Rows::Write.new(member).tap { it.field_event_on = table }
 
     # One IMMEDIATE transaction, read uncached, that first asks Access about
     # the table as it is now.
@@ -300,12 +302,17 @@ class Fields::Shape
       writer.replace_field(table, field, autonumbers_for(field, ids), old: {})
     end
 
+    # Of the rows in old ({ row id => value }), how many new gives another value.
+    def changed_count(old, new) = old.count { |id, value| new.fetch(id, value) != value }
+
     # The table's own log (or another's: a partner field's); its activity
-    # panel hears of it (M10).
-    def log(field, before, after, on: table)
+    # panel hears of it (M10). One event for the field, never one per row:
+    # rows_changed, when the change rewrote values, is how many rows'.
+    def log(field, before, after, on: table, rows_changed: nil)
       Change.create!(page: on, field_key: field.key, old_value: before, new_value: after, member: member, import_id: @import&.id)
       kind = before.nil? ? "field.created" : after.nil? ? "field.deleted" : "field.updated"
-      Event.record!(kind: kind, page: on, table: on, member: member, payload: { "field_key" => field.key, "field_name" => field.name, "field_type" => field.type })
+      payload = { "field_key" => field.key, "field_name" => field.name, "field_type" => field.type, "rows_changed" => rows_changed }.compact
+      Event.record!(kind: kind, page: on, table: on, member: member, payload: payload)
       Activity::Signal.new(on).send_after_commit
     end
 end

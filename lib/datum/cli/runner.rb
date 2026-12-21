@@ -82,6 +82,20 @@ module Datum
           Client.new(base_url: url, token: token)
         end
 
+        # The token from standard input, so it is never in the shell's history
+        # or the process list: asked for, unechoed, at a terminal; else its first line.
+        def read_token
+          if @stdin.respond_to?(:tty?) && @stdin.tty?
+            require "io/console"
+            @stderr.print "Paste the token, then press Enter: "
+            line = @stdin.noecho(&:gets)
+            @stderr.puts
+          else
+            line = @stdin.gets
+          end
+          line.to_s.strip
+        end
+
         def print_json(data)
           @stdout.puts(JSON.pretty_generate(data))
         end
@@ -98,7 +112,10 @@ module Datum
               o.on("--name NAME") { name = it }
               o.on("--verify") { verify = true }
             end.parse!(args)
-            raise ArgumentError, "Pass --url and --token to save a profile." if url.nil? || url.empty? || token.nil? || token.empty?
+            raise ArgumentError, "Pass --url (and the token on standard input) to save a profile." if url.nil? || url.empty?
+
+            token = read_token if token.nil? || token == "-"
+            raise ArgumentError, "Paste the token when asked, or send it on standard input: datum auth login --url URL < token-file" if token.nil? || token.empty?
 
             if verify
               require_relative "client"

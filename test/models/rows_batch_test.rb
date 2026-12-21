@@ -33,7 +33,7 @@ class RowsBatchTest < ActiveSupport::TestCase
               { "id" => @gate.id, "values" => { number.key => "7", @jobs.price.key => "5" } } ],
       add: [ { "values" => { @jobs.name.key => "Shed", @jobs.price.key => "12" } } ])
 
-    assert_equal [ "This row is no longer in the table.", "Number is set by datum and cannot be changed." ], result.refused.map { it[:message] }
+    assert_equal [ "This is not a row of this table.", "Number is set by datum and cannot be changed." ], result.refused.map { it[:message] }
     assert_equal [ "Shed" ], result.added.map(&:title)
     assert_equal 12, result.added.first.values[@jobs.price.key]
     assert_equal [ 5, 3 ], @gate.reload.values.values_at(@jobs.price.key, number.key)

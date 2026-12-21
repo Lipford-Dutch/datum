@@ -16,7 +16,8 @@
       <% token_value = flash[:link] %>
       <% claude_snippet = %(claude mcp add --transport http datum "#{base_url}/mcp" --header "Authorization: Bearer #{token_value}") %>
       <% mcp_json = JSON.pretty_generate("mcpServers" => { "datum" => { "url" => "#{base_url}/mcp", "headers" => { "Authorization" => "Bearer #{token_value}" } } }) %>
-      <% cli_snippet = %(bin/datum auth login --url "#{base_url}" --token "#{token_value}") %>
+      <%# The token is pasted when asked, never put in the command, where shell history would keep it. %>
+      <% cli_snippet = %(bin/datum auth login --url "#{base_url}"  # then paste the token above when it asks) %>
       <% curl_snippet = %(curl -s "#{base_url}/api/v1/skill.md" -H "Authorization: Bearer #{token_value}") %>
       <details class="link-box__snippets">
         <summary>Connect an AI agent or CLI</summary>

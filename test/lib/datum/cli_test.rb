@@ -54,6 +54,19 @@ class DatumCliTest < ActiveSupport::TestCase
     assert_includes out, "Removed profile main"
   end
 
+  test "auth login reads the token from standard input when --token is left out or is -, so it stays out of shell history" do
+    [ %w[auth login --url https://datum.example.com --profile piped], %w[auth login --url https://datum.example.com --token - --profile dashed] ].each do |argv|
+      out, err, code = run_cli(argv, stdin: StringIO.new("datum_from_stdin\n"))
+      assert_equal 0, code, err
+      assert_no_match "datum_from_stdin", out
+      assert_equal "datum_from_stdin", @profiles.load.dig("profiles", argv.last, "token")
+    end
+
+    _, err, code = run_cli(%w[auth login --url https://datum.example.com], stdin: StringIO.new(""))
+    assert_equal 1, code
+    assert_includes err, "Paste the token"
+  end
+
   test "remote commands and MCP HTTP bridge talk to a server over HTTP without booting Rails" do
     with_mock_server do |base_url, requests|
       out, err, code = run_cli([ "pages", "list", "--url", base_url, "--token", "datum_tok" ])

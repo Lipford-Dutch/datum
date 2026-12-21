@@ -163,7 +163,9 @@ editing. Reload to see their change."). Values datum works out again
 
 Send `Idempotency-Key: <any text up to 255 characters>` with a POST, and a
 repeat of it within 24 hours answers with what the first made (the same
-status, the same page, field, comment or rows), with
+status, the same page, field, comment or rows; for a
+[batch](#post-apiv1tablestable_idrowsbatch), the rows it changed and added,
+what it saved and what it refused), with
 `Idempotent-Replayed: true`, instead of adding a second row. What was made
 is read again as the agent may see it now: datum keeps only the ids, never
 the first answer's values, so a value the agent has lost access to since is
@@ -278,6 +280,8 @@ curl -s "$DATUM/api/v1/pages" -H "Authorization: Bearer $TOKEN" -H "Content-Type
 ### PATCH /api/v1/pages/:id
 
 Renames (`title`) or moves (`parent_id`, `null` for the top level, and `before_id`: a sibling to land before, `"first"`, or none for last). A move that changes who can see the page is refused with the sentence that says how, until it is sent again with `"sharing_confirmed": true` (and `"switch_off_links": true` to switch off public links it would carry). A row's title is its Name; a row moves only within its table.
+
+With `body` (markdown text, or `{ "markdown" }` or `{ "html" }`) and `body_version`, it also replaces the body, as [PUT …/body](#put-apiv1pagesidbody) does. A change is all or nothing: `body_version` is checked first, and a `409` for a stale one (or any other refusal) leaves the title and the place as they were. MCP's `update_page` is the same.
 
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/pages/$PAGE" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"title":"Site visits"}'
@@ -692,7 +696,7 @@ curl -s -G "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" 
 
 ### POST /api/v1/tables/:table_id/rows
 
-Adds a row (`values`), or up to 100 (`rows`: a list of `{ "values" }`), all or none: a refused value refuses them all, each problem naming its row's place in the list. Fields left out stay blank.
+Adds a row (`values`), or up to 100 (`rows`: a list of `{ "values" }`), all or none: a refused value refuses them all, each problem naming its row's place in the list as `index` (from 0), with `field` when it is about one value. Fields left out stay blank.
 
 ```sh
 curl -s "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Idempotency-Key: flyers-2026-11-29" -d '{"values":{"Name":"Flyers","Price":12.5,"Status":"Open"}}'
@@ -1247,13 +1251,65 @@ curl -s "$DATUM/api/v1/events?after=0&limit=50" -H "Authorization: Bearer $TOKEN
   "after": 0,
   "next_after": 0,
   "has_more": false,
-  "limit": 50
+  "limit": 50,
+  "oldest_available": null
 }
 ```
 
+Send `next_after` as `after` on the next poll. It is the last event looked
+at, shown or not, so it moves past events the agent may not see or did not
+ask for (`kind`, `table_id`) and a poll never reads the same events twice.
+`has_more` is `true` when there is more to read now: poll again at once.
+`oldest_available` is the oldest event still kept (`null` when there is
+none). If `after` is below `oldest_available - 1`, events the agent never
+read were removed: read the tables it keeps a copy of again, then go on
+from `next_after`.
+
+Each event is `{ id, kind, page_id, table_id, actor, payload, created_at, url }`.
+`page_id` is the page, row or table the event is about; `actor` is who did
+it (`null` for datum itself). The kinds, with their `payload`:
+
+| kind | page_id | payload |
+| --- | --- | --- |
+| `row.created` | the row | `fields`: the keys it was added with |
+| `row.updated` | the row | `fields`: the keys that changed; `"recalculated": true` when datum worked the values out again (below) |
+| `row.deleted` | the row | none (moved to the trash) |
+| `row.restored` | the row | none |
+| `page.body_updated` | the page or row | `body_version` |
+| `comment.created`, `comment.updated`, `comment.deleted` | the page or row | `comment_id` |
+| `field.created` | the table | `field_key`, `field_name`, `field_type` |
+| `field.updated` | the table | the same, and `rows_changed` when the change rewrote values |
+| `field.deleted` | the table | the same, and `rows_changed`: the rows that had a value |
+| `table.recalculated` | the table | `fields`: the keys worked out again; `rows`: how many rows changed |
+
+A field in `fields` the agent may not see is left out.
+
+- **`field.updated` and `field.deleted` mean "values in this table may have
+  changed: read it again".** A choice removed blanks it in every row, a
+  retype converts every value and a deleted field's values go: that is one
+  field event, with `rows_changed`, never one event per row. What reads the
+  field (formulas, lookups, rollups, here and on linked tables) is worked
+  out again after it, and arrives as `table.recalculated`.
+- **Values worked out again on rows nobody edited** are events too. When an
+  edit of one row changes a lookup, rollup or formula on other rows (a
+  deal's value in its customer's total), each of those rows gets a
+  `row.updated` with `"recalculated": true`, which [webhooks](#webhooks)
+  send as any `row.updated`.
+- **Otherwise it is one `table.recalculated` for the table, and webhooks
+  send nothing**: when more than 500 rows of one table change from one
+  edit, when some of them are worked out in the background (past 300), and
+  always for changes no edit caused (the daily `TODAY()` and `NOW()`, a
+  field changed on a linked table, rows deleted for good after 30 days).
+  The field's own table has its `field.*` event instead.
+- So a program that keeps a copy of a table reads the feed, and reads the
+  whole table again on `table.recalculated`, `field.updated` and
+  `field.deleted`; webhooks alone do not carry those.
+- A row's own worked-out values are not a second event: its `row.updated`
+  names the fields written, and reading the row gives the rest.
+
 ### POST /api/v1/tables/:table_id/rows/batch
 
-Batch-updates existing rows (`rows`) and/or adds new rows (`add`) up to 500 total, partially saving valid cells and reporting any refused values.
+Batch-updates existing rows (`rows`) and/or adds new rows (`add`) up to 500 total. A row's refused values are left out and its other values save; a new row with any refused value is not added, so a corrected retry adds it once. `refused` lists each refusal: `row_id` (a row of `rows`) or `index` (a new row's place in `add`, from 0), `field` when it is about one value, and `message`. A row id that is not a row of this table, or one in the trash, is refused on its own. An `Idempotency-Key` makes a retry safe, as for any POST.
 
 ```sh
 curl -s "$DATUM/api/v1/tables/$TABLE/rows/batch" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"rows":[{"id":'"$ROW"',"values":{"Price":1350}}],"add":[{"values":{"Name":"Signage","Price":200}}]}'
@@ -1269,6 +1325,18 @@ curl -s "$DATUM/api/v1/tables/$TABLE/rows/batch" -H "Authorization: Bearer $TOKE
     "refused": []
   },
   "fields": []
+}
+```
+
+With a refusal of each kind:
+
+```json
+{
+  "refused": [
+    { "row_id": 147, "message": "This is not a row of this table." },
+    { "row_id": 14, "field": "f2", "message": "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50." },
+    { "index": 0, "field": "f2", "message": "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50." }
+  ]
 }
 ```
 
@@ -1468,7 +1536,7 @@ curl -s "$DATUM/api/v1/webhooks/$WEBHOOK" -H "Authorization: Bearer $TOKEN"
 
 ### PATCH /api/v1/webhooks/:id
 
-Updates a webhook's URL, events, tables, or enabled state. What a webhook sends is decided by its maker's access, so whoever changes its URL, events, tables or `allow_private` becomes its maker, and only an owner may change those on a webhook an owner made (`422` otherwise). Any editor may switch a webhook on or off with `enabled`.
+Updates a webhook's URL, events, tables, or enabled state. What a webhook sends is decided by its maker's access, so whoever changes its URL, events, tables or `allow_private` becomes its maker, and only an owner may change those on a webhook an owner made (`422` otherwise). Any editor may switch a webhook on or off with `enabled`, except one that may reach a private address: only an owner may change, delete or ping that, and an editor's agent, which can read it, gets `422` "Only an owner can change a webhook an owner made." for each.
 
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/webhooks/$WEBHOOK" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"events":["row.created","row.updated"]}'
@@ -1560,9 +1628,17 @@ X-Datum-Signature: sha256=5d0f…
   `changes` are the fields the write changed, old and new. `by` is the
   member, an agent with its owner, or `{ "kind": "form", "name" }` for a
   public form. A restored row is `row.created` with `"restored": true`.
-- Only rows written fire events: a recalculation on its own (a rollup
-  changing because a linked row changed), the other side of a link, and
-  a table's shape changing (a field deleted or retyped) do not.
+- A receiver also gets a `row.updated` it did not cause, with
+  `"recalculated": true` in the [events feed](#get-apiv1events): a row
+  whose lookup, rollup or formula changed because someone edited a linked
+  row, with those fields in `changes` and `by` whoever made that edit.
+- It gets nothing when more than 500 rows of a table change that way, when
+  some are worked out in the background, or when no edit caused the change
+  (the daily `TODAY()` and `NOW()`, a field changed, a choice removed). The
+  feed then has one `table.recalculated`, `field.updated` or
+  `field.deleted`, which webhooks do not send. A receiver that mirrors a
+  table must also read the feed and read the table again on those three.
+  The other side of a link sends nothing either.
 - **Checking it.** `X-Datum-Signature` is `sha256=` and the hex HMAC-SHA256
   of the body with the secret. The body carries `sent_at` (the same moment
   as `X-Datum-Timestamp`), so refuse one more than a few minutes old, and
@@ -1606,13 +1682,17 @@ X-Datum-Signature: sha256=5d0f…
 `search`, `events`, `api`, `mcp`) in pure Ruby stdlib without booting Rails:
 
 ```sh
-bin/datum auth login --url "$DATUM" --token "$TOKEN"
+bin/datum auth login --url "$DATUM"   # asks for the token; or: < token-file
 bin/datum pages list
 bin/datum rows list "$TABLE" --limit 20
 bin/datum events --after 0
 bin/datum mcp                       # stdio <-> HTTP MCP bridge
 bin/datum mcp --local --agent "Sync bot"  # in-process stdio MCP
 ```
+
+`auth login` asks for the token at a prompt that does not show it, or reads
+it from standard input (`--token -` says the same), so it stays out of the
+shell's history and the process list.
 
 Profiles are stored in `~/.config/datum/profiles.json` (mode `0600`) with
 strict token-origin pinning.

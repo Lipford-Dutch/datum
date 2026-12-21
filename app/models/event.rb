@@ -1,6 +1,7 @@
 # Append-only workspace event log for pull-based agents and poll triggers
 # (v0.2.0: GET /api/v1/events?after=). Written transactionally inside
-# Rows::Write, Page::Body, Comments::Write, and Fields::Shape; pruned after
+# Rows::Write (and its Recalc, for values worked out again on rows nobody
+# edited), Page::Body, Comments::Write, and Fields::Shape; pruned after
 # RETENTION by PruneOldEventsJob; filtered and redacted through Access at read
 # time (Api::Events).
 class Event < ApplicationRecord
@@ -11,6 +12,7 @@ class Event < ApplicationRecord
     page.body_updated
     comment.created comment.updated comment.deleted
     field.created field.updated field.deleted
+    table.recalculated
   ].freeze
 
   belongs_to :member, optional: true
@@ -30,6 +32,7 @@ class Event < ApplicationRecord
     )
   end
 
+  # Many at once, in one statement: { kind:, page_id:, table_id:, member_id:, payload: }.
   def self.record_batch!(records)
     return if records.empty?
 
@@ -40,7 +43,7 @@ class Event < ApplicationRecord
         page_id: rec.fetch(:page_id),
         table_id: rec[:table_id],
         member_id: rec[:member_id],
-        payload: JSON.generate((rec[:payload] || {}).stringify_keys),
+        payload: (rec[:payload] || {}).stringify_keys, # the json attribute writes it (JSON text here would be stored as a string)
         created_at: now
       }
     end

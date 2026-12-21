@@ -17,10 +17,24 @@
 # one "recalculated" signal per table carries the new values of rows other
 # than the one written (or asks the grid to read them again when they come
 # from another table, which not every member may see).
+#
+# What it rewrote on rows nobody edited goes into the event feed (#97), and
+# never as a delivery per row unless an edit caused it:
+# - events: :rows (the work follows a member's, agent's, form's or rule's
+#   edit of a row): a row.updated per row rewritten ({ fields,
+#   recalculated: true }), with its webhooks as any row.updated. A table
+#   with more than EVENT_ROWS such rows, or with rows left to a task (past
+#   FANOUT), is one table.recalculated ({ fields, rows }) instead, with no
+#   deliveries.
+# - events: :table (the daily TODAY() and NOW(), a shape change, a chunk of
+#   a task, the 30-day purge): one table.recalculated a table, no deliveries.
+# - quiet: a table whose field event (Fields::Shape) already says it gets none.
+# - events: nil records nothing.
 class Rows::Write::Recalc
   FANOUT = 300
   STEPS = 1_000 # items at most in one run: a guard, since loops are refused when saved
   SIGNAL_ROWS = 500
+  EVENT_ROWS = 500
   UNWORKABLE = "datum could not work this value out. Change the row or the field, and it is tried again."
 
   Item = Data.define(:table, :ids, :dirty, :edited)
@@ -34,8 +48,14 @@ class Rows::Write::Recalc
   # later: where a paste collects the work its rows reach on other tables,
   # to do it once at the end (Rows::Write#deferring_linked) instead of once
   # per row.
-  def initialize(member, now: Datum.now, plans: Computed::Plans.new, later: nil)
+  def initialize(member, now: Datum.now, plans: Computed::Plans.new, later: nil, events: :rows, quiet: nil)
     @member = member
+    @events = events
+    @quiet = quiet&.id
+    @deferred = Set.new # tables with rows left to a task
+    @written = Set.new # rows a member wrote: their own event says so
+    @before = Hash.new { |hash, id| hash[id] = {} } # { row id => { key => value before this run } }
+    @rewritten = Hash.new { |hash, table| hash[table] = Set.new } # { table => row ids }
     @later = later
     @now = now
     @queue = []
@@ -53,6 +73,7 @@ class Rows::Write::Recalc
   # a task, a table small enough to do at once); so are rows written.
   def add(table, ids, dirty, edited: false, here: edited)
     ids = Array(ids).uniq
+    @written.merge(ids) if edited
     return if ids.empty? || (dirty != :all && dirty.empty?)
 
     # The rows written are always done here; rows they reach count towards FANOUT.
@@ -92,6 +113,7 @@ class Rows::Write::Recalc
   # After commit: the signals, and the tasks queued for what was too much
   # to do here. written: the row the write itself signals, left out here.
   def finish(written: nil)
+    record_events(written)
     @tasks.each_value { |task| ActiveRecord.after_all_transactions_commit { task.enqueue } }
     @signals.each do |table_id, signal|
       values = signal[:values].except(written)
@@ -196,6 +218,11 @@ class Rows::Write::Recalc
       return if results.empty?
 
       plan = plan(table)
+      before = rows.index_by(&:id)
+      results.each do |id, changes|
+        changes.each_key { |key| @before[id][key] = before[id].values[key] unless @before[id].key?(key) }
+      end
+      @rewritten[table].merge(results.keys)
       results.each_slice(500) do |slice|
         map = JSON.generate(slice.to_h { |id, changes| [ id.to_s, changes ] })
         Page.where(id: slice.map(&:first)).update_all([ <<~SQL.squish, map ])
@@ -245,8 +272,39 @@ class Rows::Write::Recalc
       end
     end
 
+    # The events for the rows rewritten here and not written (see the top).
+    def record_events(written)
+      return unless @events
+
+      @rewritten.each do |table, ids|
+        next if table.id == @quiet
+
+        changes = (ids - @written).delete(written).sort.to_h do |id|
+          [ id, @changed[id].filter_map { |key, value| [ key, [ @before[id][key], value ] ] unless @before[id][key] == value }.to_h ]
+        end.reject { |_, values| values.empty? }
+        next if changes.empty?
+
+        many = @events == :table || changes.size > EVENT_ROWS || @deferred.include?(table.id)
+        many ? table_event(table, changes) : row_events(table, changes)
+      end
+    end
+
+    def table_event(table, changes)
+      Event.record!(kind: "table.recalculated", page: table, table: table, member: @member,
+        payload: { "fields" => changes.values.flat_map(&:keys).uniq, "rows" => changes.size })
+    end
+
+    def row_events(table, changes)
+      Event.record_batch!(changes.map do |id, values|
+        { kind: "row.updated", page_id: id, table_id: table.id, member_id: @member&.id, payload: { "fields" => values.keys, "recalculated" => true } }
+      end)
+      rows = Page.rows.where(id: changes.keys).order(:id).to_a
+      Webhooks::Queue.new(@member).rows(:changed, table, rows, plan(table).fields, changes: changes)
+    end
+
     # Too many rows for this write: a task does them, after commit.
     def defer(table, ids, dirty)
+      @deferred << table.id
       key = [ table.id, dirty == :all ? :all : dirty.to_a.sort ]
       if (task = @tasks[key])
         task.update!(items: (task.items + ids).uniq, total: (task.items + ids).uniq.size)

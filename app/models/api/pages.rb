@@ -45,16 +45,24 @@ class Api::Pages < Api::Base
   # to land before, "first", or none for last); { body, body_version } updates
   # the page body (markdown or sanitized HTML). A move that changes who can
   # see the page needs sharing_confirmed: true, as the web's dialog does.
+  # All or nothing: the body version is checked first, and the rename, the
+  # move and the body are written in one transaction, so a refusal (a 409
+  # for a stale body_version) leaves the page as it was.
   def update(id, params)
     params = input(params).only!(%w[title parent_id before_id sharing_confirmed switch_off_links body body_version])
     page = find_page(:edit, id)
-    rename(page, params.string("title", maximum: Page::TITLE_MAXIMUM)) if params.key?("title")
-    move(page, params) if params.key?("parent_id") || params.key?("before_id")
+    title = params.string("title", maximum: Page::TITLE_MAXIMUM) if params.key?("title")
     if params.key?("body")
       version = body_version_from(params, page)
-      write_body(page, body_html_from_value(params["body"]), version: version)
+      html = body_html_from_value(params["body"])
     elsif params.key?("body_version")
       params.integer("body_version", range: 0..10_000_000)
+    end
+    Page.transaction do
+      stale! if html && version.to_s != page.reload.body_version.to_s
+      rename(page, title) if params.key?("title")
+      move(page, params) if params.key?("parent_id") || params.key?("before_id")
+      write_body(page, html, version: version) if html
     end
     read(page.id)
   end
@@ -194,6 +202,10 @@ class Api::Pages < Api::Base
         refuse!(page.errors.full_messages.map { "#{it}." })
       end
     rescue Page::Body::Stale
+      stale!
+    end
+
+    def stale!
       raise Api::Error.invalid(
         [ "Someone else changed this page while you were writing. Read it again to see their change." ],
         status: 409, code: "conflict", retryable: true
