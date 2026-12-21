@@ -10,7 +10,8 @@ Viewers can scroll, select and copy. Editing needs an editor or owner.
 
 ## Moving around
 
-Click a cell to make it the **active cell** (outlined in green).
+Click a cell to make it the **active cell** (outlined in green). Every
+shortcut is also listed in [Keyboard shortcuts](shortcuts.md).
 
 | Key | Does |
 |---|---|

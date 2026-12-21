@@ -99,6 +99,7 @@ nav:
       - Writing in a page: guide/writing.md
       - Tables and fields: guide/tables-and-fields.md
       - Working in the grid: guide/grid.md
+      - Keyboard shortcuts: guide/shortcuts.md
       - Views: guide/views.md
       - Formulas, lookups and rollups: guide/formulas.md
       - Forms: guide/forms.md

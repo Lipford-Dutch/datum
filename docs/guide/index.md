@@ -8,8 +8,10 @@ for the people who use datum every day, not for programmers.
 - **The header**, along the top: the datum logo (back to the home page),
   the **Search** box (press `/` to jump to it), the bell for
   **Notifications**, and your **Account menu** on the right with **Account**,
-  **Members** and **Export** (owners only), a **Theme** switcher (System,
-  Light, Dark), and **Sign out**.
+  **Members**, **Workspace** and **Export** (owners only), **Webhooks**
+  (editors and owners), **Help** (the docs, the
+  [keyboard shortcuts](shortcuts.md) and datum's version), a **Theme**
+  switcher (System, Light, Dark), and **Sign out**.
 - **The sidebar**, on the left: every page you may see, in a tree. Tables
   are pages too. Below the tree: **Add a table**, **Import a file** and
   **Trash** (editors and owners).
@@ -38,6 +40,7 @@ you may not use are not shown. See [Roles reference](../members/roles.md).
 | Find a page or row by a word in it | [Search](search.md) |
 | Get back something deleted | [Trash](trash.md) |
 | Use datum away from a desk | [On a phone](phone.md) |
+| Work with the keyboard alone | [Keyboard shortcuts](shortcuts.md) |
 | Invite people, or keep a page private | [Members and roles](../members/index.md), [Restricted pages and sharing](../members/sharing.md) |
 
 ## Things that hold everywhere

@@ -1,0 +1,23 @@
+<%# Help's keyboard shortcuts (#100), from config/shortcuts.yml: opened from the account menu or with "?" (help_controller.js); Escape closes it. %>
+<dialog id="help-sheet" class="dialog help-sheet" aria-labelledby="help-sheet-title" data-help-target="sheet">
+  <div class="help-sheet__head">
+    <h2 id="help-sheet-title" class="dialog__title">Keyboard shortcuts</h2>
+    <button type="button" class="button button--quiet" data-action="help#close">Close</button>
+  </div>
+  <div class="help-sheet__groups">
+    <% Shortcuts.groups.each do |group| %>
+      <section class="help-sheet__group" aria-label="<%= group.name %>">
+        <h3 class="help-sheet__title"><%= group.name %></h3>
+        <dl class="help-sheet__list">
+          <% group.shortcuts.each do |shortcut| %>
+            <div class="help-sheet__item">
+              <dt class="help-sheet__keys"><%= shortcut_keys(shortcut) %></dt>
+              <dd class="help-sheet__does"><%= shortcut.does %></dd>
+            </div>
+          <% end %>
+        </dl>
+      </section>
+    <% end %>
+  </div>
+  <p class="hint">The writing in a page has its editor's own shortcuts, not listed here.</p>
+</dialog>
