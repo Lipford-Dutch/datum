@@ -11,13 +11,14 @@
 # reported by key and the rest still go. Pasted text never holds a new file.
 class Rows::Write::Cast
   # access: the writer's, for the types that ask it (a link names rows of a
-  # table the member must be able to see). files_from: a bulk copy's source
-  # table, whose rows' files a value may name (#96).
-  def initialize(fields, row:, access: nil, files_from: nil)
+  # table the member must be able to see). copy_of: a bulk copy's source
+  # table (#96): a value may name its rows' files, and a stored member who is
+  # no longer active is kept.
+  def initialize(fields, row:, access: nil, copy_of: nil)
     @by_key = fields.index_by(&:key)
     @row = row
     @access = access
-    @files_from = files_from
+    @copy_of = copy_of
   end
 
   # [{ key => stored value }, problems, { key => problem }]
@@ -46,7 +47,8 @@ class Rows::Write::Cast
         type = field.value_type
         cast[key] =
           if type.class.takes_access? then type.cast(raw, row: @row, access: @access)
-          elsif @files_from && field.type == "attachment" then type.cast(raw, row: @row, from: @files_from)
+          elsif @copy_of && field.type == "attachment" then type.cast(raw, row: @row, from: @copy_of)
+          elsif @copy_of && field.type == "person" then type.cast(raw, row: @row, copied: true)
           else type.cast(raw, row: @row)
           end
       rescue Field::Type::Invalid => invalid

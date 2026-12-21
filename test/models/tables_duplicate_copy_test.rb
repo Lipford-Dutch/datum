@@ -255,8 +255,85 @@ class TablesDuplicateCopyTest < ActiveSupport::TestCase
 
     bare = Tables::Duplicate.new(members(:owner), @jobs.table).call(name: "Bare")
     assert_equal [ bare.table.fields.find_by!(name: "Status").key ], bare.table.default_view.filters.map { it["field"] }
-    assert_equal [ "the All rows view's filter on Depends on", "the Acme's view's filter on Depends on" ], bare.left_out
+    assert_equal [ "the filter on Depends on in All rows", "the filter on Depends on in Acme's" ], bare.left_out
     assert_equal [ [ bare.table.fields.find_by!(name: "Client").key ] ], bare.table.views.find_by!(name: "Acme's").filters.map { |group| group["any"].map { it["field"] } }
+  end
+
+  test "a link keeps its live rows, a row in the trash is left out and counted, and the message says so" do
+    clients = create_jobs_table(title: "Clients", names: %w[Acme Bolt])
+    client = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id })
+    Rows::Write.new(members(:owner)).update(@jobs.roof, { client.key => [ clients.roof.id, clients.fence.id ] })
+    clients.fence.trash(by: members(:owner))
+    assert_equal [ clients.roof.id, clients.fence.id ], @jobs.roof.reload.values[client.key], "the source still holds both"
+
+    result = Tables::Duplicate.new(members(:owner), @jobs.table).call(name: "Linked", include_rows: true)
+    perform_enqueued_jobs(only: BulkTaskJob)
+    copy_roof = result.table.live_rows.ordered.first
+    assert_equal [ clients.roof.id ], copy_roof.values[result.table.fields.find_by!(name: "Client").key]
+    assert_equal "Copied 2 rows into Linked. 1 value could not be copied: 1 in Client.", result.task.reload.message
+  end
+
+  test "a person field keeps a member who has been deactivated since" do
+    lead = add_field(@jobs.table, "Lead", "person")
+    Rows::Write.new(members(:owner)).update(@jobs.roof, { lead.key => members(:editor).id })
+    members(:editor).update_columns(deactivated_at: 1.day.ago)
+
+    result = Tables::Duplicate.new(members(:owner), @jobs.table).call(name: "People", include_rows: true)
+    perform_enqueued_jobs(only: BulkTaskJob)
+    assert_equal members(:editor).id, result.table.live_rows.ordered.first.values[result.table.fields.find_by!(name: "Lead").key]
+    assert_equal "Copied 2 rows into People.", result.task.reload.message
+    refused = Rows::Write.new(members(:owner)).create(result.table, { result.table.fields.find_by!(name: "Lead").key => members(:editor).id })
+    assert_not refused.ok?, "a new row still may not name a deactivated member"
+  end
+
+  test "a value a field refuses is left out of the copied row, counted, and named in the message" do
+    vals = @jobs.fence.values.merge(@jobs.price.key => "not a number")
+    @jobs.fence.update_columns(vals: JSON.generate(vals))
+
+    result = Tables::Duplicate.new(members(:owner), @jobs.table).call(name: "Lossy", include_rows: true)
+    perform_enqueued_jobs(only: BulkTaskJob)
+    fence = result.table.live_rows.ordered.second
+    assert_equal "Fence", fence.title
+    assert_nil fence.values[result.table.fields.find_by!(name: "Price").key]
+    assert_equal "Copied 2 rows into Lossy. 1 value could not be copied: 1 in Price.", result.task.reload.message
+  end
+
+  test "a copied view that loses a filter, sort or grouping on a field left out is named" do
+    clients = create_jobs_table(title: "Clients", names: %w[Acme Birch])
+    client = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id })
+    add_field(@jobs.table, "Client price", "lookup", { "link" => client.key, "field" => clients.price.key })
+    total = add_field(@jobs.table, "Client total", "formula", { "formula" => "SUM({Client price})" })
+    made = Views::Edit.new(members(:owner), @jobs.table).create("name" => "Open jobs", "layout" => "grid",
+      "filters" => [ { "field" => client.key, "op" => "is_not_empty" }, { "field" => @jobs.status.key, "op" => "is_not_empty" } ],
+      "sorts" => [ { "field" => total.key, "direction" => "desc" } ])
+    assert made.ok?, made.problems.to_sentence
+
+    result = Tables::Duplicate.new(members(:owner), @jobs.table).call(name: "Unlinked", copy_links: false)
+    assert_equal [ "Client", "Client price", "Client total", "the filter on Client in Open jobs", "the sort on Client total in Open jobs" ], result.left_out
+    assert_equal [ result.table.fields.find_by!(name: "Status").key ], result.table.views.find_by!(name: "Open jobs").filters.map { it["field"] }
+  end
+
+  test "a copy of 300 rows reports them as added, one event and delivery each, and nothing per linked row" do
+    clients = create_jobs_table(title: "Clients", names: %w[Acme Birch])
+    client = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id })
+    depends = add_field(@jobs.table, "Depends on", "link", { "table" => @jobs.table.id })
+    name = @jobs.name.key
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 298.times.map { |i| { name => "Job #{i}", client.key => [ [ clients.roof.id, clients.fence.id ][i % 2] ] } })
+    Rows::Write.new(members(:owner)).update(@jobs.fence, { depends.key => [ @jobs.roof.id ] })
+    everything = Webhook.create!(created_by: members(:owner), url: "https://example.com/all", events: Webhook::EVENTS)
+    on_clients = Webhook.create!(created_by: members(:owner), url: "https://example.com/clients", events: Webhook::EVENTS, table_ids: [ clients.table.id ])
+    events = Event.maximum(:id).to_i
+
+    result = Tables::Duplicate.new(members(:owner), @jobs.table).call(name: "Many", include_rows: true)
+    perform_enqueued_jobs(only: BulkTaskJob)
+    copy = result.table
+    assert_equal 300, copy.live_rows.count
+    assert_equal 298, Link.where(field_id: copy.fields.find_by!(name: "Client").options["partner"]).count, "the clients link to the copied rows"
+    added = Event.where(id: (events + 1)..)
+    assert_equal({ "row.created" => 300 }, added.where.not(kind: %w[field.created field.updated]).group(:kind).count)
+    assert_equal [ copy.id ], added.where(kind: "row.created").distinct.pluck(:table_id)
+    assert_equal({ "row.created" => 300 }, Delivery.where(webhook_id: everything.id).group(:event).count)
+    assert_equal 0, Delivery.where(webhook_id: on_clients.id).count
   end
 
   private

@@ -56,9 +56,12 @@ class Rows::Write
   # rules can tell an import's rows by it in after_write (and batch or rate
   # limit them there).
   # copy (#96): a bulk copy (Tables::Duplicate's rows, the sample workspace).
-  # It notifies nobody; otherwise it is logged, fires webhooks and events and
-  # sets off rules as an import does. When it is a table, a value may name a
-  # file on one of that table's rows: the copy shares the stored file.
+  # It notifies nobody; the rows it adds are logged, fire webhooks and events
+  # and set off rules as an import's do, and its later changes to those rows
+  # (a copy's links to itself) are logged only. When it is a table, the
+  # source of the copy, a value may name a file on one of that table's rows
+  # (the copy shares the stored file) and a person field keeps a stored
+  # member who is no longer active.
   def initialize(member, form: nil, import: nil, rule: nil, depth: 0, copy: nil)
     @member = member
     @form = form
@@ -294,9 +297,11 @@ class Rows::Write
         yield edits if block_given?
         logged(row, fields, edits)
         changed = changed.merge(after_write(:changed, row, changed))
-        webhooks.rows(:changed, table, [ row ], fields, changes: { row.id => edits })
-        rules.rows(:changed, table, [ row ], before: { row.id => current })
-        Event.record!(kind: "row.updated", page: row, table: table, member: member, payload: { "fields" => edits.keys })
+        unless copy # a bulk copy's rows were reported as added; filling them in is not news (#96)
+          webhooks.rows(:changed, table, [ row ], fields, changes: { row.id => edits })
+          rules.rows(:changed, table, [ row ], before: { row.id => current })
+          Event.record!(kind: "row.updated", page: row, table: table, member: member, payload: { "fields" => edits.keys })
+        end
       end
       done(row, fields, changed, (:changed if changed.any?)).with(tasks: tasks)
     end
@@ -480,7 +485,7 @@ class Rows::Write
     def add_rows(table, list, partial:, strict: false)
       in_transaction(:edit, table) do
         fields = table.fields.reload.to_a
-        casts = list.map { Cast.new(fields, row: nil, access: access, files_from: files_from).call(it, partial: partial) }
+        casts = list.map { Cast.new(fields, row: nil, access: access, copy_of: copy_of).call(it, partial: partial) }
         next casts.map { refused(nil, it[1]).with(refused: it[2]) } if strict && casts.any? { it[1].any? }
 
         taken = casts.each_index.select { |i| partial || casts[i][1].empty? }
@@ -556,7 +561,7 @@ class Rows::Write
     # a person field was set to.
     def people_set(...) = copy ? nil : notifier.people_set(...)
 
-    def files_from = copy.is_a?(Page) ? copy : nil
+    def copy_of = copy.is_a?(Page) ? copy : nil
 
     def allow!(level, page, trashed: false)
       raise Access::Denied, "#{rule ? "The rule #{rule.name}" : member&.name || "Nobody"} may not change #{page.name}" unless access.allow?(level, page, trashed: trashed)

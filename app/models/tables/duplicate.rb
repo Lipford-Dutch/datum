@@ -56,7 +56,8 @@ class Tables::Duplicate
       fields = Tables::Duplicate::Fields.new(member, source, copy, copy_links: copy_links).call
       held = copy_views(copy, fields)
       task = Tables::Duplicate::Rows.start(member, source, copy, fields, views: held) if include_rows
-      left_out = fields.left_out + (include_rows ? [] : held_sentences(copy, held, fields.self_link_keys.filter_map { fields.key_map[it] }))
+      left_out = fields.left_out + lost_conditions(fields.key_map) +
+        (include_rows ? [] : held_sentences(copy, held, fields.self_link_keys.filter_map { fields.key_map[it] }))
     end
 
     task&.enqueue
@@ -147,7 +148,29 @@ class Tables::Duplicate
       names = copy.fields.to_h { [ it.key, it.name ] }
       held.flat_map do |id, filters|
         view = copy.views.find(id)
-        Tables::Duplicate::RowFilters.named(filters, own).uniq.map { "the #{view.name} view's filter on #{names[it]}" }
+        Tables::Duplicate::RowFilters.named(filters, own).uniq.map { "the filter on #{names[it]} in #{view.name}" }
+      end
+    end
+
+    # The filters, sorts and groupings of the source's views that name a
+    # field the copy does not have, so the copied view goes without them:
+    # "the filter on Client in Open jobs".
+    def lost_conditions(key_map)
+      names = source.fields.to_h { [ it.key, it.name ] }
+      lost = ->(key) { key.present? && !key_map.key?(key.to_s) }
+      source.views.ordered.flat_map do |view|
+        filters = filter_fields(view.filters).select(&lost).uniq.map { "the filter on #{names[it] || "a deleted field"} in #{view.name}" }
+        sorts = Array(view.sorts).filter_map { it["field"] if it.is_a?(Hash) }.select(&lost).map { "the sort on #{names[it] || "a deleted field"} in #{view.name}" }
+        group = [ view.group_by.is_a?(Hash) ? view.group_by["field"] : nil ].select(&lost).map { "the grouping by #{names[it] || "a deleted field"} in #{view.name}" }
+        filters + sorts + group
+      end
+    end
+
+    def filter_fields(filters)
+      Array(filters).flat_map do |filter|
+        next [] unless filter.is_a?(Hash)
+
+        filter.key?("any") ? filter_fields(filter["any"]) : [ filter["field"] ]
       end
     end
 

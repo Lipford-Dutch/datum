@@ -1,9 +1,12 @@
 <%# Where a copy's rows have got (Tables::Duplicate::Rows), on the copy's page. While they go in it asks
-    again every two seconds (poll); once they are in, it opens the table again, so the grid shows them.
+    again every two seconds (poll); once they are in, it opens the table again, so the grid shows them,
+    unless some values could not be copied: that stays said (Tables::Duplicate::Rows.lost_values?).
     A table that was never copied into has nothing to show. %>
 <turbo-frame id="duplicate_progress" target="_top">
   <% rows = task&.options&.dig("rows").to_i %>
   <% if task.nil? %>
+  <% elsif task.finished? && Tables::Duplicate::Rows.lost_values?(task) %>
+    <p class="flash flash--alert import-notice" role="status"><%= task.message %></p>
   <% elsif task.finished? %>
     <div data-controller="poll" data-poll-visit-value="<%= page_path(table) %>"><p class="flash import-notice" role="status"><%= task.message %></p></div>
   <% elsif task.state == "stopped" %>

@@ -20,13 +20,18 @@ You need to be an editor or owner.
   - **Rows** are copied in the background, with their links and files: the
     copy opens at once and shows how far the rows have got, and you can leave
     the page while they go in. If the copy stops, it says how far it got and
-    offers **Copy the rest**. Copying rows notifies nobody.
+    offers **Copy the rest**. Copying rows notifies nobody. A person field
+    keeps the member it names, even one deactivated since, and a link keeps
+    the linked rows that are not in the trash. A value the copy could not take
+    is left out, and the message when it is done says how many and in which
+    fields.
   - **Links:** a link to the table itself links the copy to itself. A link to
     another table is kept, and that table gains a link field to the copy; the
     dialog names those tables. Untick **Copy links to other tables** to leave
     those links, and the lookups and rollups that read through them, out of the
     copy. A view filtered by rows of the table itself is filtered by the copied
-    rows once they are in; without rows that filter is left out. Whatever is
+    rows once they are in; without rows that filter is left out. A view that
+    filters, sorts or groups by a field left out goes without that. Whatever is
     left out is named when the copy is made.
   - **Who sees it:** a table restricted to some members gives the copy the
     same members, and the dialog says so.

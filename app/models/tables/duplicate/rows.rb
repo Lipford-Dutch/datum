@@ -4,9 +4,11 @@
 # ["links", row id] for each row with such a link.
 #
 # A row is copied through Rows::Write#create_rows as a bulk copy (copy: the
-# source), so it notifies nobody and may share the source row's files; a
-# value a field refuses is left out and the row's others are written. Links
-# to other tables keep their rows. The ids of the copied rows are kept in
+# source), so it notifies nobody, may share the source row's files and keeps
+# a member who is no longer active. A link keeps the linked rows that are
+# still live; a value a field refuses is left out and the row's others are
+# written. Each value left out (a linked row in the trash counts as one) is
+# counted by field, and the finished message says so. The ids of the copied rows are kept in
 # the task (options "map": source row id => copy row id), saved in each
 # chunk's transaction, so a chunk done again after a crash copies nothing
 # twice; the second pass points the copy's links to itself at the copied
@@ -25,6 +27,18 @@ class Tables::Duplicate::Rows
       options: { "source" => source.id, "rows" => ids.size, "keys" => keys, "self_links" => fields.self_links,
         "own" => fields.self_link_keys.filter_map { fields.key_map[it] }, "views" => views, "map" => {} })
   end
+
+  # How long the copy's page keeps saying that values could not be copied.
+  LOST_SHOWN_FOR = 1.day
+
+  # The copy's task its page shows: one still going or stopped, or one
+  # done lately that could not copy every value.
+  def self.shown(table)
+    task = table.bulk_tasks.where(kind: "duplicate").order(:id).last
+    task if task && (!task.finished? || (lost_values?(task) && task.updated_at > LOST_SHOWN_FOR.ago))
+  end
+
+  def self.lost_values?(task) = task.options.fetch("refused", {}).values.sum.positive?
 
   def self.stopped_message(task, _reason)
     rows = task.options["rows"].to_i
@@ -55,10 +69,12 @@ class Tables::Duplicate::Rows
     rows, links = items.partition { it.is_a?(Integer) }
     Page.transaction do
       Page.uncached do
-        map = BulkTask.find(@task.id).options.fetch("map", {})
+        stored = BulkTask.find(@task.id).options
+        map = stored.fetch("map", {})
+        @refused = stored.fetch("refused", {})
         copied = copy_rows(rows.reject { map.key?(it.to_s) }, map)
         link_rows(links.map(&:last), map)
-        @task.update_columns(options: @task.options.merge("map" => map)) if rows.any?
+        @task.update_columns(options: @task.options.merge("map" => map, "refused" => @refused))
         copied
       end
     end
@@ -68,11 +84,26 @@ class Tables::Duplicate::Rows
   def finish
     give_back_filters
     count = @task.count
-    @task.update!(message: "Copied #{count.to_fs(:delimited)} #{count == 1 ? "row" : "rows"} into #{@task.table.name}.")
+    @task.update!(message: "Copied #{count.to_fs(:delimited)} #{count == 1 ? "row" : "rows"} into #{@task.table.name}.#{left_out_sentence}")
   end
 
   private
     def keys = @task.options.fetch("keys")
+
+    # " 3 values could not be copied: 2 in Client, 1 in Lead." or "".
+    def left_out_sentence
+      refused = BulkTask.find(@task.id).options.fetch("refused", {})
+      total = refused.values.sum
+      return "" if total.zero?
+
+      " #{total.to_fs(:delimited)} #{total == 1 ? "value" : "values"} could not be copied: #{refused.map { |name, n| "#{n.to_fs(:delimited)} in #{name}" }.join(", ")}."
+    end
+
+    # One more value left out of field (the copy's key).
+    def refuse(key, count = 1)
+      name = (@names ||= @task.table.fields.to_h { [ it.key, it.name ] })[key] || key
+      @refused[name] = @refused.fetch(name, 0) + count
+    end
 
     # The view filters held back, naming the copied rows now (safe to do
     # twice). A view whose filters a member changed meanwhile keeps theirs.
@@ -95,17 +126,36 @@ class Tables::Duplicate::Rows
       found = Page.rows.untrashed.where(parent_id: @source.id, id: ids).index_by(&:id)
       present = ids.select { found.key?(it) }
       (ids - present).each { map[it.to_s] = nil }
-      results = @writer.create_rows(@task.table, present.map { values(found.fetch(it)) }, partial: true)
-      present.zip(results).each { |id, result| map[id.to_s] = result.row&.id }
+      live = live_links(present.map { found.fetch(it) })
+      results = @writer.create_rows(@task.table, present.map { values(found.fetch(it), live) }, partial: true)
+      present.zip(results).each do |id, result|
+        map[id.to_s] = result.row&.id
+        result.refused.each_key { refuse(it) }
+      end
       results.count { it.row }
     end
 
-    def values(row)
+    def values(row, live)
       keys.each_with_object({}) do |(source_key, copy_key), out|
         raw = row.values[source_key]
+        if (targets = live[source_key])
+          kept = Array(raw).select { targets.include?(it) }
+          refuse(copy_key, Array(raw).size - kept.size) if kept.size < Array(raw).size
+          raw = kept
+        end
         next if raw.nil? || raw == false || (raw.is_a?(Array) && raw.empty?)
 
         out[copy_key] = raw.is_a?(Numeric) ? raw.to_s : raw
+      end
+    end
+
+    # For each copied link to another table: the ids among rows' values of
+    # rows that are still live there. { source key => Set of ids }.
+    def live_links(rows)
+      @links ||= @source.fields.select { it.link? && keys.key?(it.key) }.to_h { [ it.key, it.options["table"] ] }
+      @links.to_h do |key, table_id|
+        ids = rows.flat_map { Array(it.values[key]) }.uniq
+        [ key, Page.rows.untrashed.where(parent_id: table_id, id: ids).pluck(:id).to_set ]
       end
     end
 
@@ -114,8 +164,14 @@ class Tables::Duplicate::Rows
       ids.each do |id|
         copy_row = Page.find_by(id: map[id.to_s]) or next
         source_row = Page.find_by(id: id) or next
-        values = self_links.to_h { |source_key, copy_key| [ copy_key, Array(source_row.values[source_key]).filter_map { map[it.to_s] } ] }
-        @writer.update(copy_row, values.reject { |_, list| list.empty? }, partial: true)
+        values = self_links.to_h do |source_key, copy_key|
+          wanted = Array(source_row.values[source_key])
+          kept = wanted.filter_map { map[it.to_s] }
+          refuse(copy_key, wanted.size - kept.size) if kept.size < wanted.size
+          [ copy_key, kept ]
+        end
+        result = @writer.update(copy_row, values.reject { |_, list| list.empty? }, partial: true)
+        result.refused.each_key { refuse(it) }
       end
     end
 end

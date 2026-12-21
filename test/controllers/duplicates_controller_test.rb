@@ -93,4 +93,19 @@ class DuplicatesControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :not_found
   end
+
+  test "a copy that could not copy every value says so on its page, without reloading it away" do
+    vals = @jobs.fence.values.merge(@jobs.price.key => "not a number")
+    @jobs.fence.update_columns(vals: JSON.generate(vals))
+    sign_in_as members(:editor)
+    post page_duplicate_path(@jobs.table), params: { name: "Lossy", include_rows: "1" }
+    copy = Page.find_by!(title: "Lossy")
+    perform_enqueued_jobs(only: BulkTaskJob)
+
+    get page_duplicate_path(copy)
+    assert_select "[data-poll-visit-value]", count: 0
+    assert_select "p.flash--alert[role=status]", text: "Copied 2 rows into Lossy. 1 value could not be copied: 1 in Price."
+    get page_path(copy)
+    assert_select "turbo-frame#duplicate_progress p", text: /1 value could not be copied: 1 in Price/
+  end
 end

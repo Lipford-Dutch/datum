@@ -1,11 +1,12 @@
 # A member of the workspace, stored as their id. Text names a member by
 # name or email, ignoring capitals. A new value must be an active member; a
 # value stored before its member was deactivated stays, shown as theirs and
-# marked deactivated.
+# marked deactivated. A bulk copy of a table (copied: true, #96) keeps the
+# member its source row holds, whatever has become of them.
 class Field::Types::Person < Field::Type
   def self.operators = %w[is is_not is_any_of is_empty is_not_empty]
 
-  def cast(raw, row: nil)
+  def cast(raw, row: nil, copied: false)
     id =
       case raw
       when nil then nil
@@ -18,7 +19,7 @@ class Field::Types::Person < Field::Type
     return nil if id.nil?
 
     member = members[id] || not_a_member
-    return id if member.active? || (row && row.values[key] == id)
+    return id if member.active? || copied || (row && row.values[key] == id)
 
     invalid "must be an active member: #{member.name} is deactivated"
   end
