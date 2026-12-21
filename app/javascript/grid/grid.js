@@ -339,10 +339,10 @@ export class Grid {
   }
 
   // Everything again from the server (the view's filters or order changed).
+  // The undo history stays: its entries are keyed by row id.
   reload() {
     if (this.closed) return
     this.cancelFill?.()
-    this.history = new GridHistory(this)
     this.source.url = this.rowsUrl()
     this.source.clear()
     this.refused.clear()

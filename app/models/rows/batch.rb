@@ -6,6 +6,11 @@
 #
 #   rows: [{ "id" => row id, "values" => { key => text } }]
 #   add:  [{ "values" => { key => text } }]
+#
+# undo: a hash to fill with what undoing the batch takes: { row id => { key
+# => [old, new] } } for the values changed, and "added" => [ids] for the rows
+# added. Undo and redo send those back as rows with "expected" values, and
+# the added rows with "trash" (undo) or "restore" (redo) set.
 class Rows::Batch
   MAXIMUM_ROWS = 500
 
@@ -56,13 +61,18 @@ class Rows::Batch
 
   private
     # Undo and redo are one operation. A stale cell anywhere rolls back
-    # every row, including the change log and after-commit signals.
+    # every row, including the change log and after-commit signals. Rows the
+    # batch added go to the trash on undo and come back on redo, with the
+    # values they had.
     def replay(rows, add)
       unless add.empty? && rows.all? { it["expected"].is_a?(Hash) && it["expected"].keys.sort == it["values"].keys.sort }
         return Result.new(rows: [], added: [], refused: [], saved: 0, problems: [ "Supply expected values for every cell." ])
       end
 
+      trash, rows = rows.partition { it["trash"] }
+      restore, rows = rows.partition { it["restore"] }
       Page.transaction(requires_new: true) do
+        @write.bulk_restore(@table, restore.map { it["id"].to_i }) if restore.any?
         found = Access.new(@member).rows_of(@table).where(id: rows.pluck("id")).index_by(&:id)
         written = rows.map do |given|
           row = found.fetch(given["id"].to_i) { raise ActiveRecord::RecordNotFound }
@@ -70,6 +80,7 @@ class Rows::Batch
           raise ReplayError.new(result) unless result.ok?
           result.row
         end
+        @write.bulk_trash(@table, trash.map { it["id"].to_i }) if trash.any?
         Result.new(rows: written, added: [], refused: [], saved: rows.sum { it["values"].size }, problems: [])
       end
     end
@@ -95,10 +106,9 @@ class Rows::Batch
       results = @write.create_rows(@table, add.map { it["values"] }, partial: true)
       added = add.zip(results).filter_map do |given, result|
         saved += note(result, given["values"], refused, result.row.id)
-        values = result.row.values.slice(*given["values"].keys).except(*result.refused.keys)
-        @undo[result.row.id] = values.transform_values { [ nil, it ] } if @undo && values.any?
         result.row
       end
+      @undo["added"] = added.map(&:id) if @undo && added.any?
       [ written, added, saved ]
     end
 

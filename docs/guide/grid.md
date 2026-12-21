@@ -115,10 +115,14 @@ With the grid focused, press **Ctrl+Z** (**Cmd+Z** on Mac) to undo an edit,
 paste, fill or clear. Add **Shift** to redo, or use **Ctrl+Y** outside macOS.
 Inside an editor these shortcuts work on the text you are typing.
 
-Each tab keeps the last 50 changes until the view reloads. If someone else
-changed a cell, the whole undo or redo stops. Undoing a paste clears the
-values in any new rows and keeps the rows. Clears of more than 500 rows
-run in the background and reset the undo history.
+Each tab keeps your last 50 changes to the table while you stay on the
+view: Find, a filter, sort or grouping, and **Refresh** keep them; leaving
+the table or opening another view starts again. If someone else has changed
+a cell since, that change can't be undone: the grid says so and drops it,
+and pressing **Ctrl+Z** again undoes the change before it. Undoing a paste
+that added rows moves those rows to the [trash](trash.md), and redo brings
+them back. Clears and edits of more than 500 rows run in the background and
+can't be undone with **Ctrl+Z**; your changes before them still can.
 
 ## Adding, moving and deleting rows
 

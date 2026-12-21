@@ -255,9 +255,18 @@
 /* Group headings */
 .grid-row--group .grid-cell--group {
   width: 100%;
-  gap: var(--space-2);
+  overflow: clip; /* not hidden: that would make the cell the scroller its heading sticks to */
   background: var(--surface-200);
   cursor: pointer;
+}
+/* The chevron, value and count stay in sight when the grid scrolls sideways. */
+.grid-group__head {
+  position: sticky;
+  left: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 .grid-group__name { display: flex; gap: var(--space-1); font-weight: 600; }
 .grid-group__chevron { width: 16px; height: 16px; transition: transform 0.15s; }

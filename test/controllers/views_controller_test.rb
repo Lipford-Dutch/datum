@@ -103,7 +103,16 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 15, body["rows"].sole.dig("values", @jobs.price.key)
     assert_equal "Shed", body["added"].sole["title"]
     assert_equal({ @jobs.price.key => [ 1200, 15 ] }, body["undo"].fetch(@jobs.roof.id.to_s))
-    assert_equal [ nil, "Shed" ], body["undo"].dig(body["added"].sole["id"].to_s, @jobs.name.key)
+    shed = body["added"].sole["id"]
+    assert_equal [ shed ], body["undo"]["added"], "undo trashes the added row rather than blanking it"
+
+    patch page_cells_path(@jobs.table), as: :json, params: { rows: [
+      { id: @jobs.roof.id, values: { @jobs.price.key => 1200 }, expected: { @jobs.price.key => 15 } },
+      { id: shed, values: {}, expected: {}, trash: true }
+    ] }
+    assert_response :success
+    assert Page.find(shed).trashed?
+    assert_equal 1200, @jobs.roof.reload.values[@jobs.price.key]
 
     patch page_cells_path(@jobs.table), as: :json, params: { rows: "everything" }
     assert_response :unprocessable_entity

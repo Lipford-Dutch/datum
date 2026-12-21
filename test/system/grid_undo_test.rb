@@ -1,0 +1,160 @@
+require "application_system_test_case"
+
+# Ctrl+Z in the grid: a change that can no longer be undone is dropped so the
+# ones before it still can be, the history outlives a reload of the rows, and
+# undoing a paste that added rows takes those rows away again.
+class GridUndoTest < ApplicationSystemTestCase
+  setup do
+    @jobs = create_jobs_table
+  end
+
+  test "an undo refused because the cell changed since is dropped, and the next one undoes the change before it" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    enter_grid
+    edit "Roof", "Price", "99"
+    assert_value @jobs.roof, @jobs.price, 99
+    edit "Fence", "Price", "77"
+    assert_value @jobs.fence, @jobs.price, 77
+    Rows::Write.new(members(:owner)).update(@jobs.fence, { @jobs.price.key => 30 })
+
+    send_keys [ :control, "z" ]
+    assert_text "That change can't be undone: someone has edited the cell since."
+    send_keys [ :control, "z" ]
+    assert_text "Change undone."
+    assert_value @jobs.roof, @jobs.price, 1200
+    assert_value @jobs.fence, @jobs.price, 30
+  end
+
+  test "Find, a sort, Refresh and a change done in a task keep the undo history" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    enter_grid
+    edit "Roof", "Price", "99"
+    assert_value @jobs.roof, @jobs.price, 99
+    edit "Fence", "Price", "77"
+    assert_value @jobs.fence, @jobs.price, 77
+    edit "Roof", "Price", "55"
+    assert_value @jobs.roof, @jobs.price, 55
+
+    click_on "Find"
+    find("input[aria-label='Find in this table']").fill_in with: "Roof"
+    assert_selector "[role=row][data-row]", count: 1
+    send_keys :escape
+    assert_selector "[role=row][data-row]", count: 2
+    enter_grid
+    send_keys [ :control, "z" ]
+    assert_value @jobs.roof, @jobs.price, 99
+
+    click_on "Sort"
+    within("[role=dialog][aria-label=Sorts]") do
+      click_on "Add a sort"
+      select "Price", from: "Field"
+      select "Descending", from: "Direction"
+    end
+    send_keys :escape
+    # Another member's change to a sorted field offers Refresh.
+    gate = Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Gate").row
+    assert_selector "[role=row][data-row='#{gate.id}']"
+    Rows::Write.new(members(:owner)).update(gate, { @jobs.price.key => 5 })
+    click_on "Refresh"
+    enter_grid
+    send_keys [ :control, "z" ]
+    assert_value @jobs.fence, @jobs.price, 450.5
+
+    # A clear past the inline limit runs as a task (202): it is not in the
+    # history, and what came before it still is.
+    inline = Rows::Clear::INLINE
+    Rows::Clear.send(:remove_const, :INLINE)
+    Rows::Clear.const_set(:INLINE, 1)
+    go_to "Roof", "Status"
+    send_keys [ :shift, :down ], :delete
+    assert_no_text "Clearing…"
+    send_keys [ :control, "z" ]
+    assert_value @jobs.roof, @jobs.price, 1200
+  ensure
+    if inline
+      Rows::Clear.send(:remove_const, :INLINE)
+      Rows::Clear.const_set(:INLINE, inline)
+    end
+  end
+
+  test "undoing a paste that added rows moves them to the trash, and redo brings them back" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    enter_grid
+    go_to "Fence", "Price"
+    clipboard_event("paste", "10\n20\n30")
+    assert_text "Added 2 rows."
+    assert_selector "[role=row][data-row]", count: 4
+    added = @jobs.table.live_rows.where.not(id: [ @jobs.roof.id, @jobs.fence.id ]).pluck(:id)
+    assert_equal 2, added.size
+
+    send_keys [ :control, "z" ]
+    assert_text "Change undone."
+    assert_selector "[role=row][data-row]", count: 2
+    assert_value @jobs.fence, @jobs.price, 450.5
+    assert_equal 2, @jobs.table.live_rows.count
+    assert Page.where(id: added).all?(&:trashed_at)
+
+    send_keys [ :control, :shift, "z" ]
+    assert_text "Change redone."
+    assert_selector "[role=row][data-row]", count: 4
+    assert_value @jobs.fence, @jobs.price, 10
+    assert_equal [ 20, 30 ], Page.where(id: added).order(:position).map { it.value(@jobs.price) }
+    assert_equal 4, @jobs.table.live_rows.count
+  end
+
+  private
+    # Tab from the toolbar into the grid: the keyboard's way in.
+    def enter_grid
+      assert_selector "[role=row][data-row]", minimum: 1
+      start = all("[data-grid-target=toolbar] button").last || find(".view-tabs__tab[aria-current=page]")
+      start.send_keys(:tab)
+      assert_selector "[role=grid] :focus"
+    end
+
+    def column_of(name)
+      find("[role=columnheader][aria-colindex]", exact_text: name)["aria-colindex"]
+    end
+
+    # Moves the active cell with the arrow keys to a row and field.
+    def go_to(title, field_name)
+      target_line = find("[role=row][data-row='#{Page.rows.find_by!(parent: @jobs.table, title: title).id}']")["aria-rowindex"].to_i
+      target_col = column_of(field_name).to_i
+      cell = find("[role=grid] .grid-cell--active, [role=grid] .grid-head__cell--active")
+      line, col = cell.find(:xpath, "..")["aria-rowindex"].to_i, cell["aria-colindex"].to_i
+      send_keys(*([ line < target_line ? :down : :up ] * (target_line - line).abs))
+      send_keys(*([ col < target_col ? :right : :left ] * (target_col - col).abs))
+      assert_selector ".grid-cell--active[aria-colindex='#{target_col}']"
+    end
+
+    # Moves to a row's field, opens its editor, types, and presses Enter.
+    def edit(title, field_name, text)
+      go_to title, field_name
+      send_keys :enter
+      assert_selector ".grid-editor"
+      find(".grid-editor input, .grid-editor textarea").send_keys([ SELECT_ALL, "a" ], :backspace)
+      send_keys text, :enter
+      assert_no_selector ".grid-editor"
+    end
+
+    def assert_value(row, field, expected)
+      wait_for { Page.find(row.id).value(field) == expected }
+    end
+
+    def wait_for(seconds = Capybara.default_max_wait_time)
+      deadline = Time.current + seconds
+      sleep 0.05 until yield || Time.current > deadline
+      assert yield, "waited #{seconds} seconds"
+    end
+
+    # Fires a paste event on the focused cell, as Ctrl+V does.
+    def clipboard_event(kind, text)
+      page.execute_script(<<~JS, kind, text)
+        const data = new DataTransfer()
+        data.setData("text/plain", arguments[1])
+        document.activeElement.dispatchEvent(new ClipboardEvent(arguments[0], { clipboardData: data, bubbles: true, cancelable: true }))
+      JS
+    end
+end

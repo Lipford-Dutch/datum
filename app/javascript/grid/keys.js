@@ -23,7 +23,7 @@ export default {
     }
     const go = (line, col) => {
       event.preventDefault()
-      this.moveTo(line, col, { extend })
+      this.moveTo(this.landing(line, line >= r ? 1 : -1), col, { extend })
     }
 
     switch (event.key) {
@@ -94,7 +94,20 @@ export default {
     if (col < 0) { line = r - 1; col = lastCol }
     if (r === -1 || line < 0 || line >= this.display.count) return
     event.preventDefault()
-    this.moveTo(line, col)
+    this.moveTo(this.landing(line, back ? -1 : 1), col)
+  },
+
+  // A group's summary line has no cell to stand on, as the summary row
+  // under the grid has none: a move onto one goes on past it in the way it
+  // was going, or back from it at the end of the grid.
+  landing(line, step) {
+    const footer = at => at >= 0 && at < this.display.count && this.display.item(at).groupFooter
+    while (footer(line)) line += step
+    if (line >= this.display.count) {
+      line = this.display.count - 1
+      while (footer(line)) line -= 1
+    }
+    return line
   },
 
   pointerDown(event) {
