@@ -151,8 +151,11 @@
   .table-screen--grid .grid-main { min-height: 0; }
   .table-screen--grid .grid-viewport { height: auto; min-height: 0; }
   .table-screen--grid .row-panel { height: auto; min-height: 0; }
+  .table-screen--grid .row-list { height: auto; min-height: 0; } /* a phone's list of rows ends above "Add a row" too */
 }
 .grid-main { position: relative; display: flex; flex: 1; min-width: 0; }
+/* On a phone the list of rows stands in for it (grid_controller.js#startList). */
+.grid-main[hidden] { display: none; }
 .grid-empty {
   position: absolute;
   inset: 33px 0 0;

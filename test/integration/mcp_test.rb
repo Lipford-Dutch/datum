@@ -74,6 +74,18 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_equal [ [ "row", "Deck" ] ], search.dig("structuredContent", "data").map { it.values_at("kind", "title") }
   end
 
+  test "update_field with the choices by name keeps the rows' values, and says it can remove (#92)" do
+    rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } })
+    result = call("update_field", "id" => @jobs.status.id, "choices" => %w[Open Done Waiting])
+    assert_not result["isError"], result.inspect
+    assert_equal @jobs.open, @jobs.roof.reload.values[@jobs.status.key]
+    assert_equal 3, @jobs.status.reload.value_type.choices.size
+
+    tool = rpc("tools/list").dig("result", "tools").find { it["name"] == "update_field" }
+    assert_equal true, tool.dig("annotations", "destructiveHint")
+    assert_match "left out is removed from every row", tool.dig("inputSchema", "properties", "choices", "description")
+  end
+
   test "a refusal comes back as a tool error with the API's sentence" do
     bad = call("create_row", "table_id" => @jobs.table.id, "values" => { "Price" => "lots" })
     assert bad["isError"]

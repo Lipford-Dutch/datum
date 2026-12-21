@@ -10,6 +10,20 @@ change what an earlier one did.
 - **Grid row height & wrapping (#77):** added a **Row height** selector (**Compact**, **Medium**, **Tall**) in the grid toolbar (persisted per view for editors, adjustable locally for viewers) with multi-line text wrapping for text and long-text cells.
 - **Daily table ergonomics (#77):** added **Previous** / **Next** row navigation inside the row detail panel (buttons + `K`/`J` and arrow shortcuts), **Find in this table** (`Cmd+F` / `Ctrl+F` and toolbar Find bar with inline highlighting), and **Duplicate table…** (structure-only or with rows).
 
+## 0.2.1 (2026-12-21)
+
+Two fixes to 0.2.0 (#92).
+
+- **A select's choices sent by name keep the rows' values.** Through the API
+  (`PATCH /api/v1/fields/:id`) and MCP (`update_field`), a choice sent as a
+  bare name that the field already has, ignoring capitals, is now that same
+  choice. Before, it was made again with a new id and the field was blanked
+  on every row. A choice left out of the list is still removed from every
+  row; `update_field` now says so and is marked destructive.
+- **On a phone, a table's list of rows is the full width of the screen** and
+  ends above "Add a row". Before, it took the right half and covered the
+  button.
+
 ## 0.2.0 (2026-12-15)
 
 AI-forward open agent connectivity (#80), private view controls (#81), and signed desktop apps.

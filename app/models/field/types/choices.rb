@@ -42,15 +42,20 @@ module Field::Types::Choices
   end
 
   # Choices submitted as names, or { "id", "name", "color" } to keep, rename
-  # or recolor one. A new name gets a new id; an id the field does not have
-  # is refused. A choice keeps its color unless one is given; a new one
-  # without a color takes the one the field uses least (COLORS breaks ties).
+  # or recolor one. A name the field already has (ignoring capitals) is that
+  # choice, id and color, unless its id is given elsewhere in the list (#92:
+  # the API and MCP send whole lists by name, and a new id would blank every
+  # row). Any other name gets a new id; an id the field does not have is
+  # refused. A choice keeps its color unless one is given; a new one without
+  # a color takes the one the field uses least (COLORS breaks ties).
   def clean_options(raw, current: {})
     raw = options_hash(raw)
     return { "choices" => Array(current["choices"]) } unless raw.key?("choices")
 
     known = Array(current["choices"]).index_by { it["id"] }
-    cleaned = choice_list(raw["choices"]).map do |given|
+    list = choice_list(raw["choices"])
+    by_name = known.except(*list.filter_map { it["id"].presence&.to_s }).values.index_by { it["name"].to_s.downcase }
+    cleaned = list.map do |given|
       name = given["name"].to_s.squish
       raise Field::Type::Invalid, "Each choice needs a name." if name.empty?
       raise Field::Type::Invalid, "The choice #{name.truncate(40)} is longer than #{NAME_MAXIMUM} characters." if name.length > NAME_MAXIMUM
@@ -58,6 +63,7 @@ module Field::Types::Choices
 
       id = given["id"].presence&.to_s
       raise Field::Type::Invalid, deleted_choice if id && !known.key?(id)
+      id ||= by_name.delete(name.downcase)&.fetch("id")
 
       color = given["color"].presence
       raise Field::Type::Invalid, "#{color.to_s.truncate(40)} is not a choice color. Use one of #{COLORS.to_sentence(last_word_connector: " or ")}." if color && !color.in?(COLORS)
