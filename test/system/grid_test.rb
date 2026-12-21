@@ -45,7 +45,7 @@ class GridTest < ApplicationSystemTestCase
     assert_text "Pasted 2 values"
     Rows::Write.new(members(:owner)).update(@jobs.fence, { @jobs.price.key => 30 })
     send_keys [ :control, "z" ]
-    assert_text "Undo failed. Someone else changed Price"
+    assert_text "That change can't be undone: someone has edited the cell since."
     assert_value @jobs.roof, @jobs.price, 10
     assert_value @jobs.fence, @jobs.price, 30
   end

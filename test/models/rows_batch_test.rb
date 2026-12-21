@@ -75,6 +75,46 @@ class RowsBatchTest < ActiveSupport::TestCase
     assert_equal 3, @jobs.table.live_rows.count
   end
 
+  test "a paste that adds rows records their ids for undo, which trashes them, and redo restores them" do
+    price = @jobs.price.key
+    undo = {}
+    result = Rows::Batch.new(members(:editor), @jobs.table).call(
+      rows: [ { "id" => @gate.id, "values" => { price => "7" } } ],
+      add: [ { "values" => { @jobs.name.key => "Shed", price => "12" } }, { "values" => { price => "lots" } } ], undo: undo)
+    added = result.added.map(&:id)
+
+    assert_equal 2, added.size, "a row whose values were all refused is still added"
+    assert_equal({ @gate.id => { price => [ nil, 7 ] }, "added" => added }, undo)
+
+    batch = Rows::Batch.new(members(:editor), @jobs.table)
+    undone = batch.call(rows: [ { "id" => @gate.id, "values" => { price => nil }, "expected" => { price => 7 } } ] +
+      added.map { { "id" => it, "values" => {}, "expected" => {}, "trash" => true } })
+    assert undone.ok?
+    assert_nil @gate.reload.values[price]
+    assert_equal [ @jobs.roof.id, @jobs.fence.id, @gate.id ].sort, @jobs.table.live_rows.pluck(:id).sort
+    assert Page.where(id: added).all?(&:trashed_at)
+
+    redone = batch.call(rows: [ { "id" => @gate.id, "values" => { price => 7 }, "expected" => { price => nil } } ] +
+      added.map { { "id" => it, "values" => {}, "expected" => {}, "restore" => true } })
+    assert redone.ok?
+    assert_equal 5, @jobs.table.live_rows.count, "undo then redo leaves no duplicates"
+    assert_equal [ "Shed", 12 ], Page.find(added.first).then { [ it.title, it.values[price] ] }
+  end
+
+  test "an undo that meets a changed cell trashes none of the added rows" do
+    price = @jobs.price.key
+    shed = Rows::Write.new(members(:editor)).create(@jobs.table, @jobs.name.key => "Shed").row
+    Rows::Write.new(members(:owner)).update(@gate, { price => 9 })
+
+    assert_raises(Rows::Batch::ReplayError) do
+      Rows::Batch.new(members(:editor), @jobs.table).call(rows: [
+        { "id" => shed.id, "values" => {}, "expected" => {}, "trash" => true },
+        { "id" => @gate.id, "values" => { price => nil }, "expected" => { price => 7 } } ])
+    end
+    assert_nil shed.reload.trashed_at
+    assert_equal 9, @gate.reload.values[price]
+  end
+
   test "a viewer's batch is refused" do
     assert_raises(Access::Denied) do
       Rows::Batch.new(members(:viewer), @jobs.table).call(rows: [ { "id" => @gate.id, "values" => { @jobs.price.key => "1" } } ])
