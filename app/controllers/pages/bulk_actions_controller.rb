@@ -57,8 +57,15 @@ class Pages::BulkActionsController < ApplicationController
       render json: { restored: ids.size, ids: ids }
     end
 
-    # Nothing chosen: no value, blank text or no choices (false is a value).
+    # Nothing chosen: no value, text of only spaces (any kind), or a list or
+    # hash of nothing else. false and 0 are values.
     def empty?(value)
-      value.nil? || (value.is_a?(String) && value.strip.empty?) || value == []
+      case value
+      when nil then true
+      when String then value.match?(/\A[[:space:]]*\z/)
+      when Array then value.all? { empty?(it) }
+      when Hash then value.values.all? { empty?(it) }
+      else false
+      end
     end
 end

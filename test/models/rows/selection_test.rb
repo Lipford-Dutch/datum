@@ -42,4 +42,22 @@ class Rows::SelectionTest < ActiveSupport::TestCase
     assert_raises(Rows::Selection::Stale) { ids(ranges: [ [ 0, 1 ] ]) }
     assert_raises(Rows::Query::Invalid) { Rows::Selection.new(@editor, @jobs.table, ranges: [ [ 0, 1, 1, 2 ] ]).ids }
   end
+
+  test "a run is stale when only its first end differs, or when it finds fewer rows than its places" do
+    # Places 0 and 1 are Roof and Fence.
+    assert_raises(Rows::Selection::Stale) { ids(ranges: [ [ 0, 1, @shed.id, @jobs.fence.id ] ]) }
+    assert_raises(Rows::Selection::Stale) { ids(ranges: [ [ 3, 50, @proposal.id, @second.id ] ]) }
+    assert_equal [ @proposal.id, @second.id ], ids(ranges: [ [ 3, 4, @proposal.id, @second.id ] ])
+  end
+
+  test "places outside whole numbers from 0 to the offset limit, and too many runs or rows, are refused with the limit" do
+    [ [ 10**20, 10**20 ], [ -1, 0 ], [ 0, Rows::Query::MAXIMUM_OFFSET + 1 ] ].each do |first, last|
+      error = assert_raises(Rows::Query::Invalid) { ids(ranges: [ [ first, last, @shed.id, @shed.id ] ]) }
+      assert_equal [ "Each range is a first and a last place, as whole numbers from 0 to 10,000,000." ], error.problems
+    end
+    error = assert_raises(Rows::Query::Invalid) { ids(ranges: Array.new(1_001) { [ 0, 0, @jobs.roof.id, @jobs.roof.id ] }) }
+    assert_equal [ "Select at most 1,000 separate blocks of rows at a time." ], error.problems
+    error = assert_raises(Rows::Query::Invalid) { ids(row_ids: (1..100_001).to_a) }
+    assert_equal [ "Select at most 100,000 rows at a time." ], error.problems
+  end
 end

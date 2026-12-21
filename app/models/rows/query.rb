@@ -115,18 +115,26 @@ class Rows::Query
   end
 
   # The ids at each range's places, one list per range (#94: Rows::Selection
-  # checks each list's ends). A range longer than MAXIMUM_IDS is refused.
+  # checks each list's ends). Places are whole numbers from 0 to
+  # MAXIMUM_OFFSET; more than MAXIMUM_RANGES ranges, or a range longer than
+  # MAXIMUM_IDS, is refused with a sentence that says the limit.
+  MAXIMUM_RANGES = 1_000
+
   def runs(ranges)
+    ranges = Array(ranges)
+    raise Invalid, [ "Select at most #{MAXIMUM_RANGES.to_fs(:delimited)} separate blocks of rows at a time." ] if ranges.size > MAXIMUM_RANGES
+
     _, rows, order, = prepare(paged: false)
     ordered = rows.reorder(Arel.sql(order))
-    Array(ranges).first(1_000).map do |first, last|
+    ranges.map do |first, last|
       first, last = Integer(first.to_s, 10), Integer(last.to_s, 10)
-      next [] if first.negative? || last < first
+      raise ArgumentError unless [ first, last ].all? { it.between?(0, MAXIMUM_OFFSET) }
+      next [] if last < first
       raise Invalid, [ "Select at most #{MAXIMUM_IDS.to_fs(:delimited)} rows at a time." ] if last - first + 1 > MAXIMUM_IDS
 
       ordered.offset(first).limit(last - first + 1).pluck(:id)
     rescue ArgumentError, TypeError
-      raise Invalid, [ "Each range is a first and a last place, as whole numbers." ]
+      raise Invalid, [ "Each range is a first and a last place, as whole numbers from 0 to #{MAXIMUM_OFFSET.to_fs(:delimited)}." ]
     end
   end
 

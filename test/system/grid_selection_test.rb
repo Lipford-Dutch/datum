@@ -100,6 +100,54 @@ class GridSelectionTest < ApplicationSystemTestCase
     assert_equal [ added[300].row.id ], Page.rows.trashed.where(parent_id: @jobs.table.id).pluck(:id)
   end
 
+  test "a long selection over a collapsed group clears the rows shown, by id and by place, and none in the group" do
+    writer = Rows::Write.new(members(:owner))
+    done = writer.create_rows(@jobs.table, 250.times.map { |n| { @jobs.name.key => "Done #{n}", @jobs.price.key => "3", @jobs.status.key => "Done" } })
+    writer.create_rows(@jobs.table, 400.times.map { |n| { @jobs.name.key => "Row #{n}", @jobs.price.key => "3" } })
+    @jobs.table.default_view.update!(group_by: { field: @jobs.status.key })
+    # Lines: Open (Roof and the six above, places 0-6), Done (Fence and 250 more,
+    # 7-257) collapsed, then Empty (258-657), over four blocks of 200; under
+    # 500 rows, so it clears in the request.
+    visit page_path(@jobs.table)
+    find(".grid-row--group", text: "Done").click
+    assert_selector ".grid-row--group[aria-expanded=false]", text: "Done"
+
+    find(cell_selector("Roof", "Price")).click
+    send_keys [ :shift, :control, :end ]
+    assert_selector "[role=row][data-row]", text: "Row 399"
+    send_keys [ :shift, :left ], [ :shift, :left ]
+    assert_selector ".grid-bulk", text: "407 rows selected"
+    send_keys :delete
+    assert_text "Cleared 407 values."
+    priced = @jobs.table.live_rows.where("json_extract(vals, ?) IS NOT NULL", "$.\"#{@jobs.price.key}\"").pluck(:id)
+    assert_equal [ @jobs.fence.id, *done.map { it.row.id } ].sort, priced.sort
+  end
+
+  test "a long selection under a private sort clears the rows in the order the person sees" do
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 450.times.map { |n| { @jobs.name.key => "Row #{n}", @jobs.price.key => (n + 1).to_s } })
+    visit page_path(@jobs.table)
+    click_on "Sort"
+    within("[role=dialog][aria-label=Sorts]") do
+      click_on "Add a sort"
+      select "Price", from: "Field"
+      select "Descending", from: "Direction"
+      assert_text "Only for you."
+    end
+    send_keys :escape
+    assert_empty @jobs.table.default_view.reload.sorts
+
+    # Roof ($1,200), Fence ($450.50), Row 449 ($450), then Row 448 to the end.
+    find(cell_selector("Row 448", "Price")).click
+    send_keys [ :shift, :control, :end ]
+    assert_selector "[role=row][data-row]", text: "Row 0"
+    send_keys [ :shift, :left ], [ :shift, :left ]
+    assert_selector ".grid-bulk", text: "455 rows selected"
+    send_keys :delete
+    assert_text "Cleared 455 values."
+    priced = @jobs.table.live_rows.where("json_extract(vals, ?) IS NOT NULL", "$.\"#{@jobs.price.key}\"").pluck(:title)
+    assert_equal [ "Fence", "Roof", "Row 449" ], priced.sort
+  end
+
   test "Edit field's Apply waits for a value or Clear value" do
     visit page_path(@jobs.table)
     find(cell_selector("Roof", "Name")).click

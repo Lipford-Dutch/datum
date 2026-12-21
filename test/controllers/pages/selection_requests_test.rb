@@ -83,17 +83,40 @@ class Pages::SelectionRequestsTest < ActionDispatch::IntegrationTest
   end
 
   test "bulk edit refuses an empty value unless clear is asked for" do
-    [ nil, "", "  ", [] ].each do |value|
+    [ nil, "", "  ", " \u00a0 ", [], [ "" ], [ nil, " " ], {}, { "a" => "" } ].each do |value|
       post page_bulk_action_path(@jobs.table), as: :json, params: { operation: "edit", row_ids: [ @shed.id ], field: @jobs.price.key, value: value }
       assert_response :unprocessable_entity
       assert_equal [ "Choose a value, or tick Clear value." ], response.parsed_body["errors"]
     end
     assert_equal 10, @shed.reload.value(@jobs.price)
 
+    [ 0, "0" ].each do |value|
+      post page_bulk_action_path(@jobs.table), as: :json, params: { operation: "edit", row_ids: [ @shed.id ], field: @jobs.price.key, value: value }
+      assert_response :success
+      assert_equal 0, @shed.reload.value(@jobs.price)
+    end
+
     paid = add_field(@jobs.table, "Paid", "checkbox")
     Rows::Write.new(members(:owner)).update(@shed, { paid.key => true })
     post page_bulk_action_path(@jobs.table), as: :json, params: { operation: "edit", row_ids: [ @shed.id ], field: paid.key, value: false }
     assert_response :success
     assert_equal 1, response.parsed_body["updated"]
+  end
+
+  test "a place past the database's numbers, too many runs and too many row ids are refused with 422, changing nothing" do
+    post page_bulk_action_path(@jobs.table), as: :json, params: { operation: "trash", view: @view.id, ranges: [ [ 10**20, 10**20, @shed.id, @shed.id ] ] }
+    assert_response :unprocessable_entity
+    assert_equal [ "Each range is a first and a last place, as whole numbers from 0 to 10,000,000." ], response.parsed_body["errors"]
+
+    post page_clear_path(@jobs.table), as: :json, params: { view: @view.id, fields: [ @jobs.price.key ],
+      ranges: [ [ 0, 0, @jobs.roof.id, @jobs.roof.id ] ] * 1_001 }
+    assert_response :unprocessable_entity
+    assert_equal [ "Select at most 1,000 separate blocks of rows at a time." ], response.parsed_body["errors"]
+
+    post page_bulk_action_path(@jobs.table), as: :json, params: { operation: "trash", row_ids: [ @shed.id, *(1..100_000).map { -it } ] }
+    assert_response :unprocessable_entity
+    assert_equal [ "Select at most 100,000 rows at a time." ], response.parsed_body["errors"]
+    assert_empty Page.rows.trashed.where(parent_id: @jobs.table.id)
+    assert_equal 1200, @jobs.roof.reload.value(@jobs.price)
   end
 end
