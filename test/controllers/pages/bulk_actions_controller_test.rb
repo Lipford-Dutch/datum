@@ -12,7 +12,7 @@ class Pages::BulkActionsControllerTest < ActionDispatch::IntegrationTest
     post page_bulk_action_path(@jobs.table), params: {
       operation: "edit",
       view: @view.id,
-      ranges: [ [ 0, 1 ] ],
+      ranges: [ [ 0, 1, @jobs.roof.id, @jobs.fence.id ] ],
       field: @jobs.status.key,
       value: @jobs.done
     }, as: :json
@@ -45,7 +45,7 @@ class Pages::BulkActionsControllerTest < ActionDispatch::IntegrationTest
     post page_bulk_action_path(@jobs.table), params: {
       operation: "trash",
       view: @view.id,
-      ranges: [ [ 0, 1 ] ]
+      ranges: [ [ 0, 1, @jobs.roof.id, @jobs.fence.id ] ]
     }, as: :json
 
     assert_response :success

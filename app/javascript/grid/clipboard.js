@@ -12,7 +12,8 @@ import { confirm } from "confirm"
 // spreadsheet does; otherwise it goes once, from the top left) in one request
 // that reports each refused value and saves the rest; rows past the last are
 // added, after asking when there are more than ASK_OVER. Delete clears the
-// selection on the server (Rows::Clear), asking first above ASK_CLEAR cells.
+// selection on the server (Rows::Clear), asking first above ASK_CLEAR cells;
+// it and the bulk actions name the selected rows as selection() sends them.
 const ASK_OVER = 20
 const MAXIMUM_ROWS = 500
 const COPY_ROWS = 10_000
@@ -138,7 +139,7 @@ export default {
   },
 
   // Delete: every editable cell in the selection made blank, on the server,
-  // by the view's order and the selected places, whether loaded here or not.
+  // in the rows selected (see selection), whether loaded here or not.
   async clearSelection() {
     if (!this.editable || this.active.r < 0) return
     const range = this.range()
@@ -149,14 +150,18 @@ export default {
     const cells = places.length * keys.length
     if (cells > ASK_CLEAR && !await confirm(`Clear ${cells.toLocaleString()} cells?`, { action: "Clear" })) return
 
-    places.filter(place => this.source.loaded(place)).forEach(place => {
-      const row = this.source.row(place)
-      keys.forEach(key => this.applyValue(row.id, key, null))
-    })
+    const selection = await this.selection(places)
+    if (!selection) return this.say("Some rows could not be loaded. Try again.")
+    const before = places.filter(place => this.source.loaded(place)).map(place => this.source.row(place)).filter(Boolean)
+      .map(row => [ row.id, keys.map(key => [ key, row.values[key] ]) ])
+    before.forEach(([ id ]) => keys.forEach(key => this.applyValue(id, key, null)))
     this.say("Clearing…")
-    const answer = await this.history.write("POST", `/pages/${this.tableId}/clear`, {
-      view: this.view.id, ranges: this.ranges(places), fields: keys, ...this.privateView.clearOverrides()
-    })
+    const answer = await this.history.write("POST", `/pages/${this.tableId}/clear`, { ...selection, fields: keys })
+    if (answer.status === 409) {
+      // The rows moved under the selection: nothing was cleared.
+      before.forEach(([ id, values ]) => values.forEach(([ key, value ]) => this.applyValue(id, key, value)))
+      return this.say(answer.errors.join(" "))
+    }
     if (!answer.ok) {
       this.say(`Not cleared: ${answer.errors.join(" ")}`)
       return this.refreshVisible()
@@ -167,14 +172,49 @@ export default {
     this.refreshVisible()
   },
 
-  // Places as [first, last] runs.
-  ranges(places) {
-    const runs = []
-    places.forEach(place => {
-      const run = runs[runs.length - 1]
-      if (run && place === run[1] + 1) run[1] = place
-      else runs.push([ place, place ])
-    })
-    return runs
+  // What a request that acts on the selected rows sends (#94): the ids of
+  // the rows loaded here, the rows the person sees even after an edit took
+  // one out of the view's filter or order. Rows not loaded (Ctrl+A over
+  // thousands) go as places, [first, last, first id, last id]: each run
+  // reaches to the loaded selected row on either side, and the server
+  // refuses the request when other rows are at its ends now. The view's
+  // filters and sorts as this grid has them and the find term go too, so the
+  // places are read as the grid read them. Null when the rows at a run's
+  // ends could not be loaded.
+  async selection(places) {
+    let parts = this.selectionParts(places)
+    if (parts.missing.length) {
+      await Promise.all(parts.missing.map(place => this.source.ensure(place, place)))
+      parts = this.selectionParts(places)
+      if (parts.missing.length) return null
+    }
+    const selection = { view: this.view.id, row_ids: parts.ids, ...this.privateView.clearOverrides() }
+    if (parts.ranges.length) selection.ranges = parts.ranges
+    if (this.findQuery) selection.q = this.findQuery
+    return selection
+  },
+
+  // { ids, ranges, missing }: the loaded rows' ids, the runs of places not
+  // loaded with the ids at their ends, and the places whose rows those ends
+  // still need.
+  selectionParts(places) {
+    const rowAt = place => (this.source.loaded(place) ? this.source.row(place) : null)
+    const next = (k, step) => (places[k + step] === places[k] + step ? rowAt(places[k + step]) : null)
+    const ids = [], ranges = [], missing = []
+    for (let k = 0; k < places.length; k++) {
+      const row = rowAt(places[k])
+      if (row) {
+        ids.push(row.id)
+        continue
+      }
+      let end = k
+      while (end + 1 < places.length && places[end + 1] === places[end] + 1 && !rowAt(places[end + 1])) end++
+      const before = next(k, -1), after = next(end, 1)
+      if (!before) missing.push(places[k])
+      if (!after) missing.push(places[end])
+      ranges.push([ before ? places[k] - 1 : places[k], after ? places[end] + 1 : places[end], before?.id, after?.id ])
+      k = end
+    }
+    return { ids, ranges, missing }
   }
 }

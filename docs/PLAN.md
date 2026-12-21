@@ -669,12 +669,14 @@ Rules that hold the design together:
   first view) and a row from `Rows::Write`. Creating a table or a row with
   Active Record any other way is refused by a validation, and a page's kind
   never changes once it exists (`attr_readonly`: assigning it raises).
-- **Clearing a selection** is `POST /pages/:table/clear` (`view`, `ranges`
-  of `[first, last]` places in the view's order, `fields`): `Rows::Clear`
-  finds the rows through `Rows::Query#ids` (the view's filters, sorts and
-  grouping) when the member confirms, so the selection counts, not what the
-  browser has loaded, and those ids are the rows cleared even if the view
-  changes later. Up to 500 rows are cleared in the request; more in a
+- **Clearing a selection** is `POST /pages/:table/clear` (`row_ids` for
+  the rows the grid has loaded; `view` and `ranges` of `[first, last,
+  first_id, last_id]` places for the rest, read with the grid's filters,
+  sorts and find term; `fields`), and the bulk actions name rows the same
+  way (#94). `Rows::Selection` works out the ids when the member confirms
+  and refuses with 409 when other rows are now at a range's ends, so the
+  selection counts, not what the browser has loaded, and those ids are the
+  rows cleared even if the view changes later. Up to 500 rows are cleared in the request; more in a
   `BulkTask`. The grid asks first above 1,000 cells.
 - **Background tasks** (`BulkTask`, `bulk_tasks`, run by `BulkTaskJob`) are
   the shape for any work too big for a request; M13's import is meant to be

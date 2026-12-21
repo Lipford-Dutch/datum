@@ -179,7 +179,7 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as members(:editor)
     view = @first
     Views::Edit.new(members(:owner), @jobs.table).update(view, "sorts" => [ { "field" => @jobs.price.key, "direction" => "asc" } ])
-    post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ 0, 0 ] ], fields: [ @jobs.price.key ] }
+    post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ 0, 0, @jobs.fence.id, @jobs.fence.id ] ], fields: [ @jobs.price.key ] }
     assert_response :success
     undo = { @jobs.fence.id.to_s => { @jobs.price.key => [ 450.5, nil ] } }
     assert_equal({ "cleared" => 1, "rows" => 1, "refused" => [], "undo" => undo }, response.parsed_body)
@@ -187,8 +187,9 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1200, @jobs.roof.reload.value(@jobs.price)
 
     Rows::Write.new(members(:owner)).create_rows(@jobs.table, 600.times.map { { @jobs.price.key => "5" } })
+    places = Rows::Query.new(@jobs.table, member: members(:editor), sorts: view.reload.sorts).ids([ [ 0, 601 ] ])
     assert_enqueued_with(job: BulkTaskJob) do
-      post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ 0, 700 ] ], fields: [ @jobs.price.key ] }
+      post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ 0, 601, places.first, places.last ] ], fields: [ @jobs.price.key ] }
     end
     assert_response :accepted
     task = BulkTask.find(response.parsed_body.dig("task", "id"))
@@ -206,7 +207,7 @@ class ViewsControllerTest < ActionDispatch::IntegrationTest
     get page_task_path(@jobs.table, task, format: :json)
     assert_equal [ "done", 602, 601 ], response.parsed_body["task"].values_at("state", "done", "count")
 
-    post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ "a", 1 ] ], fields: [ @jobs.price.key ] }
+    post page_clear_path(@jobs.table), as: :json, params: { view: view.id, ranges: [ [ "a", 1, places.first, places.last ] ], fields: [ @jobs.price.key ] }
     assert_response :unprocessable_entity
   end
 

@@ -59,10 +59,17 @@ and offers **Keep mine**, or **Copy your text** so you can paste it again.
   to select a block.
 - Press ++delete++ or ++backspace++ to clear the selected cells. datum asks
   first when that is more than 1,000 cells.
+- Clearing and the bulk actions below change the rows you selected on
+  screen, also while **Find** is open and after an edit has moved a row out
+  of the view's filter or order. When part of a long selection (such as
+  one made with ++ctrl+shift+end++) is not loaded yet and the rows there
+  have moved since, datum changes nothing and says "These rows have
+  changed. Refresh and select again."
 - When two or more rows are selected, editors and owners see a bulk action
   bar above the grid (and matching items in the right-click row menu):
     - **Edit field…** sets or clears one editable field across all selected
       rows at once, logging every change and recalculating dependent formulas.
+      **Apply** waits until you choose a value or tick **Clear value**.
       Inline bulk edits can be undone with **Ctrl+Z** (**Cmd+Z** on Mac).
     - **Move to trash** moves all selected rows to the [trash](trash.md)
       after confirmation, with **Undo** in the message that follows.
