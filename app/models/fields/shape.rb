@@ -16,12 +16,23 @@ class Fields::Shape
 
   # choice: the choice add_choice added or found. tasks: the BulkTasks
   # working computed values out again in the background, for the grid to show.
-  Result = Data.define(:field, :problems, :choice, :tasks) do
-    def initialize(field:, problems:, choice: nil, tasks: [])
+  # renamed and formulas: the choices update_choices renamed ([from, to]
+  # names) and the formulas it rewrote to match (Fields::Shape::ChoiceRenames).
+  Result = Data.define(:field, :problems, :choice, :tasks, :renamed, :formulas) do
+    def initialize(field:, problems:, choice: nil, tasks: [], renamed: [], formulas: [])
       super
     end
 
     def ok? = problems.empty?
+
+    # What to tell the member when formulas were rewritten, or nil.
+    def notice
+      return if formulas.empty?
+
+      them = renamed.size == 1 ? "it" : "them"
+      "Renamed #{renamed.map { "#{it.first} to #{it.last}" }.to_sentence}, and updated " \
+        "#{formulas.size} #{"formula".pluralize(formulas.size)} that named #{them}: #{formulas.join(", ")}."
+    end
   end
 
   # What a retype would do: of the rows with a value, how many will not
@@ -92,6 +103,8 @@ class Fields::Shape
       end
       field.options = field.value_type.clean_options({ "choices" => choices }, current: field.options)
       field.save!
+      renames = ChoiceRenames.new(field, before)
+      rewritten = renames.rewrite_formulas { |formula, was| log(formula, was, formula.definition) }
       kept = field.value_type.choices.map { it["id"] }
       Rules::Breaks.choices_removed(field, Array(before.dig("options", "choices")).reject { it["id"].in?(kept) })
       old = values_of(field, Page.rows.where(parent_id: table.id))
@@ -100,7 +113,7 @@ class Fields::Shape
       table.fit_views!
       Search::Index.table(table) unless before == field.definition # M13: a renamed choice reads differently
       log(field, before, field.definition, rows_changed: changed_count(old, new)) unless before == field.definition
-      done(field, tasks: before == field.definition ? [] : reread_by_readers(field))
+      done(field, tasks: before == field.definition ? [] : reread_by_readers(field), renamed: renames.pairs, formulas: rewritten.map(&:name))
     rescue Field::Type::Invalid => invalid
       refused(field.reload, [ invalid.message ])
     end
@@ -235,9 +248,9 @@ class Fields::Shape
       end
     end
 
-    def done(field, choice: nil, tasks: [])
+    def done(field, choice: nil, tasks: [], renamed: [], formulas: [])
       signal_fields(table)
-      Result.new(field: field, problems: [], choice: choice, tasks: tasks)
+      Result.new(field: field, problems: [], choice: choice, tasks: tasks, renamed: renamed, formulas: formulas)
     end
 
     # The grids of a table read its fields again.

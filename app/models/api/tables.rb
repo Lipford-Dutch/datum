@@ -74,6 +74,8 @@ class Api::Tables < Api::Base
     def field_result(result)
       refuse!(result.problems) unless result.ok?
 
-      { "data" => json.field(result.field.reload) }
+      answer = { "data" => json.field(result.field.reload) }
+      answer["updated_formulas"] = result.formulas if result.formulas.any? # B11: rewritten after a choice rename
+      answer
     end
 end

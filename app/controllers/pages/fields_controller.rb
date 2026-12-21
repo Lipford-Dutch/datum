@@ -87,14 +87,14 @@ class Pages::FieldsController < ApplicationController
       respond_to do |format|
         format.html do
           if result.ok?
-            redirect_to page_path(@table, anchor: "fields")
+            redirect_to page_path(@table, anchor: "fields"), notice: result.notice
           else
             redirect_to page_path(@table, anchor: "fields"), alert: result.problems.to_sentence
           end
         end
         format.json do
           if result.ok?
-            render json: { field: Computed::Shown.new(access).field(result.field), tasks: result.tasks }, status: status
+            render json: { field: Computed::Shown.new(access).field(result.field), tasks: result.tasks, formulas: result.formulas, notice: result.notice }, status: status
           else
             render json: { errors: result.problems }, status: :unprocessable_entity
           end
