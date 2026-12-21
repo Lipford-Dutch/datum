@@ -35,6 +35,7 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     assert_selector ".view-tabs__mark", text: "Public", count: 3
     assert_text "This view has a public link. Changing its fields or filter changes what anyone with the link sees."
     sign_out
+    assert_selector "h1", text: "Sign in" # the sign-out has landed before the next visit
 
     visit links[0]
     assert_selector "h1", text: "All rows"
@@ -58,6 +59,7 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     within("#view-link-#{@grid.id}") { click_on "Switch off" }
     assert_text "The public link to the view All rows is off."
     sign_out
+    assert_selector "h1", text: "Sign in" # the sign-out has landed before the next visit
     visit links[0]
     assert_title(/404/)
     visit links[1]
