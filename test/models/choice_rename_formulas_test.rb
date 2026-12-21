@@ -54,7 +54,62 @@ class ChoiceRenameFormulasTest < ActiveSupport::TestCase
     assert_nil Api::Tables.new(@owner).change_field(@stage.id, { "name" => "Stage" })["updated_formulas"]
   end
 
+  test "a formula on another table that reads the choice through a lookup is rewritten, named with its table, logged there and worked out again" do
+    tasks = Page.find_by(title: "Tasks", kind: "table")
+    won = deal_won_formula(tasks)
+    before = values_of(tasks, won)
+    assert_includes before.values, 1, "some tasks belong to won deals"
+
+    result = rename("Won", "Closed won")
+
+    assert_equal [ "Won value", "Open", "Deal won in Tasks" ], result.formulas
+    assert_equal "Renamed Won to Closed won, and updated 3 formulas that named it: Won value, Open, Deal won in Tasks.", result.notice
+    assert_equal %(IF({Deal stage} = "Closed won", 1, 0)), field(tasks, "Deal won").value_type.display
+    assert_equal before, values_of(tasks, won)
+    Rows::Write.new(@owner).recalculate_table(tasks, :all)
+    assert_equal before, values_of(tasks, won), "worked out from scratch with the new name, every task gives the same"
+    assert Change.where(page: tasks, field_key: won.key).where.not(old_value: nil).exists?, "logged on Tasks"
+  end
+
+  test "the notice counts, and never names, a formula in a table the member cannot see" do
+    tasks = Page.find_by(title: "Tasks", kind: "table")
+    won = deal_won_formula(tasks)
+    Sharing.new(@owner, tasks).restrict
+
+    choices = @stage.reload.value_type.choices.map { it["name"] == "Won" ? it.merge("name" => "Closed won") : it }
+    result = Fields::Shape.new(members(:editor), @deals).update_choices(@stage, choices)
+
+    assert result.ok?, result.problems.inspect
+    assert_equal [ "Won value", "Open" ], result.formulas
+    assert_equal 1, result.hidden_formulas
+    assert_equal "Renamed Won to Closed won, and updated 3 formulas that named it: Won value, Open, and 1 formula in a table you cannot see.", result.notice
+    assert_equal %(IF({Deal stage} = "Closed won", 1, 0)), field(tasks, "Deal won").value_type.display, "kept right all the same"
+    answer = Api::Tables.new(members(:editor)).change_field(@stage.id, { "choices" => @stage.reload.value_type.choices.map { it["name"] == "Closed won" ? it.merge("name" => "Won") : it } })
+    assert_equal [ "Won value", "Open" ], answer["updated_formulas"]
+    assert_equal 1, answer["updated_formulas_hidden"]
+    assert_no_match(/Tasks|Deal won/, answer.to_json)
+  end
+
+  test "a lookup of a lookup is refused, so one link away is as far as a choice is read" do
+    tasks = Page.find_by(title: "Tasks", kind: "table")
+    deal_won_formula(tasks)
+    customers = Page.find_by(title: "Customers", kind: "table")
+    deals_link = customers.fields.find { it.name == "Deals" }
+    stage_lookup = add_field(@deals, "Stage again", "lookup", { "link" => field(@deals, "Customer").key, "field" => field(customers, "Industry").key })
+    refused = Fields::Shape.new(@owner, customers).add(name: "Deal stages", type: "lookup", options: { "link" => deals_link.key, "field" => stage_lookup.key })
+    assert_not refused.ok?
+  end
+
   private
+    # Tasks: the stage of each task's deal (a lookup through the link), and a
+    # formula comparing it with the choice's name.
+    def deal_won_formula(tasks)
+      add_field(tasks, "Deal stage", "lookup", { "link" => field(tasks, "Deal").key, "field" => @stage.key })
+      add_field(tasks, "Deal won", "formula", { "formula" => %(IF({Deal stage} = "Won", 1, 0)) })
+    end
+
+    def values_of(table, formula) = table.live_rows.order(:id).to_h { [ it.id, it.reload.values[formula.key] ] }
+
     def field(table, name) = table.fields.reload.find { it.name == name }
 
     def rename(from, to)

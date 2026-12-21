@@ -76,6 +76,7 @@ class Api::Tables < Api::Base
 
       answer = { "data" => json.field(result.field.reload) }
       answer["updated_formulas"] = result.formulas if result.formulas.any? # B11: rewritten after a choice rename
+      answer["updated_formulas_hidden"] = result.hidden_formulas if result.hidden_formulas.positive? # on tables this member cannot see
       answer
     end
 end

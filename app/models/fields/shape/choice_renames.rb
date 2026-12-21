@@ -1,8 +1,11 @@
 # Part of Fields::Shape#update_choices: formulas compare a select's value
-# with a choice's name, so when choices are renamed every formula of the
-# table that reads the field and quotes an old name is rewritten to the new
-# one, in the same transaction (Formula::Rewrite, through the formula's own
-# syntax tree). A formula that does not read the field keeps its text.
+# with a choice's name, so when choices are renamed every formula that reads
+# the field and quotes an old name is rewritten to the new one, in the same
+# transaction (Formula::Rewrite, through the formula's own syntax tree): the
+# formulas of its table, and those of any table that reads the field through
+# a lookup (one link away: a lookup cannot show another lookup). A formula
+# that does not read the field keeps its text, and so does a rollup, which
+# has no text to compare.
 class Fields::Shape::ChoiceRenames
   # field: saved with its new choices; before: its definition before.
   def initialize(field, before)
@@ -16,22 +19,33 @@ class Fields::Shape::ChoiceRenames
 
   # Rewrites the formulas and answers them, in field order; each one is
   # yielded with its definition before, to log.
-  def rewrite_formulas
+  def rewrite_formulas(&logged)
     return [] if pairs.empty?
 
-    formulas.filter_map do |formula|
-      text = Formula::Rewrite.texts(formula.options["formula"].to_s, pairs, reading: @field.key)
-      next unless text
-
-      was = formula.definition
-      formula.update!(options: formula.options.merge("formula" => text))
-      yield formula, was
-      formula
-    rescue Formula::SyntaxError
-      next # a formula that cannot be read is already showing its error
+    readings.flat_map do |table_id, key|
+      formulas(table_id).filter_map { |formula| rewrite(formula, key, &logged) }
     end
   end
 
   private
-    def formulas = Field.where(table_id: @field.table_id, type: "formula").order(:position, :id).to_a
+    # [table id, field key] for each field whose value is this field's
+    # choice names: the field itself, and every lookup of it.
+    def readings
+      lookups = Field.where(type: "lookup").select { it.options["field"] == @field.key }
+      [ [ @field.table_id, @field.key ] ] + lookups.map { [ it.table_id, it.key ] }
+    end
+
+    def rewrite(formula, key, &logged)
+      text = Formula::Rewrite.texts(formula.options["formula"].to_s, pairs, reading: key)
+      return unless text
+
+      was = formula.definition
+      formula.update!(options: formula.options.merge("formula" => text))
+      logged.call(formula, was)
+      formula
+    rescue Formula::SyntaxError
+      nil # a formula that cannot be read is already showing its error
+    end
+
+    def formulas(table_id) = Field.where(table_id: table_id, type: "formula").order(:position, :id).to_a
 end

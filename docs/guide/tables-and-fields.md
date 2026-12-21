@@ -86,7 +86,12 @@ color the field uses least. Change a field's choices under **Fields** →
 - rename a choice, and every row that has it keeps it, renamed. A formula
   that compares this field with the old name, such as
   `IF({Stage} = "Won", {Value}, 0)`, is changed to the new name at the same
-  time, and datum says which formulas it updated;
+  time, and so is one on another table that reads the field through a
+  lookup; datum says which formulas it updated. Only a formula that reads
+  the field is changed, and in it every text equal to the old name is
+  changed, even one compared with another select that has a choice of the
+  same name; a text that happens to equal the old name in a formula that
+  does not read the field is left as it is;
 - clear a choice's name to remove it from the field and every row;
 - add new choices, one per line, then press **Save choices**.
 
