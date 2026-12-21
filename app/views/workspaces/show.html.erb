@@ -1,0 +1,27 @@
+<% content_for :title, "Workspace · datum" %>
+
+<h1 class="page-title">Workspace</h1>
+<p class="muted">Settings for everyone in this workspace. People, invites and roles are on <%= link_to "Members", members_path %>.</p>
+
+<section class="section" aria-labelledby="dates-heading">
+  <h2 id="dates-heading" class="section__title">Dates and times</h2>
+  <%= render "workspaces/setting", label: "Save the first day of the week" do |form| %>
+    <%= form.label :week_start, "Weeks in calendars start on" %>
+    <%= form.select :week_start, Workspace::DAYS.each_with_index.to_a, {}, class: "input" %>
+  <% end %>
+  <%= render "workspaces/setting", label: "Save the time zone" do |form| %>
+    <%= form.label :time_zone, "Time zone, for every date and time" %>
+    <%= form.select :time_zone, options_for_select(Workspace.zone_choices(@workspace.zone_name), @workspace.zone_name), {}, class: "input" %>
+  <% end %>
+</section>
+
+<section class="section workspace-sample" aria-labelledby="sample-heading">
+  <h2 id="sample-heading" class="section__title">Sample workspace</h2>
+  <% if Demo.present? %>
+    <p class="hint">The sample workspace, a small-business hub, is here.</p>
+    <%= render "demos/remove" %>
+  <% else %>
+    <p class="hint">The sample workspace is a small business's hub, with customers, deals on a board and tasks on a calendar, to show what datum does. You can remove it in one step.</p>
+    <%= button_to "Add the sample workspace", demo_path, class: "button" %>
+  <% end %>
+</section>

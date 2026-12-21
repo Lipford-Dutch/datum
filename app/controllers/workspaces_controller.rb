@@ -1,9 +1,16 @@
-# The workspace's settings: owners only, from the members page. A week start
-# that is not one day of the week, or a time zone not on the list, is
-# refused with a sentence. A new time zone works out the formulas that read
-# the time again (Workspace#change_time_zone).
+# The workspace's settings: owners only, on the Workspace screen of the
+# account menu (#100). Each saves as it changes (setting_controller.js asks
+# for JSON and shows the sentence); without JavaScript its Save button sends
+# the form and the screen comes back with the sentence. A week start that is
+# not one day of the week, or a time zone not on the list, is refused with a
+# sentence. A new time zone works out the formulas that read the time again
+# (Workspace#change_time_zone).
 class WorkspacesController < ApplicationController
   require_role :owner
+
+  def show
+    @workspace = Workspace.current
+  end
 
   def update
     workspace = Workspace.current
@@ -12,10 +19,10 @@ class WorkspacesController < ApplicationController
     saved, notice = given.key?("time_zone") ? save_zone(workspace, given["time_zone"]) : save_week_start(workspace, given["week_start"])
     problem = saved ? nil : workspace.errors.full_messages.to_sentence.presence || fallback_problem(given)
     respond_to do |format|
-      format.html { saved ? redirect_to(members_path, notice: notice) : redirect_to(members_path, alert: problem) }
+      format.html { saved ? redirect_to(workspace_path, notice: notice) : redirect_to(workspace_path, alert: problem) }
       format.json do
         if saved
-          render json: { week_start: workspace.week_start, time_zone: workspace.zone_name }
+          render json: { week_start: workspace.week_start, time_zone: workspace.zone_name, notice: notice }
         else
           render json: { errors: [ "#{problem}." ] }, status: :unprocessable_entity
         end

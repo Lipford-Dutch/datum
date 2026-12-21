@@ -62,8 +62,8 @@ You can also add it from the command line with `bin/datum demo` (see
 ### Removing it
 
 When you are done, remove it in one step. Owners find **Remove the sample
-workspace…** on its Welcome page, and under **Members**, in the
-**Workspace** section.
+workspace…** on its Welcome page, and on the **Workspace** screen in the
+account menu.
 
 The button opens a screen that says first what will happen:
 
@@ -94,8 +94,9 @@ owner, see [A lost owner password](../INSTALL.md#a-lost-owner-password).
 ## Your account
 
 Open the **Account menu** at the top right to switch your theme (**System**,
-**Light**, **Dark**), reach **Members** and **Export** (owners only), sign out,
-or open **Account**. **Account** shows your email and role and lets you:
+**Light**, **Dark**), reach **Members**, **Workspace** and **Export** (owners
+only), find **Help** (the docs, the keyboard shortcuts and datum's version),
+sign out, or open **Account**. **Account** shows your email and role and lets you:
 
 - change your **Name** (**Save name**);
 - change your **Password** (**Change password**). This signs you out
@@ -107,7 +108,7 @@ You cannot change your own email or role. An owner changes roles.
 
 ## Next steps
 
-- Set the workspace's time zone and first day of the week: **Members** →
-  **Workspace** (see [Settings](../reference/settings.md#in-the-app)).
+- Set the workspace's time zone and first day of the week: **Workspace**,
+  in the account menu (see [Settings](../reference/settings.md#in-the-app)).
 - [Invite your team](../members/index.md#inviting-someone).
 - Read the [user guide](../guide/index.md).

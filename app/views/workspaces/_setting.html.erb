@@ -1,0 +1,9 @@
+<%# One setting of the workspace: saved as it changes (setting_controller.js), with a line saying so; the Save button sends it without JavaScript. %>
+<%= form_with model: @workspace, url: workspace_path, method: :patch, class: "setting",
+      data: { controller: "setting", action: "change->setting#save submit->setting#submit" } do |form| %>
+  <div class="inline-form">
+    <%= yield form %>
+    <%= form.submit "Save", class: "button", aria: { label: label }, data: { setting_target: "save" } %>
+  </div>
+  <p class="save-status" role="status" data-setting-target="status"></p>
+<% end %>

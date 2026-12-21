@@ -48,6 +48,7 @@ class PhoneTest < ApplicationSystemTestCase
       "notifications" => [ notifications_path, "h1" ],
       "account" => [ account_path, "h1" ],
       "members" => [ members_path, "h1" ],
+      "workspace" => [ workspace_path, "h1" ],
       "agents" => [ account_agents_path, "h1" ],
       "webhooks" => [ webhooks_path, "h1" ],
       "a webhook and its deliveries" => [ webhook_path(webhook), "h1" ],
