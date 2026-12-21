@@ -1,10 +1,13 @@
 # Pull event feed through the API (v0.2.0: GET /api/v1/events?after=).
 # Every event is Access-checked and redacted at read time so an agent never
-# learns of restricted pages, tables, or hidden linked fields.
+# learns of restricted pages, tables, or hidden linked fields. next_after is
+# the last event looked at, so a poll never scans the same events twice;
+# oldest_available is the oldest event still kept (Event::RETENTION).
 class Api::Events < Api::Base
   BATCH = 200
   DEFAULT_LIMIT = 100
   MAXIMUM_LIMIT = 500
+  MAXIMUM_SCAN = 5_000 # events looked at in one request, give or take a BATCH
 
   def list(params)
     params = input(params).only!(%w[after limit kind table_id])
@@ -24,34 +27,47 @@ class Api::Events < Api::Base
 
     items = []
     has_more = false
-    cursor = after
+    # The last event scanned, shown or not: ids only grow, so moving past one
+    # the agent may not see tells it nothing, and the next poll starts there.
+    scanned = after
+    looked = 0
+    newest = Event.maximum(:id) || 0 # read first: a filtered scan that ends has looked at every event to here
 
     loop do
-      batch = scope.where("id > ?", cursor).limit(BATCH).to_a
+      batch = scope.where("id > ?", scanned).limit(BATCH).to_a
       break if batch.empty?
 
-      cursor = batch.last.id
       load_pages(batch, pages_cache)
-
       batch.each do |event|
-        next unless visible?(event, pages_cache, allowed_cache)
-
-        if items.size >= limit
-          has_more = true
-          break
+        if visible?(event, pages_cache, allowed_cache)
+          if items.size >= limit
+            has_more = true
+            break
+          end
+          items << serialize(event, fields_cache, shown)
         end
-        items << serialize(event, fields_cache, shown)
+        scanned = event.id
       end
 
       break if has_more || batch.size < BATCH
+
+      # A bounded scan: past MAXIMUM_SCAN events, the next poll goes on from here.
+      looked += batch.size
+      next if looked < MAXIMUM_SCAN
+
+      has_more = true
+      break
     end
+
+    scanned = [ scanned, newest ].max unless has_more
 
     {
       "data" => items,
       "after" => after,
-      "next_after" => items.last ? items.last["id"] : after,
+      "next_after" => scanned,
       "has_more" => has_more,
-      "limit" => limit
+      "limit" => limit,
+      "oldest_available" => Event.minimum(:id)
     }
   end
 

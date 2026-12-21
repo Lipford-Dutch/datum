@@ -4,6 +4,7 @@
 # webhooks that allow private addresses.
 class Api::Webhooks < Api::Base
   SETTINGS = %w[url events table_ids allow_private signing_format].freeze
+  OWNERS_ONLY = "Only an owner can change a webhook an owner made.".freeze
 
   def list(params)
     require_editor!
@@ -43,7 +44,7 @@ class Api::Webhooks < Api::Base
     if SETTINGS.any? { params.key?(it) }
       # What it sends is decided by its maker's access: an editor may not repoint an owner's
       # webhook, and whoever changes what it sends or where becomes its maker (as a rule does).
-      refuse!([ "Only an owner can change a webhook an owner made." ]) if webhook.created_by&.owner? && !member.owner?
+      refuse!([ OWNERS_ONLY ]) if webhook.created_by&.owner? && !member.owner?
       webhook.created_by = member
     end
     webhook.url = params.string("url", required: true) if params.key?("url")
@@ -109,9 +110,9 @@ class Api::Webhooks < Api::Base
 
     def find_webhook(id, edit: false)
       webhook = Webhook.find_by(id: id) if id.is_a?(Integer) || id.to_s.match?(/\A\d{1,18}\z/)
-      message = "There is no such webhook, or you do not have access to it."
-      raise Api::Error.not_found(message) unless webhook
-      raise Api::Error.not_found(message) if edit && !webhook.changeable_by?(member)
+      raise Api::Error.not_found("There is no such webhook, or you do not have access to it.") unless webhook
+      # One the member may read but not change is said so, not hidden.
+      refuse!([ OWNERS_ONLY ]) if edit && !webhook.changeable_by?(member)
 
       webhook
     end
