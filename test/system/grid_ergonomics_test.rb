@@ -1,7 +1,7 @@
 require "application_system_test_case"
 
-# Grid row height & wrapping, row panel prev/next navigation, Find in this
-# table, and Duplicate table (#77).
+# Grid row height & wrapping, row panel prev/next navigation and Duplicate
+# table (#77). Find in this table is in grid_find_test.rb (#101).
 class GridErgonomicsTest < ApplicationSystemTestCase
   include ActiveJob::TestHelper
 
@@ -92,35 +92,6 @@ class GridErgonomicsTest < ApplicationSystemTestCase
     within(".row-panel__head") { find("a", text: "Open as a page").send_keys([ :alt, :down ]) }
     assert_selector ".row-panel__pos", text: "3 of 3"
     assert_selector "button[aria-label='Previous row'][title='Previous row (K or Alt+↑)']"
-  end
-
-  test "find in this table filters and highlights matching rows via toolbar and Ctrl+F" do
-    sign_in_as members(:viewer)
-    visit page_path(@jobs.table)
-    assert_selector "[role=row][data-row]", count: 3
-
-    click_on "Find"
-    find_input = find("input[aria-label='Find in this table']")
-    find_input.fill_in with: "garden"
-    assert_selector ".grid-find__count", text: "1 row"
-    assert_selector "[role=row][data-row]", count: 1
-    assert_selector "[role=row][data-row='#{@gate.id}']"
-    assert_selector "mark.grid-find-match", text: "garden"
-
-    # Non-matching query shows empty state with Clear find.
-    find_input.fill_in with: "zzzzzz"
-    assert_selector ".grid-find__count", text: "No matches"
-    assert_text 'No rows match "zzzzzz".'
-    click_on "Clear find"
-    assert_selector "[role=row][data-row]", count: 3
-
-    # Escape closes find bar and restores all rows.
-    click_on "Find"
-    find("input[aria-label='Find in this table']").send_keys("Fence")
-    assert_selector "[role=row][data-row]", count: 1
-    find("input[aria-label='Find in this table']").send_keys(:escape)
-    assert_no_selector "input[aria-label='Find in this table']"
-    assert_selector "[role=row][data-row]", count: 3
   end
 
   test "duplicate table creates structure-only and with-rows copies from the table menu" do

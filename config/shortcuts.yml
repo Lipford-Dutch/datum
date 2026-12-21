@@ -76,7 +76,9 @@
     - keys: [ "Mod+F" ]
       does: Find in this table
     - keys: [ "Enter" ]
-      does: In the find box, go to the first row found
+      does: In the find box, go to the next match
+    - keys: [ "Shift+Enter" ]
+      does: In the find box, go to the previous match
     - keys: [ "Escape" ]
       does: In the find box, close it
     - keys: [ "Mod+Enter" ]
