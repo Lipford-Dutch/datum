@@ -1,18 +1,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod profiles;
+mod server;
 
 use profiles::{
     evaluate_navigation, is_bundled_ui_url, plan_switch, NavigationDecision, ProfileStore,
     RuntimeSnapshot, ServerMode, ServerProfile, SwitchPlan,
 };
-use rand::RngCore;
 use serde::Serialize;
+use server::{
+    check_health, configure_rails_cmd, load_or_create_secret, resolve_ruby_and_app, Control,
+    Lifecycle, ServerProcess, STOP_TIMEOUT,
+};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream, ToSocketAddrs};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -28,11 +33,13 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const MENU_SWITCH_SERVER: &str = "switch_server";
 const MENU_RELOAD_VIEW: &str = "reload_view";
+const MENU_QUIT: &str = "quit_datum";
 const LOCAL_START_TIMEOUT: Duration = Duration::from_secs(60);
 
 struct RuntimeState {
     store: ProfileStore,
-    child: Option<Child>,
+    lifecycle: Arc<Lifecycle>,
+    child: Option<ServerProcess>,
     /// Port of the bundled local server this app started, once it is listening.
     local_port: Option<u16>,
 
@@ -50,6 +57,9 @@ struct AppState {
     runtime: Arc<Mutex<RuntimeState>>,
     config_path: PathBuf,
     app_data_dir: PathBuf,
+    lifecycle: Arc<Lifecycle>,
+    /// Set once quitting has begun, so the exit it asks for goes through.
+    quitting: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -106,6 +116,59 @@ impl AppState {
     }
 }
 
+/// The app data and config folders. A debug build takes both from
+/// `DATUM_DESKTOP_DIR` when it is set, so it can run beside a real workspace.
+fn app_dirs(handle: &AppHandle) -> tauri::Result<(PathBuf, PathBuf)> {
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("DATUM_DESKTOP_DIR") {
+        let dir = PathBuf::from(dir);
+        return Ok((dir.clone(), dir));
+    }
+    Ok((
+        handle.path().app_data_dir()?,
+        handle.path().app_config_dir()?,
+    ))
+}
+
+fn focus_main_window(handle: &AppHandle) {
+    if let Some(win) = handle.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+/// Starts quitting: hides the windows, stops the local server in the
+/// background, giving it up to STOP_TIMEOUT to finish its requests and stop
+/// Solid Queue, and exits once it has stopped. False when there is nothing
+/// to wait for, or quitting has already begun: the exit may go ahead.
+fn begin_quit(handle: &AppHandle) -> bool {
+    let state = handle.state::<AppState>();
+    if state.quitting.swap(true, Ordering::SeqCst) {
+        return false;
+    }
+    {
+        let mut rt = state.runtime.lock().unwrap();
+        rt.cancel_pending();
+        rt.stop_local();
+    }
+    if state.lifecycle.stops.wait_idle(Duration::ZERO) {
+        return false;
+    }
+    for win in handle.webview_windows().values() {
+        let _ = win.hide();
+    }
+    let lifecycle = Arc::clone(&state.lifecycle);
+    let handle = handle.clone();
+    thread::spawn(move || {
+        lifecycle
+            .stops
+            .wait_idle(STOP_TIMEOUT + Duration::from_secs(2));
+        handle.exit(0);
+    });
+    true
+}
+
 fn default_bundled_ui_base() -> &'static str {
     if cfg!(target_os = "windows") {
         "http://tauri.localhost"
@@ -115,136 +178,6 @@ fn default_bundled_ui_base() -> &'static str {
 }
 
 // ---------------------------------------------------------------------------
-fn pick_free_port() -> Result<u16, String> {
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("bind failed: {e}"))?;
-    let port = listener
-        .local_addr()
-        .map_err(|e| format!("local_addr failed: {e}"))?
-        .port();
-    Ok(port)
-}
-
-fn load_or_create_secret(app_data_dir: &Path) -> Result<String, String> {
-    let secret_path = app_data_dir.join("secret_key_base");
-    if let Ok(existing) = fs::read_to_string(&secret_path) {
-        let trimmed = existing.trim();
-        if trimmed.len() >= 64 {
-            return Ok(trimmed.to_string());
-        }
-    }
-    let mut bytes = [0u8; 64];
-    rand::thread_rng().fill_bytes(&mut bytes);
-    let mut hex = String::with_capacity(128);
-    for b in bytes {
-        use std::fmt::Write as _;
-        let _ = write!(&mut hex, "{b:02x}");
-    }
-    fs::write(&secret_path, &hex).map_err(|e| format!("failed writing secret_key_base: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&secret_path, fs::Permissions::from_mode(0o600));
-    }
-    Ok(hex)
-}
-
-fn resolve_ruby_and_app(resource_dir: &Path) -> Result<(PathBuf, PathBuf), String> {
-    let base = resource_dir.join("resources");
-    let ruby_bin = if cfg!(target_os = "windows") {
-        base.join("ruby").join("bin").join("ruby.exe")
-    } else {
-        base.join("ruby").join("bin").join("ruby")
-    };
-    let app_dir = base.join("app");
-
-    if !ruby_bin.exists() {
-        return Err(format!(
-            "Bundled Ruby runtime not found at {}",
-            ruby_bin.display()
-        ));
-    }
-    if !app_dir.join("bin").join("rails").exists() {
-        return Err(format!(
-            "Bundled Datum app not found at {}",
-            app_dir.display()
-        ));
-    }
-    Ok((ruby_bin, app_dir))
-}
-
-fn configure_rails_cmd(
-    cmd: &mut Command,
-    ruby_bin: &Path,
-    app_dir: &Path,
-    data_dir: &Path,
-    tmp_dir: &Path,
-    secret_key_base: &str,
-    port: u16,
-) {
-    let ruby_bin_dir = ruby_bin.parent().unwrap_or_else(|| Path::new(""));
-    let existing_path = std::env::var_os("PATH").unwrap_or_default();
-    let mut path_entries = vec![ruby_bin_dir.to_path_buf()];
-    path_entries.extend(std::env::split_paths(&existing_path));
-    if let Ok(joined) = std::env::join_paths(path_entries) {
-        cmd.env("PATH", joined);
-    }
-
-    let bootsnap_dir = tmp_dir.join("bootsnap");
-    let _ = fs::create_dir_all(&bootsnap_dir);
-
-    cmd.current_dir(app_dir)
-        .env("RAILS_ENV", "production")
-        .env("RACK_ENV", "production")
-        .env("DATUM_DATA", data_dir)
-        .env("DATUM_URL", format!("http://127.0.0.1:{port}"))
-        .env("SECRET_KEY_BASE", secret_key_base)
-        .env("SOLID_QUEUE_IN_PUMA", "1")
-        .env("RAILS_SERVE_STATIC_FILES", "true")
-        .env("RAILS_LOG_TO_STDOUT", "true")
-        .env("PORT", port.to_string())
-        .env("BUNDLE_GEMFILE", app_dir.join("Gemfile"))
-        .env("BUNDLE_PATH", app_dir.join("vendor").join("bundle"))
-        .env("BUNDLE_DEPLOYMENT", "true")
-        .env("BUNDLE_WITHOUT", "development:test")
-        .env("TMPDIR", tmp_dir)
-        .env("TEMP", tmp_dir)
-        .env("TMP", tmp_dir)
-        .env("BOOTSNAP_CACHE_DIR", bootsnap_dir)
-        .env("PIDFILE", tmp_dir.join("server.pid"))
-        .env_remove("GEM_HOME")
-        .env_remove("GEM_PATH")
-        .env_remove("RUBYOPT");
-
-    #[cfg(target_os = "windows")]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-}
-
-fn check_health(port: u16) -> bool {
-    let addr = format!("127.0.0.1:{port}");
-    let Ok(mut stream) =
-        TcpStream::connect_timeout(&addr.parse().unwrap(), Duration::from_millis(250))
-    else {
-        return false;
-    };
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
-    let req = format!("GET /up HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
-    if stream.write_all(req.as_bytes()).is_err() {
-        return false;
-    }
-    let mut buf = [0u8; 128];
-    if let Ok(n) = stream.read(&mut buf) {
-        let head = String::from_utf8_lossy(&buf[..n]);
-        return head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200");
-    }
-    false
-}
-
-fn kill_child(mut child: Child) {
-    let _ = child.kill();
-    let _ = child.wait();
-}
-
 // Remote servers
 // ---------------------------------------------------------------------------
 
@@ -395,10 +328,12 @@ impl RuntimeState {
         }
     }
 
+    /// Stops the local server gently on another thread, so the window never
+    /// waits for it; the next start waits until it has stopped.
     fn stop_local(&mut self) {
         self.local_port = None;
         if let Some(child) = self.child.take() {
-            kill_child(child);
+            self.lifecycle.stop_in_background(child);
         }
     }
 }
@@ -469,15 +404,15 @@ fn activate_profile(handle: AppHandle, state: AppState, target: ServerProfile) {
 
 fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<u16, String> {
     let app_data_dir = &state.app_data_dir;
+    let lifecycle = Arc::clone(&state.lifecycle);
     let resource_dir = handle.path().resource_dir().map_err(|e| e.to_string())?;
-    let data_dir = app_data_dir.join("data");
+    let data_dir = lifecycle.data_dir.clone();
     let tmp_dir = app_data_dir.join("tmp");
-    let log_dir = app_data_dir.join("logs");
+    let log_path = lifecycle.log_path.clone();
+    let log_dir = log_path.parent().unwrap_or(app_data_dir).to_path_buf();
     for dir in [&data_dir, &tmp_dir, &log_dir] {
         fs::create_dir_all(dir).map_err(|e| format!("Could not prepare {}: {e}", dir.display()))?;
     }
-    let log_path = log_dir.join("desktop.log");
-    let port = pick_free_port()?;
     let (ruby_bin, app_dir) = resolve_ruby_and_app(&resource_dir)?;
     let current = || {
         let rt = state.runtime.lock().unwrap();
@@ -491,7 +426,21 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
         rt.stop_local();
         load_or_create_secret(app_data_dir)?
     };
-    let spawn = |mut cmd: Command| -> Result<(), String> {
+
+    // Never start beside a server that is still stopping, or one an earlier
+    // run of the app left behind on this data folder.
+    if !lifecycle
+        .stops
+        .wait_idle(STOP_TIMEOUT + Duration::from_secs(5))
+    {
+        return Err("The previous local server is still stopping. Try again.".into());
+    }
+    drop(current()?);
+    lifecycle.stop_leftover();
+    let port = lifecycle.choose_port()?;
+    drop(current()?);
+
+    let spawn = |mut cmd: Command, control: Option<Control>, is_server: bool| {
         configure_rails_cmd(
             &mut cmd, &ruby_bin, &app_dir, &data_dir, &tmp_dir, &secret, port,
         );
@@ -502,11 +451,15 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
         }
         // Publish the handle before a switch can advance the generation.
         let mut rt = current()?;
-        rt.child = Some(
-            cmd.spawn()
-                .map_err(|e| format!("Failed launching Ruby: {e}"))?,
-        );
-        Ok(())
+        let child = cmd
+            .spawn()
+            .map_err(|e| format!("Failed launching Ruby: {e}"))?;
+        let process = ServerProcess::new(child, control, is_server);
+        if is_server {
+            lifecycle.record(&process, port);
+        }
+        rt.child = Some(process);
+        Ok::<(), String>(())
     };
     let poll = || {
         current()?
@@ -519,7 +472,7 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
 
     let mut prep = Command::new(&ruby_bin);
     prep.args(["bin/rails", "db:prepare"]);
-    spawn(prep)?;
+    spawn(prep, None, false)?;
     loop {
         if let Some(status) = poll()? {
             if !status.success() {
@@ -550,8 +503,20 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
         .arg("production")
         .arg("--pidfile")
         .arg(tmp_dir.join("server.pid"));
+    // Windows has no SIGTERM: the app asks Puma's control app, on loopback
+    // with a random token, to stop instead.
+    let control = if cfg!(windows) {
+        let control = Control::new()?;
+        srv.arg("--control-url")
+            .arg(format!("tcp://127.0.0.1:{}", control.port))
+            .arg("--control-token")
+            .arg(&control.token);
+        Some(control)
+    } else {
+        None
+    };
 
-    spawn(srv)?;
+    spawn(srv, control, true)?;
     let deadline = Instant::now() + LOCAL_START_TIMEOUT;
     while Instant::now() < deadline {
         if let Some(status) = poll()? {
@@ -561,6 +526,8 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
             ));
         }
         if check_health(port) {
+            lifecycle.remember_port(port);
+            lifecycle.log(&format!("the local server is ready on port {port}"));
             return Ok(port);
         }
         thread::sleep(Duration::from_millis(250));
@@ -570,9 +537,20 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
         log_path.display()
     ))
 }
+
 fn build_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let switch_item = MenuItemBuilder::with_id(MENU_SWITCH_SERVER, "Switch Server / Workspace…")
         .accelerator("CmdOrCtrl+Shift+S")
+        .build(handle)?;
+    // Datum's own Quit, not the system one: on macOS that one ends the app
+    // at once, leaving the window on screen while the server stops.
+    let quit_label = if cfg!(target_os = "macos") {
+        "Quit Datum"
+    } else {
+        "Quit"
+    };
+    let quit_item = MenuItemBuilder::with_id(MENU_QUIT, quit_label)
+        .accelerator("CmdOrCtrl+Q")
         .build(handle)?;
     let reload_item = MenuItemBuilder::with_id(MENU_RELOAD_VIEW, "Reload")
         .accelerator("CmdOrCtrl+R")
@@ -599,7 +577,7 @@ fn build_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             .hide_others()
             .show_all()
             .separator()
-            .quit()
+            .item(&quit_item)
             .build()?;
 
         let workspace_menu = SubmenuBuilder::new(handle, "Workspace")
@@ -628,7 +606,7 @@ fn build_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             .item(&switch_item)
             .item(&reload_item)
             .separator()
-            .item(&tauri::menu::PredefinedMenuItem::quit(handle, None)?)
+            .item(&quit_item)
             .build()?;
 
         MenuBuilder::new(handle)
@@ -727,6 +705,11 @@ fn remove_remote_profile(
 
 fn main() {
     let app = tauri::Builder::default()
+        // First, so a second launch hands over to this one before it starts
+        // anything: the open window comes to the front instead.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            focus_main_window(app);
+        }))
         .invoke_handler(tauri::generate_handler![
             open_switcher,
             get_desktop_state,
@@ -739,9 +722,10 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            let app_data_dir = handle.path().app_data_dir()?;
-            let app_config_dir = handle.path().app_config_dir()?;
+            let (app_data_dir, app_config_dir) = app_dirs(&handle)?;
             fs::create_dir_all(&app_config_dir)?;
+            fs::create_dir_all(&app_data_dir)?;
+            let lifecycle = Arc::new(Lifecycle::new(&app_data_dir));
 
             let config_path = app_config_dir.join("server-profiles.json");
             let store = ProfileStore::load(&config_path);
@@ -749,6 +733,7 @@ fn main() {
 
             let runtime = Arc::new(Mutex::new(RuntimeState {
                 store,
+                lifecycle: Arc::clone(&lifecycle),
                 local_port: None,
                 child: None,
                 active_origin: None,
@@ -762,6 +747,8 @@ fn main() {
                 runtime: Arc::clone(&runtime),
                 config_path,
                 app_data_dir,
+                lifecycle,
+                quitting: Arc::new(AtomicBool::new(false)),
             };
 
             app.manage(state.clone());
@@ -824,6 +811,11 @@ fn main() {
                     let switcher_url = state_for_menu.bundled_ui_url(Some("view=switcher"));
                     navigate_webview(app_handle, &switcher_url);
                 }
+                MENU_QUIT => {
+                    if !begin_quit(app_handle) {
+                        app_handle.exit(0);
+                    }
+                }
                 MENU_RELOAD_VIEW => {
                     if let Some(win) = app_handle.get_webview_window("main") {
                         let _ = win.eval("window.location.reload();");
@@ -838,26 +830,48 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Datum desktop application");
 
-    app.run(move |app_handle, event| {
-        if let RunEvent::Exit = event {
-            let state = app_handle.state::<AppState>();
-            let mut rt = state.runtime.lock().unwrap();
-            rt.cancel_pending();
-            rt.stop_local();
+    app.run(move |app_handle, event| match event {
+        RunEvent::ExitRequested { api, .. } => {
+            if begin_quit(app_handle) {
+                api.prevent_exit();
+            }
         }
+        RunEvent::Exit => {
+            // Quitting from the Dock or by AppleScript on macOS comes straight
+            // here: the app ends when this returns, so the stop is waited for
+            // here, with the window still drawn.
+            let state = app_handle.state::<AppState>();
+            {
+                let mut rt = state.runtime.lock().unwrap();
+                rt.cancel_pending();
+                rt.stop_local();
+            }
+            state
+                .lifecycle
+                .stops
+                .wait_idle(STOP_TIMEOUT + Duration::from_secs(2));
+        }
+        _ => {}
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use server::pick_free_port;
+    use std::net::TcpListener;
 
     #[cfg(unix)]
     #[test]
-    fn cancelling_startup_reaps_child_but_keeps_a_ready_server() {
+    fn cancelling_startup_stops_child_but_keeps_a_ready_server() {
+        let dir = std::env::temp_dir().join(format!("datum-main-test-{}", std::process::id()));
+        fs::create_dir_all(dir.join("logs")).unwrap();
+        let lifecycle = Arc::new(Lifecycle::new(&dir));
+        let child = Command::new("sleep").arg("60").spawn().unwrap();
         let mut rt = RuntimeState {
             store: ProfileStore::default(),
-            child: Some(Command::new("sleep").arg("60").spawn().unwrap()),
+            lifecycle: Arc::clone(&lifecycle),
+            child: Some(ServerProcess::new(child, None, false)),
             local_port: Some(12345),
             active_origin: None,
             generation: 0,
@@ -871,6 +885,10 @@ mod tests {
         rt.cancel_pending();
         assert!(rt.child.is_none());
         assert_eq!(rt.generation, 2);
+        assert!(lifecycle.stops.wait_idle(Duration::from_secs(5)));
+        let log = fs::read_to_string(dir.join("logs").join("desktop.log")).unwrap();
+        assert!(log.contains("the setup stopped in"), "{log}");
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -905,28 +923,5 @@ mod tests {
         });
         assert!(probe_remote_origin(&format!("http://127.0.0.1:{port}")).is_err());
         let _ = server.join();
-    }
-
-    #[test]
-    fn local_health_check_accepts_only_ok() {
-        for (reply, expected) in [
-            (&b"HTTP/1.1 200 OK\r\n\r\n"[..], true),
-            (&b"HTTP/1.1 302 Found\r\n\r\n"[..], false),
-            (&b"HTTP/1.1 503 Service Unavailable\r\n\r\n"[..], false),
-        ] {
-            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            let port = listener.local_addr().unwrap().port();
-            let body = reply.to_vec();
-            let server = thread::spawn(move || {
-                if let Ok((mut stream, _)) = listener.accept() {
-                    let mut req = [0u8; 256];
-                    let _ = stream.read(&mut req);
-                    let _ = stream.write_all(&body);
-                }
-            });
-            assert_eq!(check_health(port), expected);
-            let _ = server.join();
-        }
-        assert!(!check_health(pick_free_port().unwrap()));
     }
 }
