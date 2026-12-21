@@ -117,6 +117,8 @@ class PhoneTest < ApplicationSystemTestCase
     visit page_path(@jobs.table)
     assert_selector ".row-card", text: "Roof"
     assert_no_selector "[role=grid]"
+    frame, list = page.evaluate_script("[ '.grid-frame', '.row-list' ].map(selector => Math.round(document.querySelector(selector).getBoundingClientRect().width))")
+    assert_in_delta frame, list, 1, "the list of rows is as wide as its frame: the grid it replaces takes no room (#92)"
     assert_text "Adding and changing fields, formulas and views needs a larger screen."
     assert_no_button "Add a view"
     assert_no_selector "#fields"

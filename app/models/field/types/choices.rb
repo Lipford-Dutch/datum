@@ -42,15 +42,20 @@ module Field::Types::Choices
   end
 
   # Choices submitted as names, or { "id", "name", "color" } to keep, rename
-  # or recolor one. A new name gets a new id; an id the field does not have
-  # is refused. A choice keeps its color unless one is given; a new one
-  # without a color takes the one the field uses least (COLORS breaks ties).
+  # or recolor one. A name the field already has (ignoring capitals) is that
+  # choice, id and color, unless its id is given elsewhere in the list (#92:
+  # the API and MCP send whole lists by name, and a new id would blank every
+  # row). Any other name gets a new id; an id the field does not have is
+  # refused. A choice keeps its color unless one is given; a new one without
+  # a color takes the one the field uses least (COLORS breaks ties).
   def clean_options(raw, current: {})
     raw = options_hash(raw)
     return { "choices" => Array(current["choices"]) } unless raw.key?("choices")
 
     known = Array(current["choices"]).index_by { it["id"] }
-    cleaned = choice_list(raw["choices"]).map do |given|
+    list = choice_list(raw["choices"])
+    free = known.except(*list.filter_map { it["id"].presence&.to_s }).values # the choices a bare name may still be
+    cleaned = list.map do |given|
       name = given["name"].to_s.squish
       raise Field::Type::Invalid, "Each choice needs a name." if name.empty?
       raise Field::Type::Invalid, "The choice #{name.truncate(40)} is longer than #{NAME_MAXIMUM} characters." if name.length > NAME_MAXIMUM
@@ -58,6 +63,7 @@ module Field::Types::Choices
 
       id = given["id"].presence&.to_s
       raise Field::Type::Invalid, deleted_choice if id && !known.key?(id)
+      id ||= free.delete(named(free, name))&.fetch("id")
 
       color = given["color"].presence
       raise Field::Type::Invalid, "#{color.to_s.truncate(40)} is not a choice color. Use one of #{COLORS.to_sentence(last_word_connector: " or ")}." if color && !color.in?(COLORS)
@@ -70,6 +76,8 @@ module Field::Types::Choices
 
     duplicate = cleaned.group_by { it["name"].downcase }.find { |_, same| same.size > 1 }
     raise Field::Type::Invalid, "There are two choices called #{duplicate.last.first["name"]}." if duplicate
+    twice = cleaned.group_by { it["id"] }.values.find { it.size > 1 }
+    raise Field::Type::Invalid, "The choice #{twice.first["name"].truncate(40)} is listed twice." if twice
 
     { "choices" => cleaned }
   end
@@ -91,6 +99,15 @@ module Field::Types::Choices
         else raise Field::Type::Invalid, "Each choice is a name, or an id and a name."
         end
       end
+    end
+
+    # The one of choices with this name: spelled the same first, then
+    # ignoring capitals (as choice_named does), whichever way its accents
+    # are encoded.
+    def named(choices, name)
+      nfc = name.unicode_normalize(:nfc)
+      choices.find { it["name"].to_s.unicode_normalize(:nfc) == nfc } ||
+        choices.find { it["name"].to_s.unicode_normalize(:nfc).casecmp?(nfc) }
     end
 
     # The choices still without a color take the least used, in list order.

@@ -109,12 +109,12 @@ module Mcp::Tools
         "type" => { "type" => "string", "enum" => Field::TYPES },
         "options" => { "type" => "object", "description" => "Type-specific options (e.g. choices for select, formula for formula, table for link)." } }, %w[table_id name type]) { |member, args| Api::Tables.new(member).add_field(args["table_id"], args.except("table_id")) },
 
-    Tool.define("update_field", "Renames a field, updates its select choices or options, or retypes it.",
+    Tool.define("update_field", "Renames a field, updates its select choices or options, or retypes it. Leaving a choice out, or retyping, can blank values in every row.",
       { "id" => ID,
         "name" => { "type" => "string", "minLength" => 1, "maxLength" => Field::NAME_MAXIMUM },
-        "choices" => { "type" => "array", "description" => "Full list of select choices (names or {id, name})." },
+        "choices" => { "type" => "array", "description" => "Full list of select choices (names or {id, name}). A name the field already has keeps that choice; a choice left out is removed from every row." },
         "options" => { "type" => "object" },
-        "type" => { "type" => "string", "enum" => Field::TYPES } }, %w[id], idempotent: true) { |member, args| Api::Tables.new(member).change_field(args["id"], args.except("id")) },
+        "type" => { "type" => "string", "enum" => Field::TYPES } }, %w[id], destructive: true, idempotent: true) { |member, args| Api::Tables.new(member).change_field(args["id"], args.except("id")) },
 
     Tool.define("delete_field", "Deletes a non-primary field from a table and removes its values from rows.",
       { "id" => ID }, %w[id], destructive: true) { |member, args| Api::Tables.new(member).delete_field(args["id"]) },

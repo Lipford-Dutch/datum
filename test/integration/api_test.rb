@@ -75,6 +75,17 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_equal pages(:projects).id, pages(:handbook).reload.parent_id
   end
 
+  test "a select's choices sent back by name with one added: every row keeps its value (#92)" do
+    body = api(:patch, "/api/v1/fields/#{@jobs.status.id}", token: @token, params: { choices: %w[Open Done Waiting] })
+    assert_response :success
+    assert_equal %w[Open Done Waiting], body.dig("data", "options", "choices").map { it["name"] }
+    assert_equal @jobs.open, body.dig("data", "options", "choices").first["id"]
+    assert_equal @jobs.open, @jobs.roof.reload.values[@jobs.status.key]
+    assert @jobs.fence.reload.values[@jobs.status.key].present?
+    filled = api(:get, "#{@table}/rows", token: @token, params: { filter: [ { field: "Status", op: "is_not_empty" } ].to_json })
+    assert_equal 2, filled["total"]
+  end
+
   test "a table with its fields and views; fields added, changed and deleted through Fields::Shape" do
     body = api(:get, @table, token: @token)
     assert_equal %w[Name Price Status], body.dig("data", "fields").map { it["name"] }
