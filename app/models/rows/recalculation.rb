@@ -24,6 +24,6 @@ class Rows::Recalculation
   # One chunk: how many rows changed.
   def call(ids)
     dirty = @task.options["dirty"]
-    Rows::Write.new(@task.member).recalculate(@task.table, ids, dirty == "all" ? :all : Array(dirty))
+    Rows::Write.new(@task.member).recalculate(@task.table, ids, dirty == "all" ? :all : Array(dirty), events: :table)
   end
 end

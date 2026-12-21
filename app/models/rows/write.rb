@@ -416,18 +416,19 @@ class Rows::Write
         options: { "dirty" => dirty == :all ? "all" : Array(dirty) })
     end
 
-    recalculate(table, ids, dirty)
+    recalculate(table, ids, dirty, events: nil) # the shape change's field event says it
     nil
   end
 
   # Works out dirty again in the rows named, and what that reaches through
   # links, in one transaction (joining one already open). Datum's own work:
   # it asks no access (the values follow from edits already allowed), and is
-  # not logged. Answers how many rows changed.
-  def recalculate(table, ids, dirty)
+  # not logged. Answers how many rows changed. events: what goes into the
+  # event feed (Recalc).
+  def recalculate(table, ids, dirty, events: :rows)
     Page.transaction do
       Page.uncached do
-        recalc = Recalc.new(member, plans: plans, later: @later)
+        recalc = Recalc.new(member, plans: plans, later: @later, events: events)
         recalc.add(table, ids, dirty, here: true)
         finish_batch(recalc).size
       end

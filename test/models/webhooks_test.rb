@@ -63,12 +63,14 @@ class WebhooksTest < ActiveSupport::TestCase
     assert_equal [ "row.created" ], Delivery.pluck(:event)
   end
 
-  test "recalculated values are in the row, and a recalculation on its own fires nothing" do
+  test "recalculated values are in the row, and a linked row worked out again is a row.updated of its own (#97)" do
     shop = create_shop
     create_webhook(@listener.url, table_ids: [ shop.customers.id, shop.jobs.id ])
     write_values(shop, shop.deck, { "Qty" => "10" })
-    assert_equal [ shop.deck.id ], Delivery.all.map { it.payload.dig("row", "id") }, "Acme's Total changed, but nobody wrote Acme"
-    assert_equal 125, Delivery.last.payload.dig("row", "values", shop.key("Amount")), "the formula's new value"
+    deliveries = Delivery.all.index_by { it.payload.dig("row", "id") }
+    assert_equal [ shop.acme.id, shop.deck.id ].sort, deliveries.keys.sort, "Acme's Total changed because Deck did"
+    assert_equal 125, deliveries[shop.deck.id].payload.dig("row", "values", shop.key("Amount")), "the formula's new value"
+    assert_equal [ shop.key("Total") ], deliveries[shop.acme.id].payload["changes"].keys
   end
 
   test "a failed delivery is tried again with backoff and given up after a day; a day of failures switches the webhook off" do
