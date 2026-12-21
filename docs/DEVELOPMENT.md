@@ -68,6 +68,49 @@ stay quick on an idle machine.
 `INSTALL.md` against it. It takes a few minutes, so it runs by hand and in
 CI's manually dispatched Docker job, not in the acceptance.
 
+### System tests that hold under load
+
+A system test drives a real Chrome against a real server, and on a busy
+machine both run late. A test that passes alone and fails beside other work
+has a race: it acted before the page had done what it waited for, or the app
+let two things cross. Find which before changing anything.
+
+- **Reproduce it under contention.** Run the one test 20 to 30 times in its
+  own data folder (`DATUM_DATA=$(mktemp -d)`), with other work on the
+  machine; `AGENTS.md` has the loop. Count the failures, and keep the
+  screenshot Capybara saves in `tmp/screenshots/`: it shows what was on
+  screen, which is often not what the test thought it clicked.
+- **Wait on the thing itself, never on time.** No `sleep`. Capybara's
+  `assert_selector`, `assert_text` and `assert_field` wait up to
+  `Capybara.default_max_wait_time` (10 seconds here, for a slow runner).
+  For what the page does not show, wait on a state it exposes:
+  `[data-live=connected]` before another member changes something the test
+  expects to see arrive; a board's or calendar's `data-reads`, which counts
+  each read drawn, before and after a change made elsewhere; a row page's
+  save status (`[data-row-form-target=status]`, "Saved") before the next
+  step. `settled { ... }` (in `ApplicationSystemTestCase`) waits until a
+  block is true, for layout after `viewport`; `wait_for { ... }` in a test
+  file does the same and then asserts, for what the database holds.
+- **A record written is not a page finished.** The database has the value
+  as soon as the request is handled; the page still reads the row again and
+  draws it after that. Wait for the page, not the record, before the next
+  step.
+- **Pin a race the app had.** When two things in the app can cross (a save
+  and a read already on its way), hold one of them in the test so they
+  always cross, and assert what the member must see. `RowAutosaveTest`
+  holds the row page's read with a wrapped `window.fetch` until the member
+  has acted, then lets it go (#106). A test like that fails every time
+  before the fix, not one time in ten.
+- **Raise a limit only with a measurement.** A wait that is too short for a
+  loaded runner is the last thing to suspect, and the measurement goes in
+  the commit.
+
+The whole system suite takes about five minutes on CI's Linux runner
+(280 to 313 seconds for 129 tests in December 2026), against
+`scripts/accept.sh`'s limit of 900 seconds. On a machine running other
+suites it can take several times that, so run the files you changed, one at
+a time, and leave the whole suite to CI.
+
 ## Where things are
 
 `AGENTS.md` is the map: the commands, the conventions, and what each

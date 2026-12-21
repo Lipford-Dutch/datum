@@ -121,7 +121,58 @@ class RowAutosaveTest < ApplicationSystemTestCase
     ENV.delete("DATUM_MAX_UPLOAD_MB")
   end
 
+  # #106: the row read again after one field saved could land after the
+  # member had acted in another, and draw that field afresh: the sentence for
+  # a file too large went, and a file chosen then was chosen in an input no
+  # longer on the page. The read is held here until both have happened.
+  test "a row read again after a save leaves a refused file's sentence, and a file chosen meanwhile, where they are" do
+    ENV["DATUM_MAX_UPLOAD_MB"] = "1"
+    photos = add_field(@jobs.table, "Photos", "attachment")
+    sign_in_as members(:editor)
+    visit page_path(@jobs.roof)
+    hold_row_reads
+
+    select "Done", from: "Status"
+    settled { page.evaluate_script("window.heldReads.length").positive? }
+    assert page.evaluate_script("window.heldReads.length").positive?, "the read after the save is held"
+    Tempfile.create([ "big", ".txt" ]) do |big|
+      big.write("x" * (1.megabyte + 1))
+      big.flush
+      attach_file "Add files", big.path
+      assert_selector ".form-card__problem", text: "larger than 1 MB"
+    end
+    page.execute_script("window.chosenIn = document.querySelector('input[type=file]'); window.releaseReads()")
+    assert_selector "[data-row-form-target=status]", text: "Saved"
+    assert_selector ".form-card__problem", text: "larger than 1 MB"
+    assert page.evaluate_script("window.chosenIn.isConnected"), "the input a file is chosen in is still the page's"
+
+    attach_file "Add files", Rails.root.join("public/icon.png")
+    assert_checked_field "Keep icon.png"
+    assert_no_selector ".form-card__problem"
+    assert_equal 1, @jobs.roof.reload.files.count
+    assert_not_nil @jobs.roof.value(photos)
+    assert_equal @jobs.done, @jobs.roof.value(@jobs.status)
+  ensure
+    ENV.delete("DATUM_MAX_UPLOAD_MB")
+  end
+
   private
+    # The row's page reads the row again after each save; from here on each
+    # read waits until window.releaseReads() lets them go, and reads after
+    # that go at once.
+    def hold_row_reads
+      page.execute_script(<<~JS)
+        window.heldReads = []
+        window.releaseReads = () => { window.holding = false; window.heldReads.splice(0).forEach(go => go()) }
+        window.holding = true
+        const fetch = window.fetch
+        window.fetch = (url, options = {}) => {
+          if (!window.holding || (options.method || "GET") !== "GET" || options.headers?.["Turbo-Frame"] !== "row_panel") return fetch(url, options)
+          return new Promise(go => window.heldReads.push(go)).then(() => fetch(url, options))
+        }
+      JS
+    end
+
     def open_panel(row, visit: true)
       visit(page_path(@jobs.table)) if visit
       find("[role=row][data-row='#{row.id}']").hover
