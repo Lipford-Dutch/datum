@@ -1,7 +1,10 @@
 # A table's rows. JSON (the grid): the table's fields and a block of rows
 # with filters, sorts, grouping, offset and limit (up to 500), or with a
-# view's saved filters, sorts and grouping (view=id); and adding a row. A
-# form adds a row and goes back to the table, where the rows are listed.
+# view's saved filters, sorts and grouping (view=id); where Find's term (q)
+# shows in those rows (matches, #101: Rows::Matches), in the fields on
+# screen (fields, a JSON list of keys; the view's shown fields when none
+# are sent); and adding a row. A form adds a row and goes back to the
+# table, where the rows are listed.
 class Pages::RowsController < ApplicationController
   include PageAccess
   include QueryParams
@@ -13,15 +16,14 @@ class Pages::RowsController < ApplicationController
       format.html { redirect_to page_path(@table) }
       format.json do
         q = query
-        find = params[:q].is_a?(String) ? params[:q].presence : nil
         if ActiveModel::Type::Boolean.new.cast(params[:summaries_only])
-          result = Rows::Query.new(@table, member: Current.member, **q, q: find).summary_result
+          result = Rows::Query.new(@table, member: Current.member, **q).summary_result
           render json: { total: result.total, groups: result.groups, summaries: result.summaries }.compact
         else
           offset = params.fetch(:offset, 0)
           summaries_config = q.delete(:summaries)
           include_summaries = summaries_config && offset.to_s == "0"
-          result = Rows::Query.new(@table, member: Current.member, **q, q: find, offset: offset, limit: params.fetch(:limit, 100),
+          result = Rows::Query.new(@table, member: Current.member, **q, offset: offset, limit: params.fetch(:limit, 100),
             summaries: (summaries_config if include_summaries)).result
           render json: { fields: Computed::Shown.new(access).fields(result.fields), rows: Rows::Json.rows(result.rows, result.fields, access: access),
             total: result.total, groups: result.groups, summaries: result.summaries }.compact
@@ -30,6 +32,15 @@ class Pages::RowsController < ApplicationController
         render json: { errors: invalid.problems }, status: :unprocessable_entity
       end
     end
+  end
+
+  def matches
+    q = query.except(:summaries)
+    term = params[:q].is_a?(String) ? params[:q] : ""
+    result = Rows::Matches.new(@table, member: Current.member, term: term, fields: shown_keys, **q).result
+    render json: result.to_h
+  rescue Rows::Query::Invalid => invalid
+    render json: { errors: invalid.problems }, status: :unprocessable_entity
   end
 
   def create
@@ -63,7 +74,20 @@ class Pages::RowsController < ApplicationController
     end
 
     def set_table
-      @table = find_table(action_name == "index" ? :view : :edit, params[:page_id])
+      @table = find_table(action_name.in?(%w[index matches]) ? :view : :edit, params[:page_id])
+    end
+
+    # The keys of the fields on screen, left to right: as sent, or the
+    # view's (the primary field first, then its order, less its hidden ones).
+    def shown_keys
+      return query_list_param(:fields) if params[:fields].present?
+
+      fields = @table.fields.to_a
+      view = @table.views.find_by(id: params[:view])
+      return fields.map(&:key) unless view
+
+      order = view.field_order.filter_map { |key| fields.find { it.key == key } } + fields.reject { it.key.in?(view.field_order) }
+      [ fields.find(&:primary?), *order.reject { it.primary? || it.key.in?(view.hidden_fields) } ].compact.map(&:key)
     end
 
     def group_param

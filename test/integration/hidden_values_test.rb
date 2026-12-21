@@ -28,6 +28,7 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
       "the view page" => -> { get page_view_path(@shop.jobs, @view) },
       "the view's JSON" => -> { get page_view_path(@shop.jobs, @view, format: :json) },
       "the rows' JSON" => -> { get page_rows_path(@shop.jobs, format: :json) },
+      "Find's matches" => -> { get matches_page_rows_path(@shop.jobs, format: :json), params: { q: "acme" } },
       "the row's activity" => -> { get page_activity_path(deck) },
       "a field's controls" => -> { get edit_page_field_path(@shop.jobs, @shop.fields["Customer phone"]) },
       "a field's JSON" => -> { get edit_page_field_path(@shop.jobs, @shop.fields["Customer"], format: :json) },
@@ -147,6 +148,13 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_entity
       assert_match(/\AYou cannot .+: it shows data you do not have access to\.\z/, response.parsed_body["errors"].sole, response.parsed_body["errors"].inspect)
       assert_nil response.parsed_body["columns"] || response.parsed_body["total"], "no counts in place of the rule"
+    end
+  end
+
+  test "Find never matches a value from a table the member may not view (#101)" do
+    [ "acme", "0100", "customers" ].each do |term|
+      get matches_page_rows_path(@shop.jobs, format: :json), params: { view: @shop.jobs.views.create!(name: "Plain #{term}").id, q: term }
+      assert_equal 0, response.parsed_body["total"], term
     end
   end
 

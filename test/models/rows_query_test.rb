@@ -145,17 +145,6 @@ class RowsQueryTest < ActiveSupport::TestCase
     assert_equal [ "A grouping is an object with a field and a direction." ], error.problems
   end
 
-  test "q finds rows matching text, numbers, select choice names and people, composing with filters" do
-    assignee = add_field(@table, "Assignee", "person")
-    Rows::Write.new(members(:owner)).update(@jobs.roof, { assignee.key => members(:editor).id })
-
-    assert_equal %w[Roof], titles_for(q: "roo")
-    assert_equal %w[Fence gate], titles_for(q: "450")
-    assert_equal %w[Fence], titles_for(q: "don")
-    assert_equal %w[Roof], titles_for(q: members(:editor).name)
-    assert_equal [], titles_for(q: "oof", filters: [ { "field" => @jobs.status.key, "op" => "is", "value" => @jobs.done } ])
-  end
-
   private
     def query(**options)
       Rows::Query.new(@table, member: members(:viewer), **options).result
