@@ -254,7 +254,7 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", public_view_path(calendar, token: token, month: "2027-01"), text: "Previous month"
     assert_select "a[href=?]", public_view_path(calendar, token: token, month: "2027-03"), text: "Next month"
     assert_select ".public-calendar__day[data-day='2027-02-08'] a[href=?]", public_view_row_path(calendar, @shop.deck, token: token), text: /Deck/
-    assert_select ".public-calendar__agenda a[href=?]", public_view_row_path(calendar, @shop.deck, token: token)
+    assert_select ".public-calendar__day[data-day='2027-02-08'] .public-calendar__day-name", "Monday, February 8, 2027"
     assert_select ".calendar-undated a .card__title", text: "Fence"
     MEMBER_NAMES.each { assert_not_includes response.body, it }
 
@@ -265,6 +265,12 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     end
     get public_view_path(calendar), params: { token: token, month: [ "2027-02" ] }
     assert_response :success
+  end
+
+  test "no public cell can print linked row ids: a lookup of a link field is refused when made" do
+    result = Fields::Shape.new(members(:owner), @jobs).add(name: "Client's jobs", type: "lookup",
+      options: { "link" => @shop.key("Customer"), "field" => @shop.key("Jobs") })
+    assert_equal [ "Client's jobs cannot show Jobs: a lookup shows a plain value, not link (use a formula for more)." ], result.problems
   end
 
   test "a member's private filter never changes what the link shows" do

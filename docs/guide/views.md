@@ -252,7 +252,10 @@ you, the member who made the link, can still see the tables they come from.
 
 What a visitor never sees:
 
-- any field the view hides, or any row its filter leaves out;
+- any field the view hides, or any row its filter leaves out. One
+  exception: a grid grouped by a field shows that field's values as its
+  group headings, even when the view hides the field. The Share screen
+  lists it among the fields a visitor sees;
 - the table's notes, its other views, comments or the change log;
 - member names: person fields, and anything worked out from one, are left
   out. A view that groups or places rows by a person field cannot be
@@ -266,6 +269,22 @@ Your own private filters and sorts never change what the link shows; only
 the saved view counts. Changing the saved view's fields or filter does: a
 view with a public link wears a **Public** mark on its tab, and the view
 says so above its rows.
+
+A view's link never shows more because of a change made somewhere else:
+
+- **A new field stays hidden.** A field added to the table (by hand, by an
+  import, or as the other side of a new link field) is hidden in every grid
+  view that has a public link. The change says so ("Margin is hidden in Open
+  jobs, which has a public link."). Show it in the view when you mean to
+  share it.
+- **A field change switches the link off.** If a field change would drop
+  part of what the view is drawn by, datum switches the view's link off and
+  says why: deleting or retyping a field the view filters, groups or places
+  rows by, or removing a choice it filters by or a column it hides. For
+  example: "The public link on Open jobs is switched off: its filter on
+  Status no longer applies. Make a new link when the view is right." The
+  view says the same above its rows until you make a new link or press
+  **Dismiss**.
 
 To stop the link, press **Switch off** on the view's line under **Public
 links**. Deleting the view stops it for good; moving the table to the trash stops it until the table is restored.

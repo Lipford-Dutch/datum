@@ -359,6 +359,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "view_id"
+    t.text "switched_off_reason"
     t.index ["created_by_id"], name: "index_shares_on_created_by_id"
     t.index ["member_id", "page_id"], name: "index_shares_on_member_id_and_page_id"
     t.index ["page_id", "member_id"], name: "index_shares_on_page_id_and_member_id", unique: true

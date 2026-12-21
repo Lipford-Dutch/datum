@@ -112,6 +112,14 @@ class View < ApplicationRecord
   # which is form_token_digest).
   def live_link = shares.links.switched_on.first
 
+  # Why datum switched this view's link off itself (a field change widened
+  # it), while it has no live link and no member has dismissed it; or nil.
+  def link_switched_off_reason
+    return if live_link
+
+    shares.view_links.where.not(switched_off_reason: nil).order(:revoked_at).last&.switched_off_reason
+  end
+
   # The ids among views that have a live public link: one query for a row of tabs.
   def self.shared_ids(views) = Share.view_links.switched_on.where(view_id: views.map(&:id)).pluck(:view_id).to_set
 
@@ -208,7 +216,12 @@ class View < ApplicationRecord
 
   # Drops every filter, sort or grouping the table's fields can no longer
   # answer, and field keys it no longer has. Saves when anything changed.
-  def fit_to_fields!
+  # Answers what of it a public link is drawn by changed, as phrases ("its
+  # filter on Status no longer applies"), so its link can be switched off
+  # (#103: a link fails closed); empty when nothing did. names: the names of
+  # fields deleted just now, by key, for those phrases.
+  def fit_to_fields!(names: {})
+    before = link_parts
     self.filters = Array(filters).filter_map { fitting_filter(it) }
     self.sorts = Array(sorts).select { fits?(sorts: [ it ]) }
     self.group_by = nil if group_by.present? && !fits?(group_by: group_by)
@@ -217,9 +230,46 @@ class View < ApplicationRecord
     self.end_date_field = nil unless date_field_fits?(end_date_field) && end_date_field != date_field
     tidy_field_lists
     save! if changed?
+    link_breaks(before, names)
+  end
+
+  # A board's filters for its hidden columns: what keeps their rows out of
+  # what it shows, as a link or an export reads it.
+  def board_column_filters
+    field = group_field if board?
+    return [] unless field
+
+    hidden = hidden_columns - [ NO_VALUE ]
+    list = []
+    list << { "field" => field.key, "op" => "is_none_of", "value" => hidden } if hidden.any?
+    list << { "field" => field.key, "op" => "is_not_empty" } if hidden_columns.include?(NO_VALUE)
+    list
   end
 
   private
+    # What a public link is drawn by: which rows (filters, a board's hidden
+    # columns), how they are grouped, and a calendar's dates.
+    def link_parts
+      { filters: Array(filters).deep_dup, group_by: group_by.deep_dup, hidden_columns: Array(hidden_columns).dup,
+        date_field: date_field, end_date_field: end_date_field }
+    end
+
+    def link_breaks(before, names)
+      name = ->(key) { table.fields.find { it.key == key.to_s }&.name || names[key.to_s] || "a deleted field" }
+      keys = ->(list) { list.flat_map { it.is_a?(Hash) ? Array(it["any"] || it[:any] || [ it ]) : [] }.filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]) : nil } }
+      breaks = []
+      gone = before[:filters] - Array(filters)
+      breaks << "its filter on #{keys.(gone).map(&name).uniq.to_sentence} no longer applies" if gone.any?
+      if before[:group_by] != group_by && before[:group_by].is_a?(Hash)
+        grouped = name.(before[:group_by]["field"] || before[:group_by][:field])
+        breaks << (board? ? "its columns by #{grouped} no longer apply" : "its grouping by #{grouped} no longer applies")
+      end
+      breaks << "a column it hid was removed" if (before[:hidden_columns] - Array(hidden_columns)).any?
+      breaks << "its date field #{name.(before[:date_field])} no longer applies" if before[:date_field] && before[:date_field] != date_field
+      breaks << "its end date field #{name.(before[:end_date_field])} no longer applies" if before[:end_date_field] && before[:end_date_field] != end_date_field
+      breaks
+    end
+
     # The fields the view's filters and sorts name.
     def condition_fields
       keys = Array(filters).flat_map { it.is_a?(Hash) ? Array(it["any"] || it[:any] || [ it ]) : [] }.filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]).to_s : nil }

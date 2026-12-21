@@ -49,11 +49,15 @@ module Page::Table
 
   # After a field is deleted or retyped, or a choice removed: every view
   # drops what no longer fits (View#fit_to_fields!).
-  def fit_views!
+  # A view whose public link that changes widens is switched off (#103:
+  # Sharing.switch_off_widened); answers those sentences, for the member
+  # whose change it was. names: deleted fields' names by key.
+  def fit_views!(names: {})
     fields.reload
-    views.reload.each do |view|
+    views.reload.filter_map do |view|
       view.table = self
-      view.fit_to_fields!
+      breaks = view.fit_to_fields!(names: names)
+      Sharing.switch_off_widened(view, breaks) if breaks.any?
     end
   end
 

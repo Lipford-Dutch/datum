@@ -45,11 +45,18 @@ class Api::Json
   def table(table)
     page(table).merge(
       "fields" => fields(table.fields.to_a),
-      "views" => table.views.map { view(it) }
+      "views" => views_of(table)
     )
   end
 
   def fields(fields) = fields.map { field(it) }
+
+  # A table's views as GET /views/:id answers each one: whether a form's
+  # link (form_link) and a view's public link (public_link, #103) are on.
+  def views_of(table)
+    shared = View.shared_ids(table.views)
+    table.views.map { view(it).merge("form_link" => it.form_token_digest.present?, "public_link" => shared.include?(it.id)) }
+  end
 
   # A field the reader may not see the values of (it reads a table they may
   # not view) offers no operators and does not sort: the query refuses both.

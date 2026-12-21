@@ -64,13 +64,5 @@ class Access::ViewLink
     Rows::Query.new(view.table, member: nil, access: @access, filters: filters, **options)
   end
 
-  def filters
-    list = Array(view.filters)
-    return list unless view.board? && (field = view.group_field)
-
-    hidden = view.hidden_columns - [ View::NO_VALUE ]
-    list += [ { "field" => field.key, "op" => "is_none_of", "value" => hidden } ] if hidden.any?
-    list += [ { "field" => field.key, "op" => "is_not_empty" } ] if view.hidden_columns.include?(View::NO_VALUE)
-    list
-  end
+  def filters = Array(view.filters) + view.board_column_filters
 end

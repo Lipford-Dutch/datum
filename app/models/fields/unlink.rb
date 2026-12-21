@@ -26,7 +26,7 @@ class Fields::Unlink
       Rows::Write.new(@by).remove_field(other, link, check: false)
       Change.create!(page: other, field_key: link.key, old_value: link.definition, new_value: nil, member: @by) if @by
       link.destroy!
-      other.fit_views!
+      other.fit_views!(names: { link.key => link.name }) # a view link it widens is switched off, saying why
       signal(other)
       broken
     end

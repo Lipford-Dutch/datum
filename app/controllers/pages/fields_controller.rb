@@ -6,7 +6,8 @@
 # the fields that read this one and a link's partner, for the warning
 # before a delete. Options change here too: a computed field's or a link's
 # (M6), and a number's or a date's, whose values are read again by them; the
-# answer names any task working the table out again.
+# answer names any task working the table out again, and what the change
+# did to views' public links (#103: notices, in the flash or the JSON).
 class Pages::FieldsController < ApplicationController
   include PageAccess
 
@@ -58,8 +59,13 @@ class Pages::FieldsController < ApplicationController
     name = @field.name
     result = shape.delete(@field)
     respond_to do |format|
-      format.html { result.ok? ? redirect_to(@table, notice: "#{name} is deleted.") : redirect_to(@table, alert: result.problems.to_sentence) }
-      format.json { result.ok? ? head(:no_content) : render(json: { errors: result.problems }, status: :unprocessable_entity) }
+      format.html { result.ok? ? redirect_to(@table, notice: [ "#{name} is deleted.", *result.notices ].join(" ")) : redirect_to(@table, alert: result.problems.to_sentence) }
+      format.json do
+        if !result.ok? then render(json: { errors: result.problems }, status: :unprocessable_entity)
+        elsif result.notices.any? then render(json: { notices: result.notices })
+        else head(:no_content)
+        end
+      end
     end
   end
 
@@ -87,14 +93,14 @@ class Pages::FieldsController < ApplicationController
       respond_to do |format|
         format.html do
           if result.ok?
-            redirect_to page_path(@table, anchor: "fields"), notice: result.notice
+            redirect_to page_path(@table, anchor: "fields"), notice: [ result.notice, *result.notices ].compact.join(" ").presence
           else
             redirect_to page_path(@table, anchor: "fields"), alert: result.problems.to_sentence
           end
         end
         format.json do
           if result.ok?
-            render json: { field: Computed::Shown.new(access).field(result.field), tasks: result.tasks, formulas: result.formulas, notice: result.notice }, status: status
+            render json: { field: Computed::Shown.new(access).field(result.field), tasks: result.tasks, formulas: result.formulas, notice: result.notice, notices: result.notices }, status: status
           else
             render json: { errors: result.problems }, status: :unprocessable_entity
           end

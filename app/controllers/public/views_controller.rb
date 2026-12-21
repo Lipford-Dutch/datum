@@ -14,11 +14,11 @@
 class Public::ViewsController < Public::BaseController
   ROWS_PER_PAGE = 50
   CARDS = 50 # cards a board column draws; it says how many more there are
+  ENTRIES_PER_DAY = 5 # entries a calendar day draws; it says how many more there are
   MONTHS = 1..9999 # years a calendar opens at
 
   layout "public"
 
-  helper_method :link
   rescue_from Rows::Query::Invalid, with: :render_not_found
   before_action :html_only, :set_view
 

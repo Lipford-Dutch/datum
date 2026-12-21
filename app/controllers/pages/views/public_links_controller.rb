@@ -16,7 +16,13 @@ class Pages::Views::PublicLinksController < ApplicationController
     redirect_to back, alert: refused.message
   end
 
+  # dismiss: the member has read why datum switched the link off; forget it.
   def destroy
+    if params[:dismiss].present?
+      Sharing.new(Current.member, @table).dismiss_view_link_notice(@view)
+      return redirect_to page_view_path(@table, @view)
+    end
+
     Sharing.new(Current.member, @table).switch_off_view_link(@view)
     redirect_to back, notice: "The public link to the view #{@view.name} is off. It no longer opens anything."
   end

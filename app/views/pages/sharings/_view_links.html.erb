@@ -14,13 +14,16 @@
           <span class="muted label"><%= View::Layouts.fetch(view.layout).label %></span>
           <% if shared.include?(view.id) %><span class="view-tabs__mark">Public</span><% end %>
         </span>
+        <% if !shared.include?(view.id) && (reason = view.link_switched_off_reason) %>
+          <p class="share-link__problem"><%= reason %></p>
+        <% end %>
         <% if problem %>
           <p class="muted share-link__problem">This view cannot be shared. <%= problem %></p>
         <% else %>
           <% shown, left_out = view_link_fields(view, sources) %>
           <details class="share-link__preview"<%= " open" if params[:view].to_s == view.id.to_s %>>
             <summary>What a visitor sees</summary>
-            <p><strong>Fields:</strong> <%= shown.map(&:name).to_sentence %>.</p>
+            <p><strong>Fields:</strong> <%= view_link_field_names(view, shown).to_sentence %>.</p>
             <% if left_out.any? %>
               <p><strong>Left out:</strong> <%= left_out.map { |field, why| "#{field.name}, as #{why}" }.to_sentence %>.</p>
             <% end %>

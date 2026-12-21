@@ -54,5 +54,13 @@
 </nav>
 <% if shared.include?(current.id) %>
   <p class="muted label view-link-note">This view has a public link. Changing its fields or filter changes what anyone with the link sees.
+    <%= "New fields stay hidden in it until you show them." if current.layout == "grid" %>
     <%= link_to "Share settings", page_sharing_path(table, view: current.id, anchor: "view-link-#{current.id}") %></p>
+<% elsif editable && (reason = current.link_switched_off_reason) %>
+  <div class="label view-link-note view-link-note--off" role="note">
+    <span><%= reason.sub("The public link on #{current.name} is switched off", "The public link on this view was switched off") %></span>
+    <%= link_to "Share settings", page_sharing_path(table, view: current.id, anchor: "view-link-#{current.id}") %>
+    <%= button_to "Dismiss", page_view_public_link_path(table, current), method: :delete, params: { dismiss: 1 }, class: "button button--quiet",
+          form_class: "view-link-note__dismiss", aria: { label: "Dismiss the note about this view's public link" } %>
+  </div>
 <% end %>

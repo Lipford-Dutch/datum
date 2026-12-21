@@ -107,6 +107,33 @@ class Sharing
     links_sentence(member, links_below(page)) if after && after != before
   end
 
+  # #103: a view's link fails closed. When a change to the table's fields
+  # (not a member editing the view) drops what the view's link is drawn by
+  # (breaks: View#fit_to_fields!'s phrases), its live link is switched off,
+  # keeping why for the members who edit the view. Answers the sentence for
+  # the member whose change it was, or nil when the view had no live link.
+  def self.switch_off_widened(view, breaks)
+    link = view.live_link or return
+
+    sentence = "The public link on #{view.name} is switched off: #{breaks.to_sentence}. Make a new link when the view is right."
+    link.update_columns(revoked_at: Time.current, switched_off_reason: sentence, updated_at: Time.current)
+    sentence
+  end
+
+  # #103: a field added to a table stays out of every grid view of it with a
+  # live public link (a grid shows each field it does not hide), until a
+  # member shows it there. Answers the sentence saying so, or nil.
+  def self.hide_in_shared_views(field)
+    views = field.table.views.select { it.layout == "grid" }
+    shared = View.shared_ids(views)
+    views = views.select { shared.include?(it.id) }
+    return if views.empty?
+
+    views.each { it.update_columns(hidden_fields: (it.hidden_fields + [ field.key ]).uniq, updated_at: Time.current) }
+    names = views.map(&:name).to_sentence
+    views.one? ? "#{field.name} is hidden in #{names}, which has a public link." : "#{field.name} is hidden in #{names}, which have public links."
+  end
+
   # Before page goes to the top level by itself (a restore whose parent is
   # gone, or a parent deleted for good), it keeps the members it was
   # restricted to, so it never turns open on its own.
@@ -215,6 +242,7 @@ class Sharing
       problem = view.public_link_problem(Computed::Sources.new(Access.new(member)))
       raise Refused, problem if problem
 
+      page.shares.view_links.where(view_id: view.id).update_all(switched_off_reason: nil)
       page.shares.view_links.switched_on.where(view_id: view.id).update_all(revoked_at: Time.current)
       Share.new_link(page: page, view: view, created_by: member).tap(&:save!)
     end
@@ -222,6 +250,11 @@ class Sharing
 
   def switch_off_view_link(view)
     change(signal: false) { page.shares.view_links.switched_on.where(view_id: view.id).update_all(revoked_at: Time.current) }
+  end
+
+  # Forgets why datum switched the view's last link off (the member has read it).
+  def dismiss_view_link_notice(view)
+    change(signal: false) { page.shares.view_links.where(view_id: view.id).where.not(switched_off_reason: nil).update_all(switched_off_reason: nil) }
   end
 
   private

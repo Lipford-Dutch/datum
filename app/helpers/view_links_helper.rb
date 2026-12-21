@@ -22,6 +22,16 @@ module ViewLinksHelper
     [ view.shown_fields - left_out.map(&:first), left_out ]
   end
 
+  # The names of the fields a visitor sees, in order: those shown, and a
+  # grid's grouping field even when the view hides it, since its values are
+  # the group headings.
+  def view_link_field_names(view, shown)
+    names = shown.map(&:name)
+    group = view.group_field if view.layout == "grid"
+    names << "#{group.name} (as the group headings)" if group && !shown.include?(group)
+    names
+  end
+
   # What the view draws its rows by, as a sentence, or nil: a grid's
   # grouping, a board's columns, a calendar's dates. Headings show that
   # field's values even when the view hides the field.

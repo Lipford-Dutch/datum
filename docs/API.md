@@ -529,7 +529,9 @@ curl -s "$DATUM/api/v1/tables/$TABLE" -H "Authorization: Bearer $TOKEN"
         "sorts": [],
         "group_by": null,
         "hidden_fields": [],
-        "field_order": []
+        "field_order": [],
+        "form_link": false,
+        "public_link": false
       }
     ]
   }
@@ -620,6 +622,11 @@ curl -s "$DATUM/api/v1/tables/$TABLE/duplicate" -H "Authorization: Bearer $TOKEN
 
 Adds a field: `name`, `type` (one of `text long_text number currency percent checkbox date single_select multi_select person url email phone attachment autonumber created_time updated_time link lookup rollup formula`) and `options` as the type takes them: `decimals`; `symbol` (currency); `include_time` (date); `choices` (a list of names, for a select); `table` and `many` (a link); `link`, `field` and, for a rollup, `function` (sum, average, min, max, count, count_filled); `formula` (a formula field, with field names in braces: `{Price} * 2`).
 
+A new field is hidden in every grid view of the table that has a [public
+link](#post-apiv1viewsview_idpublic_link), so no link starts showing it
+unasked; the answer then says so in `notices`, a list of sentences beside
+`data` ("Start is hidden in Open jobs, which has a public link.").
+
 ```sh
 curl -s "$DATUM/api/v1/tables/$TABLE/fields" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Start","type":"date"}'
 ```
@@ -662,6 +669,12 @@ Changes a field: any of `name`; a select's choices, with `add_choices` or `choic
 - `add_choices` adds choices after the others: names, or `{ "name", "color" }`. Nothing else changes, so no row loses its value: use it to add a board column. A name the field already has (ignoring capitals and however its accents are encoded) is left alone and listed in the answer's `skipped`, with a sentence; it is not an error.
 - `choices` is the whole list: a name the field already has keeps that choice and its id; any other name is added; `{ "id", "name" }` keeps or renames one. A list that leaves out a choice the field has is refused with 422 and changes nothing, naming each choice it would remove and how many rows have it. With `"remove_choices": true` the choices left out are removed, and every row that had one loses it.
 - `add_choices` and `choices` together are refused.
+
+A change that drops part of what a view with a public link is drawn by (a
+choice its filter names, a field it filters, groups or places rows by) switches
+that link off. The answer, and `DELETE`'s, then carries `notices`: "The public
+link on Open orders is switched off: its filter on Status no longer applies.
+Make a new link when the view is right."
 
 Each choice of a select also has a `color`, one of `gray red orange yellow green blue purple pink`, sent on every field read (here, in `GET /api/v1/tables/:id` and in MCP's `read_table`; a choice saved without one reads as `gray`). Writing, a choice may give `{ "name", "color" }` or `{ "id", "name", "color" }`; any other color is refused with 422. A choice that names no color keeps the one it has, and a new one takes the color the field uses least, in that order. Renaming keeps the color. Row values do not change: they hold choice ids, and CSV exports hold names only.
 

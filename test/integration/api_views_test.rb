@@ -68,6 +68,8 @@ class ApiViewsTest < ActionDispatch::IntegrationTest
     assert_equal({ "id" => view["id"], "public_link" => true }, link.except("url"))
     assert_match %r{\Ahttp://www.example.com/public/views/#{view["id"]}\?token=}, link["url"]
     assert api(:get, "/api/v1/views/#{view["id"]}", token: @token)["data"]["public_link"]
+    listed = api(:get, "/api/v1/tables/#{@jobs.table.id}", token: @token)["data"]["views"].find { it["id"] == view["id"] }
+    assert_equal [ true, false ], listed.values_at("public_link", "form_link"), "the table's list of views says so too"
     get link["url"]
     assert_response :success
     assert_includes response.body, "Roof"

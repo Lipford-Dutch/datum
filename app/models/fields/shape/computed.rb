@@ -22,7 +22,7 @@ module Fields::Shape::Computed
       check_loops!(field, cleaned) if field.computed?
       reading = field.computed? && cleaned.except("decimals", "format") != field.options.except("decimals", "format", "broken")
       field.update!(options: cleaned)
-      table.fit_views! # a formula giving another kind of value filters and sorts differently
+      fit_views # a formula giving another kind of value filters and sorts differently
       log(field, before, field.definition) unless before == field.definition
       done(field, tasks: reading ? writer.recalculate_fields(table, [ field.key ]) : [])
     rescue Field::Type::Invalid, Formula::LoopError => invalid
@@ -89,7 +89,7 @@ module Fields::Shape::Computed
       rescue Formula::SyntaxError
         next
       end
-      table.fit_views!
+      fit_views
       writer.recalculate_fields(table, [ field.key ])
     end
 end
