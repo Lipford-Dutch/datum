@@ -2,7 +2,8 @@ import { groupKey } from "grid/display"
 import { cellFor } from "grid/cells"
 
 // Group headings, mixed into Grid: a heading is a line of its own, and
-// Enter, Space or a click folds its group.
+// Enter, Space or a click folds its group. Its contents stay at the left
+// edge of the grid however far it is scrolled sideways (grid.css).
 export default {
   fillGroup(el, item) {
     const { group } = item
@@ -36,7 +37,10 @@ export default {
     const count = document.createElement("span")
     count.className = "muted label"
     count.textContent = group.count === 1 ? "1 row" : `${group.count.toLocaleString()} rows`
-    cell.append(chevron, name, count)
+    const head = document.createElement("span")
+    head.className = "grid-group__head"
+    head.append(chevron, name, count)
+    cell.append(head)
     el.append(cell)
   },
 
