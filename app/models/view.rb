@@ -32,6 +32,9 @@ class View < ApplicationRecord
   ROW_HEIGHTS = %w[compact medium tall].freeze
 
   belongs_to :table, class_name: "Page"
+  # #103: its public links (Share with this view), the live one and those
+  # switched off; they go with the view (the foreign key cascades too).
+  has_many :shares, dependent: :delete_all
 
   attribute :filters, :json, default: -> { [] }
   attribute :sorts, :json, default: -> { [] }
@@ -105,6 +108,48 @@ class View < ApplicationRecord
   def board? = layout == "board"
   def calendar? = layout == "calendar"
 
+  # #103: the view's public link switched on now, if any (not a form's link,
+  # which is form_token_digest).
+  def live_link = shares.links.switched_on.first
+
+  # The ids among views that have a live public link: one query for a row of tabs.
+  def self.shared_ids(views) = Share.view_links.switched_on.where(view_id: views.map(&:id)).pluck(:view_id).to_set
+
+  # The fields the view shows, left to right, the primary field first. A
+  # grid: its order, then any field it does not name yet, less the hidden
+  # ones. A board: its column's field, then the fields on its cards. A
+  # calendar: its date fields, then the fields on its entries.
+  def shown_fields
+    all = table.fields.to_a
+    by_key = all.index_by(&:key)
+    shown =
+      if board? then [ group_field, *card_fields.filter_map { by_key[it] } ]
+      elsif calendar? then [ start_field, end_field, *card_fields.filter_map { by_key[it] } ]
+      else (field_order.filter_map { by_key[it] } + all.reject { it.key.in?(field_order) }).reject { it.key.in?(hidden_fields) }
+      end
+    [ all.find(&:primary?), *shown.compact.reject(&:primary?) ].compact.uniq
+  end
+
+  # Why this view cannot be shared by a public link now, as a sentence; nil
+  # when it can. sources: the link's maker's, as they are now
+  # (Computed::Sources). A form has its own link. A board needs its field,
+  # a calendar its date: they draw it. A field it draws by (its grouping,
+  # columns or dates) may not name members, as no public link does; and
+  # nothing it filters, sorts or draws by may come from a table the maker
+  # may not see, so the link never shows more than its maker could.
+  def public_link_problem(sources)
+    return "A form is shared by its own public link, in its settings." if form?
+    return "This board has no field to make its columns from. Choose one first." if board? && group_field.nil?
+    return "This calendar has no date field to place rows by. Choose one first." if calendar? && start_field.nil?
+
+    drawn = (calendar? ? [ start_field, end_field ] : [ group_field ]).compact
+    person = drawn.find { sources.names_members?(it) }
+    return "It #{calendar? ? "places rows" : "groups rows"} by #{person.name}, which shows member names. A public link never does." if person
+
+    unseen = (drawn + condition_fields).find { !sources.allowed?(it) }
+    "It uses #{unseen.name}, which shows data you do not have access to." if unseen
+  end
+
   # The board's field (a single select), or nil while it has none.
   def group_field = (table.fields.find { it.key == group_by["field"].to_s } if group_by.is_a?(Hash))
 
@@ -175,6 +220,13 @@ class View < ApplicationRecord
   end
 
   private
+    # The fields the view's filters and sorts name.
+    def condition_fields
+      keys = Array(filters).flat_map { it.is_a?(Hash) ? Array(it["any"] || it[:any] || [ it ]) : [] }.filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]).to_s : nil }
+      keys += Array(sorts).filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]).to_s : nil }
+      table.fields.select { it.key.in?(keys) }
+    end
+
     def apply_sorts(removed, added)
       return if removed.nil? && added.nil?
 

@@ -9,11 +9,13 @@ class Views::Calendar
 
   attr_reader :view, :field
 
-  def initialize(view, member, filters: view.filters, sorts: view.sorts)
+  # access: who is reading, when it is not a member (a view's public link).
+  def initialize(view, member, filters: view.filters, sorts: view.sorts, access: Access.new(member))
     raise ArgumentError, "not a calendar" unless view.calendar?
 
     @view = view
     @member = member
+    @access = access
     @field = view.start_field
     @filters = filters
     @sorts = sorts
@@ -50,14 +52,14 @@ class Views::Calendar
     def need_field!
       raise Rows::Query::Invalid, [ "This calendar has no date field to place rows by." ] unless field
 
-      sources = Computed::Sources.new(Access.new(@member))
+      sources = Computed::Sources.new(@access)
       [ field, view.end_field ].compact.each do |used|
         raise Rows::Query::Invalid, [ Computed::Sources.refusal("place rows by", used) ] unless sources.allowed?(used)
       end
     end
 
     def query(filters:, sorts: default_sorts, within: nil, offset: 0, limit: PAGE)
-      Rows::Query.new(view.table, member: @member, filters: filters, sorts: sorts, within: within, offset: offset, limit: limit).result
+      Rows::Query.new(view.table, member: @member, access: @access, filters: filters, sorts: sorts, within: within, offset: offset, limit: limit).result
     end
 
     def default_sorts

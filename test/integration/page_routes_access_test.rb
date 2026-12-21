@@ -9,12 +9,13 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     pages/sharings pages/shares pages/public_links pages/shared_with_you
     pages/comments pages/activities pages/mentions
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/bulk_actions pages/tasks pages/tasks/resumptions
-    pages/embeds pages/views/submissions pages/views/form_links
+    pages/embeds pages/views/submissions pages/views/form_links pages/views/public_links
     pages/fields/link_rows pages/formulas
     pages/views/boards pages/views/calendars pages/views/exports
     pages/rules pages/rules/switches pages/rules/runs ].freeze
   # Signed out, through a public link's token; never a member's controls.
-  PUBLIC_CONTROLLERS = %w[ public/pages public/files ].freeze
+  # #103: a view's link opens its view and the rows it keeps.
+  PUBLIC_CONTROLLERS = %w[ public/pages public/files public/views public/views/rows ].freeze
   # Signed out, through a form's public link (M8): test/integration/public_form_test.rb.
   PUBLIC_FORM_CONTROLLERS = %w[ public/forms ].freeze
   OTHER_CONTROLLERS = %w[ setups sessions joins password_resets members members/invites members/deactivations
@@ -24,12 +25,12 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     pwa imports imports/starts imports/cancellations imports/reports exports exports/downloads searches demos discovery ].freeze # M14: the manifest, service worker and offline page, the same for everyone (web_app_test.rb); M15: the sample workspace, owners only (demos_controller_test.rb); v0.2.0: public zero-PII discovery
   # M11: signed in by an agent's token, never a session: test/integration/api_routes_access_test.rb.
   TOKEN_CONTROLLERS = %w[ api/v1/pages api/v1/pages/bodies api/v1/tables api/v1/tables/duplicates api/v1/fields api/v1/rows api/v1/rows/batches api/v1/comments api/v1/searches mcp
-    api/v1/views api/v1/views/boards api/v1/views/calendars api/v1/views/exports api/v1/views/form_links api/v1/views/rows api/v1/me
+    api/v1/views api/v1/views/boards api/v1/views/calendars api/v1/views/exports api/v1/views/form_links api/v1/views/rows api/v1/me api/v1/views/public_links
     api/v1/rules api/v1/rules/switches api/v1/members api/v1/webhooks api/v1/webhooks/pings api/v1/events api/v1/skills api/v1/openapis ].freeze
   TRASH_CONTROLLERS = %w[ trash/pages trash/restorations ].freeze
   TABLE_CONTROLLERS = %w[ pages/duplicates pages/fields pages/fields/retypes pages/fields/moves pages/rows
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/bulk_actions pages/tasks pages/tasks/resumptions
-    pages/views/submissions pages/views/form_links
+    pages/views/submissions pages/views/form_links pages/views/public_links
     pages/fields/link_rows pages/formulas
     pages/views/boards pages/views/calendars pages/views/exports
     pages/rules pages/rules/switches pages/rules/runs ].freeze

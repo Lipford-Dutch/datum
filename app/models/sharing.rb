@@ -1,6 +1,6 @@
 # Changing who may see a page: restricting it to its own list of members or
 # opening it again, adding, changing and removing the members on that list,
-# and its public link. Only a member who may edit the page may, and never on
+# its public link, and for a table its views' public links (#103). Only a member who may edit the page may, and never on
 # a row (a row follows its table). Each change runs in one IMMEDIATE
 # transaction that reads uncached and asks Access about the page as it is
 # inside it; once it commits, the live updates are told (Page::Broadcasts).
@@ -27,33 +27,45 @@ class Sharing
     SELECT id FROM down
   SQL
 
-  # The public links switched on at page or anywhere under it. A public link
-  # is an explicit grant on its own page: restricting the page, or moving it
-  # under a restricted page, leaves it on until someone switches it off.
+  # The public links switched on at page or anywhere under it, a table's
+  # view links among them. A public link is an explicit grant on its own
+  # page: restricting the page, or moving it under a restricted page, leaves
+  # it on until someone switches it off.
   def self.links_below(page)
     return Share.none if page.row?
 
     ids = Page.connection.select_values(Page.sanitize_sql([ PAGES_BELOW, { id: page.id } ]))
-    Share.links.switched_on.where(page_id: ids).includes(:page)
+    Share.links.switched_on.where(page_id: ids).includes(:page, :view).order(:page_id, :id)
   end
 
   # A sentence saying these links are on (:now), stay on (:stays) or will
-  # stay on (:will_stay), naming the linked pages member may see and counting
-  # the rest; nil when there are none.
+  # stay on (:will_stay), naming what each shares when member may see its
+  # page ("Plans", "the view Open deals of Deals") and counting the rest;
+  # nil when there are none.
   def self.links_sentence(member, links, tense: :stays)
     links = links.to_a
     return if links.empty?
 
     access = Access.new(member)
-    seen, unseen = links.map(&:page).partition { access.allow?(:view, it) }
-    places = seen.map(&:name)
+    seen, unseen = links.partition { access.allow?(:view, it.page) }
+    places = seen.map { it.view_link? ? "the view #{it.view.name} of #{it.page.name}" : it.page.name }
     places << "#{unseen.size} other #{"page".pluralize(unseen.size)}" if unseen.any?
     one = links.one?
     state = { now: one ? "is on" : "are on", stays: one ? "stays on" : "stay on", will_stay: "will stay on" }.fetch(tense)
     "The public #{one ? "link" : "links"} on #{places.to_sentence} #{state}: anyone holding #{one ? "it" : "them"} " \
-      "can #{"still " unless tense == :now}see #{one ? "that page and what is under it" : "those pages and what is under them"}, " \
-      "whoever is on the list."
+      "can #{"still " unless tense == :now}see #{links_reach(links)}, whoever is on the list."
   end
+
+  # What links let their holders see, said truthfully: a page and what is
+  # under it, a view's rows, or both.
+  def self.links_reach(links)
+    one = links.one?
+    if links.none?(&:view_link?) then one ? "that page and what is under it" : "those pages and what is under them"
+    elsif links.all?(&:view_link?) then one ? "that view's rows" : "those views' rows"
+    else "what each shares"
+    end
+  end
+  private_class_method :links_reach
 
   # Switches off the links among links on pages member may edit; returns how
   # many stay on because they may not.
@@ -123,14 +135,15 @@ class Sharing
     decider.shares.for_members.joins(:member).includes(:member).order("members.name")
   end
 
-  # The public link switched on for this page, if any.
-  def link = page.shares.links.switched_on.first
+  # The public link switched on for this page, if any (its own, not a view's).
+  def link = page.shares.page_links.switched_on.first
 
   # The pages whose public link would reach page with this path: from page
-  # up to the first restricted page, that one included.
+  # up to the first restricted page, that one included. A view link reaches
+  # only its view's rows, so a move never brings a page under one.
   def self.link_pages(path)
     reach = path.slice_after(&:restricted?).first || []
-    Share.links.switched_on.where(page_id: reach.map(&:id)).includes(:page).map(&:page)
+    Share.page_links.switched_on.where(page_id: reach.map(&:id)).includes(:page).map(&:page)
   end
   private_class_method :link_pages
 
@@ -183,13 +196,32 @@ class Sharing
   # the share; its token is readable only on it, once.
   def create_link
     change(signal: false) do
-      page.shares.links.switched_on.update_all(revoked_at: Time.current)
+      page.shares.page_links.switched_on.update_all(revoked_at: Time.current)
       Share.new_link(page: page, created_by: member).tap(&:save!)
     end
   end
 
   def switch_off_link
-    change(signal: false) { page.shares.links.switched_on.update_all(revoked_at: Time.current) }
+    change(signal: false) { page.shares.page_links.switched_on.update_all(revoked_at: Time.current) }
+  end
+
+  # #103: a new public link for one view of this table, replacing the view's
+  # live one, if any; refused with a sentence when the view cannot be shared
+  # (View#public_link_problem, asked as this member). Returns the share; its
+  # token is readable only on it, once.
+  def create_view_link(view)
+    change(signal: false) do
+      view = page.views.find_by(id: view.id) or raise Refused, "That view was deleted."
+      problem = view.public_link_problem(Computed::Sources.new(Access.new(member)))
+      raise Refused, problem if problem
+
+      page.shares.view_links.switched_on.where(view_id: view.id).update_all(revoked_at: Time.current)
+      Share.new_link(page: page, view: view, created_by: member).tap(&:save!)
+    end
+  end
+
+  def switch_off_view_link(view)
+    change(signal: false) { page.shares.view_links.switched_on.where(view_id: view.id).update_all(revoked_at: Time.current) }
   end
 
   private

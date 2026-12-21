@@ -11,11 +11,13 @@ class Views::Board
 
   attr_reader :view, :field
 
-  def initialize(view, member, filters: view.filters, sorts: view.sorts)
+  # access: who is reading, when it is not a member (a view's public link).
+  def initialize(view, member, filters: view.filters, sorts: view.sorts, access: Access.new(member))
     raise ArgumentError, "not a board" unless view.board?
 
     @view = view
     @member = member
+    @access = access
     @field = view.group_field
     @filters = filters
     @sorts = sorts
@@ -48,7 +50,7 @@ class Views::Board
 
   private
     def query(filters: @filters, group_by: nil, offset: 0, limit: PAGE)
-      Rows::Query.new(view.table, member: @member, filters: filters, sorts: @sorts, group_by: group_by, offset: offset, limit: limit).result
+      Rows::Query.new(view.table, member: @member, access: @access, filters: filters, sorts: @sorts, group_by: group_by, offset: offset, limit: limit).result
     end
 
     def whole(value)

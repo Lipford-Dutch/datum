@@ -37,8 +37,9 @@ the right (on a larger screen):
       in**), and optionally an end date field (**Until the day in**), then
       **Add the calendar**. The table needs a date field first.
 - **View options**, for the view you are on: rename it (**Rename**),
-  **Duplicate** it, **Move left**, **Move right**, or **Delete** it. A
-  table always keeps at least one view. Deleting a view deletes no rows.
+  **Duplicate** it, **Move left**, **Move right**, or **Delete** it, or
+  **Share this view…** (see [Share a view publicly](#share-a-view-publicly)).
+  A table always keeps at least one view. Deleting a view deletes no rows.
 
 A view name can be up to 100 characters.
 
@@ -210,6 +211,66 @@ day.
 
 The calendar's toolbar has **Dates** (the date field and **Until**, the end
 date field), **Card fields**, **Filter** and **Sort**.
+
+## Share a view publicly
+
+A view can have its own **public link**: anyone holding it can read that
+view, signed out, without an account. Use it to show a client the open jobs
+on a board, or a calendar of visits, without showing them the rest of the
+table.
+
+1. Open the view. Under **View options**, press **Share this view…**. The
+   table's **Share** screen opens at **Public links**, on that view's line.
+2. Open **What a visitor sees** to check, before you make the link, the
+   fields it shows, the fields it leaves out and why, and which rows its
+   filter keeps.
+3. Press **Create a public link**, and copy the link shown. It is shown
+   **once**: to get it again, make a new one.
+
+Editors and owners of the table can make and switch off its view links. Each
+view has at most one link, beside the table's own link (which shares the
+whole table).
+
+Through a view's link, a visitor sees the view **as it is saved**, read
+only, in its layout:
+
+- a grid's fields in its order and its rows in its order, 50 at a time,
+  under its group headings when it is grouped;
+- a board's columns (not the hidden ones), with the fields shown on its
+  cards; a long column shows its first 50 cards and says how many more
+  there are; on a phone, one column at a time;
+- a calendar a month at a time, with **Previous month** and **Next month**,
+  and the rows with no date beside it; on a phone, a list of the days with
+  rows;
+- a row, opened from any of them: its title and the view's fields, nothing
+  more.
+
+Select choices keep their colours, dates and numbers read as in the grid,
+and files can be downloaded. A link field shows the names of the rows it
+links to, and lookups, rollups and formulas show their values, as long as
+you, the member who made the link, can still see the tables they come from.
+
+What a visitor never sees:
+
+- any field the view hides, or any row its filter leaves out;
+- the table's notes, its other views, comments or the change log;
+- member names: person fields, and anything worked out from one, are left
+  out. A view that groups or places rows by a person field cannot be
+  shared, and the Share screen says why;
+- a field that comes from a table you cannot see. If you later lose access
+  to that table, or your account is deactivated, the field disappears from
+  the link;
+- the linked rows themselves: their names show, but they cannot be opened.
+
+Your own private filters and sorts never change what the link shows; only
+the saved view counts. Changing the saved view's fields or filter does: a
+view with a public link wears a **Public** mark on its tab, and the view
+says so above its rows.
+
+To stop the link, press **Switch off** on the view's line under **Public
+links**. Deleting the view stops it for good; moving the table to the trash stops it until the table is restored.
+A link whose view can no longer be shown (it came to group by a person
+field, say) opens nothing until the view can be shown again.
 
 ## Export a view
 

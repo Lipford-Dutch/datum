@@ -101,6 +101,40 @@ class HiddenValuesTest < ActionDispatch::IntegrationTest
     assert_not Page.rows.exists?(parent: @shop.jobs, title: "Shed"), "a form cannot link rows the member cannot see"
   end
 
+  test "a view's public link (#103) made by a member who may not view a table carries none of its values, and cannot use one" do
+    stage = add_field(@shop.jobs, "Stage", "single_select", { choices: %w[Open Done] })
+    due = add_field(@shop.jobs, "Due", "date")
+    assert Rows::Write.new(members(:owner)).update(Page.find(@shop.deck.id), { stage.key => stage.value_type.choices.first["id"], due.key => "2026-11-10" }).ok?
+    owner = Views::Edit.new(members(:owner), @shop.jobs)
+    shown = [ @shop.key("Customer"), @shop.key("Customer phone"), @lead.key ]
+    views = {
+      grid: owner.create("name" => "Every job").view,
+      board: owner.create("layout" => "board", "group_by" => { "field" => stage.key, "direction" => "asc" }, "card_fields" => shown).view,
+      calendar: owner.create("layout" => "calendar", "date_field" => due.key, "card_fields" => shown).view
+    }
+    tokens = views.transform_values do |view|
+      post page_view_public_link_path(@shop.jobs, view)
+      Rack::Utils.parse_query(URI(flash[:link]).query).fetch("token")
+    end
+    post page_view_public_link_path(@shop.jobs, @view)
+    assert_equal "It uses Lead, which shows data you do not have access to.", flash[:alert], "a view filtered by a hidden value cannot be shared by the editor"
+    sign_out
+
+    reached = views.flat_map do |name, view|
+      [ [ "the #{name}", public_view_path(view, token: tokens[name], month: "2026-11") ],
+        [ "a row of the #{name}", public_view_row_path(view, @shop.deck, token: tokens[name]) ] ]
+    end
+    reached.each do |what, url|
+      get url
+      assert_response :success, what
+      HIDDEN.each { |hidden| assert_not_includes response.body, hidden, "#{what} sends #{hidden}" }
+      assert_includes response.body, "Deck", what
+    end
+    get public_view_path(views[:grid], token: tokens[:grid])
+    assert_equal [ "Name", "Price", "Qty", "Amount", "Stage", "Due" ], css_select("table.rows-table thead th").map { it.text.strip },
+      "a link, lookup or formula from the hidden table is left out, not counted"
+  end
+
   test "boards and calendars (M7) carry no value from a table the reader may not view, and say the rule in place of rows" do
     owner = Views::Edit.new(members(:owner), @shop.jobs)
     stage = add_field(@shop.jobs, "Stage", "single_select", { choices: %w[Open Done] })

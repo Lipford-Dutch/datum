@@ -1,0 +1,69 @@
+<%= render "public/views/heading" %>
+
+<%# A month at a time: its weeks on a desktop, its days with rows as a list on a phone (as the app's phone calendar), and the rows with no date. %>
+<% card_fields = @fields.reject { it.primary? || it.key.in?([ @view.date_field, @view.end_date_field ]) } %>
+<% reading = reading_for(@table, (@dated.rows + @undated.rows).uniq) %>
+<% entry = { card_fields: card_fields, reading: reading } %>
+
+<div class="calendar-head public-calendar__head">
+  <nav class="calendar-head__nav" aria-label="Months">
+    <%= link_to "Previous month", public_view_path(@view, token: params[:token], month: @month.prev_month.strftime("%Y-%m")), class: "button" %>
+    <%= link_to "This month", public_view_path(@view, token: params[:token]), class: "button" %>
+    <%= link_to "Next month", public_view_path(@view, token: params[:token], month: @month.next_month.strftime("%Y-%m")), class: "button" %>
+  </nav>
+  <h2 class="calendar-head__title"><%= @month.strftime("%B %Y") %></h2>
+</div>
+<% if @dated.total > @dated.rows.size %>
+  <p class="muted label">The first <%= @dated.rows.size %> of <%= pluralize(@dated.total, "row") %> in these weeks are shown.</p>
+<% end %>
+
+<div class="layout-frame public-calendar">
+  <div>
+    <div class="calendar-grid public-calendar__month" role="table" aria-label="<%= @month.strftime("%B %Y") %>">
+      <div class="calendar-grid__row calendar-grid__row--head" role="row">
+        <% (@first..(@first + 6)).each do |day| %>
+          <div class="calendar-grid__weekday label muted" role="columnheader"><%= day.strftime("%a") %></div>
+        <% end %>
+      </div>
+      <% (@first..@last).each_slice(7) do |week| %>
+        <div class="calendar-grid__row" role="row">
+          <% week.each do |day| %>
+            <% rows = @days.fetch(day, []) %>
+            <div class="<%= class_names("calendar-day public-calendar__day", "calendar-day--outside": day.month != @month.month, "calendar-day--today": day == Clock.today) %>"
+                 role="cell" data-day="<%= day.iso8601 %>" aria-label="<%= day.strftime("%A, %B %-d") %>, <%= pluralize(rows.size, "row") %>">
+              <span class="calendar-day__number label" aria-hidden="true"><%= day.day %></span>
+              <% rows.each do |row| %><%= render "public/views/entry", row: row, **entry %><% end %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="calendar-list public-calendar__agenda">
+      <% days = @days.keys.select { it.month == @month.month && it.year == @month.year }.sort %>
+      <% if days.empty? %>
+        <p class="muted">No rows this month.</p>
+      <% end %>
+      <% days.each do |day| %>
+        <h3 class="calendar-list__day"><%= day.strftime("%A, %B %-d, %Y") %></h3>
+        <ul class="calendar-list__entries">
+          <% @days[day].each do |row| %><li><%= render "public/views/entry", row: row, **entry %></li><% end %>
+        </ul>
+      <% end %>
+    </div>
+  </div>
+
+  <aside class="<%= class_names("calendar-undated", "calendar-undated--empty": @undated.rows.empty?) %>" aria-labelledby="calendar-undated-title">
+    <h3 id="calendar-undated-title" class="calendar-undated__title">No date</h3>
+    <% if @undated.rows.empty? %>
+      <p class="muted label">Every row has a date.</p>
+    <% else %>
+      <ul class="calendar-undated__list">
+        <% @undated.rows.each do |row| %><li class="calendar-undated__item"><%= render "public/views/entry", row: row, **entry %></li><% end %>
+      </ul>
+      <% if @undated.total > @undated.rows.size %>
+        <p class="muted label"><%= pluralize(@undated.total - @undated.rows.size, "more row") %> with no date</p>
+      <% end %>
+    <% end %>
+  </aside>
+</div>

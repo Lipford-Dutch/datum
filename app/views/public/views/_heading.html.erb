@@ -1,0 +1,4 @@
+<%# A view through its public link: the view's name with its table's beside it. Nothing above the table is named. %>
+<% content_for :title, "#{@view.name} · #{@table.name} · datum" %>
+<% content_for :public_note, "A view shared by public link · read only" %>
+<h1 class="page-title public-view__title"><%= @view.name %> <span class="public-view__table"><%= @table.name %></span></h1>

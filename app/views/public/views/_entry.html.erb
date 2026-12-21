@@ -1,0 +1,8 @@
+<%# A row on a public calendar: its title and the view's entry fields, opening the row through the link. %>
+<%= link_to public_view_row_path(@view, row, token: params[:token]), class: "calendar-entry" do %>
+  <span class="card__title"><%= row.name %></span>
+  <% card_fields.each do |field| %>
+    <% shown = public_value(field, row, reading) %>
+    <% unless shown.blank? %><span class="card__field"><span class="visually-hidden"><%= field.name %>: </span><%= shown %></span><% end %>
+  <% end %>
+<% end %>

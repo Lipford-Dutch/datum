@@ -1,0 +1,17 @@
+<% content_for :title, "#{@row.name} · #{@view.name} · datum" %>
+<% content_for :public_note, "A view shared by public link · read only" %>
+
+<p class="public-back"><%= link_to "Back to #{@view.name}", public_view_path(@view, token: params[:token]) %></p>
+<h1 class="page-title"><%= @row.name %></h1>
+<% reading = reading_for(@table, [ @row ]) %>
+<dl class="row-values">
+  <% @fields.reject(&:primary?).each do |field| %>
+    <% shown = public_value(field, @row, reading) %>
+    <div class="row-value<%= " row-value--computed" if field.computed? %>">
+      <dt class="row-value__label label muted"><%= field_type_icon(field) %><span><%= field.name %></span></dt>
+      <dd class="row-value__control">
+        <span class="<%= class_names("row-value__number": public_number?(field), muted: shown.blank?) %>"><%= shown.presence || "Empty" %></span>
+      </dd>
+    </div>
+  <% end %>
+</dl>

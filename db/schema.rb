@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -358,11 +358,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_130000) do
     t.integer "created_by_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "view_id"
     t.index ["created_by_id"], name: "index_shares_on_created_by_id"
     t.index ["member_id", "page_id"], name: "index_shares_on_member_id_and_page_id"
     t.index ["page_id", "member_id"], name: "index_shares_on_page_id_and_member_id", unique: true
-    t.index ["page_id"], name: "index_shares_one_public_link", unique: true, where: "member_id IS NULL AND revoked_at IS NULL"
+    t.index ["page_id"], name: "index_shares_one_public_link", unique: true, where: "member_id IS NULL AND revoked_at IS NULL AND view_id IS NULL"
     t.index ["token_digest"], name: "index_shares_on_token_digest", unique: true
+    t.index ["view_id"], name: "index_shares_on_view_id"
+    t.index ["view_id"], name: "index_shares_one_view_link", unique: true, where: "member_id IS NULL AND revoked_at IS NULL AND view_id IS NOT NULL"
   end
 
   create_table "tokens", force: :cascade do |t|
@@ -487,6 +490,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_130000) do
   add_foreign_key "shares", "members"
   add_foreign_key "shares", "members", column: "created_by_id"
   add_foreign_key "shares", "pages"
+  add_foreign_key "shares", "views", on_delete: :cascade
   add_foreign_key "tokens", "members"
   add_foreign_key "views", "pages", column: "table_id"
   add_foreign_key "webhooks", "members", column: "created_by_id"

@@ -107,6 +107,14 @@ class Rows::Query
     Result.new(rows: [], total: rows.count, fields: fields, groups: group_data, summaries: summary_data)
   end
 
+  # Whether row is among the rows this query keeps (its filters and date
+  # range), reading no other: what a view's public link asks of one row
+  # (Access::ViewLink). Raises like #result.
+  def include?(row)
+    _, rows, = prepare(paged: false)
+    rows.exists?(id: row.id)
+  end
+
   # The ids of the rows at places in this order: ranges are [first, last]
   # places, counted from 0, as the grid's selection names them. At most
   # MAXIMUM_IDS ids. Raises like #result.

@@ -999,14 +999,17 @@ curl -s -X POST "$DATUM/api/v1/tables/$TABLE/views" -H "Authorization: Bearer $T
     "collapsed_columns": ["opt_b5pagccadi"],
     "date_field": null,
     "end_date_field": null,
-    "form_link": false
+    "form_link": false,
+    "public_link": false
   }
 }
 ```
 
 ### GET /api/v1/views/:id
 
-One view's settings, and for a form whether its public link is on.
+One view's settings, for a form whether its public link is on
+(`form_link`), and for any other view whether it is shared by a public
+link (`public_link`).
 
 ```sh
 curl -s "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN"
@@ -1034,7 +1037,8 @@ curl -s "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN"
     "collapsed_columns": [],
     "date_field": null,
     "end_date_field": null,
-    "form_link": false
+    "form_link": false,
+    "public_link": false
   }
 }
 ```
@@ -1074,7 +1078,8 @@ curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -
     "collapsed_columns": [],
     "date_field": null,
     "end_date_field": null,
-    "form_link": false
+    "form_link": false,
+    "public_link": false
   }
 }
 ```
@@ -1239,6 +1244,50 @@ curl -s -X DELETE "$DATUM/api/v1/views/$FORM/form_link" -H "Authorization: Beare
   "data": {
     "id": 22,
     "form_link": false
+  }
+}
+```
+
+### POST /api/v1/views/:view_id/public_link
+
+Shares a view (not a form) by a public link, or makes a new one (the view's
+old link stops working). Anyone holding it can read that view signed out:
+its fields in its order and the rows its filter keeps, in its layout, and
+nothing else of the table. Person fields are left out, and so is any field
+worked out from a table the agent may not view. The link is in this answer
+only: datum keeps its digest, not the link. A view that groups or places
+rows by a person field, or uses a field from a table the agent may not
+view, is refused (`422`) with a sentence saying why.
+
+```sh
+curl -s -X POST "$DATUM/api/v1/views/$VIEW/public_link" -H "Authorization: Bearer $TOKEN"
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 20,
+    "public_link": true,
+    "url": "https://datum.example.com/public/views/20?token=Qm4vT9..."
+  }
+}
+```
+
+### DELETE /api/v1/views/:view_id/public_link
+
+Switches a view's public link off; it opens nothing from then on.
+
+```sh
+curl -s -X DELETE "$DATUM/api/v1/views/$VIEW/public_link" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 20,
+    "public_link": false
   }
 }
 ```

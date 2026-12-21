@@ -1,0 +1,37 @@
+<%= render "public/views/heading" %>
+
+<%# The board's shown columns, in its field's order; each draws its first cards and says how many more there are. %>
+<% card_fields = @fields.reject { it.primary? || it.key == @group&.key } %>
+<div class="public-board" tabindex="0" role="region" aria-label="Board of <%= @view.name %>">
+  <% @columns.each_with_index do |(column, cards), index| %>
+    <section class="public-board__column" aria-labelledby="public-column-<%= index %>">
+      <h2 class="public-board__column-head" id="public-column-<%= index %>">
+        <span class="public-board__column-name"><%= column.color ? choice_chip({ "name" => column.name, "color" => column.color }) : column.name %></span>
+        <span class="muted label"><%= pluralize(column.count, "row") %></span>
+      </h2>
+      <% if cards.rows.empty? %>
+        <p class="muted label">No rows</p>
+      <% else %>
+        <% reading = reading_for(@table, cards.rows) %>
+        <ul class="public-board__cards">
+          <% cards.rows.each do |row| %>
+            <li class="card">
+              <%= link_to row.name, public_view_row_path(@view, row, token: params[:token]), class: "card__title" %>
+              <% card_fields.each do |field| %>
+                <% shown = public_value(field, row, reading) %>
+                <% next if shown.blank? %>
+                <span class="card__field<%= " card__field--numeric" if public_number?(field) %>">
+                  <span class="visually-hidden"><%= field.name %>: </span><span class="card__value"><%= shown %></span>
+                </span>
+              <% end %>
+            </li>
+          <% end %>
+        </ul>
+        <% more = cards.total - cards.rows.size %>
+        <% if more.positive? %>
+          <p class="muted label public-board__more"><%= pluralize(more, "more row") %> in <%= column.name %></p>
+        <% end %>
+      <% end %>
+    </section>
+  <% end %>
+</div>

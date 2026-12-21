@@ -11,6 +11,11 @@
 # the formula editor's preview (Computed::Check), or read by a new link,
 # lookup, rollup or formula they make (Fields::Shape). The sentence never
 # names the other table.
+#
+# A view's public link (#103) may see a table its maker may view now
+# (Access#vouched?), so the view's links, lookups and rollups read as
+# values; once the maker may not, they are left out of what it shows
+# (public_fields).
 class Computed::Sources
   def initialize(access)
     @access = access
@@ -49,8 +54,14 @@ class Computed::Sources
     end
   end
 
-  # The fields of table a public link may show.
-  def public_fields(table) = table.fields.reject { names_members?(it) }
+  # The fields of table a public link may show: every field but those that
+  # name members. Through a view's link, the fields that view shows, in its
+  # order, less those and any worked out from a table its maker may not view.
+  def public_fields(table, view: nil)
+    return table.fields.reject { names_members?(it) } unless view
+
+    view.shown_fields.reject { names_members?(it) }.select { allowed?(it) }
+  end
 
   # How a table is named to this reader: by its name when they may view it,
   # otherwise "a table you cannot see", so no sentence carries a hidden
@@ -115,7 +126,7 @@ class Computed::Sources
     def visible?(table_id)
       @visible.fetch(table_id) do
         table = Page.find_by(id: table_id, kind: "table")
-        @visible[table_id] = table.nil? || @access.allow?(:view, table)
+        @visible[table_id] = table.nil? || @access.allow?(:view, table) || @access.vouched?(table)
       end
     end
 

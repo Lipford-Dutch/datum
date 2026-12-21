@@ -80,6 +80,7 @@ Rails.application.routes.draw do
           # M8: sending a form, and its public link.
           resource :submission, only: :create
           resource :form_link, only: %i[ create destroy ]
+          resource :public_link, only: %i[ create destroy ] # #103: a view's public link
           # M7: a board's columns and cards, a calendar's rows in a range.
           resource :board, only: :show
           resource :calendar, only: :show
@@ -131,6 +132,10 @@ Rails.application.routes.draw do
     resources :files, only: :show
     # M8: a form's public link, signed out: the form, and sending it.
     resource :form, only: %i[ show create ]
+    # #103: a view's public link, signed out: the view, and a row it shows.
+    resources :views, only: :show do
+      resources :rows, only: :show, module: :views
+    end
   end
 
   # M11: the REST API, version 1, for agents with a token (docs/API.md), and
@@ -213,6 +218,7 @@ Rails.application.routes.draw do
           resource :calendar, only: :show
           resource :export, only: :show
           resource :form_link, only: %i[ create destroy ]
+          resource :public_link, only: %i[ create destroy ] # #103
         end
       end
       patch "views/:id" => "views#update", as: nil
