@@ -1,12 +1,12 @@
 # Bulk actions on selected rows of a table's grid: editing one field across
 # many rows, moving many rows to the trash, or restoring them (undoing a bulk
-# trash). Rows are identified either by { view, ranges: [[first, last]] }
-# (matching Rows::Clear so selections spanning unloaded blocks work) or by
-# explicit row_ids. Up to 500 rows run synchronously; more run in a BulkTask
-# (202 Accepted).
+# trash). Rows are named as SelectionParams takes them: row_ids for the rows
+# the grid has loaded, view and ranges for the rest (a stale selection is
+# refused with 409). Up to 500 rows run synchronously; more run in a BulkTask
+# (202 Accepted). An empty value is refused unless clear is asked for.
 class Pages::BulkActionsController < ApplicationController
   include PageAccess
-  include QueryParams
+  include SelectionParams
 
   def create
     @table = find_table(:edit, params[:page_id])
@@ -23,9 +23,13 @@ class Pages::BulkActionsController < ApplicationController
 
   private
     def bulk_edit
-      ids = selected_ids
       clear = ActiveModel::Type::Boolean.new.cast(params[:clear])
       value = clear ? nil : plain(params[:value])
+      if !clear && empty?(value)
+        return render json: { errors: [ "Choose a value, or tick Clear value." ] }, status: :unprocessable_entity
+      end
+
+      ids = selected_ids(@table)
       undo = {}
       outcome = Rows::BulkEdit.start(Current.member, @table, ids, params[:field].to_s, value, undo: undo)
       if outcome.is_a?(BulkTask)
@@ -38,7 +42,7 @@ class Pages::BulkActionsController < ApplicationController
     end
 
     def bulk_trash
-      ids = selected_ids
+      ids = selected_ids(@table)
       outcome = Rows::BulkTrash.start(Current.member, @table, ids)
       if outcome.is_a?(BulkTask)
         render json: { task: outcome, rows: ids.size }, status: :accepted
@@ -53,15 +57,8 @@ class Pages::BulkActionsController < ApplicationController
       render json: { restored: ids.size, ids: ids }
     end
 
-    def selected_ids
-      if params[:ranges].present? && params[:view].present?
-        view = @table.views.find(params[:view])
-        Rows::Clear.ids(Current.member, view, plain(params[:ranges]), **view_query_overrides(view))
-      elsif params[:row_ids].present?
-        raw = Array(plain(params[:row_ids])).filter_map { Integer(it.to_s, 10) rescue nil }.uniq.first(Rows::Query::MAXIMUM_IDS)
-        access.rows_of(@table).where(id: raw).pluck(:id)
-      else
-        []
-      end
+    # Nothing chosen: no value, blank text or no choices (false is a value).
+    def empty?(value)
+      value.nil? || (value.is_a?(String) && value.strip.empty?) || value == []
     end
 end

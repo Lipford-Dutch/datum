@@ -1,18 +1,11 @@
-# Clearing a selection of a view's grid: the rows at the selected places in
-# the view's order (its filters, sorts and grouping, read as Rows::Query
-# reads them), in the selected fields, through Rows::Write#clear. The
-# selection is what counts, not what the browser has loaded, and the rows are
-# the ones that matched when the member confirmed: their ids are captured
-# then. Up to INLINE rows are cleared in the request; more in a BulkTask of
-# kind "clear", whose chunks this class does (clearing twice is harmless).
+# Clearing a selection of a view's grid: the selected rows (Rows::Selection:
+# the loaded ones by id, the rest by place), in the selected fields, through
+# Rows::Write#clear. The rows are the ones selected when the member
+# confirmed: their ids are captured then. Up to INLINE rows are cleared in
+# the request; more in a BulkTask of kind "clear", whose chunks this class
+# does (clearing twice is harmless).
 class Rows::Clear
   INLINE = 500
-
-  # The ids of the rows at ranges ([first, last] places) of view. Raises
-  # Access::Denied or Rows::Query::Invalid.
-  def self.ids(member, view, ranges, filters: view.filters, sorts: view.sorts)
-    Rows::Query.new(view.table, member: member, filters: filters, sorts: sorts, group_by: view.group_by).ids(ranges)
-  end
 
   # Clears keys in the rows named by ids now, or in a BulkTask when there are
   # more than INLINE. Answers the number of values cleared, or the task.

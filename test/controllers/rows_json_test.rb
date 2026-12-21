@@ -178,7 +178,7 @@ class RowsJsonTest < ActionDispatch::IntegrationTest
 
     post page_clear_path(@jobs.table), as: :json, params: {
       view: view.id,
-      ranges: [ [ 0, 0 ] ],
+      ranges: [ [ 0, 0, @jobs.fence.id, @jobs.fence.id ] ],
       fields: [ @jobs.price.key ],
       filters: [ { field: @jobs.status.key, op: "is", value: @jobs.done } ]
     }

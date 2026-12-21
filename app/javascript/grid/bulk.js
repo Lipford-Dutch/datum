@@ -6,8 +6,13 @@ import { toast } from "toast"
 // Bulk actions on a multi-row selection, mixed into Grid: a calm action bar
 // shown to editors when 2+ rows are selected, with "Edit field…" (one
 // editable field set or cleared across all selected rows) and "Move to trash"
-// (with confirmation and 1-click Undo). Never shown to viewers.
+// (with confirmation and 1-click Undo). Never shown to viewers. Both name
+// the selected rows as selection() sends them (#94); Apply waits for a value
+// or "Clear value", so nothing is blanked by accident.
 const BULK_UNSUPPORTED = new Set([ "attachment", "link" ])
+// No value chosen: an empty input, "Choose…", or no choices ticked.
+const blank = value => value === null || value === undefined || (typeof value === "string" && value.trim() === "") ||
+  (Array.isArray(value) && value.length === 0)
 
 export default {
   bulkEditableFields() {
@@ -77,6 +82,15 @@ export default {
 
         let readValue = () => ""
         let disableValue = () => {}
+        let submit = null
+
+        // Apply waits until there is a value to set, or Clear value is ticked.
+        const ready = () => {
+          if (!submit || submit.dataset.busy) return
+          const empty = !clearBox.checked && blank(readValue())
+          submit.disabled = empty
+          status.textContent = empty ? "Choose a value, or tick Clear value." : ""
+        }
 
         const renderValueControl = () => {
           const field = editableFields.find(f => f.key === fieldSelect.value) || editableFields[0]
@@ -89,33 +103,31 @@ export default {
           )
           clearBox.checked = false
           disableValue(false)
-          status.textContent = ""
+          ready()
         }
 
         fieldSelect.addEventListener("change", renderValueControl)
         clearBox.addEventListener("change", () => disableValue(clearBox.checked))
-        renderValueControl()
+        form.addEventListener("input", ready)
+        form.addEventListener("change", ready)
 
-        const submit = element("button", { type: "submit", className: "button button--primary", text: `Apply to ${label}` })
+        submit = element("button", { type: "submit", className: "button button--primary", text: `Apply to ${label}` })
         const cancel = element("button", { type: "button", className: "button button--quiet", text: "Cancel", onclick: () => closePopup() })
         const actions = element("div", { className: "popup__row" }, submit, cancel)
 
         form.addEventListener("submit", async event => {
           event.preventDefault()
-          submit.disabled = true
-          status.textContent = "Applying…"
           const clear = clearBox.checked
           const value = clear ? null : readValue()
-          const payload = {
-            operation: "edit",
-            view: this.view.id,
-            ranges: this.ranges(places),
-            field: fieldSelect.value,
-            value,
-            clear,
-            ...this.privateView.clearOverrides()
-          }
-          const answer = await this.history.write("POST", `/pages/${this.tableId}/bulk_action`, payload)
+          if (!clear && blank(value)) return ready()
+          submit.disabled = true
+          submit.dataset.busy = "true"
+          status.textContent = "Applying…"
+          const selection = await this.selection(places)
+          const answer = selection
+            ? await this.history.write("POST", `/pages/${this.tableId}/bulk_action`, { operation: "edit", ...selection, field: fieldSelect.value, value, clear })
+            : { ok: false, errors: [ "Some rows could not be loaded. Try again." ] }
+          delete submit.dataset.busy
           submit.disabled = false
           if (!answer.ok) {
             status.textContent = answer.errors.join(" ")
@@ -136,6 +148,7 @@ export default {
           status
         )
         fieldSelect.id = "grid-bulk-field"
+        renderValueControl()
         body.append(form)
       }
     })
@@ -197,12 +210,10 @@ export default {
     if (!await confirm(`Move ${label} to the trash?`, { action: "Move to trash" })) return
 
     this.say("Moving to trash…")
-    const answer = await send("POST", `/pages/${this.tableId}/bulk_action`, {
-      operation: "trash",
-      view: this.view.id,
-      ranges: this.ranges(places),
-      ...this.privateView.clearOverrides()
-    })
+    const selection = await this.selection(places)
+    if (!selection) return this.say("Some rows could not be loaded. Try again.")
+    const answer = await send("POST", `/pages/${this.tableId}/bulk_action`, { operation: "trash", ...selection })
+    if (answer.status === 409) return this.say(answer.errors.join(" "))
     if (!answer.ok) return this.say(`Not moved to trash: ${answer.errors.join(" ")}`)
     if (answer.status === 202) return this.watchTask(answer.data.task)
 
