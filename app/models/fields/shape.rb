@@ -220,7 +220,8 @@ class Fields::Shape
       raise Access::Denied, "#{member&.name || "Nobody"} may not change the fields of #{table.name}" unless access.allow?(:edit, table)
     end
 
-    def writer = @writer ||= Rows::Write.new(member)
+    # Its recalculations add no event for this table: the field event says it (Recalc).
+    def writer = @writer ||= Rows::Write.new(member).tap { it.field_event_on = table }
 
     # One IMMEDIATE transaction, read uncached, that first asks Access about
     # the table as it is now.

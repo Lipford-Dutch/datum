@@ -40,7 +40,7 @@ class RewrittenRowsEventsTest < ActiveSupport::TestCase
     start = Event.maximum(:id)
     Page.where(id: @shop.birch.id).update_all([ "vals = json_set(vals, ?, '555 0000')", "$.\"#{@shop.key("Phone")}\"" ])
 
-    Rows::Write.new(nil).recalculate(@shop.jobs, jobs.map(&:id), [ @shop.key("Customer phone") ])
+    Rows::Write.new(nil).recalculate(@shop.jobs, jobs.map(&:id), [ @shop.key("Customer phone") ], events: :rows)
     event = Event.where("id > ?", start).sole
     assert_equal [ "table.recalculated", @shop.jobs.id, @shop.jobs.id ], [ event.kind, event.page_id, event.table_id ]
     assert_equal({ "fields" => [ @shop.key("Customer phone") ], "rows" => jobs.size }, event.payload)
@@ -80,5 +80,49 @@ class RewrittenRowsEventsTest < ActiveSupport::TestCase
     start = Event.maximum(:id)
     add_field(@shop.jobs, "Double", "formula", { "formula" => "{Price} * 2" })
     assert_equal [ "field.created" ], Event.where("id > ?", start).pluck(:kind)
+  end
+
+  test "the daily recalculation of TODAY() is one table event a table, and no deliveries" do
+    today = add_field(@shop.jobs, "Today", "formula", { "formula" => "TODAY()" })
+    hook = Webhook.create!(created_by: members(:owner), url: "https://example.com/hook", events: [ "row.updated" ])
+    start = Event.maximum(:id)
+    travel_to(2.days.from_now) { RecalculateTodayJob.perform_now }
+    assert_equal [ [ "table.recalculated", @shop.jobs.id, nil, { "fields" => [ today.key ], "rows" => 2 } ] ],
+      Event.where("id > ?", start).map { [ it.kind, it.page_id, it.member_id, it.payload ] }
+    assert_empty hook.deliveries
+  end
+
+  test "a shape change that rewrites a lookup on a linked table is one table event there, and no deliveries" do
+    hook = Webhook.create!(created_by: members(:owner), url: "https://example.com/hook", events: [ "row.updated" ])
+    start = Event.maximum(:id)
+    result = Fields::Shape.new(members(:owner), @shop.customers).delete(@shop.fields.fetch("Phone"))
+    assert result.ok?, result.problems.to_sentence
+    assert_equal [ [ "field.deleted", @shop.customers.id ], [ "table.recalculated", @shop.jobs.id ] ],
+      Event.where("id > ?", start).order(:id).map { [ it.kind, it.page_id ] }
+    assert_equal({ "fields" => [ @shop.key("Customer phone") ], "rows" => 2 }, Event.last.payload)
+    assert_empty hook.deliveries
+  end
+
+  test "one edit reaching two tables: the one customer is a row.updated, and 600 contacts past FANOUT are table events" do
+    contacts = Page.add_table(created_by: members(:owner), title: "Contacts")
+    link = add_field(contacts, "Customer", "link", { "table" => @shop.customers.id, "many" => false })
+    total = add_field(contacts, "Customer total", "lookup", { "link" => link.key, "field" => @shop.key("Total") })
+    Rows::Write.new(members(:owner)).create_rows(contacts, Array.new(600) { |i| { contacts.fields.first.key => "Contact #{i}", link.key => [ @shop.acme.id ] } })
+    hook = Webhook.create!(created_by: members(:owner), url: "https://example.com/hook", events: [ "row.updated" ])
+    start = Event.maximum(:id)
+
+    write_values(@shop, @shop.deck, { "Price" => "20" })
+    events = Event.where("id > ?", start).order(:id).to_a
+    assert_equal [ [ "row.updated", @shop.acme.id ] ], events.select { it.payload["recalculated"] }.map { [ it.kind, it.page_id ] }
+    contact_events = events.select { it.table_id == contacts.id }
+    assert_equal [ "table.recalculated" ], contact_events.map(&:kind), "the inline part, since the rest went to a task"
+    assert_equal [ total.key ], contact_events.sole.payload["fields"]
+    assert_equal [ @shop.acme.id, @shop.deck.id ].sort, hook.deliveries.map { it.payload.dig("row", "id") }.sort
+
+    task = BulkTask.find_by!(table: contacts, kind: "recalculate")
+    task.items.drop(task.done).each_slice(BulkTask::CHUNK) { Rows::Recalculation.new(task).call(it) }
+    assert Event.where("id > ?", start).where(table_id: contacts.id).all? { it.kind == "table.recalculated" }
+    assert_equal 600, Event.where("id > ?", start).where(table_id: contacts.id).sum { it.payload["rows"] }
+    assert_equal 2, hook.deliveries.count, "no delivery for any contact"
   end
 end

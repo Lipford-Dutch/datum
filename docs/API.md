@@ -1290,14 +1290,20 @@ A field in `fields` the agent may not see is left out.
   field event, with `rows_changed`, never one event per row. What reads the
   field (formulas, lookups, rollups, here and on linked tables) is worked
   out again after it, and arrives as `table.recalculated`.
-- **Values worked out again on rows nobody edited** are events too. A change
-  to a row that alters a lookup or rollup on a linked row (or a formula
-  reading it), or the daily recalculation of `TODAY()` and `NOW()`, records
-  a `row.updated` with `"recalculated": true` for each such row, which
-  [webhooks](#webhooks) send as any `row.updated`. When more than 500 rows of
-  one table change at once, or the work is done in the background, it is
-  one `table.recalculated` for the table instead (and no webhooks): read the
-  table again.
+- **Values worked out again on rows nobody edited** are events too. When an
+  edit of one row changes a lookup, rollup or formula on other rows (a
+  deal's value in its customer's total), each of those rows gets a
+  `row.updated` with `"recalculated": true`, which [webhooks](#webhooks)
+  send as any `row.updated`.
+- **Otherwise it is one `table.recalculated` for the table, and webhooks
+  send nothing**: when more than 500 rows of one table change from one
+  edit, when some of them are worked out in the background (past 300), and
+  always for changes no edit caused (the daily `TODAY()` and `NOW()`, a
+  field changed on a linked table, rows deleted for good after 30 days).
+  The field's own table has its `field.*` event instead.
+- So a program that keeps a copy of a table reads the feed, and reads the
+  whole table again on `table.recalculated`, `field.updated` and
+  `field.deleted`; webhooks alone do not carry those.
 - A row's own worked-out values are not a second event: its `row.updated`
   names the fields written, and reading the row gives the rest.
 
@@ -1622,14 +1628,17 @@ X-Datum-Signature: sha256=5d0f…
   `changes` are the fields the write changed, old and new. `by` is the
   member, an agent with its owner, or `{ "kind": "form", "name" }` for a
   public form. A restored row is `row.created` with `"restored": true`.
-- A row whose lookup, rollup or formula datum worked out again because a
-  linked row changed is sent as `row.updated` too, with those fields in
-  `changes` and `by` the member whose change caused it (when 500 rows or
-  fewer of a table change at once; see [events](#get-apiv1events)). The
-  other side of a link and a table's shape changing (a field deleted or
-  retyped, a choice removed) send nothing: the events feed has one
-  `field.updated` or `field.deleted` for those, meaning "read the table
-  again".
+- A receiver also gets a `row.updated` it did not cause, with
+  `"recalculated": true` in the [events feed](#get-apiv1events): a row
+  whose lookup, rollup or formula changed because someone edited a linked
+  row, with those fields in `changes` and `by` whoever made that edit.
+- It gets nothing when more than 500 rows of a table change that way, when
+  some are worked out in the background, or when no edit caused the change
+  (the daily `TODAY()` and `NOW()`, a field changed, a choice removed). The
+  feed then has one `table.recalculated`, `field.updated` or
+  `field.deleted`, which webhooks do not send. A receiver that mirrors a
+  table must also read the feed and read the table again on those three.
+  The other side of a link sends nothing either.
 - **Checking it.** `X-Datum-Signature` is `sha256=` and the hex HMAC-SHA256
   of the body with the secret. The body carries `sent_at` (the same moment
   as `X-Datum-Timestamp`), so refuse one more than a few minutes old, and

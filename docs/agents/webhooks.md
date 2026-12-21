@@ -48,14 +48,17 @@ new values, who made the change (a member, an agent with its person, or a
 public form), the delivery number and when it was sent. The full example is
 in the [REST API reference](../API.md#webhooks).
 
-A row whose lookup, rollup or formula changed because a linked row changed
-is sent as `row.updated` too, with those fields in its changes. When more
-than 500 rows of a table change that way at once, none of them are sent:
-the [events feed](../API.md#get-apiv1events) has one `table.recalculated`
-for the table instead. The other side of a link, and a field deleted,
-retyped or losing a choice, send nothing; the events feed has one
-`field.updated` or `field.deleted`, meaning "read the table again". A
-restored row is `row.created` with `"restored": true`.
+Your receiver also gets a `row.updated` that nobody made directly: when
+someone edits a row and that changes a lookup, rollup or formula on a
+linked row, the linked row is sent too, with those fields in its changes.
+
+Some changes send nothing: more than 500 rows of a table changing that way
+at once, the daily update of `TODAY()` and `NOW()`, and a field deleted,
+retyped or losing a choice. For those the
+[events feed](../API.md#get-apiv1events) has one `table.recalculated`,
+`field.updated` or `field.deleted` for the table. If your program keeps a
+copy of a table, read the feed as well and read the table again on those
+three. A restored row is `row.created` with `"restored": true`.
 
 ## Checking the signature
 
