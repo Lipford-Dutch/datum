@@ -1,9 +1,23 @@
 # A table through the API: reading it with its fields and views, and
 # changing its shape through Fields::Shape (adding a field; renaming it,
-# its choices, its options or its type; deleting it).
+# its choices, its options or its type; deleting it), and duplicating it
+# (Tables::Duplicate, #96).
 class Api::Tables < Api::Base
   def read(id)
     { "data" => json.table(find_table(:view, id)) }
+  end
+
+  # { name, include_rows, copy_links }: a copy beside the table, as the
+  # Duplicate dialog makes it. With rows, the task copying them comes too
+  # (BulkTask as JSON); the rows arrive in the background.
+  def duplicate(id, params)
+    table = find_table(:edit, id)
+    params = input(params).only!(%w[name include_rows copy_links])
+    result = Tables::Duplicate.new(member, table).call(name: params.string("name", maximum: Page::TITLE_MAXIMUM),
+      include_rows: params.boolean("include_rows") || false, copy_links: params.boolean("copy_links") != false)
+    refuse!(result.problems) unless result.ok?
+
+    { "data" => json.table(result.table), "left_out" => result.left_out, "task" => result.task&.as_json&.stringify_keys&.merge("rows" => result.task.options["rows"]) }.compact
   end
 
   # { name, type, options }

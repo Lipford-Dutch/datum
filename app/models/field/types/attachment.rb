@@ -1,18 +1,21 @@
 # Files: Active Storage blobs attached to the row, with their signed ids in
 # the row's value. A value may name a file just uploaded or one already on
-# this row, never a file that belongs to something else.
+# this row, never a file that belongs to something else, except that a bulk
+# copy of a table (#96) names the files of the source table's rows: the copy
+# shares the stored file, which Active Storage purges only once nothing
+# else is attached to it.
 class Field::Types::Attachment < Field::Type
   MAXIMUM = 20
 
   def self.sortable? = false
 
-  def cast(raw, row: nil)
+  def cast(raw, row: nil, from: nil)
     raw = raw.values if raw.is_a?(Hash)
     items = Array(raw).reject { it.is_a?(String) && it.strip.empty? }
     return nil if items.empty?
     invalid "can hold at most #{MAXIMUM} files" if items.size > MAXIMUM
 
-    items.map { signed_id(it, row) }.uniq
+    items.map { signed_id(it, row, from) }.uniq
   end
 
   def format(value) = blobs(value).map { it.filename.to_s }.join(", ")
@@ -30,17 +33,27 @@ class Field::Types::Attachment < Field::Type
   end
 
   private
-    def signed_id(item, row)
+    def signed_id(item, row, from = nil)
       return upload(item).signed_id if item.respond_to?(:original_filename) && item.respond_to?(:read)
       invalid "has a file that could not be found" unless item.is_a?(String)
 
       blob = ActiveStorage::Blob.find_signed(item)
-      invalid "has a file that could not be found" unless blob && usable?(blob, row)
+      invalid "has a file that could not be found" unless blob && usable?(blob, row, from)
       item
     end
 
-    def usable?(blob, row)
-      blob.attachments.all? { it.record_type == "Page" && it.record_id == row&.id }
+    # A file attached to nothing yet (just uploaded), or one this row holds,
+    # whatever else holds it too (a duplicated table's rows share files, #96);
+    # for a bulk copy, also one a row of the table it copies holds. Never a
+    # file only other rows (or other records) hold.
+    def usable?(blob, row, from)
+      holders = blob.attachments.to_a
+      return true if holders.empty?
+
+      pages = holders.select { it.record_type == "Page" }.map(&:record_id)
+      return true if row && pages.include?(row.id)
+
+      from.present? && Page.rows.where(parent_id: from.id, id: pages).exists?
     end
 
     def upload(file)

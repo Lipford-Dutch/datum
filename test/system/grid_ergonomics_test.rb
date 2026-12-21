@@ -3,6 +3,8 @@ require "application_system_test_case"
 # Grid row height & wrapping, row panel prev/next navigation, Find in this
 # table, and Duplicate table (#77).
 class GridErgonomicsTest < ApplicationSystemTestCase
+  include ActiveJob::TestHelper
+
   setup do
     @jobs = create_jobs_table
     @notes = add_field(@jobs.table, "Notes", "long_text")
@@ -138,6 +140,10 @@ class GridErgonomicsTest < ApplicationSystemTestCase
       click_on "Duplicate table"
     end
     assert_field "Title", with: "Jobs With Data"
+    assert_text "Jobs With Data is created. Its rows are being copied."
+    assert_text "Copying rows… 0 of 3 done."
+    # The copy's page asks every two seconds how far the rows have got, and opens the table again once they are in.
+    perform_enqueued_jobs(only: BulkTaskJob)
     assert_selector "[role=row][data-row]", count: 3
     assert_selector "[role=gridcell]", text: "$1,320.00"
   end

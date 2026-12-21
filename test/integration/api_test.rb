@@ -4,10 +4,39 @@ require "test_helper"
 # rows, comments, through the same objects as the web, with fields named by
 # key or name and one error shape.
 class ApiTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
   setup do
     @jobs = create_jobs_table
     @agent, @token = create_agent(members(:editor))
     @table = "/api/v1/tables/#{@jobs.table.id}"
+  end
+
+  test "duplicating a table: the copy at once, its rows by a task, under the access rule the web has" do
+    copied = api(:post, "#{@table}/duplicate", token: @token, params: { name: "Jobs copy", include_rows: true })
+    assert_response :created
+    copy = Page.find(copied.dig("data", "id"))
+    assert_equal [ "Jobs copy", "table", %w[Name Price Status] ], [ copy.title, copied.dig("data", "kind"), copied.dig("data", "fields").map { it["name"] } ]
+    assert_equal [ "duplicate", "queued", 2, 2 ], copied["task"].values_at("kind", "state", "total", "rows")
+    assert_equal [], copied["left_out"]
+    perform_enqueued_jobs(only: BulkTaskJob)
+    assert_equal %w[Roof Fence], copy.live_rows.ordered.map(&:title)
+
+    bare = api(:post, "#{@table}/duplicate", token: @token, params: {})
+    assert_response :created
+    assert_equal [ "Copy of Jobs", nil ], [ bare.dig("data", "title"), bare["task"] ]
+
+    api(:post, "#{@table}/duplicate", token: @token, params: { include_rows: "yes" })
+    assert_response :unprocessable_entity
+    api(:post, "#{@table}/duplicate", token: @token, params: { rows: true })
+    assert_response :unprocessable_entity
+
+    Sharing.new(members(:owner), @jobs.table).restrict
+    api(:post, "#{@table}/duplicate", token: @token, params: {})
+    assert_response :not_found
+    _, viewer_token = create_agent(members(:owner), role: "viewer", name: "Reader")
+    api(:post, "/api/v1/tables/#{copy.id}/duplicate", token: viewer_token, params: {})
+    assert_response :not_found
   end
 
   test "every answer carries the API version" do

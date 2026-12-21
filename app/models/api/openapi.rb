@@ -12,6 +12,7 @@ class Api::Openapi
     "GET /api/v1/pages/{page_id}/comments" => [ "Comments", "List comments on a page or row" ],
     "POST /api/v1/pages/{page_id}/comments" => [ "Comments", "Add a comment to a page or row" ],
     "GET /api/v1/tables/{id}" => [ "Tables", "Read a table with its fields and views" ],
+    "POST /api/v1/tables/{table_id}/duplicate" => [ "Tables", "Duplicate a table, with its rows in the background" ],
     "POST /api/v1/tables/{table_id}/fields" => [ "Fields", "Add a field to a table" ],
     "PATCH /api/v1/fields/{id}" => [ "Fields", "Update a field's name, choices, options, or type" ],
     "DELETE /api/v1/fields/{id}" => [ "Fields", "Delete a field from a table" ],

@@ -536,6 +536,86 @@ curl -s "$DATUM/api/v1/tables/$TABLE" -H "Authorization: Bearer $TOKEN"
 }
 ```
 
+### POST /api/v1/tables/:table_id/duplicate
+
+Duplicates a table beside it, as **⋯ → Duplicate table…** does, for a token that may edit the table and the page it is in. Takes `name` (default "Copy of" and the table's name), `include_rows` (default `false`) and `copy_links` (default `true`). The copy has the table's fields, choices, formulas, lookups, rollups and views; never its rules, webhooks, comments, history, public link or form links. A table restricted on itself gives the copy the same members at the same levels; one that inherits a restriction from a page above keeps it, as the copy sits beside it.
+
+A link to the table itself links the copy to itself. A link to another table is kept, and that table gains a link field to the copy (its partner), only when the token may change it; `copy_links: false` leaves out every link to another table and the lookups and rollups that read through them. A view filter that names rows of the table itself (`has_any_of` or `has_none_of` on a link to itself) names the copied rows once they are in; without rows it is left out. `left_out` names the fields the copy does not have, and each filter, sort or grouping a copied view goes without because it named one of them ("the filter on Client in Open jobs").
+
+With `include_rows`, the answer comes at once with `task`, and the rows are copied in the background, in order, with their links and files (the copy shares each stored file): `rows` is how many. Each copied row is one `row.created` event (`GET /api/v1/events`) and one webhook delivery, as an import's rows are, with its values except links to the table itself, which are filled in afterwards and not reported; the rows of other tables that gain a link to the copied rows are not reported either. A person field keeps the member the source row names, even one deactivated since; a link keeps the linked rows that are not in the trash. A value the copy could not take is left out and counted: once done, the task's `message` says so ("Copied 40 rows into Orders 2027. 3 values could not be copied: 2 in Client, 1 in Lead."). Copying notifies nobody. The answer below is shortened: `fields` and `views` are as in `GET /api/v1/tables/:id`.
+
+```sh
+curl -s "$DATUM/api/v1/tables/$TABLE/duplicate" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Orders 2027","include_rows":true}'
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 31,
+    "kind": "table",
+    "title": "Orders 2027",
+    "parent_id": null,
+    "position": 4,
+    "restricted": false,
+    "trashed": false,
+    "created_at": "2026-12-21T22:32:49Z",
+    "updated_at": "2026-12-21T22:32:49Z",
+    "fields": [
+      {
+        "id": 21,
+        "key": "f21",
+        "name": "Name",
+        "type": "text",
+        "position": 0,
+        "primary": true,
+        "options": {},
+        "computed": false,
+        "system": false,
+        "operators": [
+          "contains",
+          "does_not_contain",
+          "is",
+          "is_not",
+          "is_empty",
+          "is_not_empty"
+        ],
+        "sortable": true,
+        "table_id": 31
+      }
+    ],
+    "views": [
+      {
+        "id": 9,
+        "name": "All rows",
+        "layout": "grid",
+        "position": 0,
+        "filters": [],
+        "sorts": [],
+        "group_by": null,
+        "hidden_fields": [],
+        "field_order": [],
+        "card_fields": [],
+        "date_field": null,
+        "end_date_field": null
+      }
+    ]
+  },
+  "left_out": [],
+  "task": {
+    "id": 1,
+    "kind": "duplicate",
+    "state": "queued",
+    "done": 0,
+    "total": 2,
+    "count": 0,
+    "message": null,
+    "by": 12,
+    "rows": 2
+  }
+}
+```
+
 ### POST /api/v1/tables/:table_id/fields
 
 Adds a field: `name`, `type` (one of `text long_text number currency percent checkbox date single_select multi_select person url email phone attachment autonumber created_time updated_time link lookup rollup formula`) and `options` as the type takes them: `decimals`; `symbol` (currency); `include_time` (date); `choices` (a list of names, for a select); `table` and `many` (a link); `link`, `field` and, for a rollup, `function` (sum, average, min, max, count, count_filled); `formula` (a formula field, with field names in braces: `{Price} * 2`).
@@ -1130,6 +1210,7 @@ the same sentences:
 | `list_pages` | the pages and tables the agent may see, or one page's children | `parent_id`, `offset`, `limit` |
 | `read_page` | one page with its body | `id` |
 | `read_table` | a table's fields (with their operators) and views | `id` |
+| `duplicate_table` | a copy of a table beside it, its rows copied in the background | `table_id`, `name`, `include_rows`, `copy_links` |
 | `list_rows` | a table's rows, filtered, sorted and paged, with the total | `table_id`, `view`, `filter`, `sort`, `offset`, `limit` |
 | `read_row` | one row with its version | `id` |
 | `create_row` | adds a row | `table_id`, `values` |

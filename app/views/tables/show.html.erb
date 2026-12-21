@@ -13,6 +13,7 @@
     <%= link_to "See how far it has got", import_path(@import) if @import.member == Current.member %>
   </p>
 <% end %>
+<%= render "pages/duplicates/progress", table: @page, task: @duplicate, editable: @editable if @duplicate %>
 <%= render "tables/views", table: @page, views: @views, current: @view, editable: @editable %>
 <%= render View::Layouts.fetch(@view.layout).partial, table: @page, view: @view, members: @members, editable: @editable %>
 <% end %>

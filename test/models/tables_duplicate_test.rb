@@ -1,6 +1,7 @@
 require "test_helper"
 
 class TablesDuplicateTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
   setup do
     @jobs = create_jobs_table
     @notes = add_field(@jobs.table, "Notes", "long_text")
@@ -58,6 +59,7 @@ class TablesDuplicateTest < ActiveSupport::TestCase
   test "duplicates rows when include_rows is true and evaluates formulas on copied rows" do
     result = Tables::Duplicate.new(members(:editor), @jobs.table).call(name: "Jobs Backup", include_rows: true)
     assert result.ok?, result.problems.to_sentence
+    perform_enqueued_jobs(only: BulkTaskJob)
     copy = result.table
 
     assert_equal 2, copy.live_rows.count
@@ -78,7 +80,7 @@ class TablesDuplicateTest < ActiveSupport::TestCase
     refute_equal @jobs.roof.id, copy_roof.id
   end
 
-  test "does not duplicate webhooks, rules, shares or comments" do
+  test "does not duplicate webhooks, rules, public links or comments, and keeps the restriction's list" do
     Webhook.create!(created_by: members(:owner), url: "https://example.com/hook", events: [ "row.created" ], table_ids: [ @jobs.table.id ])
     Sharing.new(members(:owner), @jobs.table).restrict
     Sharing.new(members(:owner), @jobs.table).add(members(:editor), "edit")
@@ -88,7 +90,7 @@ class TablesDuplicateTest < ActiveSupport::TestCase
     assert result.ok?, result.problems.to_sentence
     copy = result.table
 
-    assert_equal 0, copy.shares.count
+    assert_equal [ [ members(:editor).id, "edit" ] ], copy.shares.pluck(:member_id, :level), "the same list, and nothing else"
     assert_equal 0, copy.comments.count
     assert_equal 0, Webhook.where("table_ids LIKE ?", "%#{copy.id}%").count
   end
