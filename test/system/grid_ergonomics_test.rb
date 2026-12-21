@@ -82,6 +82,14 @@ class GridErgonomicsTest < ApplicationSystemTestCase
     within(".row-panel__head") { find("button", text: "Close").send_keys("k") }
     assert_selector ".row-panel__pos", text: "2 of 3"
     assert_selector ".row-panel__body input[value='Fence']"
+
+    # B18: plain Up and Down are the panel's own, to scroll it; Alt+Down steps.
+    within(".row-panel__head") { find("a", text: "Open as a page").send_keys(:down) }
+    assert_selector ".row-panel__pos", text: "2 of 3"
+    assert_selector ".row-panel__body input[value='Fence']"
+    within(".row-panel__head") { find("a", text: "Open as a page").send_keys([ :alt, :down ]) }
+    assert_selector ".row-panel__pos", text: "3 of 3"
+    assert_selector "button[aria-label='Previous row'][title='Previous row (K or Alt+↑)']"
   end
 
   test "find in this table filters and highlights matching rows via toolbar and Ctrl+F" do

@@ -138,9 +138,10 @@ can't be undone with **Ctrl+Z**; your changes before them still can.
 
 Open a row's menu with a right-click, ++shift+f10++, or the context-menu key.
 It also has **Open row** (the panel beside the grid) and **Open as a page**.
-Inside the row panel, use **Previous** and **Next** (or ++k++/++j++, ++up++/++down++
-when not typing in a field, or ++alt+up++/++alt+down++) to step through rows in the
-view's current filtered and sorted order.
+Inside the row panel, use **Previous** and **Next** (or ++k++/++j++ when not
+typing in a field, or ++alt+up++/++alt+down++ anywhere in the panel) to step
+through rows in the view's current filtered and sorted order. ++up++ and
+++down++ on their own scroll the panel.
 
 If a new row does not fit the view's filter, datum says "The row is added.
 This view's filter does not show it."

@@ -22,9 +22,9 @@
       <div class="row-panel__head">
         <h2 id="row-panel-title" class="row-panel__title visually-hidden" data-grid-target="panelTitle"></h2>
         <div class="row-panel__nav" role="group" aria-label="Row navigation">
-          <button type="button" class="button button--quiet" data-grid-target="panelPrev" data-action="grid#previousRow" aria-label="Previous row" title="Previous row (K or ↑)" disabled>Previous</button>
+          <button type="button" class="button button--quiet" data-grid-target="panelPrev" data-action="grid#previousRow" aria-label="Previous row" title="Previous row (K or Alt+↑)" aria-keyshortcuts="K Alt+ArrowUp" disabled>Previous</button>
           <span class="label muted row-panel__pos" data-grid-target="panelPos" aria-live="polite"></span>
-          <button type="button" class="button button--quiet" data-grid-target="panelNext" data-action="grid#nextRow" aria-label="Next row" title="Next row (J or ↓)" disabled>Next</button>
+          <button type="button" class="button button--quiet" data-grid-target="panelNext" data-action="grid#nextRow" aria-label="Next row" title="Next row (J or Alt+↓)" aria-keyshortcuts="J Alt+ArrowDown" disabled>Next</button>
         </div>
         <a class="button button--quiet" data-grid-target="panelLink" href="<%= page_path(table) %>">Open as a page</a>
         <button type="button" class="button button--quiet" data-grid-target="panelClose" data-action="grid#closeRow">Close</button>

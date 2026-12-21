@@ -26,3 +26,13 @@ export async function settleRow(frame) {
   form.abandon()
   return form.rowValue
 }
+
+// Which way a key pressed in the open row panel steps through the rows: -1,
+// 1, or 0 for none. Alt+Up and Alt+Down anywhere in it; K and J when not
+// typing in a field. Plain Up and Down are left to the panel, which scrolls.
+export function panelStep(event) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return 0
+  if (event.altKey) return { ArrowUp: -1, ArrowDown: 1 }[event.key] || 0
+  if (event.target?.closest?.("input, textarea, select, [contenteditable='true'], lexxy-editor, trix-editor")) return 0
+  return { k: -1, j: 1 }[event.key.toLowerCase()] || 0
+}
