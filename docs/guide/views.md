@@ -73,7 +73,8 @@ Three kinds of value move with who is looking or with the calendar:
 
 - **Me** — a person field's value can be **Me (whoever is looking)**. The
   view then shows each member their own rows: one shared "My open jobs"
-  view is a different list for each member. An agent's "me" is the agent.
+  view is a different list for each member. An agent's "me" is the person
+  it works for, so your assistant reading "My open jobs" sees your jobs.
   Through a public link, where nobody is signed in, "is me" matches no row
   and "is not me" matches every row.
 - **Relative dates** — a date, created time or updated time field (or a

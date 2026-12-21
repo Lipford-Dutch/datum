@@ -22,7 +22,7 @@ class ApiDocsTest < ActionDispatch::IntegrationTest
     @old_resolver = Webhooks::Address.resolver
     Webhooks::Address.resolver = ->(_host) { [ "93.184.216.34" ] }
     webhook = Webhook.create!(created_by: members(:editor), url: "https://example.com/hook")
-    @vars = { "DATUM" => "", "TOKEN" => @token, "PAGE" => @page.id, "TABLE" => @jobs.table.id, "ROW" => @jobs.roof.id,
+    @vars = { "DATUM" => "", "TOKEN" => @token, "PAGE" => @page.id, "TABLE" => @jobs.table.id, "ROW" => @jobs.roof.id, "OTHER_ROW" => @jobs.fence.id,
               "FIELD" => @jobs.status.id, "VIEW" => @jobs.table.default_view.id, "BOARD" => board.id, "CALENDAR" => calendar.id,
               "FORM" => form.id, "RULE" => rule.id, "WEBHOOK" => webhook.id }
   end
