@@ -175,4 +175,101 @@ class TablesDuplicateCopyTest < ActiveSupport::TestCase
     assert blob.service.exist?(blob.key)
     assert_equal [ blob.id ], @jobs.roof.reload.files.map(&:blob_id)
   end
+
+  test "after a copy, both rows keep their shared file when their file field is saved again, and no row may name another row's file" do
+    photos, blob, copy = shared_file
+    copy_row = copy.live_rows.ordered.first
+    copy_photos = copy.fields.find_by!(name: "Photos")
+    write = Rows::Write.new(members(:owner))
+
+    added = write.update(@jobs.roof.reload, { photos.key => [ blob.signed_id, upload("second.txt") ] })
+    assert added.ok?, added.problems.to_sentence
+    assert_equal 2, @jobs.roof.reload.files.count
+
+    added = write.update(copy_row.reload, { copy_photos.key => [ upload("third.txt"), blob.signed_id ] })
+    assert added.ok?, added.problems.to_sentence
+    assert_equal 2, copy_row.reload.files.count
+
+    perform_enqueued_jobs do
+      removed = write.update(copy_row.reload, { copy_photos.key => [] })
+      assert removed.ok?, removed.problems.to_sentence
+    end
+    assert_includes @jobs.roof.reload.files.map(&:blob_id), blob.id
+    assert blob.service.exist?(blob.key)
+    kept = write.update(@jobs.roof.reload, { photos.key => [ blob.signed_id ] })
+    assert kept.ok?, kept.problems.to_sentence
+    assert_equal [ blob.id ], @jobs.roof.reload.files.map(&:blob_id)
+
+    # Still refused: a file only on another row, of this table or of another.
+    other = create_jobs_table(title: "Other")
+    other_photos = add_field(other.table, "Photos", "attachment")
+    write.update(other.roof, { other_photos.key => [ upload("theirs.txt") ] })
+    theirs = other.roof.reload.files.sole.blob
+    [ [ @jobs.fence, photos ], [ copy_row.reload, copy_photos ] ].each do |row, field|
+      [ theirs, blob ].each do |file|
+        next if file == blob && row == copy_row # the copy's own row no longer holds it, so it is another row's file now
+
+        refused = write.update(row.reload, { field.key => [ file.signed_id ] })
+        assert_equal [ "Photos has a file that could not be found." ], refused.problems, "#{row.title} named #{file.filename}"
+      end
+    end
+    refused = write.update(copy_row.reload, { copy_photos.key => [ blob.signed_id ] })
+    assert_not refused.ok?, "the copy's row let the file go; it is the source row's now"
+  end
+
+  test "a shared file is never purged as an orphan, even once the copy is deleted for good" do
+    _, blob, copy = shared_file
+    blob.update_columns(created_at: 3.days.ago)
+    perform_enqueued_jobs { copy.destroy_for_good(by: members(:owner)) }
+    PurgeOrphanedUploadsJob.perform_now
+    assert blob.service.exist?(blob.key)
+    assert_equal [ blob.id ], @jobs.roof.reload.files.map(&:blob_id)
+  end
+
+  test "a copied view filtering a link to the table itself by rows names the copied rows once they are in" do
+    depends = add_field(@jobs.table, "Depends on", "link", { "table" => @jobs.table.id })
+    Rows::Write.new(members(:owner)).update(@jobs.fence, { depends.key => [ @jobs.roof.id ] })
+    clients = create_jobs_table(title: "Clients", names: %w[Acme Birch])
+    client = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id })
+    Views::Edit.new(members(:owner), @jobs.table).update(@jobs.table.default_view,
+      "filters" => [ { "field" => depends.key, "op" => "has_any_of", "value" => [ @jobs.roof.id ] },
+                     { "field" => @jobs.status.key, "op" => "is_not_empty" } ])
+    Views::Edit.new(members(:owner), @jobs.table).create("name" => "Acme's", "layout" => "grid",
+      "filters" => [ { "any" => [ { "field" => client.key, "op" => "has_any_of", "value" => [ clients.roof.id ] },
+                                  { "field" => depends.key, "op" => "has_none_of", "value" => [ @jobs.fence.id ] } ] } ])
+
+    result = Tables::Duplicate.new(members(:owner), @jobs.table).call(name: "Filtered", include_rows: true)
+    copy = result.table
+    view = copy.default_view
+    assert_equal [ copy.fields.find_by!(name: "Status").key ], view.reload.filters.map { it["field"] }, "no rows of another table while the rows go in"
+    perform_enqueued_jobs(only: BulkTaskJob)
+    copy_depends = copy.fields.find_by!(name: "Depends on")
+    copy_roof = copy.live_rows.ordered.first
+    assert_includes view.reload.filters, { "field" => copy_depends.key, "op" => "has_any_of", "value" => [ copy_roof.id ] }
+    assert_equal %w[Fence], Rows::Query.new(copy, member: members(:owner), filters: view.filters).result.rows.map(&:title)
+    acme = copy.views.find_by!(name: "Acme's")
+    copy_fence = copy.live_rows.ordered.second
+    assert_equal [ { "any" => [ { "field" => copy.fields.find_by!(name: "Client").key, "op" => "has_any_of", "value" => [ clients.roof.id ] },
+                                { "field" => copy_depends.key, "op" => "has_none_of", "value" => [ copy_fence.id ] } ] } ], acme.filters,
+      "a link to another table keeps its rows; one to itself names the copied rows, inside an any group too"
+
+    bare = Tables::Duplicate.new(members(:owner), @jobs.table).call(name: "Bare")
+    assert_equal [ bare.table.fields.find_by!(name: "Status").key ], bare.table.default_view.filters.map { it["field"] }
+    assert_equal [ "the All rows view's filter on Depends on", "the Acme's view's filter on Depends on" ], bare.left_out
+    assert_equal [ [ bare.table.fields.find_by!(name: "Client").key ] ], bare.table.views.find_by!(name: "Acme's").filters.map { |group| group["any"].map { it["field"] } }
+  end
+
+  private
+    def upload(name)
+      Rack::Test::UploadedFile.new(StringIO.new("contents of #{name}"), "text/plain", original_filename: name)
+    end
+
+    # Photos on Roof, and a copy with rows sharing its file: [field, blob, copy].
+    def shared_file
+      photos = add_field(@jobs.table, "Photos", "attachment")
+      Rows::Write.new(members(:owner)).update(@jobs.roof, { photos.key => [ upload("plan.txt") ] })
+      copy = Tables::Duplicate.new(members(:owner), @jobs.table).call(name: "Shared", include_rows: true).table
+      perform_enqueued_jobs(only: BulkTaskJob)
+      [ photos, @jobs.roof.reload.files.sole.blob, copy ]
+    end
 end

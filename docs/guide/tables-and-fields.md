@@ -25,11 +25,14 @@ You need to be an editor or owner.
     another table is kept, and that table gains a link field to the copy; the
     dialog names those tables. Untick **Copy links to other tables** to leave
     those links, and the lookups and rollups that read through them, out of the
-    copy. Whatever is left out is named when the copy is made.
+    copy. A view filtered by rows of the table itself is filtered by the copied
+    rows once they are in; without rows that filter is left out. Whatever is
+    left out is named when the copy is made.
   - **Who sees it:** a table restricted to some members gives the copy the
     same members, and the dialog says so.
-  - **Files** are shared with the original, not stored twice: deleting the
-    copy leaves the original's files where they are.
+  - **Files** are shared with the original, not stored twice: either row can
+    keep, add or remove files on its own, and deleting the copy leaves the
+    original's files where they are.
 
 A new table is called "Untitled" and has one field, **Name**, and one view,
 **All rows**. Click the title to rename it.

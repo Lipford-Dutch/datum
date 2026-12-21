@@ -14,13 +14,16 @@
 class Tables::Duplicate::Rows
   # Makes the task (queued once the copy commits) for copy's fields:
   # Tables::Duplicate::Fields after it ran.
-  def self.start(member, source, copy, fields)
+  # views: the filters held back from copied views (Tables::Duplicate::RowFilters),
+  # given back, naming the copied rows, once they are in.
+  def self.start(member, source, copy, fields, views: {})
     ids = source.live_rows.ordered.pluck(:id)
     keys = fields.key_map.slice(*writable(source, fields))
     linked = fields.self_links.any? ? linked_rows(source, ids, fields.self_links.keys) : []
     items = ids + linked.map { [ "links", it ] }
     BulkTask.create!(kind: "duplicate", table: copy, member: member, items: items, total: items.size,
-      options: { "source" => source.id, "rows" => ids.size, "keys" => keys, "self_links" => fields.self_links, "map" => {} })
+      options: { "source" => source.id, "rows" => ids.size, "keys" => keys, "self_links" => fields.self_links,
+        "own" => fields.self_link_keys.filter_map { fields.key_map[it] }, "views" => views, "map" => {} })
   end
 
   def self.stopped_message(task, _reason)
@@ -63,12 +66,25 @@ class Tables::Duplicate::Rows
 
   # BulkTask#run, after the last chunk.
   def finish
+    give_back_filters
     count = @task.count
     @task.update!(message: "Copied #{count.to_fs(:delimited)} #{count == 1 ? "row" : "rows"} into #{@task.table.name}.")
   end
 
   private
     def keys = @task.options.fetch("keys")
+
+    # The view filters held back, naming the copied rows now (safe to do
+    # twice). A view whose filters a member changed meanwhile keeps theirs.
+    def give_back_filters
+      map = BulkTask.find(@task.id).options.fetch("map", {})
+      own = @task.options.fetch("own", [])
+      @task.options.fetch("views", {}).each do |id, filters|
+        view = View.find_by(id: id, table_id: @task.table_id) or next
+        mapped = Tables::Duplicate::RowFilters.mapped(filters, own, map)
+        view.update!(filters: mapped) if view.filters.in?([ Tables::Duplicate::RowFilters.without(filters, own), mapped ])
+      end
+    end
 
     def self_links = @task.options.fetch("self_links", {})
 

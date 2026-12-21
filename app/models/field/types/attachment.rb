@@ -42,12 +42,18 @@ class Field::Types::Attachment < Field::Type
       item
     end
 
-    # A file of this row (or a new upload), or for a bulk copy one attached
-    # to a row of the table it copies, whatever else it is attached to.
+    # A file attached to nothing yet (just uploaded), or one this row holds,
+    # whatever else holds it too (a duplicated table's rows share files, #96);
+    # for a bulk copy, also one a row of the table it copies holds. Never a
+    # file only other rows (or other records) hold.
     def usable?(blob, row, from)
-      return true if blob.attachments.all? { it.record_type == "Page" && it.record_id == row&.id }
+      holders = blob.attachments.to_a
+      return true if holders.empty?
 
-      from.present? && Page.rows.where(parent_id: from.id, id: blob.attachments.where(record_type: "Page").select(:record_id)).exists?
+      pages = holders.select { it.record_type == "Page" }.map(&:record_id)
+      return true if row && pages.include?(row.id)
+
+      from.present? && Page.rows.where(parent_id: from.id, id: pages).exists?
     end
 
     def upload(file)

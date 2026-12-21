@@ -15,7 +15,8 @@
 # (Tables::Duplicate::Rows), made in the same transaction; the request
 # answers with the table and the task at once.
 class Tables::Duplicate
-  # left_out: the names of the source's fields the copy does not have.
+  # left_out: the names of the source's fields the copy does not have, and
+  # the view filters it leaves out (Tables::Duplicate::RowFilters).
   Result = Data.define(:table, :problems, :task, :left_out) do
     def initialize(table:, problems:, task: nil, left_out: [])
       super
@@ -48,17 +49,18 @@ class Tables::Duplicate
     include_rows = cast(include_rows)
     copy_links = copy_links.nil? || cast(copy_links)
 
-    copy = task = fields = nil
+    copy = task = left_out = nil
     ActiveRecord::Base.transaction do
       copy = Page.add_table(created_by: member, parent: target_parent, title: title)
       keep_restriction(copy)
       fields = Tables::Duplicate::Fields.new(member, source, copy, copy_links: copy_links).call
-      copy_views(copy, fields.key_map)
-      task = Tables::Duplicate::Rows.start(member, source, copy, fields) if include_rows
+      held = copy_views(copy, fields)
+      task = Tables::Duplicate::Rows.start(member, source, copy, fields, views: held) if include_rows
+      left_out = fields.left_out + (include_rows ? [] : held_sentences(copy, held, fields.self_link_keys.filter_map { fields.key_map[it] }))
     end
 
     task&.enqueue
-    Result.new(table: copy, problems: [], task: task, left_out: fields.left_out)
+    Result.new(table: copy, problems: [], task: task, left_out: left_out)
   rescue Access::Denied => denied
     Result.new(table: nil, problems: [ denied.message ])
   rescue ActiveRecord::RecordInvalid => invalid
@@ -98,17 +100,22 @@ class Tables::Duplicate
       source.parent
     end
 
-    def copy_views(copy, key_map)
+    # Answers the filters held back from each copied view, as { view id =>
+    # its whole filters } (Tables::Duplicate::RowFilters).
+    def copy_views(copy, fields)
+      key_map = fields.key_map
+      own = fields.self_link_keys.filter_map { key_map[it] }
+      held = {}
       default_views = copy.views.to_a
       source_views = source.views.ordered.to_a
-      return if source_views.empty?
+      return held if source_views.empty?
 
       source_views.each_with_index do |view, index|
         copied = copy.views.new(
           name: view.name,
           layout: view.layout,
           position: index,
-          filters: remap_filters(view.filters, key_map),
+          filters: Tables::Duplicate::RowFilters.without(remap_filters(view.filters, key_map), own),
           sorts: remap_sorts(view.sorts, key_map),
           group_by: remap_group_by(view.group_by, key_map),
           hidden_fields: remap_keys(view.hidden_fields, key_map),
@@ -126,10 +133,22 @@ class Tables::Duplicate
         )
         copied.table = copy
         copied.fit_to_fields!
+        filters = remap_filters(view.filters, key_map)
+        held[copied.id.to_s] = filters if Tables::Duplicate::RowFilters.named(filters, own).any?
       end
 
       default_views.each(&:destroy!) if copy.views.reload.count > default_views.size
       copy.fit_views!
+      held
+    end
+
+    # "the Blocked view's filter on Depends on", for each view held back from.
+    def held_sentences(copy, held, own)
+      names = copy.fields.to_h { [ it.key, it.name ] }
+      held.flat_map do |id, filters|
+        view = copy.views.find(id)
+        Tables::Duplicate::RowFilters.named(filters, own).uniq.map { "the #{view.name} view's filter on #{names[it]}" }
+      end
     end
 
     def remap_keys(list, key_map)

@@ -103,7 +103,7 @@ module Mcp::Tools
     Tool.define("read_table", "Reads a table by id: its fields (each with its key, name, type, options and the filter operators it takes) and its saved views. Read this before list_rows, create_row or update_row to learn the field names.",
       { "id" => ID }, %w[id], read_only: true, idempotent: true) { |member, args| Api::Tables.new(member).read(args["id"]) },
 
-    Tool.define("duplicate_table", "Duplicates a table beside it: its fields, views and links, and with include_rows its rows, copied in the background (the answer has the task). A table restricted on itself gives the copy the same members. Each other table it links to gains a link field to the copy, unless copy_links is false, which leaves those links and the lookups and rollups through them out. left_out names the fields not copied.",
+    Tool.define("duplicate_table", "Duplicates a table beside it: its fields, views and links, and with include_rows its rows, copied in the background (the answer has the task). A table restricted on itself gives the copy the same members. Each other table it links to gains a link field to the copy, unless copy_links is false, which leaves those links and the lookups and rollups through them out. left_out names the fields and view filters not copied.",
       { "table_id" => ID,
         "name" => { "type" => "string", "maxLength" => Page::TITLE_MAXIMUM, "description" => "Default \"Copy of\" and the table's name." },
         "include_rows" => { "type" => "boolean", "description" => "Copy the rows too. Default false." },
