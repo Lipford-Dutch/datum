@@ -1,0 +1,7 @@
+<%# B17: a member opening a page that is gone or that they may not see. The two read the same, so it never says which. %>
+<% content_for :title, "This page isn't here · datum" %>
+<h1 class="page-title">This page isn't here, or you no longer have access to it.</h1>
+<p class="muted">The link may be old, or the page was moved, deleted or made private.</p>
+<div class="actions">
+  <%= link_to "Go to Home", root_path, class: "button button--primary" %>
+</div>

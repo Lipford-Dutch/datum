@@ -14,9 +14,14 @@ class ApplicationController < ActionController::Base
   stale_when_importmap_changes
 
   private
+    # A member sees the app around it, with a way home; it says the same
+    # whether the page is gone or theirs to see no longer (B17). Anyone else
+    # gets the static page.
     def render_not_found
       if request.format.json?
         head :not_found
+      elsif Current.member
+        render "errors/not_found", status: :not_found, formats: :html, layout: "application"
       else
         render file: Rails.public_path.join("404.html"), status: :not_found, layout: false
       end
