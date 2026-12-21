@@ -15,6 +15,7 @@ class Api::Skill < Api::Base
     lines << "# datum Workspace Handbook"
     lines << ""
     lines << "- **Agent:** #{member.name} (`#{member.role}`)"
+    lines << "- **Works for:** #{member.owner.name} (member `#{member.owner.id}`); \"me\" in a person filter means them" if member.agent? && member.owner
     lines << "- **Base URL:** `#{@base_url}`"
     lines << "- **API Version:** `v#{Api::VERSION}` (Rate limit: #{Datum.api_rate_limit} req/min; see `RateLimit-*` headers)"
     lines << "- **MCP Endpoint:** `#{@base_url}/mcp` (#{Mcp::Tools::LIST.size} tools, resources, prompts)"

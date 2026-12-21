@@ -159,6 +159,7 @@ Rails.application.routes.draw do
       end
       patch "rules/:id" => "rules#update", as: nil
       resources :members, only: :index
+      resource :me, only: :show, controller: "me" # #98: the token's member
       resources :webhooks, only: %i[ index show create destroy ] do
         post "ping" => "webhooks/pings#create", as: :ping
       end
@@ -205,6 +206,7 @@ Rails.application.routes.draw do
       end
       resources :views, only: %i[ show destroy ] do
         scope module: :views do
+          resources :rows, only: :index # #98: a view's rows, and its totals when asked
           resource :board, only: :show
           resource :calendar, only: :show
           resource :export, only: :show

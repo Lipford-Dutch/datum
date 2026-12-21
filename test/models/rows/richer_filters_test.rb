@@ -80,10 +80,11 @@ class Rows::RicherFiltersTest < ActiveSupport::TestCase
     assert_empty Rows::Query.new(@shop.jobs, member: nil, filters: filter(@owner_field, "is", "me")).problems
   end
 
-  test "an agent's me is the agent" do
+  test "an agent's me is the person it works for (#98)" do
     agent = Member.add_agent(owner: members(:owner), name: "Helper", role: "editor")
     write_values(@shop, @shed, { "Owner" => agent.id })
-    assert_equal %w[Shed], titles(filter(@owner_field, "is", "me"), member: agent)
+    assert_equal %w[Deck], titles(filter(@owner_field, "is", "me"), member: agent)
+    assert_equal titles(filter(@owner_field, "is", "me"), member: members(:owner)), titles(filter(@owner_field, "is", "me"), member: agent)
   end
 
   # Relative dates

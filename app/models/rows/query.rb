@@ -12,9 +12,10 @@
 # { "any" => [filter, ...] }, which holds when any of its filters does (or).
 # Groups go one level deep, and every filter in them counts towards
 # MAXIMUM_FILTERS, so a plain list means what it always has. A person
-# filter may name "me": the member reading, worked out when the rows are
-# read, so one saved view shows each member their own rows; read with no
-# member (a public link, a view's own check) it matches no row.
+# filter may name "me": the member reading (for an agent, its person:
+# #98), worked out when the rows are read, so one saved view shows each
+# member their own rows; read with no member (a public link, a view's own
+# check) it matches no row.
 #
 # Grouping (group_by: { "field" => key, "direction" => "asc" | "desc" }) puts
 # rows in the order of the group field first, blanks last, and the result
@@ -390,9 +391,11 @@ class Rows::Query
     def me?(value) = value.is_a?(String) && value.strip.casecmp?(ME)
 
     # A person filter's value with "me" as the reader's id; nil when there
-    # is no reader to be "me" and nothing else is named.
+    # is no reader to be "me" and nothing else is named. For an agent, "me"
+    # is the person it works for (#98); an agent with no owner is itself.
     def as_me(value)
-      reader = (@member || @access.member)&.id
+      reader = @member || @access.member
+      reader = (reader.agent? && reader.owner || reader).id if reader
       return (reader if me?(value)) unless value.is_a?(Array)
 
       list = value.filter_map { me?(it) ? reader : it }

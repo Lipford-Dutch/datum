@@ -17,26 +17,29 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     [ "GET", "/api/v1/tables/:id" ] => %w[extra],
     [ "POST", "/api/v1/tables/:table_id/fields" ] => %w[name type options extra],
     [ "POST", "/api/v1/tables/:table_id/duplicate" ] => %w[name include_rows copy_links extra],
-    [ "PATCH", "/api/v1/fields/:id" ] => %w[name choices options type extra],
+    [ "PATCH", "/api/v1/fields/:id" ] => %w[name choices add_choices remove_choices options type extra],
     [ "DELETE", "/api/v1/fields/:id" ] => %w[extra],
-    [ "GET", "/api/v1/tables/:table_id/rows" ] => %w[view filter sort offset limit extra],
+    [ "GET", "/api/v1/tables/:table_id/rows" ] => %w[view filter sort offset limit summaries extra],
     [ "POST", "/api/v1/tables/:table_id/rows" ] => %w[values rows extra],
     [ "GET", "/api/v1/rows/:id" ] => %w[extra],
     [ "PATCH", "/api/v1/rows/:id" ] => %w[values expected extra],
     [ "DELETE", "/api/v1/rows/:id" ] => %w[extra],
     [ "GET", "/api/v1/search" ] => %w[q group offset limit extra],
     # M15: views.
-    [ "POST", "/api/v1/tables/:table_id/views" ] => %w[name layout filters sorts group_by hidden_fields field_order card_fields date_field end_date_field form extra],
+    [ "POST", "/api/v1/tables/:table_id/views" ] => %w[name layout filters sorts group_by hidden_fields field_order card_fields date_field end_date_field form
+      row_height summaries frozen_fields field_widths hidden_columns collapsed_columns extra],
     [ "GET", "/api/v1/views/:id" ] => %w[extra],
-    [ "PATCH", "/api/v1/views/:id" ] => %w[name layout filters sorts group_by hidden_fields field_order card_fields date_field end_date_field form extra],
+    [ "PATCH", "/api/v1/views/:id" ] => %w[name layout filters sorts group_by hidden_fields field_order card_fields date_field end_date_field form
+      row_height summaries frozen_fields field_widths hidden_columns collapsed_columns extra],
     [ "DELETE", "/api/v1/views/:id" ] => %w[extra],
     [ "GET", "/api/v1/views/:view_id/board" ] => %w[extra],
     [ "GET", "/api/v1/views/:view_id/calendar" ] => %w[from to offset limit extra],
     [ "GET", "/api/v1/views/:view_id/export" ] => %w[extra],
+    [ "GET", "/api/v1/views/:view_id/rows" ] => %w[filter sort offset limit summaries extra],
     [ "POST", "/api/v1/views/:view_id/form_link" ] => %w[extra],
     [ "DELETE", "/api/v1/views/:view_id/form_link" ] => %w[extra],
     # v0.2.0: batch rows, rules, members, webhooks, events, skill.md, openapi.json.
-    [ "POST", "/api/v1/tables/:table_id/rows/batch" ] => %w[rows add extra],
+    [ "POST", "/api/v1/tables/:table_id/rows/batch" ] => %w[rows add trash extra],
     [ "GET", "/api/v1/tables/:table_id/rules" ] => %w[offset limit extra],
     [ "POST", "/api/v1/tables/:table_id/rules" ] => %w[name trigger action watch_field op value set_field set_value extra],
     [ "GET", "/api/v1/rules/:id" ] => %w[extra],
@@ -52,7 +55,9 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     [ "POST", "/api/v1/webhooks/:webhook_id/ping" ] => %w[extra],
     [ "GET", "/api/v1/events" ] => %w[after limit kind table_id extra],
     [ "GET", "/api/v1/skill.md" ] => %w[extra],
-    [ "GET", "/api/v1/openapi.json" ] => %w[extra]
+    [ "GET", "/api/v1/openapi.json" ] => %w[extra],
+    # #98: who the token is.
+    [ "GET", "/api/v1/me" ] => %w[extra]
   }.freeze
 
   setup do

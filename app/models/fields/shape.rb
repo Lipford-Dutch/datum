@@ -20,8 +20,9 @@ class Fields::Shape
   # names) and the formulas it rewrote to match (Fields::Shape::ChoiceRenames),
   # named for the member: "Deal won in Tasks" on another table; one on a
   # table the member may not see is only counted (hidden_formulas).
-  Result = Data.define(:field, :problems, :choice, :tasks, :renamed, :formulas, :hidden_formulas) do
-    def initialize(field:, problems:, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0)
+  # skipped: the names add_choices left alone, each with a sentence saying why.
+  Result = Data.define(:field, :problems, :choice, :tasks, :renamed, :formulas, :hidden_formulas, :skipped) do
+    def initialize(field:, problems:, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0, skipped: [])
       super
     end
 
@@ -97,8 +98,10 @@ class Fields::Shape
   # shown: the choice ids the member's form listed. A choice it did not
   # list (added by someone else since) is kept, after the others, and only
   # a listed one left out counts as removed. Without shown, choices is the
-  # whole list.
-  def update_choices(field, choices, shown: nil)
+  # whole list. remove: false (the API unless it sends remove_choices)
+  # refuses a list that would remove a choice, naming each and the rows
+  # that have it, and changes nothing (#98).
+  def update_choices(field, choices, shown: nil, remove: true)
     allow!
     raise ArgumentError, "not a select field" unless field.type.in?(SELECTS)
 
@@ -110,11 +113,14 @@ class Fields::Shape
         choices = Array(choices) + field.value_type.choices.reject { it["id"].in?(Array(shown)) || it["id"].in?(given) }
       end
       field.options = field.value_type.clean_options({ "choices" => choices }, current: field.options)
+      kept = field.value_type.choices.map { it["id"] }
+      gone = Array(before.dig("options", "choices")).reject { it["id"].in?(kept) }
+      next refused(field.reload, [ removal_sentence(field, gone) ]) if gone.any? && !remove
+
       field.save!
       renames = ChoiceRenames.new(field, before)
       rewritten = renames.rewrite_formulas { |formula, was| log(formula, was, formula.definition, on: formula.table) }
-      kept = field.value_type.choices.map { it["id"] }
-      Rules::Breaks.choices_removed(field, Array(before.dig("options", "choices")).reject { it["id"].in?(kept) })
+      Rules::Breaks.choices_removed(field, gone)
       old = values_of(field, Page.rows.where(parent_id: table.id))
       new = old.transform_values { |value| Array(value).select { kept.include?(it) }.then { field.type == "single_select" ? it.first : it.presence } }
       writer.replace_field(table, field, new, old: old)
@@ -151,6 +157,43 @@ class Fields::Shape
       field.save!
       log(field, before, field.definition)
       done(field, choice: field.value_type.choices.last)
+    rescue Field::Type::Invalid => invalid
+      refused(field.reload, [ invalid.message ])
+    end
+  end
+
+  # Adds choices after the others: names, or { name, color }. A name the
+  # field already has (ignoring capitals, however its accents are encoded),
+  # or one listed twice, is left alone and reported in the result's
+  # skipped. No other choice is touched, so no row changes (#98).
+  def add_choices(field, list)
+    allow!
+    raise ArgumentError, "not a select field" unless field.type.in?(SELECTS)
+
+    in_transaction do
+      field.reload
+      type = field.value_type
+      added = []
+      skipped = []
+      Array(list).each do |given|
+        given = given.is_a?(String) ? { "name" => given } : given
+        raise Field::Type::Invalid, "Each choice to add is a name, or a name and a color." unless given.is_a?(Hash) && (given.keys - %w[name color]).empty?
+
+        name = given["name"].to_s.squish
+        raise Field::Type::Invalid, "Each choice needs a name." if name.empty?
+
+        same = type.choice_like(name) || added.find { it["name"].unicode_normalize(:nfc).casecmp?(name.unicode_normalize(:nfc)) }
+        next skipped << { "name" => given["name"], "message" => "#{field.name} already has a choice called #{same["name"]}." } if same
+
+        added << given.merge("name" => name)
+      end
+      next done(field, skipped: skipped) if added.empty?
+
+      before = field.definition
+      field.options = type.clean_options({ "choices" => type.choices + added }, current: field.options)
+      field.save!
+      log(field, before, field.definition)
+      done(field, skipped: skipped)
     rescue Field::Type::Invalid => invalid
       refused(field.reload, [ invalid.message ])
     end
@@ -259,9 +302,21 @@ class Fields::Shape
       end
     end
 
-    def done(field, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0)
+    def done(field, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0, skipped: [])
       signal_fields(table)
-      Result.new(field: field, problems: [], choice: choice, tasks: tasks, renamed: renamed, formulas: formulas, hidden_formulas: hidden_formulas)
+      Result.new(field: field, problems: [], choice: choice, tasks: tasks, renamed: renamed, formulas: formulas, hidden_formulas: hidden_formulas,
+        skipped: skipped)
+    end
+
+    # Why a list without these choices (gone) was refused: each with the
+    # rows in the table that have it.
+    def removal_sentence(field, gone)
+      rows = values_of(field, table.live_rows)
+      counted = gone.map do |choice|
+        count = rows.count { |_, value| Array(value).include?(choice["id"]) }
+        "#{choice["name"]} (#{count.zero? ? "no rows" : "#{count} #{"row".pluralize(count)}"})"
+      end
+      "This would remove #{counted.to_sentence}. Send remove_choices: true to remove them, or use add_choices to add without sending the list."
     end
 
     # Formulas on other tables rewritten after a choice rename: their rows

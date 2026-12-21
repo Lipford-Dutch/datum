@@ -30,18 +30,18 @@ class Api::Tables < Api::Base
     field_result(shape(table).add(name: name, type: type, options: params.object("options") || {}))
   end
 
-  # Any of { name, choices, options, type }: renamed, then its choices (a
-  # select: the whole list, names or { id, name }), then its options (a
-  # link, lookup, rollup or formula), then retyped (type, with options).
+  # Any of { name, choices, add_choices, remove_choices, options, type }:
+  # its choices first (a select: choices, the whole list, names or { id,
+  # name }; or add_choices, names or { name, color } to add), then renamed,
+  # then its options (a link, lookup, rollup or formula), then retyped (type,
+  # with options). A choices list that leaves out a choice the field has is
+  # refused, naming it and its rows, unless remove_choices is true (#98).
   def change_field(id, params)
-    params = input(params).only!(%w[name choices options type])
+    params = input(params).only!(%w[name choices add_choices remove_choices options type])
     field = find_field(:edit, id)
     shape = shape(field.table)
-    result = shape.rename(field, params.string("name", maximum: Field::NAME_MAXIMUM)) if params.key?("name")
-    if ok?(result) && params.key?("choices")
-      refuse!([ "choices are for a single or multi select field." ]) unless field.type.in?(Fields::Shape::SELECTS)
-      result = shape.update_choices(field, params.list("choices"))
-    end
+    result = choices = (change_choices(shape, field, params) if %w[choices add_choices remove_choices].any? { params.key?(it) })
+    result = shape.rename(field, params.string("name", maximum: Field::NAME_MAXIMUM)) if ok?(result) && params.key?("name")
     if ok?(result) && params.key?("options") && !params.key?("type")
       result = shape.update_options(field, params.object("options"))
     end
@@ -50,7 +50,7 @@ class Api::Tables < Api::Base
       refuse!([ { "message" => "#{type.truncate(40)} is not a field type.", "field" => "type" } ]) unless type.in?(Field::TYPES)
       result = shape.retype(field, type: type, options: params.object("options") || {}) unless type == field.type && !params.key?("options")
     end
-    field_result(result || Fields::Shape::Result.new(field: field.reload, problems: []))
+    field_result(result || Fields::Shape::Result.new(field: field.reload, problems: []), choices)
   end
 
   def read_field(id)
@@ -83,14 +83,28 @@ class Api::Tables < Api::Base
   private
     def shape(table) = Fields::Shape.new(member, table)
 
+    def change_choices(shape, field, params)
+      refuse!([ "choices and add_choices are for a single or multi select field." ]) unless field.type.in?(Fields::Shape::SELECTS)
+      refuse!([ "Send choices (the whole list) or add_choices (only the new ones), not both." ]) if params.key?("choices") && params.key?("add_choices")
+      remove = params.boolean("remove_choices")
+      refuse!([ { "message" => "remove_choices goes with choices, the list to keep.", "field" => "remove_choices" } ]) unless remove.nil? || params.key?("choices")
+      return shape.add_choices(field, params.list("add_choices", required: true)) if params.key?("add_choices")
+
+      shape.update_choices(field, params.list("choices", required: true), remove: remove || false)
+    end
+
     def ok?(result) = result.nil? || result.ok?
 
-    def field_result(result)
+    # choices: the result of the choices' change, when the request made
+    # one: what it rewrote and left alone, kept through a rename after it.
+    def field_result(result, choices = nil)
       refuse!(result.problems) unless result.ok?
 
+      choices ||= result
       answer = { "data" => json.field(result.field.reload) }
-      answer["updated_formulas"] = result.formulas if result.formulas.any? # B11: rewritten after a choice rename
-      answer["updated_formulas_hidden"] = result.hidden_formulas if result.hidden_formulas.positive? # on tables this member cannot see
+      answer["updated_formulas"] = choices.formulas if choices.formulas.any? # B11: rewritten after a choice rename
+      answer["updated_formulas_hidden"] = choices.hidden_formulas if choices.hidden_formulas.positive? # on tables this member cannot see
+      answer["skipped"] = choices.skipped if choices.skipped.any?
       answer
     end
 end

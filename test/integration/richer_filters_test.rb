@@ -60,15 +60,15 @@ class RicherFiltersTest < ActionDispatch::IntegrationTest
     assert_no_match "Customers", response.body
   end
 
-  test "the API: fields by name inside groups, me as the agent, relative dates, and the restricted table's refusal" do
+  test "the API: fields by name inside groups, me as the agent's person, relative dates, and the restricted table's refusal" do
     agent, token = create_agent(members(:editor))
-    write_values(@shop, @shop.deck, { "Owner" => agent.id })
+    write_values(@shop, @shop.deck, { "Owner" => agent.id }) # #98: "me" is the person, so not this one
     due = add_field(@shop.jobs, "Due", "date")
     travel_to Time.utc(2026, 12, 16, 15) do
       Rows::Write.new(members(:owner)).update(Page.find(@shop.fence.id), { due.key => "2026-12-10" })
       filter = [ { any: [ { field: "Owner", op: "is", value: "me" }, { field: "Due", op: "within", value: "overdue" } ] } ]
       listed = api(:get, "/api/v1/tables/#{@shop.jobs.id}/rows", token: token, params: { filter: filter.to_json })
-      assert_equal %w[Deck Fence], listed["data"].map { it["title"] }
+      assert_equal %w[Fence], listed["data"].map { it["title"] }
 
       made = api(:post, "/api/v1/tables/#{@shop.jobs.id}/views", token: token, params: { name: "Mine or late", filters: filter })
       assert_equal [ { "any" => [ { "field" => @owner_field.key, "op" => "is", "value" => "me" }, { "field" => due.key, "op" => "within", "value" => "overdue" } ] } ],

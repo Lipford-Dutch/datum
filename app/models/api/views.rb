@@ -4,8 +4,11 @@
 # on and off. Fields are named by key or by name wherever a setting names
 # one, as everywhere in the API; answers name them by key.
 class Api::Views < Api::Base
-  SETTINGS = %w[name layout filters sorts group_by hidden_fields field_order card_fields date_field end_date_field form].freeze
-  LISTS = %w[filters sorts hidden_fields field_order card_fields].freeze
+  SETTINGS = %w[name layout filters sorts group_by hidden_fields field_order card_fields date_field end_date_field form
+    row_height summaries frozen_fields field_widths hidden_columns collapsed_columns].freeze
+  LISTS = %w[filters sorts hidden_fields field_order card_fields hidden_columns collapsed_columns].freeze
+  BY_FIELD = %w[summaries field_widths].freeze # objects keyed by field
+  COLUMNS = %w[hidden_columns collapsed_columns].freeze
 
   def create(table_id, params)
     table = find_table(:edit, table_id)
@@ -16,7 +19,7 @@ class Api::Views < Api::Base
 
   def update(id, params)
     view = find_view(:edit, id)
-    settings = settings(view.table, params)
+    settings = settings(view.table, params, view: view)
     refuse!([ { "message" => "A view's layout is fixed when it is made.", "field" => "layout" } ]) if settings.key?("layout")
     result(Views::Edit.new(member, view.table).update(view, settings))
   end
@@ -26,6 +29,15 @@ class Api::Views < Api::Base
     outcome = Views::Edit.new(member, view.table).delete(view)
     refuse!(outcome.problems) unless outcome.ok?
     { "data" => { "id" => view.id, "deleted" => true } }
+  end
+
+  # A view's rows in its filters and sorts, as Api::Rows#list answers them
+  # with view given: filter and sort add to them, and summaries: true adds
+  # the view's totals.
+  def rows(id, params)
+    params = input(params).only!(%w[filter sort offset limit summaries])
+    view = find_view(:view, id)
+    Api::Rows.new(member).list(view.table_id, params.hash.merge("view" => view.id))
   end
 
   # A board's columns, each with its count and first cards.
@@ -89,12 +101,14 @@ class Api::Views < Api::Base
       { "data" => view_json(outcome.view.reload) }
     end
 
-    # The settings sent, with every field named as its key.
-    def settings(table, params)
+    # The settings sent, with every field named as its key and every board
+    # column as its choice id. view: the view changed (nil when adding one).
+    def settings(table, params, view: nil)
       given = input(params).only!(SETTINGS).hash
       refs = Api::FieldRefs.new(table.fields.to_a)
-      given.each_with_object({}) do |(name, value), keyed|
+      keyed = given.each_with_object({}) do |(name, value), keyed|
         refuse!([ { "message" => "#{name} must be a list.", "field" => name } ]) if LISTS.include?(name) && !value.is_a?(Array)
+        refuse!([ { "message" => "#{name} must be an object of field names.", "field" => name } ]) if BY_FIELD.include?(name) && !value.is_a?(Hash)
 
         keyed[name] = case name
         when "filters", "sorts" then refs.query_list(value)
@@ -102,8 +116,54 @@ class Api::Views < Api::Base
         when "hidden_fields", "field_order", "card_fields" then value.map { refs.find!(it).key }
         when "date_field", "end_date_field" then value.nil? ? nil : refs.find!(value).key
         when "form" then form_settings(refs, value)
+        when "summaries" then summary_settings(refs, value)
+        when "field_widths" then width_settings(refs, value)
         else value
         end
+      end
+      COLUMNS.each { keyed[it] = column_ids(table, view, keyed, it) if keyed.key?(it) }
+      keyed
+    end
+
+    # { field => function }, each one the grid offers for that field's
+    # type (Rows::Summary); null takes a field's back to its default.
+    def summary_settings(refs, value)
+      value.to_h do |name, function|
+        field = refs.find!(name)
+        unless function.nil? || (function.is_a?(String) && Rows::Summary.valid_for?(field, function))
+          refuse!([ { "message" => "#{field.name} cannot be totalled with #{function.to_s.truncate(40).inspect}. It takes: #{Rows::Summary.functions_for(field).join(", ")}.", "field" => "summaries" } ])
+        end
+        [ field.key, function ]
+      end
+    end
+
+    # { field => width in whole pixels, in View::WIDTHS }; null takes a width away.
+    def width_settings(refs, value)
+      value.to_h do |name, width|
+        unless width.nil? || (width.is_a?(Integer) && View::WIDTHS.cover?(width))
+          refuse!([ { "message" => "A width is a whole number of pixels from #{View::WIDTHS.min} to #{View::WIDTHS.max}, or null.", "field" => "field_widths" } ])
+        end
+        [ refs.find!(name).key, width ]
+      end
+    end
+
+    # A board's columns, each named by its choice's name or id, or "none"
+    # for the rows with no value, as choice ids. The board's field is the
+    # one sent in group_by, else the view's, else the one a new board takes.
+    def column_ids(table, view, keyed, name)
+      layout = view&.layout || keyed["layout"].presence || "grid"
+      refuse!([ { "message" => "#{name} are for a board.", "field" => name } ]) unless layout == "board"
+
+      key = keyed["group_by"].is_a?(Hash) ? keyed["group_by"]["field"] : (view ? view.group_by&.dig("field") : Views::Defaults.new(table, "board").merge({})["group_by"]&.dig("field"))
+      field = table.fields.find { it.key == key.to_s && it.type == "single_select" }
+      refuse!([ { "message" => "#{name} need the board to group by a single select field.", "field" => name } ]) unless field
+
+      keyed[name].map do |given|
+        text = given.to_s.strip
+        next View::NO_VALUE if text.casecmp?(View::NO_VALUE)
+
+        choice = field.value_type.choices.find { it["id"] == text } || field.value_type.choices.find { it["name"].casecmp?(text) }
+        choice ? choice["id"] : refuse!([ { "message" => "#{field.name} has no choice called #{text.truncate(40)}. Columns are named by choice, or \"none\" for rows with no value.", "field" => name } ])
       end
     end
 
