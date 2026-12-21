@@ -57,6 +57,7 @@ export default class extends Controller {
   // --- What the member changes ---
 
   input(event) {
+    if (event.target.type === "file") return // its change says whether it is taken (files)
     const key = this.touched(event)
     if (key && TYPED.includes(event.target.closest("[data-key]").dataset.type) && !event.target.hasAttribute("data-adds")) this.soon()
   }
@@ -230,6 +231,8 @@ export default class extends Controller {
       const shown = this.field(key)
       if (key === saved || !this.dirty.has(key)) this.expected[key] = expected[key]
       if (!shown || this.dirty.has(key)) continue
+      // A problem said beside a field (a file too large) stays until the member changes that field (#106).
+      if (key !== saved && shown.querySelector(".form-card__problem")) continue
       if (now.outerHTML === this.drawn.get(key) && key !== saved) continue
       const focused = shown.contains(document.activeElement) ? document.activeElement : null
       if (typingIn(focused) || document.querySelector(".popup")) {
