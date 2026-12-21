@@ -43,7 +43,7 @@ class Api::Rows < Api::Base
 
   # { values } adds one row; { rows: [{ values }] } adds up to
   # MAXIMUM_CREATE in one go, all or none: a refused value refuses them all,
-  # each problem naming its row's place in the list.
+  # each problem naming its row's place in the list (index).
   def create(table_id, params)
     params = input(params).only!(%w[values rows])
     table = find_table(:edit, table_id)
@@ -94,7 +94,10 @@ class Api::Rows < Api::Base
   end
 
   # { rows: [{ id, values }], add: [{ values }] } — partial batch update/create
-  # through Rows::Batch (up to Rows::Batch::MAXIMUM_ROWS total).
+  # through Rows::Batch (up to Rows::Batch::MAXIMUM_ROWS total). A row's
+  # refused value is left out and its others save; a new row with a refused
+  # value is not added. Each refusal names a row by row_id, or a new row by
+  # its index in add.
   def batch(table_id, params)
     table = find_table(:edit, table_id)
     params = input(params).only!(%w[rows add])
@@ -106,39 +109,57 @@ class Api::Rows < Api::Base
     refuse!([ "A batch can change at most #{Rows::Batch::MAXIMUM_ROWS} rows." ]) if raw_rows.size + raw_add.size > Rows::Batch::MAXIMUM_ROWS
 
     keyed_rows = raw_rows.each_with_index.map do |item, idx|
-      refuse!([ { "message" => "Each item in rows must be an object with id and values.", "row" => idx } ]) unless item.is_a?(Hash) && item.key?("id") && item["values"].is_a?(Hash)
+      refuse!([ { "message" => "Each item in rows must be an object with id and values.", "index" => idx } ]) unless item.is_a?(Hash) && item.key?("id") && item["values"].is_a?(Hash)
       row_id = input(item).integer("id", range: 1..10**18, required: true)
       { "id" => row_id, "values" => refs.values(item["values"]) }
     rescue Api::Error => error
-      raise Api::Error.invalid(error.problems.map { it.merge("row" => idx) })
+      raise Api::Error.invalid(error.problems.map { it.merge("index" => idx) })
     end
 
     keyed_add = raw_add.each_with_index.map do |item, idx|
-      refuse!([ { "message" => "Each item in add must be an object with values.", "row" => idx } ]) unless item.is_a?(Hash) && item["values"].is_a?(Hash)
+      refuse!([ { "message" => "Each item in add must be an object with values.", "index" => idx } ]) unless item.is_a?(Hash) && item["values"].is_a?(Hash)
       { "values" => refs.values(item["values"]) }
     rescue Api::Error => error
-      raise Api::Error.invalid(error.problems.map { it.merge("row" => idx) })
+      raise Api::Error.invalid(error.problems.map { it.merge("index" => idx) })
     end
 
-    result = Rows::Batch.new(member, table).call(rows: keyed_rows, add: keyed_add)
+    result = Rows::Batch.new(member, table).call(rows: keyed_rows, add: keyed_add, whole_adds: true)
     refuse!(result.problems) unless result.ok?
 
-    fields = table.fields.reload.to_a
-    {
-      "data" => {
-        "rows" => json.rows(result.rows.map(&:reload), fields),
-        "added" => json.rows(result.added.map(&:reload), fields),
-        "saved" => result.saved,
-        "refused" => result.refused.map { it.stringify_keys }
-      },
-      "fields" => Api::FieldRefs.names(fields)
-    }
+    batch_answer(table, result.rows.map(&:reload), result.added.map(&:reload), result.saved, result.refused.map { batch_problem(it) })
+  end
+
+  # A batch's answer again, for an Idempotency-Key repeat: the rows it
+  # changed and added (by id), each read as the member may read it now
+  # (404 if any is out of reach), with what it saved and refused.
+  def batch_again(table_id, kept)
+    table = find_table(:view, table_id)
+    rows = Array(kept["ids"]).map { find_row(:view, it) }
+    added = Array(kept["added"]).map { find_row(:view, it) }
+    raise Api::Error.not_found if (rows + added).any? { it.parent_id != table.id }
+
+    batch_answer(table, rows, added, kept["saved"], Array(kept["refused"]))
   end
 
   private
     def one(row)
       fields = row.table.fields.to_a
       { "data" => json.row(row, fields), "fields" => Api::FieldRefs.names(fields) }
+    end
+
+    def batch_answer(table, rows, added, saved, refused)
+      fields = table.fields.reload.to_a
+      {
+        "data" => { "rows" => json.rows(rows, fields), "added" => json.rows(added, fields), "saved" => saved, "refused" => refused },
+        "fields" => Api::FieldRefs.names(fields)
+      }
+    end
+
+    # A refusal of Rows::Batch as the API names it: row_id for a row's id,
+    # index for a new row's place in add.
+    def batch_problem(item)
+      place = item.key?(:index) ? { "index" => item[:index] } : { "row_id" => item[:row] }
+      place.merge("field" => item[:field], "message" => item[:message]).compact
     end
 
     def view_of(table, id)
@@ -166,19 +187,19 @@ class Api::Rows < Api::Base
     end
 
     def row_values(refs, item, index)
-      refuse!([ { "message" => "Each row is an object with values.", "row" => index } ]) unless item.is_a?(Hash) && item.keys.map(&:to_s) - [ "values" ] == []
+      refuse!([ { "message" => "Each row is an object with values.", "index" => index } ]) unless item.is_a?(Hash) && item.keys.map(&:to_s) - [ "values" ] == []
 
       refs.values(item["values"] || item[:values] || {})
     rescue Api::Error => error
-      raise Api::Error.invalid(error.problems.map { it.merge("row" => index) })
+      raise Api::Error.invalid(error.problems.map { it.merge("index" => index) })
     end
 
     # A refused write's problems, each naming its field when known.
     def problems_of(result, index = nil)
       return [] if result.ok?
 
-      by_field = result.refused.map { |key, message| { "message" => message, "field" => key, "row" => index }.compact }
+      by_field = result.refused.map { |key, message| { "message" => message, "field" => key, "index" => index }.compact }
       named = by_field.map { it["message"] }
-      by_field + (result.problems - named).map { { "message" => it, "row" => index }.compact }
+      by_field + (result.problems - named).map { { "message" => it, "index" => index }.compact }
     end
 end

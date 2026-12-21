@@ -3,6 +3,8 @@
 # Rows::Write#update on its own (one transaction per row) and the new rows
 # through Rows::Write#create_rows (one transaction per chunk), partially: a
 # value its field refuses is reported, and the row's other values still save.
+# whole_adds: true (the API) refuses a new row whole when any of its values
+# is refused, so a corrected retry does not add it twice.
 #
 #   rows: [{ "id" => row id, "values" => { key => text } }]
 #   add:  [{ "values" => { key => text } }]
@@ -13,6 +15,8 @@
 # the added rows with "trash" (undo) or "restore" (redo) set.
 class Rows::Batch
   MAXIMUM_ROWS = 500
+  GONE = "This row is no longer in the table."
+  NOT_OURS = "This is not a row of this table."
 
   class ReplayError < StandardError
     attr_reader :result
@@ -24,7 +28,9 @@ class Rows::Batch
   end
 
   # rows and added: the rows written, as Rows::Write left them. refused:
-  # [{ row:, field:, message: }]. saved: how many values were accepted.
+  # [{ row:, field:, message: }], row the row's id; a new row's also has
+  # index:, its place in add (row: nil when it was not added). saved: how
+  # many values were accepted.
   # problems: sentences when the request itself has the wrong shape.
   Result = Data.define(:rows, :added, :refused, :saved, :problems) do
     def ok? = problems.empty?
@@ -39,7 +45,7 @@ class Rows::Batch
   end
 
   # Raises Access::Denied for a member who may not edit the table.
-  def call(rows: [], add: [], undo: nil)
+  def call(rows: [], add: [], undo: nil, whole_adds: false)
     raise Access::Denied, "#{@member&.name || "Nobody"} may not change #{@table.name}" unless Access.new(@member).allow?(:edit, @table)
 
     rows = Array(rows.presence)
@@ -48,6 +54,7 @@ class Rows::Batch
     return Result.new(rows: [], added: [], refused: [], saved: 0, problems: problems) if problems.any?
 
     @undo = undo
+    @whole_adds = whole_adds
     if rows.any? { it.key?("expected") }
       return replay(rows, add)
     end
@@ -89,10 +96,12 @@ class Rows::Batch
     # Answers [rows written, rows added, values saved].
     def write_all(rows, add, found, refused)
       saved = 0
+      ours = trashed_of_table(rows.map { it["id"].to_i } - found.keys)
       written = rows.filter_map do |given|
         row = found[given["id"].to_i]
         unless row
-          refused << { row: given["id"], field: nil, message: "This row is no longer in the table." }
+          message = ours.include?(given["id"].to_i) ? GONE : NOT_OURS
+          refused << { row: given["id"], field: nil, message: message }
           next
         end
 
@@ -100,21 +109,32 @@ class Rows::Batch
         saved += note(result, given["values"], refused, row.id)
         result.row
       rescue Access::Denied # trashed since it was found
-        refused << { row: row.id, field: nil, message: "This row is no longer in the table." }
+        refused << { row: row.id, field: nil, message: GONE }
         nil
       end
-      results = @write.create_rows(@table, add.map { it["values"] }, partial: true)
-      added = add.zip(results).filter_map do |given, result|
-        saved += note(result, given["values"], refused, result.row.id)
+      results = @write.create_rows(@table, add.map { it["values"] }, partial: !@whole_adds)
+      added = add.zip(results).each_with_index.filter_map do |(given, result), index|
+        saved += note(result, given["values"], refused, result.row&.id, index: index)
         result.row
       end
       @undo["added"] = added.map(&:id) if @undo && added.any?
       [ written, added, saved ]
     end
 
-    def note(result, values, refused, row_id)
-      result.refused.each { |key, message| refused << { row: row_id, field: key, message: message } }
-      values.size - result.refused.size
+    # Of ids not found among the table's live rows, those of its rows in the trash.
+    def trashed_of_table(ids)
+      ids.empty? ? Set.new : Page.rows.where(parent_id: @table.id, id: ids).pluck(:id).to_set
+    end
+
+    # Each refused value; answers how many values saved. A row not added
+    # (whole_adds) saved none, and a refusal without a field is reported too.
+    def note(result, values, refused, row_id, index: nil)
+      place = index.nil? ? {} : { index: index }
+      result.refused.each { |key, message| refused << { row: row_id, field: key, message: message, **place } }
+      return values.size - result.refused.size if result.row
+
+      (result.problems - result.refused.values).each { refused << { row: nil, field: nil, message: it, **place } }
+      0
     end
 
     def shape_problems(rows, add)

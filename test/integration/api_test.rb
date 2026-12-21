@@ -189,7 +189,7 @@ class ApiTest < ActionDispatch::IntegrationTest
 
     refused = api(:post, "#{@table}/rows", token: @token, params: { rows: [ { values: { "Name" => "Ok" } }, { values: { "Price" => "lots" } } ] })
     assert_response :unprocessable_entity
-    assert_equal [ { "message" => "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50.", "field" => @jobs.price.key, "row" => 1 } ], refused.dig("error", "problems")
+    assert_equal [ { "message" => "Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50.", "field" => @jobs.price.key, "index" => 1 } ], refused.dig("error", "problems")
     assert_not Page.rows.exists?(title: "Ok"), "a refused value refuses every row"
     api(:post, "#{@table}/rows", token: @token, params: { rows: Array.new(101) { { values: {} } } })
     assert_response :unprocessable_entity
