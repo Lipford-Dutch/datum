@@ -83,12 +83,15 @@ class Api::Views < Api::Base
   # A new public link for a view that is not a form (the view's old one
   # stops): the share, whose token is readable once. A view that cannot be
   # shared is refused with Sharing's sentence.
-  # restore: switch the link datum switched off back on, at the same
-  # address (Sharing#restore_view_link); the answer then has no token.
-  def switch_on_public_link(id, restore: false)
+  # given: the body, read once the view is found (so a view the agent may
+  # not use answers 404 whatever was sent). restore: true switches the link
+  # datum switched off back on, at the same address
+  # (Sharing#restore_view_link); the share then has no token to answer.
+  def switch_on_public_link(id, given = input({}))
     view = find_view(:edit, id)
     raise Api::Error.not_found("There is no such view, or you do not have access to it.") if view.form?
 
+    restore = input(given).only!(%w[restore]).boolean("restore") || false
     sharing = Sharing.new(member, view.table)
     restore ? sharing.restore_view_link(view) : sharing.create_view_link(view)
   rescue Sharing::Refused => refused
