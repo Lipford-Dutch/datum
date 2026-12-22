@@ -81,8 +81,9 @@ downloads that view's rows: the rows its filters keep, in its order, with
 the fields it shows. From a grid it is the view as you have it: your own
 filters, sorts, grouping and fields, if you have changed them for yourself
 (see [Only for you until saved](views.md#only-for-you-until-saved)). From a
-board or calendar it is the view as it is saved. Anyone who may see the
-table can export a view of it, viewers too.
+board or calendar it is the view with your own filters and sorts, if you
+have changed them for yourself. Anyone who may see the table can export a
+view of it, viewers too.
 
 Values that start with `=`, `+`, `-`, `@` or a tab get a `'` in front, so a
 spreadsheet does not run them as formulas.
