@@ -62,7 +62,8 @@ class BulkTaskTest < ActiveSupport::TestCase
   end
 
   test "a job told to stop between chunks gives its lease up and leaves the rest for the next server (#134)" do
-    hook = SolidQueue::Worker.lifecycle_hooks[:stop].last
+    # datum's own hook among the worker's (Solid Queue registers one of its own too, in an order that depends on loading).
+    hook = SolidQueue::Worker.lifecycle_hooks[:stop].find { it.source_location.first.end_with?("config/initializers/solid_queue_stop.rb") }
     chunks = []
     while_clearing(->(ids) { chunks << ids.size; hook.call(nil) }) { @task.run }
     assert BulkTask.stopping?
