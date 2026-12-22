@@ -133,7 +133,7 @@ class Views::Edit
       return refused(view, view.errors.full_messages.map { it.end_with?(".") ? it : "#{it}." }) unless view.save
 
       off = Sharing.switch_off_unshareable(view)
-      Sharing.renew_view_digest(view) unless off # #103: the link shows the view as the member saved it
+      Sharing.renew_view_guard(view) unless off # #103: the link shows the view as the member saved it
       done(view, notices: [ off ].compact)
     end
 

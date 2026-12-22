@@ -18,8 +18,10 @@ class Fields::Unlink
 
   def call
     breaks = {}
+    touched = [ @table.id ]
     tables = self.class.links_to(@table).flat_map do |link|
       other = link.table
+      touched << other.id
       # Stored in every row and read by members who never saw the table, so
       # it names the link field, never the table.
       sentence = "The table #{link.name} linked to was deleted."
@@ -32,7 +34,8 @@ class Fields::Unlink
       broken
     end
     tables.compact.uniq(&:id).each { Rows::Write.new(@by).recalculate_table(it.reload, :all) }
-    Sharing.check_view_links(@by, breaks: breaks) # #103: view links this changed are switched off, saying why
+    # #103: view links this changed are switched off, saying why.
+    Sharing.check_view_links(@by, breaks: breaks, tables: touched + tables.compact.map(&:id))
   end
 
   private

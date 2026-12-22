@@ -7,6 +7,8 @@
 <ul class="list share-links">
   <% views.each do |view| %>
     <% problem = view.public_link_problem(sources) %>
+    <%# A link datum switched off can be switched back on at its old address; what a visitor would see is shown first. %>
+    <% restorable = !shared.include?(view.id) && problem.nil? && Sharing.restorable_view_link(view) %>
     <li class="list__item share-link" id="view-link-<%= view.id %>">
       <div class="list__main">
         <span>
@@ -21,7 +23,7 @@
           <p class="muted share-link__problem">This view cannot be shared. <%= problem %></p>
         <% else %>
           <% shown, left_out = view_link_fields(view, sources) %>
-          <details class="share-link__preview"<%= " open" if params[:view].to_s == view.id.to_s %>>
+          <details class="share-link__preview"<%= " open" if restorable || params[:view].to_s == view.id.to_s %>>
             <summary>What a visitor sees</summary>
             <p><strong>Fields:</strong> <%= view_link_field_names(view, shown).to_sentence %>.</p>
             <% if left_out.any? %>
@@ -40,6 +42,12 @@
           <%= button_to "Make a new link", page_view_public_link_path(table, view), class: "button", disabled: problem.present?,
                 aria: { label: "Make a new public link to #{view.name}" },
                 form: { data: { turbo_confirm: "The link to #{view.name} in use now will stop working. Make a new one?" } } %>
+        <% elsif restorable %>
+          <%= button_to "Switch it back on", page_view_public_link_path(table, view), params: { restore: 1 }, class: "button button--primary",
+                aria: { label: "Switch the public link to #{view.name} back on" },
+                form: { data: { turbo_confirm: "Anyone with the old address of #{view.name} will see it again, as it is now. Switch it back on?" } } %>
+          <%= button_to "Make a new link", page_view_public_link_path(table, view), class: "button",
+                aria: { label: "Make a new public link to #{view.name}" } %>
         <% elsif problem.nil? %>
           <%= button_to "Create a public link", page_view_public_link_path(table, view), class: "button",
                 aria: { label: "Create a public link to #{view.name}" } %>

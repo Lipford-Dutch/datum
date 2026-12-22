@@ -199,7 +199,7 @@ class ViewLinkFingerprintTest < ActionDispatch::IntegrationTest
 
   test "a link without the list of fields it shows (made by an earlier build) is treated as changed: gone, and switched off with its reason" do
     view, token = shared("Open only", "filters" => [ { "field" => @stage.key, "op" => "is", "value" => @open } ])
-    Share.where(view_id: view.id).update_all(view_fields: nil)
+    Share.where(view_id: view.id).update_all(view_guard: nil)
     get public_view_path(view, token: token)
     assert_response :not_found
     assert_select "h1", "This link is no longer available."

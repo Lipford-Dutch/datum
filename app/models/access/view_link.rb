@@ -13,7 +13,7 @@
 # opens nothing.
 #
 # The link keeps a fingerprint of what its view's rows are chosen and
-# placed by (View#link_digest), made when the link is made and renewed when
+# placed by (View#link_guard), made when the link is made and renewed when
 # a member saves the view. A view that no longer matches it reaches nothing,
 # and its link is switched off as it is found: whatever changed it, a link
 # shows only what its maker saw when they made it or last saved the view.
@@ -49,7 +49,7 @@ class Access::ViewLink
   # backstop for any change no field change announced. One that does not is
   # switched off as it is found (Sharing.switch_off_changed).
   def unchanged?
-    return true if link.view_digest.present? && !link.view_fields.nil? && link.view_digest == view.link_digest
+    return true if view.link_guard_matches?(link.view_guard)
 
     Sharing.switch_off_changed(link)
     false

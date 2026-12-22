@@ -4,7 +4,8 @@
 # the form and the screen comes back with the sentence. A week start that is
 # not one day of the week, or a time zone not on the list, is refused with a
 # sentence. A new time zone works out the formulas that read the time again
-# (Workspace#change_time_zone).
+# (Workspace#change_time_zone), and a public view link whose rows depend on
+# the week or the zone is switched off, saying so (#103).
 class WorkspacesController < ApplicationController
   require_role :owner
 
@@ -17,6 +18,8 @@ class WorkspacesController < ApplicationController
     given = plain(params[:workspace])
     given = {} unless given.is_a?(Hash)
     saved, notice = given.key?("time_zone") ? save_zone(workspace, given["time_zone"]) : save_week_start(workspace, given["week_start"])
+    # #103: a view link whose rows depend on the week or the zone is switched off when they change.
+    notice = [ notice, *Sharing.check_view_links(Current.member) ].join(" ") if saved
     problem = saved ? nil : workspace.errors.full_messages.to_sentence.presence || fallback_problem(given)
     respond_to do |format|
       format.html { saved ? redirect_to(workspace_path, notice: notice) : redirect_to(workspace_path, alert: problem) }

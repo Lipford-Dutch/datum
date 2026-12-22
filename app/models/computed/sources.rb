@@ -73,14 +73,10 @@ class Computed::Sources
     end
   end
 
-  # What makes a field's values what they are, as plain data: its key,
-  # table, type and the options that decide its values (a formula's text, a
-  # lookup's or rollup's link, field and function, a link's table, a date's
-  # time, a number's places, a broken field's sentence), for it and for
-  # every field its value is worked out from, on this table or another.
-  # Names, choices and display options are not in it. A view link's
-  # fingerprint is made of these (View#link_digest).
-  def lineage(field, seen = Set.new)
+  # field and every field its value is worked out from, on this table or
+  # another, each once, with how far it is from field (0: field itself).
+  # A view link's guard is made from these (View#link_guard).
+  def walk(field, depth = 0, seen = Set.new)
     return [] if seen.include?(field.id || field.object_id)
 
     seen << (field.id || field.object_id)
@@ -90,10 +86,31 @@ class Computed::Sources
       when "formula" then reads(field)
       else []
       end
-    [ [ field.key, field.table_id, field.type, field.options.slice(*DECIDING).sort.to_h ] ] + feeders.flat_map { lineage(it, seen) }
+    [ [ field, depth ] ] + feeders.flat_map { walk(it, depth + 1, seen) }
   end
 
-  DECIDING = %w[formula link field function table include_time decimals broken result_type].freeze
+  # What makes field's values what they are, as plain data: its key, table,
+  # type and the options that decide its values (a formula's text, a
+  # lookup's or rollup's link, field and function, a link's table, a date's
+  # time, a broken field's sentence, and places only where they round what
+  # is stored). Names, choices and display options are not in it.
+  # reads_only: what field reads, without what only rounds or times its
+  # values: for a field a link shows, which may change its places but not
+  # come to carry another field's values.
+  def definition(field, reads_only: false)
+    deciding = if reads_only then READS
+    elsif field.type.in?(ROUNDED) then DECIDING + %w[decimals]
+    else DECIDING
+    end
+    [ field.key, field.table_id, field.type, field.options.slice(*deciding).sort.to_h ]
+  end
+
+  # definition of field and of every field it is worked out from.
+  def lineage(field) = walk(field).map { definition(it.first) }
+
+  DECIDING = %w[formula link field function table include_time broken result_type].freeze
+  ROUNDED = %w[number currency percent].freeze # their places round the values stored
+  READS = %w[formula link field function table broken].freeze
 
   # The fields of table a public link may show: every field but those that
   # name members. Through a view's link, the fields that view shows, in its
@@ -101,13 +118,13 @@ class Computed::Sources
   # and any lookup, rollup or formula reading other rows of this table (a
   # link to it shows only the rows the view keeps: Computed::Reading); and
   # read as the link itself, only those on the list kept with it
-  # (Share#view_fields), so no field reaches it that no member chose.
+  # (Share#guarded_fields), so no field reaches it that no member chose.
   def public_fields(table, view: nil)
     return table.fields.reject { names_members?(it) } unless view
 
     fields = view.shown_fields.reject { names_members?(it) || (!it.link? && reads_own_rows?(it)) }.select { allowed?(it) }
     link = @access.view_link&.link if @access.respond_to?(:view_link)
-    link ? fields.select { it.key.in?(Array(link.view_fields)) } : fields
+    link ? fields.select { it.key.in?(link.guarded_fields) } : fields
   end
 
   # How a table is named to this reader: by its name when they may view it,

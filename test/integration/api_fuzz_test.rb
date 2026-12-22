@@ -38,7 +38,7 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     [ "GET", "/api/v1/views/:view_id/rows" ] => %w[filter sort offset limit summaries extra],
     [ "POST", "/api/v1/views/:view_id/form_link" ] => %w[extra],
     [ "DELETE", "/api/v1/views/:view_id/form_link" ] => %w[extra],
-    [ "POST", "/api/v1/views/:view_id/public_link" ] => %w[extra],
+    [ "POST", "/api/v1/views/:view_id/public_link" ] => %w[restore extra],
     [ "DELETE", "/api/v1/views/:view_id/public_link" ] => %w[extra],
     # v0.2.0: batch rows, rules, members, webhooks, events, skill.md, openapi.json.
     [ "POST", "/api/v1/tables/:table_id/rows/batch" ] => %w[rows add trash extra],

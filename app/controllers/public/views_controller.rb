@@ -44,12 +44,20 @@ class Public::ViewsController < Public::BaseController
 
     def view_param = params[:id]
 
+    # The rows are read; before they are drawn, is the link still on? A
+    # field change that switches it off does so in its own transaction, so
+    # one that committed after this request's check is seen here (one query).
+    def still_on!
+      raise ActiveRecord::RecordNotFound unless Share.where(id: link.id).switched_on.exists?
+    end
+
     def view_link = access.view_link
 
     def show_grid
       @batch = batch_param(ROWS_PER_PAGE)
       @rows = view_link.rows_query(sorts: @view.sorts, group_by: @view.group_by,
         offset: (@batch - 1) * ROWS_PER_PAGE, limit: ROWS_PER_PAGE).result
+      still_on!
       render :grid
     end
 
@@ -58,6 +66,7 @@ class Public::ViewsController < Public::BaseController
       board = Views::Board.new(@view, nil, access: access)
       @group = board.field
       @columns = board.columns.reject(&:hidden).map { [ it, board.cards(it.id, limit: CARDS) ] }
+      still_on!
       render :board
     end
 
@@ -71,6 +80,7 @@ class Public::ViewsController < Public::BaseController
       @dated = calendar.rows(from: @first.iso8601, to: (@last + 1).iso8601)
       @days = by_day(@dated.rows)
       @undated = calendar.undated
+      still_on!
       render :calendar
     end
 

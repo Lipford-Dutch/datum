@@ -7,6 +7,8 @@ class Public::Views::RowsController < Public::ViewsController
   def show
     @row = Page.find_by(id: params[:id])
     raise ActiveRecord::RecordNotFound unless @row&.row? && access.allow?(:view, @row)
+
+    still_on!
   end
 
   private

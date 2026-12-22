@@ -7,7 +7,13 @@ class Pages::Views::PublicLinksController < ApplicationController
 
   before_action :set_view
 
+  # restore: switch the link datum switched off back on, at the same address.
   def create
+    if params[:restore].present?
+      Sharing.new(Current.member, @table).restore_view_link(@view)
+      return redirect_to back, notice: "The public link to the view #{@view.name} is on again, at the same address."
+    end
+
     link = Sharing.new(Current.member, @table).create_view_link(@view)
     flash[:link] = public_view_url(@view, token: link.token)
     flash[:link_label] = "The public link to the view #{@view.name} is on."

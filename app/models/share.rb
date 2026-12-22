@@ -14,9 +14,9 @@ class Share < ApplicationRecord
   belongs_to :created_by, class_name: "Member"
   belongs_to :view, optional: true
 
-  # A view link's fields: the keys of those it shows, as its maker made or
-  # last saved it (Sharing.view_link_fields); it never shows another.
-  attribute :view_fields, :json
+  # What a view link was made from (View#link_guard), as its maker made it
+  # or a member last saved the view.
+  attribute :view_guard, :json
 
   attr_reader :token
 
@@ -47,11 +47,23 @@ class Share < ApplicationRecord
     new(page: page, view: view, created_by: created_by, token_digest: digest(token)).tap { it.instance_variable_set(:@token, token) }
   end
 
+  # The keys of the fields a view link shows; it never shows another. None
+  # for a guard of any other shape.
+  def guarded_fields = guard_list("fields")
+
+  # The tables a view link's guard was read from.
+  def guarded_tables = guard_list("tables")
+
   def link? = member_id.nil?
   def view_link? = link? && view_id.present?
   def edit? = level == "edit"
 
   private
+    def guard_list(name)
+      list = view_guard[name] if view_guard.is_a?(Hash)
+      list.is_a?(Array) ? list.map(&:to_s) : []
+    end
+
     def view_of_page
       errors.add(:view, "belongs to another table") unless view && view.table_id == page_id
     end

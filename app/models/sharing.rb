@@ -113,18 +113,27 @@ class Sharing
 
   # #103: a view's link fails closed. After any change to fields (run in its
   # transaction), every live view link whose view no longer matches the
-  # fingerprint kept with it (View#link_digest), or can no longer be shared
+  # fingerprint kept with it (View#link_guard), or can no longer be shared
   # (View#public_link_problem, asked as its maker), is switched off, keeping
   # why for the members who edit the view. It does not depend on knowing
   # which change can widen a link: whatever changed what a view's rows are
   # chosen by, it no longer matches. breaks: what View#fit_to_fields! dropped,
   # by view id, for a more particular reason. Answers the sentences for
   # member: those on tables they may view.
-  def self.check_view_links(member, breaks: {})
+  #
+  # tables: the ids of the tables the change touched; only links whose guard
+  # was read from one of them are checked (nil: every link, as after a
+  # workspace setting changes). Any other is still checked on each request.
+  def self.check_view_links(member, breaks: {}, tables: nil)
     access = Access.new(member)
-    Share.view_links.switched_on.includes(:view).filter_map do |link|
+    touched = tables&.map(&:to_s)
+    walker = Computed::Sources.new(Access.new(nil)) # one walk of definitions for every link
+    makers = Hash.new { |known, maker| known[maker] = Computed::Sources.new(Access.new(maker)) }
+    Share.view_links.switched_on.includes(:created_by, view: { table: :fields }).filter_map do |link|
+      next if touched && link.view_guard.is_a?(Hash) && (link.guarded_tables & touched).empty?
+
       view = link.view or next
-      reason = off_reason(view, link, breaks[view.id]) or next
+      reason = off_reason(view, link, breaks[view.id], walker: walker, maker: makers[link.created_by]) or next
 
       sentence = "The public link on #{view.name} is switched off#{reason}"
       link.update_columns(revoked_at: Time.current, switched_off_reason: sentence, updated_at: Time.current)
@@ -136,13 +145,13 @@ class Sharing
   # when it dropped something), ". It sorts by Lead…" (why the view can no
   # longer be shared), ". The view … has changed. …", or nil while the link
   # still matches.
-  def self.off_reason(view, link, breaks)
+  def self.off_reason(view, link, breaks, walker:, maker:)
     return ": #{breaks.to_sentence}. Make a new link when the view is right." if breaks.present?
 
-    problem = view.public_link_problem(Computed::Sources.new(Access.new(link.created_by)))
+    problem = view.public_link_problem(maker)
     return ". #{problem}" if problem
 
-    ". #{CHANGED}" unless link.view_digest.present? && !link.view_fields.nil? && link.view_digest == view.link_digest
+    ". #{CHANGED}" unless view.link_guard_matches?(link.view_guard, walker: walker)
   end
   private_class_method :off_reason
 
@@ -158,18 +167,10 @@ class Sharing
   end
 
   # #103: a member saved the view: its link now shows the view as saved,
-  # its rows (the fingerprint) and its fields.
-  def self.renew_view_digest(view)
+  # its rows and its fields (View#link_guard, made for the link's maker).
+  def self.renew_view_guard(view)
     link = view.live_link or return
-    link.update_columns(view_digest: view.link_digest, view_fields: view_link_fields(view, link.created_by), updated_at: Time.current)
-  end
-
-  # The keys of the fields view's link shows, made by maker: what the view
-  # shows now, less what no public link shows or the maker may not see
-  # (Computed::Sources#public_fields). A field the view comes to show some
-  # other way stays off the link until a member saves the view.
-  def self.view_link_fields(view, maker)
-    Computed::Sources.new(Access.new(maker)).public_fields(view.table, view: view).map(&:key)
+    link.update_columns(view_guard: view.link_guard(link.created_by), updated_at: Time.current)
   end
 
   # #103: a member's change to a shared view (a sort by a person field, a
@@ -307,11 +308,38 @@ class Sharing
       problem = view.public_link_problem(Computed::Sources.new(Access.new(member)))
       raise Refused, problem if problem
 
-      page.shares.view_links.where(view_id: view.id).update_all(switched_off_reason: nil)
       page.shares.view_links.switched_on.where(view_id: view.id).update_all(revoked_at: Time.current)
-      Share.new_link(page: page, view: view, created_by: member)
-        .tap { it.assign_attributes(view_digest: view.link_digest, view_fields: Sharing.view_link_fields(view, member)) }.tap(&:save!)
+      Share.new_link(page: page, view: view, created_by: member).tap { it.view_guard = view.link_guard(member) }.tap(&:save!)
     end
+  end
+
+  # #103: switches the view's link datum switched off (one with a reason)
+  # back on, at the same address, made from the view as it is now and
+  # vouched for by this member; refused with a sentence when there is none,
+  # a newer link is on, or the view cannot be shared now. A link a member
+  # switched off stays off: only a new one replaces it. Returns the share
+  # (its token is not known: it was shown once).
+  def restore_view_link(view)
+    change(signal: false) do
+      view = page.views.find_by(id: view.id) or raise Refused, "That view was deleted."
+      share = page.shares.view_links.where(view_id: view.id).where.not(revoked_at: nil).where.not(switched_off_reason: nil).order(:revoked_at, :id).last
+      raise Refused, "There is no link datum switched off to switch back on." unless share
+      raise Refused, "This view has a newer link. Switch that one off first, or keep using it." if view.live_link
+
+      problem = view.public_link_problem(Computed::Sources.new(Access.new(member)))
+      raise Refused, problem if problem
+
+      share.update!(revoked_at: nil, switched_off_reason: nil, created_by: member, view_guard: view.link_guard(member))
+      share
+    end
+  end
+
+  # The link restore_view_link would switch back on, if any: for the screens
+  # that offer it.
+  def self.restorable_view_link(view)
+    return if view.live_link
+
+    view.shares.view_links.where.not(revoked_at: nil).where.not(switched_off_reason: nil).order(:revoked_at, :id).last
   end
 
   def switch_off_view_link(view)

@@ -169,26 +169,51 @@ class View < ApplicationRecord
     "It uses #{unseen.name}, which shows data you do not have access to." if unseen
   end
 
-  # A fingerprint of everything a public link chooses and places this
-  # view's rows by: its layout, filters, sorts, grouping, a board's hidden
-  # columns, a calendar's dates, and the lineage of every field those name
-  # (Computed::Sources#lineage: what decides each field's values, down to
-  # the fields they are worked out from). Kept on the view's link when it
-  # is made or the view is saved; a link whose view no longer matches it
-  # reaches nothing (Access::ViewLink). Names, choices' names and colours,
-  # display options, widths and the fields shown are not in it.
-  def link_digest
-    sources = Computed::Sources.new(Access.new(nil)) # walks definitions only; reads no value
-    named = ((calendar? ? [ start_field, end_field ] : [ group_field ]).compact + condition_fields).uniq
-    data = { "layout" => layout, "filters" => filters, "sorts" => sorts, "group_by" => group_by,
-      "hidden_columns" => board? ? Array(hidden_columns).map(&:to_s).sort : [], "date_field" => date_field, "end_date_field" => end_date_field,
-      "fields" => named.flat_map { sources.lineage(it) }.uniq }
-    canonical = sorted_keys(JSON.parse(JSON.generate(data)))
-    canonical["fields"] = canonical["fields"].sort_by { JSON.generate(it) }
-    OpenSSL::Digest::SHA256.hexdigest(JSON.generate(canonical))
+  # What a public link to this view is made from, made for maker (whose
+  # access decides the fields shown): kept on the link (Share#view_guard)
+  # when it is made or a member saves the view, and compared on every
+  # request and after every field change (link_guard_matches?).
+  #   fields:  the keys of the fields the link shows; it never shows another.
+  #   digest:  what its rows are chosen and placed by: layout, filters,
+  #            sorts, grouping, a board's hidden columns, a calendar's dates,
+  #            what each field it filters, groups or places rows by is
+  #            worked out from (Computed::Sources#lineage; a sort cannot
+  #            widen a link, so only its settings count), and the week's
+  #            first day and the time zone when a relative date or a formula
+  #            reading the clock decides its rows.
+  #   shown:   for each computed or link field shown, a digest of which
+  #            fields it is worked out from and how (not their places), so it
+  #            cannot come to carry another field's values.
+  #   choices: the choices, by id and name, of each select a deciding
+  #            formula, lookup or rollup reads: a formula reads a choice by
+  #            its name. Adding, recolouring or reordering one changes
+  #            nothing; renaming or removing one does.
+  #   tables:  the tables all of that was read from, so a field change
+  #            checks only the links it can reach (Sharing.check_view_links).
+  def link_guard(maker)
+    keys = Computed::Sources.new(Access.new(maker)).public_fields(table, view: self).map(&:key)
+    guard_for(keys).merge("fields" => keys)
   end
 
-  # The board's field (a single select), or nil while it has none.
+  # Whether this view still matches guard (a Share#view_guard): anything
+  # but a hash made by link_guard does not. walker: a Computed::Sources to
+  # walk definitions with, shared when many links are checked at once.
+  def link_guard_matches?(guard, walker: nil)
+    return false unless guard.is_a?(Hash) && guard["digest"].is_a?(String) && guard["fields"].is_a?(Array)
+
+    now = guard_for(guard["fields"].map(&:to_s), walker)
+    shown = guard["shown"].is_a?(Hash) ? guard["shown"] : {}
+    choices = guard["choices"].is_a?(Hash) ? guard["choices"] : {}
+    now["digest"] == guard["digest"] &&
+      now["shown"].all? { |key, digest| shown[key] == digest } &&
+      choices.all? { |id, named| named.is_a?(Hash) && named.all? { |choice, name| now["choices"].dig(id, choice) == name } }
+  end
+
+  # The fields that decide which rows a link shows and where: what it
+  # filters by, and groups, stacks or places rows by.
+  def deciding_fields = ((calendar? ? [ start_field, end_field ] : [ group_field ]).compact + filter_fields).uniq
+
+  # The board's field (a single select), or nil while it has none.  # The board's field (a single select), or nil while it has none.
   def group_field = (table.fields.find { it.key == group_by["field"].to_s } if group_by.is_a?(Hash))
 
   def start_field = (table.fields.find { it.key == date_field } if date_field)
@@ -299,6 +324,35 @@ class View < ApplicationRecord
       breaks << "its end date field #{name.(before[:end_date_field])} no longer applies" if before[:end_date_field] && before[:end_date_field] != end_date_field
       breaks
     end
+
+    # link_guard's parts but fields, for the shown keys given.
+    def guard_for(keys, walker = nil)
+      sources = walker || Computed::Sources.new(Access.new(nil)) # walks definitions only; reads no value
+      walks = deciding_fields.flat_map { sources.walk(it) }
+      deciding = walks.uniq { it.first.id }
+      shown = table.fields.select { it.key.in?(keys) && (it.computed? || it.link?) }
+      shown_walks = shown.to_h { [ it, sources.walk(it) ] }
+      data = { "layout" => layout, "filters" => filters, "sorts" => sorts, "group_by" => group_by,
+        "hidden_columns" => board? ? Array(hidden_columns).map(&:to_s).sort : [], "date_field" => date_field, "end_date_field" => end_date_field,
+        "deciding" => deciding.map { sources.definition(it.first) }.sort_by { JSON.generate(it) }, "clock" => (clock if reads_clock?(deciding)) }
+      walked = deciding.map(&:first) + shown_walks.values.flatten(1).map(&:first)
+      { "digest" => digest(data),
+        "shown" => shown_walks.to_h { |field, walk| [ field.key, digest(walk.map { sources.definition(it.first, reads_only: true) }) ] },
+        "choices" => walks.select { |field, depth| depth.positive? && field.type.in?(%w[single_select multi_select]) }
+          .to_h { |field, _| [ field.id.to_s, field.value_type.choices.to_h { [ it["id"], it["name"] ] } ] },
+        "tables" => ([ table_id ] + walked.map(&:table_id) + walked.select(&:link?).map { it.options["table"] }).compact.uniq.sort }
+    end
+
+    # Whether a deciding filter is a relative date, or a deciding formula
+    # reads the clock: then the week's first day and the zone decide rows.
+    def reads_clock?(deciding)
+      relative = Array(filters).flat_map { it.is_a?(Hash) ? Array(it["any"] || it[:any] || [ it ]) : [] }.any? { it.is_a?(Hash) && (it["op"] || it[:op]).to_s == "within" }
+      relative || deciding.any? { |field, _| field.type == "formula" && field.options["formula"].to_s.match?(/\b(TODAY|NOW|WEEKDAY)\s*\(/i) }
+    end
+
+    def clock = { "week_start" => Workspace.pick(:week_start) || 0, "zone" => Datum.time_zone.tzinfo.name }
+
+    def digest(data) = OpenSSL::Digest::SHA256.hexdigest(JSON.generate(sorted_keys(JSON.parse(JSON.generate(data)))))
 
     # Hashes with their keys in order, all the way down, so a fingerprint
     # does not depend on the order a setting was written in.
