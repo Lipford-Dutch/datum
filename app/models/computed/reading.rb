@@ -8,7 +8,9 @@
 # values, with how many more there are, so a block stays small.
 #
 # Titles are read in one query for the block; who may view each table is
-# asked once per table. An export (M13) reads every linked title and value
+# asked once per table. Through a view's public link (#103), a link to the
+# view's own table names only the rows the view keeps (one query for the
+# block): the others are left out, and not counted. An export (M13) reads every linked title and value
 # (shown: ALL) and takes each value as text (export_text).
 class Computed::Reading
   SHOWN = 20
@@ -23,6 +25,7 @@ class Computed::Reading
     @sources = sources
     @shown = shown
     @trashed = {}
+    @kept = kept_own_rows(rows)
     @titles = titles(rows)
     @pending = fields.any?(&:computed?) ? Rows::Recalculation.pending(table) : Set.new
   end
@@ -35,7 +38,7 @@ class Computed::Reading
     return hide(field, value) unless @sources.allowed?(field)
 
     case field.type
-    when "link" then link(value)
+    when "link" then link(linked_ids(field, value))
     when "lookup" then lookup(type, value)
     else value
     end
@@ -118,9 +121,27 @@ class Computed::Reading
       end
     end
 
+    # Through a view's link, the rows of its own table that the links in
+    # this block name and the view keeps; nil for any other reader.
+    def kept_own_rows(rows)
+      view_link = @access.view_link if @access.respond_to?(:view_link)
+      return unless view_link
+
+      own = @fields.select { own_link?(it) }
+      view_link.kept_ids(rows.flat_map { |row| own.flat_map { Array(row.values[it.key]) } }.uniq)
+    end
+
+    # The rows a link's value names that this reader may be told of.
+    def linked_ids(field, value) = own_rows?(field) ? Array(value).select { @kept.include?(it) } : Array(value)
+
+    def own_link?(field) = field.link? && field.options["table"] == @table.id
+
+    # A link to its own table, read through a view's link.
+    def own_rows?(field) = !@kept.nil? && own_link?(field)
+
     def titles(rows)
       links = @fields.select { it.link? && @sources.allowed?(it) }
-      ids = rows.flat_map { |row| links.flat_map { Array(row.values[it.key]).first(@shown) } }.uniq
+      ids = rows.flat_map { |row| links.flat_map { |link| linked_ids(link, row.values[link.key]).first(@shown) } }.uniq
       ids.empty? ? {} : Page.rows.untrashed.where(id: ids).pluck(:id, :title).to_h
     end
 end

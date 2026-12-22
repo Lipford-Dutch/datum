@@ -1,13 +1,19 @@
 # What a view's public link (#103) reaches, for Access to answer with: the
 # view's table, as that view, and each row of it the view keeps now (its
 # filter, and on a board not in a hidden column); a file only in a field
-# the view shows, on a row it keeps. Nothing at all while the view cannot be
-# drawn for a visitor (View#public_link_problem, asked as the link's maker
-# is now): a link whose view came to need a person field, or a table its
-# maker may no longer see, opens nothing until it can be drawn again.
+# the view shows, on a row it keeps.
 #
-# One per Access, so per request: the maker is read as they are now, and
-# each row is asked about once.
+# Like any public link it is a grant of its own: it stays on when its
+# table is restricted, even from its maker. Its maker matters for two
+# things only, both asked as they are now: values from other tables show
+# only while the maker may view those tables (Access#vouched?), and the
+# view must still be one the maker could share (View#public_link_problem:
+# nothing drawn by a person field, nothing filtered, sorted or drawn by a
+# field from a table the maker may not see). While it is not, the link
+# opens nothing; a change that makes it so switches the link off
+# (Sharing.switch_off_widened, Sharing.switch_off_unshareable).
+#
+# One per Access, so per request: each row is asked about once.
 class Access::ViewLink
   attr_reader :link
 
@@ -48,6 +54,15 @@ class Access::ViewLink
     @kept.fetch(row.id) { @kept[row.id] = rows_query.include?(row) }
   rescue Rows::Query::Invalid
     @kept[row.id] = false
+  end
+
+  # Which of ids, rows of the view's table, the view shows now.
+  def kept_ids(ids)
+    return Set.new if ids.empty?
+
+    rows_query.kept_ids(ids)
+  rescue Rows::Query::Invalid
+    Set.new
   end
 
   # Whether blob is a file in an attachment field the view shows, on row.

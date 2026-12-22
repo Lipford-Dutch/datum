@@ -64,14 +64,14 @@ class Pages::ViewsController < ApplicationController
         format.html do
           # settings: the form settings stay open after a change made there.
           if result.ok?
-            redirect_to page_view_path(@table, result.view, settings: params[:settings].presence)
+            redirect_to page_view_path(@table, result.view, settings: params[:settings].presence), notice: result.notices.join(" ").presence
           else
             redirect_to(@view ? page_view_path(@table, @view, settings: params[:settings].presence) : page_path(@table), alert: result.problems.to_sentence)
           end
         end
         format.json do
           if result.ok?
-            render json: { view: shown.view(result.view) }, status: status
+            render json: { view: shown.view(result.view), notices: result.notices }, status: status
           else
             render json: { errors: result.problems }, status: :unprocessable_entity
           end

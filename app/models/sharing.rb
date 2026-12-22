@@ -120,6 +120,19 @@ class Sharing
     sentence
   end
 
+  # #103: a member's change to a shared view (a sort by a person field, a
+  # filter on a field its link's maker may not see) can leave it a view
+  # that cannot be shared: its live link is switched off, saying why, as
+  # when a field change widens it. Answers the sentence, or nil.
+  def self.switch_off_unshareable(view)
+    link = view.live_link or return
+    problem = view.public_link_problem(Computed::Sources.new(Access.new(link.created_by))) or return
+
+    sentence = "The public link on #{view.name} is switched off. #{problem}"
+    link.update_columns(revoked_at: Time.current, switched_off_reason: sentence, updated_at: Time.current)
+    sentence
+  end
+
   # #103: a field added to a table stays out of every grid view of it with a
   # live public link (a grid shows each field it does not hide), until a
   # member shows it there. Answers the sentence saying so, or nil.

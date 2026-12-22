@@ -114,10 +114,12 @@ class Api::Views < Api::Base
 
     def view_json(view) = json.view(view).merge("form_link" => view.form_token_digest.present?, "public_link" => view.live_link.present?)
 
+    # notices: what the change did to the view's public link (#103).
     def result(outcome)
       refuse!(outcome.problems) unless outcome.ok?
 
-      { "data" => view_json(outcome.view.reload) }
+      answer = { "data" => view_json(outcome.view.reload) }
+      outcome.notices.any? ? answer.merge("notices" => outcome.notices) : answer
     end
 
     # The settings sent, with every field named as its key and every board

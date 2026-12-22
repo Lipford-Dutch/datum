@@ -23,6 +23,7 @@ class Computed::Sources
     @fields = {}
     @visible = {}
     @people = {}
+    @own_rows = {}
   end
 
   # The ids of the tables field's value is derived from, besides its own.
@@ -54,13 +55,33 @@ class Computed::Sources
     end
   end
 
+  # Whether field's value reads other rows of its own table: a link to its
+  # own table, or a lookup, rollup or formula reading through one, or
+  # through another table back to this one. A view's link shows only the
+  # rows its view keeps, so such a value could show the others (#103).
+  def reads_own_rows?(field)
+    @own_rows.fetch(field.id || field.object_id) do
+      @own_rows[field.id || field.object_id] = false # so a loop, refused when saved, would end
+      @own_rows[field.id || field.object_id] =
+        case field.type
+        when "link" then field.options["table"] == field.table_id
+        when "lookup", "rollup"
+          linked_table(field, field.options) == field.table_id || reads(field).any? { tables(it).include?(field.table_id) }
+        when "formula" then reads(field).any? { reads_own_rows?(it) }
+        else false
+        end
+    end
+  end
+
   # The fields of table a public link may show: every field but those that
   # name members. Through a view's link, the fields that view shows, in its
-  # order, less those and any worked out from a table its maker may not view.
+  # order, less those, any worked out from a table its maker may not view,
+  # and any lookup, rollup or formula reading other rows of this table (a
+  # link to it shows only the rows the view keeps: Computed::Reading).
   def public_fields(table, view: nil)
     return table.fields.reject { names_members?(it) } unless view
 
-    view.shown_fields.reject { names_members?(it) }.select { allowed?(it) }
+    view.shown_fields.reject { names_members?(it) || (!it.link? && reads_own_rows?(it)) }.select { allowed?(it) }
   end
 
   # How a table is named to this reader: by its name when they may view it,

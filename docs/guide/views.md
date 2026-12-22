@@ -258,12 +258,15 @@ What a visitor never sees:
   lists it among the fields a visitor sees;
 - the table's notes, its other views, comments or the change log;
 - member names: person fields, and anything worked out from one, are left
-  out. A view that groups or places rows by a person field cannot be
-  shared, and the Share screen says why;
+  out. A view that groups, sorts or places rows by a person field cannot be
+  shared, and the Share screen says why. Filtering by a person is fine;
 - a field that comes from a table you cannot see. If you later lose access
   to that table, or your account is deactivated, the field disappears from
   the link;
 - the linked rows themselves: their names show, but they cannot be opened.
+  A link to rows of the same table shows only the rows the view itself
+  shows. A lookup, rollup or formula that reads other rows of the same
+  table is left out, since it could show rows the view leaves out.
 
 Your own private filters and sorts never change what the link shows; only
 the saved view counts. Changing the saved view's fields or filter does: a
@@ -285,6 +288,9 @@ A view's link never shows more because of a change made somewhere else:
   Status no longer applies. Make a new link when the view is right." The
   view says the same above its rows until you make a new link or press
   **Dismiss**.
+- **A view that can no longer be shared switches its link off.** If someone
+  changes a shared view so it could not be shared now (it sorts by a person
+  field, say), saving it switches the link off and says why, in the same way.
 
 To stop the link, press **Switch off** on the view's line under **Public
 links**. Deleting the view stops it for good; moving the table to the trash stops it until the table is restored.

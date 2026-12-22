@@ -164,7 +164,7 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     assert_empty access.visible_ancestors(@shop.deck)
   end
 
-  test "a view that groups or needs a person field cannot be shared, and one changed to need it is no longer available" do
+  test "a view that groups or needs a person field cannot be shared, and one changed to need it has its link switched off" do
     by_lead = Views::Edit.new(members(:owner), @jobs).create("name" => "By lead", "group_by" => { "field" => @lead.key, "direction" => "asc" }).view
     sign_in_as members(:owner)
     get page_sharing_path(@jobs)
@@ -175,12 +175,13 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     assert_not Share.exists?(view_id: by_lead.id)
     sign_out
 
-    assert Views::Edit.new(members(:owner), @jobs).update(@view, { "group_by" => { "field" => @lead.key, "direction" => "asc" } }).ok?
+    result = Views::Edit.new(members(:owner), @jobs).update(@view, { "group_by" => { "field" => @lead.key, "direction" => "asc" } })
+    assert_equal [ "The public link on Open jobs is switched off. It groups rows by Lead, which shows member names. A public link never does." ], result.notices
     get public_view_path(@view, token: @token)
     assert_response :not_found
     assert Views::Edit.new(members(:owner), @jobs).update(@view, { "group_by" => nil }).ok?
     get public_view_path(@view, token: @token)
-    assert_response :success
+    assert_response :not_found, "switched off, it stays off until a member makes a new link"
   end
 
   test "a view that filters by a field from a table its maker may not see cannot be shared by them" do
@@ -273,12 +274,77 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     assert_equal [ "Client's jobs cannot show Jobs: a lookup shows a plain value, not link (use a formula for more)." ], result.problems
   end
 
-  test "a member's private filter never changes what the link shows" do
-    sign_in_as members(:editor)
-    get page_rows_path(@jobs, format: :json), params: { view: @view.id, filters: [ { field: @shop.key("Job name"), op: "is", value: "Nothing" } ].to_json }
-    sign_out
-    get public_view_path(@view, token: @token)
-    assert_equal [ "Deck" ], css_select("table.rows-table tbody th[scope=row]").map { it.text.strip }
+  test "a link to the same table shows only the rows the view keeps; a lookup, rollup or formula through one is left out" do
+    porch = Rows::Write.new(members(:owner)).create(@jobs, @shop.key("Job name") => "Porch", @stage.key => @open).row
+    related = add_field(@jobs, "Related", "link", { "table" => @jobs.id })
+    through = [ add_field(@jobs, "Related secret", "lookup", { "link" => related.key, "field" => @secret.key }),
+      add_field(@jobs, "Related count", "rollup", { "link" => related.key, "field" => @shop.key("Job name"), "function" => "count" }),
+      add_field(@jobs, "Related names", "formula", { "formula" => %({Related} & "!") }) ]
+    assert Rows::Write.new(members(:owner)).update(Page.find(@shop.deck.id), { related.key => [ @shop.fence.id, porch.id ] }).ok?
+    shown = [ related.key, *through.map(&:key) ]
+    edit = Views::Edit.new(members(:owner), @jobs)
+    assert edit.update(@view, { "show" => shown }).ok?, "new fields start hidden in a shared view"
+    open_only = [ { "field" => @stage.key, "op" => "is", "value" => @open } ]
+    board = edit.create("name" => "Stages", "layout" => "board", "group_by" => { "field" => @stage.key, "direction" => "asc" }, "card_fields" => shown, "filters" => open_only).view
+    calendar = edit.create("name" => "Due", "layout" => "calendar", "date_field" => @due.key, "card_fields" => shown, "filters" => open_only).view
+    tokens = { @view => @token, board => make_link(board), calendar => make_link(calendar) }
+
+    pages = tokens.flat_map { |view, token| [ public_view_path(view, token: token, month: "2027-02"), public_view_row_path(view, @shop.deck, token: token) ] }
+    pages.each do |url|
+      get url
+      assert_response :success, url
+      assert_select ".chip--link", { text: "Porch" }, "#{url}: a linked row the view keeps shows"
+      [ "Fence", "Fence code 9902", "Related secret", "Related count", "Related names" ].each { assert_not_includes response.body, it, url }
+    end
+
+    sign_in_as members(:owner)
+    get page_sharing_path(@jobs, view: @view.id)
+    preview = css_select("#view-link-#{@view.id} .share-link__preview").sole.text.squish
+    assert_includes preview, "Related secret, as it reads other rows of this table, which the view may not show"
+    assert_includes preview, "Related names, as it reads other rows of this table"
+  end
+
+  test "the maker restricted out of the table leaves the link on; values from another table still follow the maker's access to it" do
+    token = make_link(@view, by: members(:editor))
+    Sharing.new(members(:owner), @jobs).restrict
+    assert_not Access.new(members(:editor)).allow?(:view, @jobs)
+    get public_view_path(@view, token: token)
+    assert_response :success, "a public link is a grant of its own"
+    assert_includes response.body, "Deck"
+    assert_includes response.body, "Acme Builders", "the maker may still view Customers"
+    Sharing.new(members(:owner), @shop.customers).restrict
+    get public_view_path(@view, token: token)
+    assert_response :success
+    assert_not_includes response.body, "Acme Builders"
+  end
+
+  test "nothing a visitor or member sends changes the view a link shows: filters, sorts, hiding, grouping or search" do
+    sent = { filters: [ { field: @shop.key("Job name"), op: "is", value: "Fence" } ], sorts: [ { field: @shop.key("Job name"), direction: "desc" } ],
+      hidden: [ @shop.key("Price") ], hidden_fields: [ @shop.key("Price") ], group_by: { field: @secret.key, direction: "asc" },
+      group: @secret.key, q: "Fence", view: Views::Edit.new(members(:owner), @jobs).create("name" => "Every job").view.id }
+    forms = [ sent, sent.transform_values { it.is_a?(Integer) || it.is_a?(String) ? it : it.to_json } ]
+    saved = ->(url) { get(url) && [ response.status, css_select("table.rows-table th").map { it.text.strip }, css_select(".row-value__label").map { it.text.strip } ] }
+    baseline = [ public_view_path(@view, token: @token), public_view_row_path(@view, @shop.deck, token: @token) ].to_h { [ it, saved.(it) ] }
+    assert_includes baseline.values.first[1], "Price"
+
+    [ nil, members(:editor) ].each do |member|
+      sign_in_as member if member
+      if member # a member's private state for the view, as the grid keeps it, sent to the app first
+        get page_rows_path(@jobs, format: :json), params: { view: @view.id, filters: sent[:filters].to_json, sorts: sent[:sorts].to_json }
+        assert_response :success
+      end
+      baseline.each do |url, expected|
+        forms.each do |params|
+          get url, params: params
+          assert_equal expected, [ response.status, css_select("table.rows-table th").map { it.text.strip }, css_select(".row-value__label").map { it.text.strip } ],
+            "#{url} #{params.keys} #{member&.name}"
+          assert_not_includes response.body, "Fence code 9902"
+        end
+      end
+      get public_view_row_path(@view, @shop.fence, token: @token), params: forms.last
+      assert_response :not_found, "no parameter opens a row the view leaves out"
+      sign_out if member
+    end
   end
 
   test "the whole-table link draws the same cells, and a link it may not show reads once, quietly" do

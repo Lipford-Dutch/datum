@@ -85,6 +85,27 @@ class ViewLinkFailClosedTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a view sorted by a person field cannot be shared, and a shared view that gains such a sort has its link switched off, saying so" do
+    lead = add_field(@jobs.table, "Lead", "person")
+    sentence = "It sorts by Lead, a person field. Public links never show or order by people."
+    sorted = Views::Edit.new(members(:owner), @jobs.table).create("name" => "By lead", "sorts" => [ { "field" => lead.key, "direction" => "asc" } ]).view
+    assert_raises(Sharing::Refused, match: sentence) { Sharing.new(members(:owner), @jobs.table).create_view_link(sorted) }
+    filtered = Views::Edit.new(members(:owner), @jobs.table).create("name" => "Mine", "filters" => [ { "field" => lead.key, "op" => "is_not_empty" } ]).view
+    assert Sharing.new(members(:owner), @jobs.table).create_view_link(filtered), "a filter on a person field stays allowed"
+
+    sign_in_as members(:editor)
+    patch page_view_path(@jobs.table, @plain, format: :json), params: { view: { add_sorts: [ { field: lead.key, direction: "desc" } ] } }, as: :json
+    assert_response :success
+    assert_equal [ "The public link on Every job is switched off. #{sentence}" ], response.parsed_body["notices"]
+    get page_view_path(@jobs.table, @plain)
+    assert_select ".view-link-note", /The public link on this view was switched off\. It sorts by Lead/
+    sign_out
+    get public_view_path(@plain, token: @tokens[@plain])
+    assert_response :not_found
+    get public_view_path(@open, token: @tokens[@open])
+    assert_response :success, "another view's link is untouched"
+  end
+
   test "a member who sees the note can dismiss it, and making a new link clears it" do
     Fields::Shape.new(members(:owner), @jobs.table).delete(@jobs.price)
     sign_in_as members(:editor)

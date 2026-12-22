@@ -17,6 +17,7 @@ module ViewLinksHelper
     left_out = view.shown_fields.filter_map do |field|
       if sources.names_members?(field) then [ field, "it shows member names" ]
       elsif !sources.allowed?(field) then [ field, "it shows data from a table you cannot see" ]
+      elsif !field.link? && sources.reads_own_rows?(field) then [ field, "it reads other rows of this table, which the view may not show" ]
       end
     end
     [ view.shown_fields - left_out.map(&:first), left_out ]

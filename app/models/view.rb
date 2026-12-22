@@ -154,6 +154,9 @@ class View < ApplicationRecord
     person = drawn.find { sources.names_members?(it) }
     return "It #{calendar? ? "places rows" : "groups rows"} by #{person.name}, which shows member names. A public link never does." if person
 
+    sorted = sort_fields.find { sources.names_members?(it) }
+    return "It sorts by #{sorted.name}, a person field. Public links never show or order by people." if sorted
+
     unseen = (drawn + condition_fields).find { !sources.allowed?(it) }
     "It uses #{unseen.name}, which shows data you do not have access to." if unseen
   end
@@ -268,6 +271,12 @@ class View < ApplicationRecord
       breaks << "its date field #{name.(before[:date_field])} no longer applies" if before[:date_field] && before[:date_field] != date_field
       breaks << "its end date field #{name.(before[:end_date_field])} no longer applies" if before[:end_date_field] && before[:end_date_field] != end_date_field
       breaks
+    end
+
+    # The fields the view sorts by.
+    def sort_fields
+      keys = Array(sorts).filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]).to_s : nil }
+      keys.filter_map { |key| table.fields.find { it.key == key } }
     end
 
     # The fields the view's filters and sorts name.

@@ -1062,7 +1062,9 @@ Changes any of a view's settings but its layout. `filters` and `sorts`
 replace the view's own; `summaries` and `field_widths` are added to its
 own. A form takes `form`, one change at a time: `title`, `intro` and
 `message` (the text after sending), or `field`, one field's `label`,
-`help`, `required` and `shown`.
+`help`, `required` and `shown`. A change that leaves a view with a public
+link one that could not be shared now (it sorts by a person field, for
+example) switches the link off, and the answer says so in `notices`.
 
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
