@@ -124,9 +124,9 @@ export default {
           submit.dataset.busy = "true"
           status.textContent = "Applying…"
           const selection = await this.selection(places)
-          const answer = selection
-            ? await this.history.write("POST", `/pages/${this.tableId}/bulk_action`, { operation: "edit", ...selection, field: fieldSelect.value, value, clear })
-            : { ok: false, errors: [ "Some rows could not be loaded. Try again." ] }
+          const answer = selection.problem
+            ? { ok: false, errors: [ selection.problem ] }
+            : await this.history.write("POST", `/pages/${this.tableId}/bulk_action`, { operation: "edit", ...selection, field: fieldSelect.value, value, clear })
           delete submit.dataset.busy
           submit.disabled = false
           if (!answer.ok) {
@@ -211,7 +211,7 @@ export default {
 
     this.say("Moving to trash…")
     const selection = await this.selection(places)
-    if (!selection) return this.say("Some rows could not be loaded. Try again.")
+    if (selection.problem) return this.say(selection.problem)
     const answer = await send("POST", `/pages/${this.tableId}/bulk_action`, { operation: "trash", ...selection })
     if (answer.status === 409) return this.say(answer.errors.join(" "))
     if (!answer.ok) return this.say(`Not moved to trash: ${answer.errors.join(" ")}`)

@@ -65,10 +65,16 @@ and offers **Keep mine**, or **Copy your text** so you can paste it again.
   first when that is more than 1,000 cells.
 - Clearing and the bulk actions below change the rows you selected on
   screen, also while **Find** is open and after an edit has moved a row out
-  of the view's filter or order. When part of a long selection (such as
-  one made with ++ctrl+shift+end++) is not loaded yet and the rows there
-  have moved since, datum changes nothing and says "These rows have
-  changed. Refresh and select again."
+  of the view's filter or order. Part of a long selection (such as one
+  made with ++ctrl+shift+end++) may not be loaded yet. datum changes
+  nothing and says "These rows have changed. Refresh and select again."
+  when the grid shows "Rows have changed" at the time, or when rows there
+  have been added, removed or moved to its ends, or the view has more or
+  fewer rows than the grid read. One case is not caught: a row moving out
+  of the part not loaded while another moves in, which the grid had not
+  yet heard of. The count, the ends and the total are as they were, and
+  those rows were never on your screen, so there is nothing to compare
+  them with; press **Refresh** first when others are editing the table.
 - When two or more rows are selected, editors and owners see a bar beside
   the toolbar that says how many ("3 rows selected"), with **Edit field…**,
   **Move to trash** and **Clear** (which only drops the selection). The

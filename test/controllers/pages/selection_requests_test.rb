@@ -78,6 +78,18 @@ class Pages::SelectionRequestsTest < ActionDispatch::IntegrationTest
     assert_equal [ 10, 10 ], [ @deck, @second ].map { it.reload.value(@jobs.price) }
   end
 
+  test "places are refused when the view has more rows than the total the grid read, whatever is at their ends (#125)" do
+    # Roof, Fence, Shed, Write the proposal, Deck, Send the proposal: 6 rows.
+    run = { view: @view.id, ranges: [ [ 0, 0, @jobs.roof.id, @jobs.roof.id ] ] }
+    Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Gate")
+    post page_bulk_action_path(@jobs.table), as: :json, params: run.merge(operation: "trash", total: 6)
+    assert_response :conflict
+    assert_equal [ STALE ], response.parsed_body["errors"]
+    assert_empty Page.rows.trashed.where(parent_id: @jobs.table.id)
+    post page_bulk_action_path(@jobs.table), as: :json, params: run.merge(operation: "trash", total: 7)
+    assert_response :success
+  end
+
   test "places without the ids expected at their ends are refused" do
     post page_bulk_action_path(@jobs.table), as: :json, params: { operation: "trash", view: @view.id, ranges: [ [ 0, 1 ] ] }
     assert_response :conflict

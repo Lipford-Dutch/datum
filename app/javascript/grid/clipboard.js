@@ -2,6 +2,8 @@ import { cellFor } from "grid/cells"
 import { toTsv, fromTsv } from "grid/tsv"
 import { confirm } from "confirm"
 
+const STALE = "These rows have changed. Refresh and select again."
+
 // Copy, paste and clearing, mixed into Grid. What counts is the selection,
 // not the rows the browser happens to have loaded.
 //
@@ -151,7 +153,7 @@ export default {
     if (cells > ASK_CLEAR && !await confirm(`Clear ${cells.toLocaleString()} cells?`, { action: "Clear" })) return
 
     const selection = await this.selection(places)
-    if (!selection) return this.say("Some rows could not be loaded. Try again.")
+    if (selection.problem) return this.say(selection.problem)
     const before = places.filter(place => this.source.loaded(place)).map(place => this.source.row(place)).filter(Boolean)
       .map(row => [ row.id, keys.map(key => [ key, row.values[key] ]) ])
     before.forEach(([ id ]) => keys.forEach(key => this.applyValue(id, key, null)))
@@ -179,18 +181,29 @@ export default {
   // reaches to the loaded selected row on either side, and the server
   // refuses the request when other rows are at its ends now. The view's
   // filters and sorts as this grid has them go too, so the places are read
-  // as the grid read them. Null when the rows at a run's ends could not be
-  // loaded.
+  // as the grid read them, with the view's total the grid read (#125): the
+  // server refuses when the view has more or fewer rows now. Answers
+  // { problem } instead, changing nothing, when the rows at a run's ends
+  // could not be loaded, or when the grid knows its rows have changed since
+  // it read them ("Rows have changed. Refresh") and some selected rows are
+  // not loaded: what is there now was never on the person's screen.
   async selection(places) {
     let parts = this.selectionParts(places)
+    if (parts.ranges.length && this.rowsChangedHere()) return { problem: STALE }
     if (parts.missing.length) {
       await Promise.all(parts.missing.map(place => this.source.ensure(place, place)))
       parts = this.selectionParts(places)
-      if (parts.missing.length) return null
+      if (parts.missing.length) return { problem: "Some rows could not be loaded. Try again." }
     }
     const selection = { view: this.view.id, row_ids: parts.ids, ...this.privateView.clearOverrides() }
-    if (parts.ranges.length) selection.ranges = parts.ranges
+    if (parts.ranges.length) Object.assign(selection, { ranges: parts.ranges, total: this.source.total })
     return selection
+  },
+
+  // Whether the "Rows have changed" hint is up: a change heard, or made
+  // here, that may move rows in or out of the view, not yet read again.
+  rowsChangedHere() {
+    return Boolean(this.el.hint && !this.el.hint.hidden)
   },
 
   // { ids, ranges, missing }: the loaded rows' ids, the runs of places not

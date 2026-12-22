@@ -104,6 +104,38 @@ class GridSelectionTest < ApplicationSystemTestCase
     assert_equal [ added[300].row.id ], Page.rows.trashed.where(parent_id: @jobs.table.id).pluck(:id)
   end
 
+  test "a selection past the loaded rows is refused by the grid itself, changing nothing, once it has heard rows changed (#125)" do
+    Views::Edit.new(members(:owner), @jobs.table).update(@jobs.table.default_view, "filters" => [ { "field" => @paid.key, "op" => "is", "value" => false } ])
+    added = Rows::Write.new(members(:owner)).create_rows(@jobs.table,
+      450.times.map { |n| { @jobs.name.key => "Row #{n}", @jobs.price.key => "3", @paid.key => n == 300 } }).map(&:row)
+    visit page_path(@jobs.table)
+    assert_selector "[role=row][data-row]", minimum: 10
+    find(cell_selector("Fence", "Price")).click
+    send_keys [ :shift, :control, :end ]
+    assert_selector ".grid-bulk", text: "456 rows selected"
+    assert_selector "[role=row][data-row]", text: "Row 449"
+
+    # Someone else takes a row out of the part never loaded and puts another
+    # in: the count, the ends and the view's total are as the grid read them.
+    writer = Rows::Write.new(members(:owner))
+    writer.update(added[250], { @paid.key => true })
+    writer.update(added[300], { @paid.key => false })
+    assert_text "Rows have changed"
+    within(".grid-bulk") { click_on "Move to trash" }
+    within("dialog") { click_on "Move to trash" }
+    assert_text "These rows have changed. Refresh and select again."
+    assert_empty Page.rows.trashed.where(parent_id: @jobs.table.id)
+
+    click_on "Refresh"
+    assert_no_text "Rows have changed"
+    find(cell_selector("Fence", "Price")).click
+    send_keys [ :shift, :control, :end ], :delete
+    within("dialog") { click_on "Clear" }
+    assert_text "Cleared 463 values." # 456 prices and 7 statuses
+    assert_equal 3, added[250].reload.value(@jobs.price)
+    assert_nil added[300].reload.value(@jobs.price)
+  end
+
   test "a long selection over a collapsed group clears the rows shown, by id and by place, and none in the group" do
     writer = Rows::Write.new(members(:owner))
     done = writer.create_rows(@jobs.table, 250.times.map { |n| { @jobs.name.key => "Done #{n}", @jobs.price.key => "3", @jobs.status.key => "Done" } })
