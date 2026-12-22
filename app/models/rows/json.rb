@@ -1,7 +1,8 @@
 # A row as the grid (and later the API) reads it: its id, title, position and
 # { field key => value } in each type's JSON form. When the table has
 # attachment fields, files describes the row's files by the signed id its
-# values hold: { name, type, url, thumbnail } (thumbnail for images only).
+# values hold: { name, type, url, thumbnail } (thumbnail for images only,
+# and only where previews can be made: Datum.previews?).
 #
 # M6: values of links, lookups, rollups and formulas are read for the
 # reader (access), so a linked table they may not view shows only a count
@@ -36,7 +37,7 @@ module Rows::Json
     urls = Rails.application.routes.url_helpers
     row.files_attachments.to_h do |attachment|
       blob = attachment.blob
-      thumbnail = urls.rails_representation_path(blob.variant(resize_to_limit: [ 64, 64 ]), only_path: true) if blob.image? && blob.variable?
+      thumbnail = urls.rails_representation_path(blob.variant(resize_to_limit: [ 64, 64 ]), only_path: true) if blob.image? && blob.variable? && Datum.previews?
       [ blob.signed_id, { name: blob.filename.to_s, type: blob.content_type, url: urls.rails_blob_path(blob, only_path: true), thumbnail: thumbnail }.compact ]
     end
   end

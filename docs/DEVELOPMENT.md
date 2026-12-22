@@ -13,7 +13,8 @@ gate below. `bin/datum demo` is run on a scratch database by
   Use your system's Ruby, or a version manager such as mise, rbenv or asdf.
 - **libvips**, for image previews in page bodies and attachment fields:
   `sudo apt-get install libvips` on Debian or Ubuntu, `brew install vips` on
-  macOS. Without it datum runs, but an image cannot be previewed. (The Docker
+  macOS. Without it datum runs and shows no image previews: a file keeps its
+  name and its download, and a preview's address answers 404. (The Docker
   image has it.)
 - **Chrome or Chromium** with its driver, for the system tests. When
   `/usr/bin/chromium` and `/usr/bin/chromedriver` exist the acceptance uses

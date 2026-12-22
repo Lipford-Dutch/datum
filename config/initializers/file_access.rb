@@ -9,4 +9,8 @@ Rails.application.config.to_prepare do
     ActiveStorage::DiskController, ActiveStorage::DirectUploadsController
   ].each { it.include(FileAccess) }
   ActiveStorage::DirectUploadsController.prepend(FileAccess::Uploads)
+  # #136: a preview asked for where none can be made is not there (404).
+  [ ActiveStorage::Representations::RedirectController, ActiveStorage::Representations::ProxyController ].each do
+    it.before_action { raise ActiveRecord::RecordNotFound, "no image processor" unless Datum.previews? }
+  end
 end
