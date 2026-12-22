@@ -95,6 +95,30 @@ class GridErgonomicsTest < ApplicationSystemTestCase
     assert_selector "button[aria-label='Previous row'][title='Previous row (K or Alt+↑)']"
   end
 
+  test "the row panel starts at the top of each row it steps to, by J, K, Alt+arrows, Previous and Next" do
+    12.times { |n| add_field(@jobs.table, "Note #{n}", "text") }
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    find("[role=row][data-row='#{@jobs.roof.id}'] [data-open]").click
+    assert_selector ".row-panel__body input[value='Roof']"
+    steps = [
+      -> { find("button[aria-label='Next row']").click },
+      -> { find("button[aria-label='Previous row']").click },
+      -> { within(".row-panel__head") { find("button", text: "Close").send_keys("j") } },
+      -> { within(".row-panel__head") { find("button", text: "Close").send_keys("k") } },
+      -> { within(".row-panel__head") { find("a", text: "Open as a page").send_keys([ :alt, :down ]) } },
+      -> { within(".row-panel__head") { find("a", text: "Open as a page").send_keys([ :alt, :up ]) } }
+    ]
+    steps.each_with_index do |step, k|
+      page.execute_script("document.querySelector('.row-panel').scrollTop = 120")
+      assert_operator page.evaluate_script("document.querySelector('.row-panel').scrollTop"), :>, 0, "the panel scrolls (#{k})"
+      before = find(".row-panel__pos").text
+      step.call
+      assert_no_selector ".row-panel__pos", text: /\A#{Regexp.escape(before)}\z/
+      assert_equal 0, page.evaluate_script("document.querySelector('.row-panel').scrollTop"), "step #{k} starts at the top"
+    end
+  end
+
   test "duplicate table creates structure-only and with-rows copies from the table menu" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
