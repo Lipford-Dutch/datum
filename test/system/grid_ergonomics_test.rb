@@ -110,11 +110,16 @@ class GridErgonomicsTest < ApplicationSystemTestCase
       -> { within(".row-panel__head") { find("a", text: "Open as a page").send_keys([ :alt, :up ]) } }
     ]
     steps.each_with_index do |step, k|
-      page.execute_script("document.querySelector('.row-panel').scrollTop = 120")
-      assert_operator page.evaluate_script("document.querySelector('.row-panel').scrollTop"), :>, 0, "the panel scrolls (#{k})"
+      assert_no_selector ".row-panel turbo-frame[busy]" # the row's page has come
+      # Scrolled down, and still so when read again (the last step's page may land late).
+      page.document.synchronize do
+        scrolled = page.evaluate_script("(p => { p.scrollTop = 120; return p.scrollTop })(document.querySelector('.row-panel'))")
+        raise Capybara::ElementNotFound, "the panel did not scroll (#{k})" unless scrolled.positive?
+      end
       before = find(".row-panel__pos").text
       step.call
       assert_no_selector ".row-panel__pos", text: /\A#{Regexp.escape(before)}\z/
+      assert_no_selector ".row-panel turbo-frame[busy]"
       assert_equal 0, page.evaluate_script("document.querySelector('.row-panel').scrollTop"), "step #{k} starts at the top"
     end
   end
