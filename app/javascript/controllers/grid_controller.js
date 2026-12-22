@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { Grid } from "grid/grid"
 import { RowList } from "grid/list"
 import { phone } from "phone"
-import { settleRow } from "row_forms"
+import { panelStep, settleRow } from "row_forms"
 
 // The grid of a table's view. The page gives it the view, the
 // members a person field can name, whether this member may edit, and the
@@ -111,19 +111,13 @@ export default class extends Controller {
     this.grid.stepRow?.(1)
   }
 
-  // Escape in the side panel closes it; J/K or Up/Down (when not typing in a
-  // field) or Alt+Up/Down steps to the previous or next row in view order.
+  // Escape in the side panel closes it; J/K (when not typing in a field) or
+  // Alt+Up/Down steps to the previous or next row in view order (panelStep).
   panelKey(event) {
     if (event.defaultPrevented) return
     if (event.key === "Escape") return this.grid.closeRow?.()
-    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      if (event.key === "ArrowUp") { event.preventDefault(); return this.grid.stepRow?.(-1) }
-      if (event.key === "ArrowDown") { event.preventDefault(); return this.grid.stepRow?.(1) }
-    }
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-    if (event.target?.closest?.("input, textarea, select, [contenteditable='true'], lexxy-editor, trix-editor")) return
-    const key = event.key.toLowerCase()
-    if (key === "k" || event.key === "ArrowUp") { event.preventDefault(); this.grid.stepRow?.(-1) }
-    else if (key === "j" || event.key === "ArrowDown") { event.preventDefault(); this.grid.stepRow?.(1) }
+    const by = panelStep(event)
+    if (by) { event.preventDefault(); this.grid.stepRow?.(by) }
   }
+
 }

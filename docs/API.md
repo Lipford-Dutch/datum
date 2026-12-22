@@ -661,6 +661,8 @@ Changes a field: any of `name`; `choices` (a select's whole list: a name the fie
 
 Each choice of a select also has a `color`, one of `gray red orange yellow green blue purple pink`, sent on every field read (here, in `GET /api/v1/tables/:id` and in MCP's `read_table`; a choice saved without one reads as `gray`). Writing, a choice may give `{ "name", "color" }` or `{ "id", "name", "color" }`; any other color is refused with 422. A choice that names no color keeps the one it has, and a new one takes the color the field uses least, in that order. Renaming keeps the color. Row values do not change: they hold choice ids, and CSV exports hold names only.
 
+Formulas compare a select's value with a choice's name, so renaming a choice also rewrites, in the same change, every formula of the table that reads the field and quotes the old name as text (`IF({Stage} = "Won", …)` becomes `IF({Stage} = "Closed won", …)`). Formulas on other tables that read the field through a lookup are rewritten too. The answer then has `updated_formulas`, the names of those formula fields (one on another table as "Deal won in Tasks"), beside `data`; it is left out when no formula changed. A formula on a table the token's member cannot see is rewritten all the same but not named: `updated_formulas_hidden` counts those. MCP's `update_field` answers the same.
+
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Stage"}'
 ```

@@ -16,12 +16,31 @@ class Fields::Shape
 
   # choice: the choice add_choice added or found. tasks: the BulkTasks
   # working computed values out again in the background, for the grid to show.
-  Result = Data.define(:field, :problems, :choice, :tasks) do
-    def initialize(field:, problems:, choice: nil, tasks: [])
+  # renamed and formulas: the choices update_choices renamed ([from, to]
+  # names) and the formulas it rewrote to match (Fields::Shape::ChoiceRenames),
+  # named for the member: "Deal won in Tasks" on another table; one on a
+  # table the member may not see is only counted (hidden_formulas).
+  Result = Data.define(:field, :problems, :choice, :tasks, :renamed, :formulas, :hidden_formulas) do
+    def initialize(field:, problems:, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0)
       super
     end
 
     def ok? = problems.empty?
+
+    # What to tell the member when formulas were rewritten, or nil.
+    def notice
+      total = formulas.size + hidden_formulas
+      return if total.zero?
+
+      them = renamed.size == 1 ? "it" : "them"
+      named = formulas.join(", ")
+      if hidden_formulas.positive?
+        unseen = "#{hidden_formulas} #{"formula".pluralize(hidden_formulas)} in a table you cannot see"
+        named = named.empty? ? unseen : "#{named}, and #{unseen}"
+      end
+      "Renamed #{renamed.map { "#{it.first} to #{it.last}" }.to_sentence}, and updated " \
+        "#{total} #{"formula".pluralize(total)} that named #{them}: #{named}."
+    end
   end
 
   # What a retype would do: of the rows with a value, how many will not
@@ -92,6 +111,8 @@ class Fields::Shape
       end
       field.options = field.value_type.clean_options({ "choices" => choices }, current: field.options)
       field.save!
+      renames = ChoiceRenames.new(field, before)
+      rewritten = renames.rewrite_formulas { |formula, was| log(formula, was, formula.definition, on: formula.table) }
       kept = field.value_type.choices.map { it["id"] }
       Rules::Breaks.choices_removed(field, Array(before.dig("options", "choices")).reject { it["id"].in?(kept) })
       old = values_of(field, Page.rows.where(parent_id: table.id))
@@ -100,7 +121,10 @@ class Fields::Shape
       table.fit_views!
       Search::Index.table(table) unless before == field.definition # M13: a renamed choice reads differently
       log(field, before, field.definition, rows_changed: changed_count(old, new)) unless before == field.definition
-      done(field, tasks: before == field.definition ? [] : reread_by_readers(field))
+      tasks = before == field.definition ? [] : reread_by_readers(field)
+      tasks += recalculate_elsewhere(rewritten)
+      seen, unseen = rewritten.partition { access.allow?(:view, it.table) }
+      done(field, tasks: tasks, renamed: renames.pairs, formulas: seen.map { formula_label(it) }, hidden_formulas: unseen.size)
     rescue Field::Type::Invalid => invalid
       refused(field.reload, [ invalid.message ])
     end
@@ -235,10 +259,22 @@ class Fields::Shape
       end
     end
 
-    def done(field, choice: nil, tasks: [])
+    def done(field, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0)
       signal_fields(table)
-      Result.new(field: field, problems: [], choice: choice, tasks: tasks)
+      Result.new(field: field, problems: [], choice: choice, tasks: tasks, renamed: renamed, formulas: formulas, hidden_formulas: hidden_formulas)
     end
+
+    # Formulas on other tables rewritten after a choice rename: their rows
+    # are worked out again, as after any formula edit, and their grids read
+    # their fields again.
+    def recalculate_elsewhere(formulas)
+      formulas.reject { it.table_id == table.id }.group_by(&:table).flat_map do |other, changed|
+        signal_fields(other)
+        writer.recalculate_fields(other, changed.map(&:key))
+      end
+    end
+
+    def formula_label(formula) = formula.table_id == table.id ? formula.name : "#{formula.name} in #{formula.table.name}"
 
     # The grids of a table read its fields again.
     def signal_fields(of)

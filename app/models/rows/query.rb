@@ -55,6 +55,8 @@ class Rows::Query
   ME = "me"
   # A condition that holds for no row ("me" with no member reading).
   NOTHING = [ "0 = 1" ].freeze
+  # A condition that holds for every row ("is not me" with no member reading).
+  EVERYTHING = [ "1 = 1" ].freeze
 
   # groups: nil when not grouped; otherwise [{ value:, count:, start:, summaries?: }] in
   # order, and a last { more: true, count:, start: } past MAXIMUM_GROUPS.
@@ -375,7 +377,7 @@ class Rows::Query
       value = given["value"]
       if field.type == "person" && op.in?(%w[is is_not is_any_of]) && names_me?(value)
         value = as_me(value)
-        return NOTHING if value.nil?
+        return (op == "is_not" ? EVERYTHING : NOTHING) if value.nil? # nobody reading: no row is "mine"
       end
       type.filter_sql(op, value)
     rescue Field::Type::Invalid => invalid

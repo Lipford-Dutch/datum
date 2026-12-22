@@ -126,6 +126,29 @@ class Import < ApplicationRecord
 
   def target_fields = table.fields.where(type: TYPES + %w[multi_select person]).index_by(&:key)
 
+  # Appending: whether the values of a select column that are not choices
+  # yet are added as choices ("Add these choices" on the preview, ticked
+  # unless the member unticks it), or left blank and reported (B19).
+  def add_choices? = !appending? || settings.fetch("add_choices", true)
+
+  # Appending: { field key => the names its column has that are not choices
+  # yet }, for each select field a column goes into, in the file's order.
+  def new_choices
+    return {} unless appending?
+
+    fields = target_fields
+    mapped_keys.each_with_object({}) do |(index, key), found|
+      field = fields[key]
+      next unless field&.type.in?(Fields::Shape::SELECTS)
+
+      known = field.value_type.choices.map { it["name"].downcase }
+      names = Array(columns[index.to_i]["names"])
+      names = names.flat_map { it.split(",") }.map(&:squish).reject(&:empty?) if field.type == "multi_select"
+      names = names.uniq(&:downcase).reject { known.include?(it.downcase) }
+      found[key] = names if names.any?
+    end
+  end
+
   def check_destination!
     return unless appending?
 
@@ -329,12 +352,16 @@ class Import < ApplicationRecord
           column["date_format"] = choice["date_format"].presence_in(DATE_FORMATS.keys) if choice.key?("date_format")
         end
       end
+      settings["add_choices"] = choices.add_choices unless choices.add_choices.nil?
       save!
       problems
     end
 
+    # A date field takes the order the column's dates read in, when they
+    # read only one way (B28); otherwise the member is asked.
     def map_column(column, field)
       column.merge!("target" => field&.key, "type" => field&.type, "skip" => field.nil?)
+      column["date_format"] = column["date_format"].presence || column["date_hint"] if field&.type == "date"
     end
 
     def mapped_keys
@@ -374,9 +401,9 @@ class Import < ApplicationRecord
       columns = width.times.map do |index|
         guess = Import::Guess.from_h(preview["guesses"][index])
         (header...[ top.size, HEADER_CHOICES ].min).each { guess.add(top[it].last[index], long: long[it]&.include?(index)) }
-        guess = guess.result
-        { "name" => names[index], "type" => guess["type"], "options" => guess["options"], "date_format" => guess["date_format"],
-          "guessed" => guess["type"], "skip" => false }
+        result = guess.result
+        { "name" => names[index], "type" => result["type"], "options" => result["options"], "date_format" => result["date_format"],
+          "guessed" => result["type"], "skip" => false, "names" => guess.names, "date_hint" => guess.date_hint }
       end
       if appending?
         fields = target_fields.values.index_by { it.name.downcase }
@@ -409,6 +436,7 @@ class Import < ApplicationRecord
           column["type"] = choice["type"]
         end
         column["date_format"] = choice["date_format"].presence_in(DATE_FORMATS.keys) if choice.key?("date_format")
+        column["date_format"] = column["date_format"].presence || column["date_hint"] if column["type"] == "date" # B28
       end
     end
 

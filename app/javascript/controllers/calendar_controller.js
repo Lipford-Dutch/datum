@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { Calendar } from "layouts/calendar"
+import { panelStep } from "row_forms"
 
 // A calendar view (M7). The page gives it the view, the members a person
 // field can name, whether this member may edit and the workspace's first
@@ -42,14 +43,8 @@ export default class extends Controller {
   panelKey(event) {
     if (event.defaultPrevented) return
     if (event.key === "Escape") return this.layout.closeRow()
-    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      if (event.key === "ArrowUp") { event.preventDefault(); return this.layout.stepRow(-1) }
-      if (event.key === "ArrowDown") { event.preventDefault(); return this.layout.stepRow(1) }
-    }
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-    if (event.target?.closest?.("input, textarea, select, [contenteditable='true'], lexxy-editor, trix-editor")) return
-    const key = event.key.toLowerCase()
-    if (key === "k" || event.key === "ArrowUp") { event.preventDefault(); this.layout.stepRow(-1) }
-    else if (key === "j" || event.key === "ArrowDown") { event.preventDefault(); this.layout.stepRow(1) }
+    const by = panelStep(event)
+    if (by) { event.preventDefault(); this.layout.stepRow(by) }
   }
+
 }

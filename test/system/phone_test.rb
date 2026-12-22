@@ -251,11 +251,11 @@ class PhoneTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
     phone_size
     visit page_view_path(@jobs.table, @board)
-    assert_selector ".board-steps__label", text: "Open · 1 of 3"
+    assert_selector ".board-steps__label", text: "Open · 1 of 4"
     click_on "Next column"
-    assert_selector ".board-steps__label", text: "Done · 2 of 3"
+    assert_selector ".board-steps__label", text: "Done · 2 of 4"
     click_on "Previous column"
-    assert_selector ".board-steps__label", text: "Open · 1 of 3"
+    assert_selector ".board-steps__label", text: "Open · 1 of 4"
 
     find(".card[data-row='#{@jobs.roof.id}'] .card__menu").click
     within(".popup--sheet[role=menu]") { click_on "Move to Done" }

@@ -1,16 +1,20 @@
 require "application_system_test_case"
 require_relative "../test_helpers/layout_test_helper"
+require_relative "../test_helpers/phone_test_helper"
 
 # Board column management (#77): adding, renaming and reordering single-select
 # columns inline from the board header, while keeping viewers and public links
 # strictly read-only.
 class BoardColumnManagementTest < ApplicationSystemTestCase
   include LayoutTestHelper
+  include PhoneTestHelper
 
   setup do
     @jobs = create_jobs_table
     @board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "By status").view
   end
+
+  teardown { desktop_size } # one test here is phone sized; the window is shared with every test after it
 
   test "editor adds, renames and reorders board columns without breaking row values" do
     sign_in_as members(:editor)
@@ -68,6 +72,47 @@ class BoardColumnManagementTest < ApplicationSystemTestCase
     assert_text "Roof"
     assert_no_selector ".board-add-column"
     assert_no_selector ".board-column__menu"
+  end
+
+  test "adding a column with a name the field already has, ignoring capitals, says so and adds nothing" do
+    sign_in_as members(:editor)
+    visit page_view_path(@jobs.table, @board)
+    assert_column "Open", %w[Roof], count: 1
+    click_on "Add a column"
+    fill_in "New column name", with: "open"
+    click_on "Add"
+    assert_selector "[role=status]", text: "There is already a column called Open."
+    assert_field "New column name", with: "open"
+    assert_equal [ "Open", "Done" ], @jobs.status.reload.value_type.choices.map { it["name"] }
+    assert_equal [ "Open", "Done", "No value" ], all(".board-column").map { it["data-name"] }
+  end
+
+  test "renaming a column updates the formulas that name it, and says which" do
+    assert Fields::Shape.new(members(:owner), @jobs.table).add(name: "Still open", type: "formula", options: { "formula" => %(IF({Status} = "Open", 1, 0)) }).ok?
+    sign_in_as members(:editor)
+    visit page_view_path(@jobs.table, @board)
+    find("button[aria-label='Options for the column Open']").click
+    within("[role=menu]") { click_on "Rename column" }
+    find(".board-column__rename-input").fill_in with: "Queued"
+    within(".board-column__rename") { click_on "Save" }
+    assert_selector "[role=status]", text: "Renamed Open to Queued, and updated 1 formula that named it: Still open."
+    still_open = @jobs.table.fields.reload.find { it.name == "Still open" }
+    assert_equal %(IF({Status} = "Queued", 1, 0)), still_open.value_type.display
+    assert_equal 1, @jobs.roof.reload.values[still_open.key]
+  end
+
+  test "on a phone, Next steps on to Add a column after the last column" do
+    sign_in_as members(:editor)
+    phone_size
+    visit page_view_path(@jobs.table, @board)
+    assert_selector ".board-steps__label", text: "Open · 1 of 4"
+    3.times { click_on "Next column" }
+    assert_selector ".board-steps__label", text: "Add a column · 4 of 4"
+    assert_button "Next column", disabled: true
+    click_on "Add a column"
+    fill_in "New column name", with: "Waiting"
+    click_on "Add"
+    wait_for { @jobs.status.reload.value_type.choices.map { it["name"] } == [ "Open", "Done", "Waiting" ] }
   end
 
   private

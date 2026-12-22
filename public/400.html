@@ -1,135 +1,35 @@
-<!doctype html>
-
+<!DOCTYPE html>
 <html lang="en">
-
   <head>
-
-    <title>The server cannot process the request due to a client error (400 Bad Request)</title>
-
+    <!-- datum's own error page, served as it is: no scripts, no other files. Its colors are copied from tokens.css (test/integration/error_pages_test.rb keeps them the same). -->
     <meta charset="utf-8">
-    <meta name="viewport" content="initial-scale=1, width=device-width">
+    <title>datum could not read that request · datum</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex, nofollow">
-
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <style>
-
-      *, *::before, *::after {
-        box-sizing: border-box;
-      }
-
-      * {
-        margin: 0;
-      }
-
-      html {
-        font-size: 16px;
-      }
-
-      body {
-        background: #FFF;
-        color: #261B23;
-        display: grid;
-        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Aptos, Roboto, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-        font-size: clamp(1rem, 2.5vw, 2rem);
-        -webkit-font-smoothing: antialiased;
-        font-style: normal;
-        font-weight: 400;
-        letter-spacing: -0.0025em;
-        line-height: 1.4;
-        min-height: 100dvh;
-        place-items: center;
-        text-rendering: optimizeLegibility;
-        -webkit-text-size-adjust: 100%;
-      }
-
-      #error-description {
-        fill: #d30001;
-      }
-
-      #error-id {
-        fill: #f0eff0;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        body {
-          background: #101010;
-          color: #e0e0e0;
-        }
-
-        #error-description {
-          fill: #FF6161;
-        }
-
-        #error-id {
-          fill: #2c2c2c;
-        }
-      }
-
-      a {
-        color: inherit;
-        font-weight: 700;
-        text-decoration: underline;
-        text-underline-offset: 0.0925em;
-      }
-
-      b, strong {
-        font-weight: 700;
-      }
-
-      i, em {
-        font-style: italic;
-      }
-
-      main {
-        display: grid;
-        gap: 1em;
-        padding: 2em;
-        place-items: center;
-        text-align: center;
-      }
-
-      main header {
-        width: min(100%, 12em);
-      }
-
-      main header svg {
-        height: auto;
-        max-width: 100%;
-        width: 100%;
-      }
-
-      main article {
-        width: min(100%, 30em);
-      }
-
-      main article p {
-        font-size: 75%;
-      }
-
-      main article br {
-        display: none;
-
-        @media(min-width: 48em) {
-          display: inline;
-        }
-      }
-
+      :root { color-scheme: light; --surface-0: #ffffff; --surface-100: #fafaf7; --line: #dcdcd4; --ink: #1d201c; --ink-muted: #5c6159; --brand: #1f6f5c; --brand-hover: #175748; --on-brand: #ffffff; }
+      @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --surface-0: #1b1e1c; --surface-100: #161816; --line: #353935; --ink: #ecede8; --ink-muted: #a3a89f; --brand: #5cc4a6; --brand-hover: #72d1b6; --on-brand: #0f1a16; } }
+      * { box-sizing: border-box; }
+      body { display: grid; min-height: 100vh; margin: 0; place-items: center; padding: 24px 16px; background: var(--surface-100); color: var(--ink); font: 400 14px/20px "IBM Plex Sans", system-ui, sans-serif; }
+      main { display: grid; gap: 16px; justify-items: start; width: 100%; max-width: 440px; padding: 24px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-0); }
+      .logo { display: block; width: auto; height: 32px; }
+      .logo__mark { fill: var(--brand); }
+      .logo__word { fill: var(--ink); }
+      h1 { margin: 0; font: 600 22px/28px "IBM Plex Sans", system-ui, sans-serif; }
+      p { margin: 0; color: var(--ink-muted); }
+      a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 6px; background: var(--brand); color: var(--on-brand); font-weight: 600; text-decoration: none; }
+      a:hover { background: var(--brand-hover); }
+      a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
     </style>
-
   </head>
-
   <body>
-
-    <!-- This file lives in public/400.html -->
-
     <main>
-      <header>
-        <svg height="172" viewBox="0 0 480 172" width="480" xmlns="http://www.w3.org/2000/svg"><path d="m124.48 3.00509-45.6889 100.02991h26.2239v-28.1168h38.119v28.1168h21.628v35.145h-21.628v30.82h-37.308v-30.82h-72.1833v-31.901l50.2851-103.27391zm115.583 168.69891c-40.822 0-64.884-35.146-64.884-85.7015 0-50.5554 24.062-85.700907 64.884-85.700907 40.823 0 64.884 35.145507 64.884 85.700907 0 50.5555-24.061 85.7015-64.884 85.7015zm0-133.2831c-17.572 0-22.709 21.8984-22.709 47.5816 0 25.6835 5.137 47.5815 22.709 47.5815 17.303 0 22.71-21.898 22.71-47.5815 0-25.6832-5.407-47.5816-22.71-47.5816zm140.456 133.2831c-40.823 0-64.884-35.146-64.884-85.7015 0-50.5554 24.061-85.700907 64.884-85.700907 40.822 0 64.884 35.145507 64.884 85.700907 0 50.5555-24.062 85.7015-64.884 85.7015zm0-133.2831c-17.573 0-22.71 21.8984-22.71 47.5816 0 25.6835 5.137 47.5815 22.71 47.5815 17.302 0 22.709-21.898 22.709-47.5815 0-25.6832-5.407-47.5816-22.709-47.5816z" id="error-id"/><path d="m123.606 85.4445c3.212 1.0523 5.538 4.2089 5.538 8.0301 0 6.1472-4.209 9.5254-11.298 9.5254h-15.617v-34.0033h14.565c7.089 0 11.353 3.1566 11.353 9.2484 0 3.6551-2.049 6.3134-4.541 7.1994zm-12.904-2.9905h5.095c2.603 0 3.988-.9968 3.988-3.1013 0-2.1044-1.385-3.0459-3.988-3.0459h-5.095zm0 6.6456v6.5902h5.981c2.492 0 3.877-1.3291 3.877-3.2674 0-2.049-1.385-3.3228-3.877-3.3228zm43.786 13.9004h-8.362v-1.274c-.831.831-3.323 1.717-5.981 1.717-4.929 0-9.083-2.769-9.083-8.0301 0-4.818 4.154-7.9193 9.581-7.9193 2.049 0 4.486.6646 5.483 1.3845v-1.606c0-1.606-.942-2.9905-3.046-2.9905-1.606 0-2.548.7199-2.935 1.8275h-8.197c.72-4.8181 4.985-8.6393 11.409-8.6393 7.088 0 11.131 3.7659 11.131 10.2453zm-8.362-6.9779v-1.4399c-.554-1.0522-2.049-1.7167-3.655-1.7167-1.717 0-3.434.7199-3.434 2.3813 0 1.7168 1.717 2.4367 3.434 2.4367 1.606 0 3.101-.6645 3.655-1.6614zm27.996 6.9779v-1.994c-1.163 1.329-3.599 2.548-6.147 2.548-7.199 0-11.131-5.8151-11.131-13.0145s3.932-13.0143 11.131-13.0143c2.548 0 4.984 1.2184 6.147 2.5475v-13.0697h8.695v35.997zm0-9.1931v-6.5902c-.664-1.3291-2.159-2.326-3.821-2.326-2.99 0-4.763 2.4368-4.763 5.6488s1.773 5.5934 4.763 5.5934c1.717 0 3.157-.9415 3.821-2.326zm35.471-2.049h-3.101v11.2421h-8.806v-34.0033h15.285c7.31 0 12.35 4.1535 12.35 11.5744 0 5.1503-2.603 8.6947-6.757 10.2453l7.975 12.1836h-9.858zm-3.101-15.2849v8.1962h5.538c3.156 0 4.596-1.606 4.596-4.0981s-1.44-4.0981-4.596-4.0981zm36.957 17.8323h8.03c-.886 5.7597-5.206 9.2487-11.685 9.2487-7.643 0-12.682-5.2613-12.682-13.0145 0-7.6978 5.316-13.0143 12.515-13.0143 7.643 0 11.962 5.095 11.962 12.5159v2.1598h-16.115c.277 2.9905 1.827 4.5965 4.32 4.5965 1.772 0 3.156-.7753 3.655-2.4921zm-3.822-10.0237c-2.049 0-3.433 1.2737-3.987 3.5997h7.532c-.111-2.0491-1.385-3.5997-3.545-3.5997zm30.98 27.5234v-10.799c-1.163 1.329-3.6 2.548-6.147 2.548-7.2 0-11.132-5.9259-11.132-13.0145 0-7.144 3.932-13.0143 11.132-13.0143 2.547 0 4.984 1.2184 6.147 2.5475v-1.9937h8.695v33.726zm0-17.9981v-6.5902c-.665-1.3291-2.105-2.326-3.821-2.326-2.991 0-4.763 2.4368-4.763 5.6488s1.772 5.5934 4.763 5.5934c1.661 0 3.156-.9415 3.821-2.326zm36.789-15.7279v24.921h-8.695v-2.16c-1.329 1.551-3.821 2.714-6.646 2.714-5.482 0-8.75-3.5999-8.75-9.1379v-16.3371h8.64v14.288c0 2.1045.996 3.5997 3.212 3.5997 1.606 0 3.101-1.0522 3.544-2.769v-15.1187zm19.084 16.2263h8.03c-.886 5.7597-5.206 9.2487-11.685 9.2487-7.643 0-12.682-5.2613-12.682-13.0145 0-7.6978 5.316-13.0143 12.515-13.0143 7.643 0 11.963 5.095 11.963 12.5159v2.1598h-16.116c.277 2.9905 1.828 4.5965 4.32 4.5965 1.772 0 3.156-.7753 3.655-2.4921zm-3.822-10.0237c-2.049 0-3.433 1.2737-3.987 3.5997h7.532c-.111-2.0491-1.385-3.5997-3.545-3.5997zm13.428 11.0206h8.474c.387 1.3845 1.606 2.1598 3.156 2.1598 1.44 0 2.548-.5538 2.548-1.7168 0-.9414-.72-1.2737-1.939-1.5506l-4.873-.9969c-4.154-.886-6.867-2.8797-6.867-7.2547 0-5.3165 4.762-8.4178 10.633-8.4178 6.812 0 10.522 3.1567 11.297 8.0855h-8.03c-.277-1.0522-1.052-1.9937-3.046-1.9937-1.273 0-2.326.5538-2.326 1.6614 0 .7753.554 1.163 1.717 1.3845l4.929 1.163c4.541 1.0522 6.978 3.4335 6.978 7.4763 0 5.3168-4.818 8.2518-10.91 8.2518-6.369 0-10.965-2.88-11.741-8.2518zm27.538-.8861v-9.5807h-3.655v-6.7564h3.655v-6.8671h8.584v6.8671h5.205v6.7564h-5.205v8.307c0 1.9383.941 2.769 2.658 2.769.941 0 1.993-.2216 2.769-.5538v7.3654c-.997.443-2.88.775-4.818.775-5.871 0-9.193-2.769-9.193-9.0819z" id="error-description"/></svg>
-      </header>
-      <article>
-        <p><strong>The server cannot process the request due to a client error.</strong> Please check the request and try again. If you're the application owner check the logs for more information.</p>
-      </article>
+      <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 131 32" role="img" aria-label="datum"><path class="logo__mark" fill-rule="evenodd" d="M22.5 4H25.5A1.5 1.5 0 0 1 27 5.5V26A2 2 0 0 1 25 28H11A6 6 0 0 1 5 22V16A6 6 0 0 1 11 10H21V5.5A1.5 1.5 0 0 1 22.5 4ZM12 15.5A1.5 1.5 0 0 0 10.5 17V21A1.5 1.5 0 0 0 12 22.5H19.5A1.5 1.5 0 0 0 21 21V17A1.5 1.5 0 0 0 19.5 15.5Z"/><path class="logo__word" d="M51.94 24.59H51.79Q51.37 25.94 50.2 26.75Q49.03 27.56 47.47 27.56Q44.5 27.56 42.92 25.43Q41.35 23.3 41.35 19.34Q41.35 15.41 42.92 13.29Q44.5 11.18 47.47 11.18Q49.03 11.18 50.2 11.97Q51.37 12.77 51.79 14.12H51.94V5H55.78V27.2H51.94ZM48.7 24.38Q50.08 24.38 51.01 23.72Q51.94 23.06 51.94 21.83V16.85Q51.94 15.71 51.01 15.02Q50.08 14.33 48.7 14.33Q47.2 14.33 46.28 15.34Q45.37 16.34 45.37 18.02V20.72Q45.37 22.4 46.28 23.39Q47.2 24.38 48.7 24.38Z M71.59 27.2Q70.33 27.2 69.59 26.46Q68.86 25.73 68.68 24.5H68.5Q68.11 26.03 66.91 26.8Q65.71 27.56 63.94 27.56Q61.54 27.56 60.25 26.3Q58.96 25.04 58.96 22.94Q58.96 20.51 60.7 19.32Q62.44 18.14 65.65 18.14H68.32V17Q68.32 15.68 67.63 14.96Q66.94 14.24 65.41 14.24Q64.06 14.24 63.23 14.82Q62.41 15.41 61.84 16.22L59.56 14.18Q60.43 12.83 61.87 12Q63.31 11.18 65.68 11.18Q68.86 11.18 70.51 12.62Q72.16 14.06 72.16 16.76V24.14H73.72V27.2ZM65.23 24.77Q66.52 24.77 67.42 24.2Q68.32 23.63 68.32 22.52V20.45H65.86Q62.86 20.45 62.86 22.37V22.88Q62.86 23.84 63.48 24.3Q64.09 24.77 65.23 24.77Z M81.58 27.2Q79.6 27.2 78.56 26.16Q77.53 25.13 77.53 23.21V14.6H75.22V11.54H76.42Q77.29 11.54 77.6 11.13Q77.92 10.73 77.92 9.92V7.25H81.37V11.54H84.58V14.6H81.37V24.14H84.34V27.2Z M97.12 24.59H96.97Q96.76 25.19 96.41 25.71Q96.07 26.24 95.54 26.66Q95.02 27.08 94.28 27.32Q93.55 27.56 92.59 27.56Q90.16 27.56 88.87 25.97Q87.58 24.38 87.58 21.44V11.54H91.42V21.05Q91.42 22.67 92.05 23.52Q92.68 24.38 94.06 24.38Q94.63 24.38 95.19 24.23Q95.74 24.08 96.16 23.77Q96.58 23.45 96.85 22.98Q97.12 22.52 97.12 21.89V11.54H100.96V27.2H97.12Z M105.25 27.2V11.54H109.09V14.15H109.24Q109.69 12.92 110.68 12.05Q111.67 11.18 113.44 11.18Q115.06 11.18 116.23 11.96Q117.4 12.74 117.97 14.33H118.03Q118.45 13.01 119.69 12.09Q120.94 11.18 122.83 11.18Q125.14 11.18 126.38 12.77Q127.63 14.36 127.63 17.3V27.2H123.79V17.69Q123.79 14.33 121.27 14.33Q120.7 14.33 120.18 14.5Q119.65 14.66 119.25 14.97Q118.84 15.29 118.6 15.75Q118.36 16.22 118.36 16.85V27.2H114.52V17.69Q114.52 14.33 112 14.33Q111.46 14.33 110.94 14.5Q110.41 14.66 110 14.97Q109.6 15.29 109.34 15.75Q109.09 16.22 109.09 16.85V27.2Z"/></svg>
+      <h1>datum could not read that request</h1>
+      <p>Something in it was not as expected. Go back and try again.</p>
+      <a href="/">Go to datum's home</a>
     </main>
-
   </body>
-
 </html>

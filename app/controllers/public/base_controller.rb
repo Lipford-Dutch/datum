@@ -28,6 +28,14 @@ class Public::BaseController < ApplicationController
       response.headers["Referrer-Policy"] = "no-referrer"
     end
 
+    # A link switched off, replaced or never made, or a page it does not
+    # reach: the public layout's own page (B17), never the app's.
+    def render_not_found
+      return head(:not_found) if request.format.json?
+
+      render "public/gone", status: :not_found, formats: :html, layout: "public"
+    end
+
     def refuse_too_many
       render plain: "Too many requests through this link. Try again in a minute.", status: :too_many_requests
     end

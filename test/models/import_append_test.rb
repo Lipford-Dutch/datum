@@ -16,6 +16,7 @@ class ImportAppendTest < ActiveSupport::TestCase
       assert_raises(Import::Refused) { import.change(columns: { "3" => { target: field.key } }) }
     end
 
+    assert_empty import.change(add_choices: "0") # B19: unticked, a value that is not a choice is refused
     assert_no_difference [ "Field.count", "Page.where(kind: 'table').count" ] do
       import.start!
       import.start!
@@ -30,6 +31,44 @@ class ImportAppendTest < ActiveSupport::TestCase
     assert_equal @jobs.done, added.values[@jobs.status.key]
     assert_equal %w[Open Done], @jobs.status.reload.value_type.choices.pluck("name")
     assert_equal [ [ 3, "Price", "lots" ], [ 3, "Status", "Lost" ] ], import.report.map { it.first(3) }
+  end
+
+  test "B19: the preview lists the select values that are not choices yet, and by default the import adds them" do
+    tags = add_field(@table, "Tags", "multi_select", { choices: %w[Blue] })
+    import = upload_import("Name,Status,Tags\nGate,Lost,\"blue, Red\"\nShed,done,\nDeck,Lost,Red\nPond,On  hold,\n", table: @table)
+    assert import.add_choices?
+    assert_equal({ @jobs.status.key => [ "Lost", "On hold" ], tags.key => [ "Red" ] }, import.new_choices)
+    import.start!
+    perform_enqueued_jobs(only: BulkTaskJob)
+    assert_equal "done", import.reload.state
+    assert_empty import.report
+    assert_equal %w[Open Done Lost], @jobs.status.reload.value_type.choices.pluck("name").first(3)
+    assert_equal [ "Open", "Done", "Lost", "On hold" ], @jobs.status.value_type.choices.pluck("name")
+    assert_equal %w[Blue Red], tags.reload.value_type.choices.pluck("name")
+    rows = imported(@table)
+    assert_equal [ "Lost", "Done", "Lost", "On hold" ], %w[Gate Shed Deck Pond].map { rows[it]["Status"] }
+    assert_equal "Blue, Red", rows["Gate"]["Tags"]
+  end
+
+  test "B19: with nothing new to add, there is nothing to list" do
+    import = upload_import("Name,Status\nGate,done\n", table: @table)
+    assert_equal({}, import.new_choices)
+  end
+
+  test "B28: year-first dates are never asked about; dates that read two ways are" do
+    add_field(@table, "Due", "date")
+    import = upload_import("Name,Due\nGate,2027-01-05\nShed,soon\n", table: @table)
+    assert_empty import.problems
+    import.start!
+    perform_enqueued_jobs(only: BulkTaskJob)
+    assert_equal "2027-01-05", imported(@table)["Gate"]["Due"]
+    assert_equal [ [ 3, "Due", "soon" ] ], import.reload.report.map { it.first(3) }
+
+    either = upload_import("Name,Due\nGate,01/02/2027\nShed,soon\n", table: @table)
+    assert_includes either.problems, "Choose how the dates in Due are written."
+    one_way = upload_import("Name,Due\nGate,01/02/2027\nShed,25/02/2027\nPond,soon\n", table: @table)
+    assert_empty one_way.problems
+    assert_equal "dmy", one_way.columns[1]["date_format"]
   end
 
   test "a different header rematches columns and a TSV date uses the chosen order" do

@@ -74,7 +74,8 @@ Three kinds of value move with who is looking or with the calendar:
 - **Me** — a person field's value can be **Me (whoever is looking)**. The
   view then shows each member their own rows: one shared "My open jobs"
   view is a different list for each member. An agent's "me" is the agent.
-  Through a public link, where nobody is signed in, it matches no row.
+  Through a public link, where nobody is signed in, "is me" matches no row
+  and "is not me" matches every row.
 - **Relative dates** — a date, created time or updated time field (or a
   formula giving a date) **is** Today, Yesterday, Tomorrow, This week, In
   the past 7 days (today and the six days before), In the next 7 days
@@ -137,9 +138,12 @@ shows the row's title and up to 6 more fields.
   too), **Move left**, **Move right** (or drag the column heading), **Collapse**
   or **Hide** it. A collapsed column has an **Expand** button.
 - Editors and owners also have **Add a column** at the end of the board to add
-  a new choice to the grouping single-select field inline. Renaming or
-  reordering a column updates the select field without breaking existing row
-  values. Viewers and public links never see column editing controls.
+  a new choice to the grouping single-select field inline; a name the field
+  already has, in any capitals, is not added twice. Renaming or reordering a
+  column updates the select field without breaking existing row values, and
+  a rename also updates the formulas that name the column. Viewers and public
+  links never see column editing controls. On a phone, **Next** steps on
+  from the last column to **Add a column**.
 
 On the keyboard: focus a card, then use the arrow keys to move between
 cards and columns, ++home++ and ++end++ within a column, ++enter++ to open

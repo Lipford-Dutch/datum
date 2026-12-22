@@ -67,15 +67,21 @@ export class Board extends LayoutHost {
     return [ ...this.el.columns.querySelectorAll(":scope > [data-column]") ]
   }
 
+  // What Previous and Next step through: the columns, then "Add a column"
+  // for an editor, so a phone can reach it too.
+  get stepsShown() {
+    return [ ...this.el.columns.querySelectorAll(":scope > [data-column], :scope > .board-add-column") ]
+  }
+
   // The column most in view: the one whose start is nearest the scroll.
   get columnIndex() {
     const columns = this.el.columns, left = columns.scrollLeft
-    const starts = this.sectionsShown.map(section => section.offsetLeft - columns.offsetLeft)
+    const starts = this.stepsShown.map(section => section.offsetLeft - columns.offsetLeft)
     return starts.reduce((best, start, index) => (Math.abs(start - left) < Math.abs(starts[best] - left) ? index : best), 0)
   }
 
   stepColumn(by) {
-    const sections = this.sectionsShown
+    const sections = this.stepsShown
     const target = sections[Math.max(0, Math.min(sections.length - 1, this.columnIndex + by))]
     if (!target) return
     // At once, so a second press steps from where the first one went.
@@ -84,7 +90,7 @@ export class Board extends LayoutHost {
   }
 
   drawSteps(target) {
-    const sections = this.sectionsShown
+    const sections = this.stepsShown
     const index = target ? sections.indexOf(target) : this.columnIndex
     const section = sections[index]
     this.steps.hidden = sections.length < 2
@@ -451,7 +457,7 @@ export class Board extends LayoutHost {
 
   addColumnElement() {
     if (this.addColumnEl) return this.addColumnEl
-    const wrap = element("div", { className: "board-add-column" })
+    const wrap = element("div", { className: "board-add-column", "data-name": "Add a column" })
     const showTrigger = () => {
       const trigger = element("button", {
         type: "button", className: "button button--quiet board-add-column__trigger",
@@ -499,6 +505,12 @@ export class Board extends LayoutHost {
   async addColumn(name) {
     const field = this.groupField
     if (!this.editable || !field) return false
+    // The server answers the choice it already has by that name, ignoring capitals.
+    const existing = (field.options?.choices || []).find(choice => choice.name.toLowerCase() === name.toLowerCase())
+    if (existing) {
+      this.say(`There is already a column called ${existing.name}.`)
+      return false
+    }
     this.startWrite()
     const answer = await send("POST", `/pages/${this.tableId}/fields/${field.id}/choices`, { name })
     if (!answer.ok) {
@@ -506,7 +518,15 @@ export class Board extends LayoutHost {
       this.endWrite()
       return false
     }
+    // Someone else may have added it since this board read the field.
+    const added = !(field.options?.choices || []).some(choice => choice.id === answer.data.choice.id)
     this.replaceField(answer.data.field)
+    if (!added) {
+      this.say(`There is already a column called ${answer.data.choice.name}.`)
+      this.endWrite()
+      await this.load()
+      return false
+    }
     this.say(`${answer.data.choice.name} is added.`)
     this.endWrite()
     await this.load()
@@ -579,7 +599,7 @@ export class Board extends LayoutHost {
     this.renamingColumn = null
     this.replaceField(answer.data.field)
     this.sections.delete(column.id)
-    this.say(`Column renamed to ${name}.`)
+    this.say(answer.data.notice || `Column renamed to ${name}.`)
     this.endWrite()
     await this.load()
     this.sections.get(column.id)?.querySelector(".board-column__menu")?.focus()

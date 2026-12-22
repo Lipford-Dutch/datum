@@ -138,6 +138,8 @@
   .tree__toggle { width: 44px; height: 44px; }
   .tree__link { display: flex; align-items: center; min-height: 44px; }
   .list__main > a, .field--check a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  /* A list's titles line up at the left, however wide their tap target (B20). */
+  .list__main > a { justify-content: flex-start; }
   .field--check, .checkbox-line { min-height: 44px; }
   .checkbox-line { display: flex; align-items: center; gap: var(--space-2); }
   .card__menu { top: 0; right: 0; min-width: 44px; min-height: 44px; }
