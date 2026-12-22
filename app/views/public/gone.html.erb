@@ -1,5 +1,6 @@
 <%# B17: a public link, form or page under it that is switched off, regenerated or does not exist. %>
 <% content_for :title, "This link is no longer available · datum" %>
-<% content_for :public_note, "" %>
+<%# A form's address reads as a form's, as a live one does, without promising it can be sent. %>
+<% content_for :public_note, "A form" if controller_path == "public/forms" %>
 <h1 class="page-title">This link is no longer available.</h1>
 <p class="muted">It may have been switched off or replaced. Ask whoever sent it to you for a new link.</p>

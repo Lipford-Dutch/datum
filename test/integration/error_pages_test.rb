@@ -24,6 +24,27 @@ class ErrorPagesTest < ActionDispatch::IntegrationTest
     end
   end
 
+
+  test "a switched-off form link reads as a form's: its header says nothing about reading" do
+    jobs = create_jobs_table
+    form = Views::Edit.new(members(:owner), jobs.table).create("layout" => "form", "name" => "Requests").view
+    token = Views::Edit.new(members(:owner), jobs.table).switch_on_form_link(form)
+    get public_form_path(token: token)
+    assert_select ".public-note", "A form · anyone with this link can send it"
+    Views::Edit.new(members(:owner), jobs.table).switch_off_form_link(form)
+
+    get public_form_path(token: token)
+    assert_response :not_found
+    assert_select "h1", "This link is no longer available."
+    assert_select ".public-note", "A form"
+    assert_no_match(/read only/, response.body)
+    post public_form_path(token: token), params: { values: { jobs.name.key => "Shed" } }
+    assert_response :not_found
+    assert_select ".public-note", "A form"
+
+    get public_link_page_path(token: "bogus")
+    assert_select ".public-note", "Shared by public link · read only"
+  end
   test "a member opening a page that is gone, or one they may not see, reads the same and links home" do
     Sharing.new(members(:owner), pages(:projects)).restrict
     sign_in_as members(:editor)

@@ -1,7 +1,7 @@
 # What a view's public link (#103) reaches, for Access to answer with: the
 # view's table, as that view, and each row of it the view keeps now (its
 # filter, and on a board not in a hidden column); a file only in a field
-# the view shows, on a row it keeps.
+# the link shows, on a row it keeps.
 #
 # Like any public link it is a grant of its own: it stays on when its
 # table is restricted, even from its maker. Its maker matters for two
@@ -83,9 +83,11 @@ class Access::ViewLink
     Set.new
   end
 
-  # Whether blob is a file in an attachment field the view shows, on row.
+  # Whether blob is a file in an attachment field the link shows, on row:
+  # the fields a visitor sees (Computed::Sources#public_fields), so a field
+  # shown since the link's guard was kept is not served either.
   def shows_file?(row, blob)
-    view.shown_fields.select { it.type == "attachment" }.any? do |field|
+    Computed::Sources.new(@access).public_fields(view.table, view: view).select { it.type == "attachment" }.any? do |field|
       field.value_type.blobs(field.value_type.read(row)).any? { it.id == blob.id }
     end
   end

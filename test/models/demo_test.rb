@@ -7,6 +7,18 @@ require "test_helper"
 class DemoTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
+  # Makes the next build fail half way: its tables made, its views not.
+  module Breaks
+    mattr_accessor :once
+
+    def build
+      raise "the disk is full" if Breaks.once && !(Breaks.once = false)
+
+      super
+    end
+  end
+  Demo::Views.prepend(Breaks)
+
   setup do
     @owner = members(:owner)
     travel_to Time.utc(2026, 11, 30, 15)
@@ -141,6 +153,27 @@ class DemoTest < ActiveSupport::TestCase
     Demo.new(@owner).build
     error = assert_raises(Demo::Refused) { Demo.new(@owner).build }
     assert_equal "The sample workspace is already here. Remove it first to build it again.", error.message
+  end
+
+  test "a build that fails half way leaves nothing behind, its claim included, so the next one builds it" do
+    Breaks.once = true
+    assert_raises(RuntimeError) { Demo.new(@owner).build }
+    assert_equal({}, Workspace.current.reload.demo)
+    assert_not Page.exists?(title: "Welcome")
+    assert Demo.new(@owner).build
+    assert Demo.present?
+  ensure
+    Breaks.once = false
+  end
+
+  test "a build under way is claimed: another is refused while the claim is fresh, and a claim left by a build that died expires" do
+    Workspace.current.update!(demo: { Demo::CLAIM => Time.current.iso8601(6) })
+    error = assert_raises(Demo::Refused) { Demo.new(@owner).build }
+    assert_equal Demo::ALREADY, error.message
+
+    travel Demo::CLAIM_LASTS + 1.second
+    assert Demo.new(@owner).build
+    assert_not_includes Workspace.current.reload.demo.keys, Demo::CLAIM
   end
 
   test "removing it deletes everything it made in one step and leaves nothing behind" do

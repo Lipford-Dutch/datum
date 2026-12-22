@@ -44,6 +44,7 @@ export class LayoutHost {
     Object.assign(this, options) // tableId, view, members, editable, memberId, el
     this.privateView = new PrivateView(this.memberId, this.tableId, this.view)
     this.view = this.privateView.effective
+    this.updateExport()
     this.fields = []
     this.members = new Map(options.members.map(member => [ member.id, member ]))
     this.ctx = { members: this.members, editable: this.editable }
@@ -84,12 +85,24 @@ export class LayoutHost {
   syncSavedView(savedView, fields = this.fields) {
     this.privateView.sync(savedView, fields)
     this.view = this.privateView.effective
+    this.updateExport()
+  }
+
+  // The view's "Export this view to CSV" link exports it as this member has
+  // it: their own filters and sorts, as the grid's does.
+  updateExport() {
+    const link = document.querySelector(`.view-export a[href*="/views/${this.view.id}/export"]`)
+    if (!link) return
+    link.dataset.saved ||= link.getAttribute("href")
+    const params = this.privateView.appendParams(new URLSearchParams())
+    link.setAttribute("href", params.size ? `${link.dataset.saved}?${params}` : link.dataset.saved)
   }
 
   applyPrivate(patch) {
     this.unpin?.()
     const changed = this.privateView.apply(patch, this.fields)
     this.view = this.privateView.effective
+    this.updateExport()
     this.toolbar.render()
     if (changed) this.load()
   }
@@ -99,6 +112,7 @@ export class LayoutHost {
     this.unpin?.()
     this.privateView.reset()
     this.view = this.privateView.effective
+    this.updateExport()
     this.say("Reset to the shared view.")
     this.toolbar.render()
     this.load()

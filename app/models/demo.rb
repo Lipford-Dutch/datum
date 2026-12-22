@@ -18,6 +18,8 @@ class Demo
   LEADS_RULE = "Enquiries start as leads".freeze
   WON_RULE = "Tell the owner when a deal is won".freeze
   ALREADY = "The sample workspace is already here. Remove it first to build it again.".freeze
+  CLAIM = "building".freeze # Workspace#demo's key while a build runs, its value when it began
+  CLAIM_LASTS = 10.minutes  # a claim older than this is a build that died with its process
 
   attr_reader :owner
 
@@ -38,27 +40,75 @@ class Demo
     @owner = owner
   end
 
-  # Builds it all in one transaction, so a failure leaves nothing, and
-  # claims it inside that transaction, read uncached: SQLite begins it
-  # IMMEDIATE, so of two builds at once the second waits for the first and
-  # then finds it there. Answers the Welcome page.
+  # Builds it all in one transaction, so a failure leaves nothing. It is
+  # claimed first, in a short transaction of its own: a second build sees
+  # the claim at once, without waiting for the first's long write, and
+  # answers that the sample is already here. A build that fails lets its
+  # claim go; one that succeeds replaces it with what it made. Answers the
+  # Welcome page.
   def build
-    Page.transaction do
-      Page.uncached { raise Refused, ALREADY if self.class.present? }
+    claim
+    begin
+      Page.transaction do
+        Page.uncached { raise Refused, ALREADY if self.class.present? }
 
-      welcome = Page.add(created_by: owner, title: WELCOME)
-      tables = %w[Customers Deals Tasks].to_h { [ it, Page.add_table(created_by: owner, parent: welcome, title: it) ] }
-      fields = Demo::Shape.new(owner, tables).build
-      Demo::Rows.new(owner, tables, fields, today: Datum.now.to_date).build
-      views = Demo::Views.new(owner, tables, fields).build
-      add_rules(tables.fetch("Deals"), fields.fetch("Deals"))
-      write_welcome(welcome, views)
-      remember(welcome, tables.values)
-      welcome
+        welcome = Page.add(created_by: owner, title: WELCOME)
+        tables = %w[Customers Deals Tasks].to_h { [ it, Page.add_table(created_by: owner, parent: welcome, title: it) ] }
+        fields = Demo::Shape.new(owner, tables).build
+        Demo::Rows.new(owner, tables, fields, today: Datum.now.to_date).build
+        views = Demo::Views.new(owner, tables, fields).build
+        add_rules(tables.fetch("Deals"), fields.fetch("Deals"))
+        write_welcome(welcome, views)
+        remember(welcome, tables.values)
+        welcome
+      end
+    rescue Exception
+      release
+      raise
     end
   end
 
   private
+    # Whether the sample is here or a build of it is under way, read without
+    # waiting for a write (a build's long transaction holds the write lock).
+    def claimed?
+      Page.uncached { self.class.present? || claim_began&.after?(CLAIM_LASTS.ago) }
+    end
+
+    def claim_began
+      Time.iso8601(Workspace.first&.demo.to_h[CLAIM].to_s)
+    rescue ArgumentError
+      nil
+    end
+
+    # Claims the build, refusing when it is claimed or built already. Read
+    # first, so a build under way is answered at once; asked again inside
+    # the short write, as two builds can both have read it free. Waiting
+    # for that write past SQLite's busy timeout means another build holds
+    # it: asked once more, it is answered as already here too.
+    def claim
+      raise Refused, ALREADY if claimed?
+
+      @claim = Time.current.iso8601(6)
+      Page.transaction do
+        raise Refused, ALREADY if claimed?
+
+        Workspace.current.update!(demo: { CLAIM => @claim })
+      end
+    rescue ActiveRecord::StatementTimeout
+      raise Refused, ALREADY if claimed?
+
+      raise
+    end
+
+    # A failed build's claim goes, if it is still this build's.
+    def release
+      Page.transaction do
+        workspace = Workspace.first
+        workspace.update!(demo: {}) if workspace&.demo.to_h == { CLAIM => @claim }
+      end
+    end
+
     # Two rules on Deals (M12), through the object the rule screen uses:
     # what the New lead form sends (an enquiry, no stage) starts at Lead,
     # and a deal's owner is told when it is won. Added after the rows, so

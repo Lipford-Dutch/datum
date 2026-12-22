@@ -108,6 +108,30 @@ class ViewExportsTest < ActionDispatch::IntegrationTest
     assert_equal "\uFEFFName,Due,Status\nGate,2026-11-10,\nRoof,2026-12-01,Open\nFence,,Done\n", response.body.force_encoding("UTF-8")
   end
 
+  test "a board and a calendar export with the member's own filters and sorts, a board's hidden columns still left out" do
+    jobs = create_jobs_table
+    due = add_field(jobs.table, "Due", "date")
+    Rows::Write.new(members(:owner)).update(Page.find(jobs.roof.id), { due.key => "2026-12-01" })
+    Rows::Write.new(members(:owner)).update(Page.find(jobs.fence.id), { due.key => "2026-12-01" })
+    Rows::Write.new(members(:owner)).create(jobs.table, jobs.name.key => "Gate", jobs.price.key => "80", jobs.status.key => "Open")
+    board = Views::Edit.new(members(:owner), jobs.table).create("layout" => "board", "name" => "By status").view
+    assert Views::Edit.new(members(:owner), jobs.table).update(board, { "group_by" => { "field" => jobs.status.key }, "card_fields" => [ jobs.price.key ],
+      "hidden_columns" => [ jobs.done ] }).ok?
+    calendar = Views::Edit.new(members(:owner), jobs.table).create("layout" => "calendar", "date_field" => due.key, "name" => "Due").view
+    sign_in_as members(:viewer)
+
+    get page_view_export_path(jobs.table, board, filters: [ { field: jobs.price.key, op: ">", value: "100" } ].to_json)
+    assert_equal "\uFEFFName,Status,Price\nRoof,Open,1200.00\n", response.body.force_encoding("UTF-8")
+    get page_view_export_path(jobs.table, board, sorts: [ { field: jobs.price.key, direction: "asc" } ].to_json)
+    assert_equal "\uFEFFName,Status,Price\nGate,Open,80.00\nRoof,Open,1200.00\n", response.body.force_encoding("UTF-8")
+
+    get page_view_export_path(jobs.table, calendar, filters: [ { field: jobs.status.key, op: "is", value: "Done" } ].to_json)
+    assert_equal "\uFEFFName,Due,Price,Status\nFence,2026-12-01,450.50,Done\n", response.body.force_encoding("UTF-8")
+    get page_view_export_path(jobs.table, calendar, sorts: [ { field: jobs.name.key, direction: "desc" } ].to_json)
+    assert_equal "\uFEFFName,Due,Price,Status\nRoof,2026-12-01,1200.00,Open\nFence,2026-12-01,450.50,Done\nGate,,80.00,Open\n", response.body.force_encoding("UTF-8")
+    assert_empty board.reload.filters
+  end
+
   test "the table page offers the export to a viewer" do
     sign_in_as members(:viewer)
     get page_view_path(@jobs, @view)

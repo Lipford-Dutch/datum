@@ -78,8 +78,7 @@ and change the saved view.
 
 Boards and calendars keep filters and sorts for you alone the same way; their
 other settings (columns, card fields, dates) save for everyone at once. Their
-**Export this view to CSV** exports the view as it is saved, without your own
-filters and sorts.
+**Export this view to CSV** follows your own filters and sorts too.
 
 ### Fields
 
@@ -337,8 +336,8 @@ field, say) opens nothing until the view can be shown again.
 
 **Export this view to CSV**, below any grid, board or calendar, downloads
 the rows of that view, with its filters and sorts and only the fields it
-shows. From a grid it exports the view as you have it, with your own
-changes; from a board or calendar, the view as it is saved. See
+shows. It exports the view as you have it, with your own changes: in a
+grid any of them, on a board or calendar your filters and sorts. See
 [Import and export](import-export.md#exporting-a-view-to-csv).
 
 !!! note "Not yet"

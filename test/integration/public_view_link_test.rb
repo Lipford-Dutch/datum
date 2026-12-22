@@ -103,6 +103,21 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a file in a field unhidden behind datum's back is not served; one in a field the link shows still is" do
+    deck = Page.find(@shop.deck.id)
+    shown = deck.files.find { it.filename.to_s == "deck.txt" }.blob
+    hidden = deck.files.find { it.filename.to_s == "plan.txt" }.blob
+    @view.update_columns(hidden_fields: [ @secret.key ])
+
+    get public_view_path(@view, token: @token)
+    assert_response :success, "the link stays on"
+    get public_file_path(hidden.signed_id, token: @token)
+    assert_response :not_found
+    get public_file_path(shown.signed_id, token: @token)
+    assert_response :success
+    assert_equal "deck.txt", response.body
+  end
+
   test "values from another table show while the maker may see it, and go when they are restricted out, deactivated or removed" do
     token = make_link(@view, by: members(:editor))
     shows = ->(expected) do
