@@ -32,6 +32,7 @@ SCRATCH=$(mktemp -d "$BASE/datum-smoke.XXXXXX")
 DATA="$SCRATCH/data"
 TMP_DIR="$SCRATCH/tmp"
 LOG="$SCRATCH/server.log"
+RUNNER_OUT="$SCRATCH/runner.log"
 mkdir -p "$DATA" "$TMP_DIR/bootsnap"
 BEFORE="$SCRATCH/before.txt"
 (cd "$APP_DIR" && find tmp log storage -mindepth 1 2>/dev/null | sort) > "$BEFORE"
@@ -49,6 +50,32 @@ fi
 # Every command this script waits for has a deadline: it is stopped, and the
 # smoke fails, when it overruns (no `timeout` on macOS). The command runs as
 # its own process, so stopping it stops Ruby, not a subshell around it.
+# The server's output is capped: past 50 MB something is looping, and a
+# runner whose disk fills dies without a log (a macOS run did).
+LOG_LIMIT=$((50 * 1024 * 1024))
+log_overflow() {
+  for out in "$LOG" "$RUNNER_OUT"; do
+    if [ -f "$out" ] && [ "$(wc -c < "$out" | tr -d ' ')" -gt "$LOG_LIMIT" ]; then
+      echo "smoke: $(basename "$out") passed 50 MB; stopped" >&2
+      return 0
+    fi
+  done
+  return 1
+}
+
+# A Ruby file run by rails runner, its output kept to a file: the smoke's own
+# lines are shown, and the rest only if it fails.
+run_script() {
+  : > "$RUNNER_OUT"
+  if ruby_within 300 bin/rails runner "$(native "$1")" > "$RUNNER_OUT" 2>&1; then
+    grep -e '^smoke:' "$RUNNER_OUT" || true
+  else
+    echo "smoke: rails runner failed; its last 200 lines:"
+    tail -n 200 "$RUNNER_OUT" | cut -c1-2000
+    return 1
+  fi
+}
+
 CHILD=
 within() {
   limit=$1
@@ -57,6 +84,11 @@ within() {
   CHILD=$!
   n=0
   while kill -0 "$CHILD" 2>/dev/null; do
+    if log_overflow; then
+      kill -9 "$CHILD" 2>/dev/null || true
+      CHILD=
+      return 1
+    fi
     if [ "$n" -ge $((limit * 10)) ]; then
       echo "smoke: still running after $limit seconds, stopped: $*" >&2
       kill -9 "$CHILD" 2>/dev/null || true
@@ -114,8 +146,8 @@ finish() {
     fi
   fi
   if [ "$status" -ne 0 ] && [ -f "$LOG" ]; then
-    echo "smoke: the server's output:"
-    cat "$LOG"
+    echo "smoke: the server's output ($(wc -c < "$LOG" | tr -d ' ') bytes), its last 200 lines:"
+    tail -n 200 "$LOG" | cut -c1-2000
   fi
   (cd "$APP_DIR" && find tmp log storage -mindepth 1 2>/dev/null | sort) | comm -13 "$BEFORE" - |
     while IFS= read -r made; do rm -rf "${APP_DIR:?}/$made"; done
@@ -152,6 +184,7 @@ up=
 i=0
 while [ "$i" -lt 240 ]; do
   kill -0 "$SERVER" 2>/dev/null || { echo "smoke: the server stopped during startup" >&2; exit 1; }
+  if log_overflow; then exit 1; fi
   if [ "$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/up" || true)" = "200" ]; then up=1; break; fi
   sleep 0.5
   i=$((i + 1))
@@ -180,7 +213,7 @@ kinds = SolidQueue::Process.uncached { SolidQueue::Process.pluck(:kind) }
 abort "smoke: no Solid Queue processes registered" if kinds.empty?
 puts "smoke: Solid Queue processes: #{kinds.tally.map { |k, n| "#{k} x#{n}" }.join(", ")}"
 RUBY
-ruby_within 300 bin/rails runner "$(native "$SCRATCH/job.rb")"
+run_script "$SCRATCH/job.rb"
 
 # Stopped the way the app stops it, and gone within 10 seconds.
 if [ -n "$WINDOWS" ]; then
@@ -193,6 +226,7 @@ fi
 i=0
 while kill -0 "$SERVER" 2>/dev/null; do
   [ "$i" -lt 100 ] || { echo "smoke: the server was still running 10 seconds after it was asked to stop" >&2; exit 1; }
+  if log_overflow; then exit 1; fi
   sleep 0.1
   i=$((i + 1))
 done
@@ -212,5 +246,5 @@ left = SolidQueue::Process.uncached { SolidQueue::Process.pluck(:kind) }
 abort "smoke: Solid Queue processes still registered after the stop: #{left.join(", ")}" if left.any?
 puts "smoke: no Solid Queue processes left registered"
 RUBY
-ruby_within 300 bin/rails runner "$(native "$SCRATCH/after.rb")"
+run_script "$SCRATCH/after.rb"
 step "PASS"
