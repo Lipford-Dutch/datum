@@ -106,6 +106,23 @@ class ViewLinkFailClosedTest < ActionDispatch::IntegrationTest
     assert_response :success, "another view's link is untouched"
   end
 
+  test "a change through the views API (#116's settings too) that leaves a shared view unshareable switches its link off" do
+    lead = add_field(@jobs.table, "Lead", "person")
+    _, token = create_agent(members(:owner), role: "editor")
+    answer = api(:patch, "/api/v1/views/#{@open.id}", token: token, params: { row_height: "tall", summaries: { "Price" => "sum" } })
+    assert_response :success
+    assert_nil answer["notices"], "a change that leaves the view shareable keeps its link"
+    get public_view_path(@open, token: @tokens[@open])
+    assert_response :success
+
+    answer = api(:patch, "/api/v1/views/#{@open.id}", token: token, params: { sorts: [ { field: "Lead", direction: "asc" } ] })
+    assert_response :success
+    assert_equal [ "The public link on Open jobs is switched off. It sorts by #{lead.name}, a person field. Public links never show or order by people." ], answer["notices"]
+    assert_equal false, answer.dig("data", "public_link")
+    get public_view_path(@open, token: @tokens[@open])
+    assert_response :not_found
+  end
+
   test "a member who sees the note can dismiss it, and making a new link clears it" do
     Fields::Shape.new(members(:owner), @jobs.table).delete(@jobs.price)
     sign_in_as members(:editor)

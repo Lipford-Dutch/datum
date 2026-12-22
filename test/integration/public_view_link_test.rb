@@ -134,8 +134,12 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     delete page_view_public_link_path(@jobs, @view)
     assert_redirected_to page_sharing_path(@jobs, anchor: "public-links")
     sign_out
-    get public_view_path(@view, token: @token)
-    assert_response :not_found
+    [ public_view_path(@view, token: @token), public_view_row_path(@view, @shop.deck, token: @token) ].each do |url|
+      get url
+      assert_response :not_found
+      assert_select "h1", "This link is no longer available.", "the public gone page (#112), not the app's 404"
+      assert_select "form, input, script", 0
+    end
 
     token = make_link(@view)
     Page.find(@jobs.id).trash(by: members(:owner))
@@ -151,6 +155,17 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     assert_not Share.exists?(view_id: other.id), "the link goes with its view"
     get public_view_path(other, token: gone)
     assert_response :not_found
+  end
+
+  test "Find's matches (#117) never answer a public link's token" do
+    [ {}, { token: @token }, { token: @token, view: @view.id, q: "Fence" } ].each do |params|
+      get matches_page_rows_path(@jobs, format: :json), params: params
+      assert_includes [ 302, 401, 404 ], response.status, params.inspect
+      assert_not_includes response.body, "Fence"
+      assert_not_includes response.body, @shop.fence.id.to_s
+    end
+    get matches_page_rows_path(@jobs), params: { token: @token, q: "Fence" }
+    assert_redirected_to new_session_url, "a member's route: a token is not a session"
   end
 
   test "nothing is ever writable through a view link" do
