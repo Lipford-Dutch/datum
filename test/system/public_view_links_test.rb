@@ -61,7 +61,7 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     sign_out
     assert_selector "h1", text: "Sign in" # the sign-out has landed before the next visit
     visit links[0]
-    assert_title(/404/)
+    assert_selector "h1", text: "This link is no longer available."
     visit links[1]
     assert_selector ".public-board"
   end
