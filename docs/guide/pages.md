@@ -86,10 +86,20 @@ it. If a page inside is restricted away from you, datum refuses.
 - **The actions** (editors and owners): **+ Add** (**Add a page inside**,
   **Add a table inside**, **Import a file inside**), **Share** (or
   **Share · restricted**), and **⋯** (**Move to…**, **Move to trash**). A
-  table also has **Rules**.
+  table has **Rules** in place of **+ Add**, and its **⋯** also has
+  **Import rows** and **Duplicate table…** (see
+  [Tables and fields](tables-and-fields.md#adding-a-table)).
 - **The title** and **the body**: see [Writing in a page](writing.md).
 - **Activity**: comments and the change log. See
   [Comments, mentions and notifications](comments.md).
 
 A viewer sees the page without the buttons, and cannot edit the title or
 body. An empty page says "This page is empty."
+
+## A page that is not there
+
+If you open a link to a page that has been deleted, or that you
+may no longer see, datum stays open and says "This page isn't here, or you
+no longer have access to it.", with **Go to Home**. It says the same in
+both cases, so nobody can tell that a private page exists. A page in the
+[trash](trash.md) can still be restored from there.

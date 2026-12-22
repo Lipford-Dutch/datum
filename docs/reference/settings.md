@@ -7,7 +7,11 @@ computer; and **in the app**, by owners.
 ## In the app
 
 Owners find these on the **Workspace** screen, in the account menu. Each
-saves as soon as it is changed and says so in a line below it.
+saves as soon as it is changed and says so in a line below it. The same
+screen adds or removes the
+[sample workspace](../getting-started/first-run.md#the-sample-workspace).
+
+![The Workspace screen: Dates and times, with Weeks in calendars start on and Time zone, for every date and time, and below them the Sample workspace with Remove the sample workspace…](../assets/screens/workspace.png)
 
 | Setting | What it does |
 |---|---|

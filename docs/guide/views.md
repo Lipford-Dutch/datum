@@ -71,12 +71,15 @@ Your changes last while the browser tab stays open, through reloads; a new
 tab starts from the saved view. If the table changes so that one of your
 changes no longer fits (its field was deleted, or its type changed), your
 changes are reset and the grid says so. Viewers change a view this way too;
-they have no **Save for everyone**. Rows, totals, Find, a selection and
-**Export this view to CSV** all follow the view as you have it. The API and
-agents always read and change the saved view.
+they have no **Save for everyone**. In a grid, rows, totals, Find, a
+selection, the row panel's **Previous** and **Next**, and **Export this view
+to CSV** all follow the view as you have it. The API and agents always read
+and change the saved view.
 
 Boards and calendars keep filters and sorts for you alone the same way; their
-other settings (columns, card fields, dates) save for everyone at once.
+other settings (columns, card fields, dates) save for everyone at once. Their
+**Export this view to CSV** exports the view as it is saved, without your own
+filters and sorts.
 
 ### Fields
 
@@ -330,7 +333,8 @@ field, say) opens nothing until the view can be shown again.
 
 **Export this view to CSV**, below any grid, board or calendar, downloads
 the rows of that view, with its filters and sorts and only the fields it
-shows, as you have it (with your own changes, if you have any). See
+shows. From a grid it exports the view as you have it, with your own
+changes; from a board or calendar, the view as it is saved. See
 [Import and export](import-export.md#exporting-a-view-to-csv).
 
 !!! note "Not yet"

@@ -72,6 +72,10 @@ whoever should fill the form in.
 - **Make a new link** stops the old link at once and makes another.
 - **Switch it off** stops the link.
 
+Someone who opens a link that has been switched off or replaced sees "This
+link is no longer available.", and is asked to get a new link from whoever
+sent it.
+
 A public form leaves out some fields, even when they are on the form:
 
 - **person** fields, which would list your members;

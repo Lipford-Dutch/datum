@@ -5,6 +5,8 @@ keyboard alone. This page lists every shortcut. In datum, press ++"?"++
 (when you are not typing) or choose **Help** → **Keyboard shortcuts** in
 your account menu to see the same list.
 
+![The Keyboard shortcuts sheet in datum, in two columns: Anywhere, the grid's moving, editing and selecting keys, Grid: find and rows, a row beside the grid, Board and Calendar](../assets/screens/help-sheet.png)
+
 Each line gives the keys, then a Mac's keys where they differ. The writing
 in a page has the editor's own shortcuts, such as ++ctrl+b++ for bold; they
 are not listed here.

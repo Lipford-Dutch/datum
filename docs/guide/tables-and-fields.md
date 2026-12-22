@@ -12,11 +12,18 @@ You need to be an editor or owner.
 - **Inside a page:** open the page and choose **+ Add** → **Add a table inside**.
 - **From a spreadsheet:** press **Import a file** (see
   [Import and export](import-export.md)).
-- **From an existing table:** open the table's **⋯** actions menu and choose
-  **Duplicate table…**. Choose a name and optionally tick **Copy rows as well**
-  (leave it unticked for a structure-only copy). Duplicating keeps fields,
-  select choices, links, lookups, rollups, formulas and views, without copying
-  webhooks, rules, comments, history, public links or form links.
+- **From an existing table:** open the table's **⋯** menu (top right) and
+  choose **Duplicate table…**. The dialog offers a **New table name**
+  ("Copy of" and the table's name) and **Copy rows as well**; left
+  unticked, the copy has the fields and views but no rows. Press
+  **Duplicate table**. The copy sits beside the original and keeps its
+  fields, select choices, links, lookups, rollups, formulas and views (with
+  their filters, sorts, grouping, row height and totals). It does not copy
+  rules, webhooks, comments, the change log, the table's notes, public links
+  or form links.
+
+![The Duplicate Deals dialog: the new table name "Copy of Deals", Copy rows as well, the line saying Customers and Tasks will each gain a link field to the copy, and Copy links to other tables, ticked](../assets/screens/duplicate-table.png)
+
   - **Rows** are copied in the background, with their links and files: the
     copy opens at once and shows how far the rows have got, and you can leave
     the page while they go in. If the copy stops, it says how far it got and
@@ -24,15 +31,17 @@ You need to be an editor or owner.
     keeps the member it names, even one deactivated since, and a link keeps
     the linked rows that are not in the trash. A value the copy could not take
     is left out, and the message when it is done says how many and in which
-    fields.
+    fields. Only the rows' field values are copied: what is written in a
+    row's own page, and its comments, stay with the original.
   - **Links:** a link to the table itself links the copy to itself. A link to
     another table is kept, and that table gains a link field to the copy; the
     dialog names those tables. Untick **Copy links to other tables** to leave
     those links, and the lookups and rollups that read through them, out of the
-    copy. A view filtered by rows of the table itself is filtered by the copied
-    rows once they are in; without rows that filter is left out. A view that
-    filters, sorts or groups by a field left out goes without that. Whatever is
-    left out is named when the copy is made.
+    copy. Links to a table you may see but not change are left out, and the
+    dialog says so. A view filtered by rows of the table itself is filtered
+    by the copied rows once they are in; without rows that filter is left
+    out. A view that filters, sorts or groups by a field left out goes
+    without that. Whatever is left out is named when the copy is made.
   - **Who sees it:** a table restricted to some members gives the copy the
     same members, and the dialog says so.
   - **Files** are shared with the original, not stored twice: either row can
@@ -188,8 +197,12 @@ Add, change and delete rows in the grid (see
 
 **Every row is also a page.** Open a row (the open button at the start of
 its line, ++ctrl+enter++, or **Open row** in its menu) and it shows in a
-panel beside the grid, with every field to fill in; each saves as you change it. **Open as a page** shows
-it full size, with:
+panel beside the grid (or the board or calendar), with every field to fill
+in; each saves as you change it. At the top of the panel, **Previous** and
+**Next** step through the rows in the view's order, with the place between
+them ("1 of 40"); ++alt+up++ and ++alt+down++, or ++k++ and ++j++ outside a
+field, do the same. **Close** (or ++escape++) closes the panel. **Open as a
+page** shows the row full size, with:
 
 - every field, to read or change;
 - a **body** for notes, photos and files, like any page;

@@ -89,7 +89,7 @@ nav:
   - Home: index.md
   - Getting started:
       - Install: INSTALL.md
-      - Desktop workspaces: DESKTOP.md
+      - The desktop app: DESKTOP.md
       - First run: getting-started/first-run.md
       - Updating: getting-started/updating.md
       - Backup and restore: getting-started/backup.md
@@ -109,6 +109,7 @@ nav:
       - Search: guide/search.md
       - Trash: guide/trash.md
       - On a phone: guide/phone.md
+      - Agents: guide/agents.md
   - Members and roles:
       - members/index.md
       - Restricted pages and sharing: members/sharing.md

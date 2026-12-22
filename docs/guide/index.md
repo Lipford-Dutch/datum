@@ -40,8 +40,10 @@ you may not use are not shown. See [Roles reference](../members/roles.md).
 | Find a page or row by a word in it | [Search](search.md) |
 | Get back something deleted | [Trash](trash.md) |
 | Use datum away from a desk | [On a phone](phone.md) |
+| Let Claude or another assistant read and change my tables | [Agents](agents.md) |
 | Work with the keyboard alone | [Keyboard shortcuts](shortcuts.md) |
 | Invite people, or keep a page private | [Members and roles](../members/index.md), [Restricted pages and sharing](../members/sharing.md) |
+| Set the time zone or the first day of the week | [Settings](../reference/settings.md#in-the-app) (owners, on **Workspace**) |
 
 ## Things that hold everywhere
 
