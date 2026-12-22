@@ -64,6 +64,11 @@ Skeptical review round 1 (2026-12-05, main at `f151d0b`): fixed all nine bugs
 Total review (2026-12-10, main at `132f25e`): #72 fixed all fifteen findings.
 Usability, Safari and accessibility (2026-12-10, #73): reading and editing a
 page, per-field row autosave, the workspace's clock (`Clock`), upload limits.
+Version 0.3.0 (2026-12-22): a whole-app review (2026-12-21, #94 to #106) and its fix round,
+with public links for a single view (`Access::ViewLink`, `shares.view_guard`), a member's own
+view of a grid (`QueryParams#private_view`), Find as a find (`Rows::Matches`), rows selected by id
+(`Rows::Selection`), Duplicate table in the background (`Tables::Duplicate::Rows`) and agent parity.
+Skeptical review round 2 (2026-12-21, main at `1bf1d99`, Linux, macOS and the desktop app): #124 to #137.
 The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
 researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1

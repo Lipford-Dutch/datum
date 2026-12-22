@@ -41,9 +41,9 @@ scratch folders and remove only what you made, never by glob.
 
 | Platform | Ships | Review on | Notes |
 |---|---|---|---|
-| Linux | yes (Docker image, or from source) | a Linux machine | Docker needed for `docker-check.sh` |
-| macOS | from source for contributors; Docker | a Mac | not on pull requests; checked at the release gate |
-| Windows | no | not reviewed | |
+| Linux | yes (Docker image, from source, desktop AppImage and .deb) | a Linux machine | Docker needed for `docker-check.sh` |
+| macOS | yes (desktop app, arm64); from source for contributors | a Mac | not on pull requests; checked at the release gate: `accept.sh`, and the app run from the release's own `.dmg` with Homebrew hidden |
+| Windows | yes (desktop app, x64) | the Parallels VM on the Mac Studio | run the release's own installer; the bundled server must start and run a job |
 
 ## What to attack
 
@@ -73,6 +73,8 @@ scratch folders and remove only what you made, never by glob.
 - **Files.** Import (CSV, TSV, Excel) limits enforced while reading; uploads;
   CSV export with formula injection neutralised; workspace export; backup
   while writing, restore of a crafted archive, a full or read-only data folder.
+- **Public links for one view.** A view link shows only the fields and rows its maker chose (`Access::ViewLink`, the guard in `shares.view_guard`): change fields, choices, formulas, linked tables and workspace settings by every route and look for a row or field that was not there; and for a link that dies for no reason.
+- **The desktop app.** Run the installer the release built, not a dev build: first launch on a machine without the build tools (Homebrew hidden on a Mac), a background job, quit with a request in flight, a second launch, a crash, the server killed under it.
 - **A real browser.** The grid (keyboard, selection, clipboard, resize), board
   and calendar, the phone layout below 960px, both colour schemes, the
   installed web app. Rails tests of the grid's JSON prove nothing about the
@@ -106,3 +108,4 @@ scratch folders and remove only what you made, never by glob.
 - 2026-12-03, a three-model read of `410621d` (not a run of the app): nine
   findings, seven fixed in #58 (`ad52b0f`).
 - 2026-12-05, main at f151d0b, worklog/reports/datum-review-2026-12-05.md, issues #60 to #68.
+- 2026-12-21, main at 1bf1d99 (before v0.3.0), Linux, macOS and the desktop app: worklog/reports/datum-review-2026-12-21-r2.md, issues #124 to #137.
