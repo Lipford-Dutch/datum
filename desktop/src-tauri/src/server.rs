@@ -14,8 +14,8 @@ use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::{Condvar, Mutex};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -440,28 +440,108 @@ pub fn stop_within(p: &mut impl Stoppable, timeout: Duration, poll: Duration) ->
     StopOutcome::Killed
 }
 
-/// A Ruby process this app started: `db:prepare` or Puma.
+/// How a process this app started ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exited {
+    pub success: bool,
+    /// As the system says it: "exit status: 1", "signal: 9 (SIGKILL)".
+    pub status: String,
+}
+
+impl Exited {
+    fn from_wait(result: std::io::Result<ExitStatus>) -> Self {
+        match result {
+            Ok(status) => Self {
+                success: status.success(),
+                status: status.to_string(),
+            },
+            Err(e) => Self {
+                success: false,
+                status: format!("unknown ({e})"),
+            },
+        }
+    }
+}
+
+/// Filled in once, by the thread that waits on the process.
+#[derive(Default)]
+pub struct ExitWatch {
+    exited: Mutex<Option<Exited>>,
+    done: Condvar,
+}
+
+impl ExitWatch {
+    fn set(&self, exited: Exited) {
+        *self.exited.lock().unwrap() = Some(exited);
+        self.done.notify_all();
+    }
+
+    pub fn get(&self) -> Option<Exited> {
+        self.exited.lock().unwrap().clone()
+    }
+
+    /// Waits up to `timeout` for the process to exit.
+    pub fn wait(&self, timeout: Duration) -> Option<Exited> {
+        let exited = self.exited.lock().unwrap();
+        let (exited, _) = self
+            .done
+            .wait_timeout_while(exited, timeout, |e| e.is_none())
+            .unwrap();
+        exited.clone()
+    }
+}
+
+/// A Ruby process this app started: `db:prepare` or Puma. A thread of its
+/// own waits on it from the start, so its exit is known the moment it
+/// happens, whoever caused it.
 pub struct ServerProcess {
-    child: Child,
+    pid: u32,
+    exit: Arc<ExitWatch>,
     control: Option<Control>,
     pub is_server: bool,
 }
 
 impl ServerProcess {
-    pub fn new(child: Child, control: Option<Control>, is_server: bool) -> Self {
+    /// Takes the child and waits on it on another thread; `on_exit` runs
+    /// there once it has exited, after [`ServerProcess::exited`] says so.
+    pub fn watch(
+        mut child: Child,
+        control: Option<Control>,
+        is_server: bool,
+        on_exit: impl FnOnce(u32, Arc<ExitWatch>, Exited) + Send + 'static,
+    ) -> Self {
+        let pid = child.id();
+        let exit = Arc::new(ExitWatch::default());
+        let watch = Arc::clone(&exit);
+        thread::spawn(move || {
+            let exited = Exited::from_wait(child.wait());
+            watch.set(exited.clone());
+            on_exit(pid, watch, exited);
+        });
         Self {
-            child,
+            pid,
+            exit,
             control,
             is_server,
         }
     }
 
-    pub fn id(&self) -> u32 {
-        self.child.id()
+    pub fn new(child: Child, control: Option<Control>, is_server: bool) -> Self {
+        Self::watch(child, control, is_server, |_, _, _| {})
     }
 
-    pub fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
-        self.child.try_wait()
+    pub fn id(&self) -> u32 {
+        self.pid
+    }
+
+    /// How it ended, once it has.
+    pub fn exited(&self) -> Option<Exited> {
+        self.exit.get()
+    }
+
+    /// The same process: its watch is the same one.
+    pub fn is(&self, exit: &Arc<ExitWatch>) -> bool {
+        Arc::ptr_eq(&self.exit, exit)
     }
 }
 
@@ -470,19 +550,112 @@ impl Stoppable for ServerProcess {
         if cfg!(windows) {
             self.control.as_ref().is_some_and(|c| c.send("stop"))
         } else {
-            signal(&self.child.id().to_string(), "TERM")
+            signal(&self.pid.to_string(), "TERM")
         }
     }
 
     fn has_exited(&mut self) -> bool {
-        !matches!(self.child.try_wait(), Ok(None))
+        self.exit.get().is_some()
     }
 
     fn force_kill(&mut self) {
-        kill_tree(self.child.id(), true);
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        kill_tree(self.pid, true);
+        if !cfg!(windows) {
+            signal(&self.pid.to_string(), "KILL");
+        }
+        self.exit.wait(Duration::from_secs(5));
     }
+}
+
+// ---------------------------------------------------------------------------
+// When the server exits on its own
+// ---------------------------------------------------------------------------
+
+/// What the app does when a process it started exits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitVerdict {
+    /// The app asked it to stop (quit, a switch, a retry): nothing to say.
+    Asked,
+    /// It was still starting, or was the setup: the start reports it.
+    Starting,
+    /// The server the window was using went away: say so.
+    Unexpected,
+}
+
+/// `current`: it is still the process the app holds (a stop the app asks
+/// for takes it away first). `ready`: it had answered and the window was
+/// using it. `quitting`: the app is on its way out.
+pub fn judge_exit(current: bool, is_server: bool, ready: bool, quitting: bool) -> ExitVerdict {
+    if quitting || !current {
+        ExitVerdict::Asked
+    } else if !is_server || !ready {
+        ExitVerdict::Starting
+    } else {
+        ExitVerdict::Unexpected
+    }
+}
+
+pub const STOPPED_SENTENCE: &str = "Datum's local server stopped. Start it again?";
+
+/// What the failure screen says when the server stopped on its own.
+pub fn stopped_message(reason: Option<&str>) -> String {
+    match reason {
+        Some(reason) => format!("{STOPPED_SENTENCE}\n\nThe log's last error: {reason}"),
+        None => STOPPED_SENTENCE.to_string(),
+    }
+}
+
+/// The marker the app writes once the server answers; only what the server
+/// logged after the last one can say why it stopped.
+pub const READY_LINE: &str = "the local server is ready on port";
+const REASON_LINES: usize = 40;
+const REASON_CHARS: usize = 300;
+
+/// The last error the server logged since it was ready, if any, from the
+/// tail of `desktop.log`: a line naming an error, an exception or a fatal
+/// one, among the last lines the server wrote. The app's own lines are not
+/// reasons.
+pub fn exit_reason(log_tail: &str) -> Option<String> {
+    let since_ready = match log_tail.rfind(READY_LINE) {
+        Some(at) => &log_tail[at..],
+        None => log_tail,
+    };
+    let server_lines: Vec<&str> = since_ready
+        .lines()
+        .skip(1)
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("[datum desktop]"))
+        .collect();
+    let recent = &server_lines[server_lines.len().saturating_sub(REASON_LINES)..];
+    recent
+        .iter()
+        .rev()
+        .find(|line| {
+            let lower = line.to_ascii_lowercase();
+            ["error", "exception", "fatal"]
+                .iter()
+                .any(|word| lower.contains(word))
+        })
+        .map(|line| {
+            let mut reason: String = line.chars().take(REASON_CHARS).collect();
+            if line.chars().count() > REASON_CHARS {
+                reason.push('…');
+            }
+            reason
+        })
+}
+
+/// The end of a file, at most `bytes` of it, as text.
+pub fn read_tail(path: &Path, bytes: u64) -> String {
+    use std::io::{Seek, SeekFrom};
+    let Ok(mut f) = fs::File::open(path) else {
+        return String::new();
+    };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let _ = f.seek(SeekFrom::Start(len.saturating_sub(bytes)));
+    let mut buf = Vec::new();
+    let _ = f.read_to_end(&mut buf);
+    String::from_utf8_lossy(&buf).into_owned()
 }
 
 /// A server a previous run of the app started and did not stop.
@@ -637,6 +810,38 @@ impl Lifecycle {
         let this = std::sync::Arc::clone(self);
         thread::spawn(move || {
             this.stop(server);
+            this.stops.end();
+        });
+    }
+
+    /// After the server exited on its own: stops what it started and left
+    /// behind (the Solid Queue processes in its group, which keep its port
+    /// open until they go), gently, then forgets its record, so starting it
+    /// again finds its port free. A start waits for this ([`Stops`]).
+    pub fn clean_up_after(self: &std::sync::Arc<Self>, pid: u32) {
+        self.stops.begin();
+        let this = std::sync::Arc::clone(self);
+        thread::spawn(move || {
+            if !cfg!(windows) {
+                let group = format!("-{pid}");
+                // The group outlives its leader while any member is alive, so
+                // its id cannot have been given to another process.
+                if signal(&group, "0") {
+                    this.log(&format!(
+                        "stopping what the server left running (process group {pid})"
+                    ));
+                    signal(&group, "TERM");
+                    let deadline = Instant::now() + STOP_TIMEOUT;
+                    while signal(&group, "0") && Instant::now() < deadline {
+                        thread::sleep(STOP_POLL);
+                    }
+                    if signal(&group, "0") {
+                        signal(&group, "KILL");
+                        this.log("they did not stop in time; killed them");
+                    }
+                }
+            }
+            let _ = fs::remove_file(&this.record_path);
             this.stops.end();
         });
     }
@@ -917,6 +1122,150 @@ mod tests {
         });
         assert!(stops.wait_idle(Duration::from_secs(5)));
         t.join().unwrap();
+    }
+
+    #[test]
+    fn only_an_exit_nobody_asked_for_while_in_use_is_reported() {
+        use ExitVerdict::*;
+        // (current, is_server, ready, quitting)
+        for (args, expected) in [
+            ((true, true, true, false), Unexpected),
+            // Quit, a switch to a remote server, a retry: the app took it away first.
+            ((false, true, true, false), Asked),
+            ((true, true, true, true), Asked),
+            ((false, true, false, true), Asked),
+            // Still starting, or the setup: start_local reports it.
+            ((true, true, false, false), Starting),
+            ((true, false, true, false), Starting),
+        ] {
+            assert_eq!(
+                judge_exit(args.0, args.1, args.2, args.3),
+                expected,
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_failure_screen_says_the_server_stopped_and_why_if_the_log_knows() {
+        assert_eq!(
+            stopped_message(None),
+            "Datum's local server stopped. Start it again?"
+        );
+        assert_eq!(
+            stopped_message(Some("Errno::ENOSPC: No space left on device")),
+            "Datum's local server stopped. Start it again?\n\nThe log's last error: Errno::ENOSPC: No space left on device"
+        );
+    }
+
+    #[test]
+    fn the_reason_is_the_last_error_the_server_logged_since_it_was_ready() {
+        let log = "\
+Puma starting in single mode...
+ActiveRecord::ConnectionNotEstablished: an error from an earlier start
+[datum desktop] the local server is ready on port 4321
+I, [2026-12-21] INFO -- : Started GET \"/\"
+E, [2026-12-21] ERROR -- : SQLite3::FullException: database or disk is full
+I, [2026-12-21] INFO -- : Completed 200 OK
+[datum desktop] stopping the server (pid 5) with SIGTERM: an error of the app's own
+";
+        assert_eq!(
+            exit_reason(log).as_deref(),
+            Some("E, [2026-12-21] ERROR -- : SQLite3::FullException: database or disk is full")
+        );
+
+        // kill -9 leaves nothing behind it: no reason, and none from before the start.
+        let quiet = "\
+NoMethodError from an earlier run
+[datum desktop] the local server is ready on port 4321
+I, [2026-12-21] INFO -- : Completed 200 OK
+";
+        assert_eq!(exit_reason(quiet), None);
+        assert_eq!(exit_reason(""), None);
+
+        let long = format!(
+            "[datum desktop] the local server is ready on port 1\nFATAL {}\n",
+            "x".repeat(500)
+        );
+        let reason = exit_reason(&long).unwrap();
+        assert_eq!(reason.chars().count(), 301);
+        assert!(reason.starts_with("FATAL x") && reason.ends_with('…'));
+    }
+
+    #[test]
+    fn the_tail_of_a_log_is_its_last_bytes() {
+        let dir = temp_dir("tail");
+        let path = dir.join("desktop.log");
+        assert_eq!(read_tail(&path, 10), "");
+        fs::write(&path, "first line\nsecond line\n").unwrap();
+        assert_eq!(read_tail(&path, 12), "second line\n");
+        assert_eq!(read_tail(&path, 1000), "first line\nsecond line\n");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_watched_child_reports_its_exit_the_moment_it_happens() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let child = Command::new("sleep").arg("30").spawn().unwrap();
+        let pid = child.id();
+        let server = ServerProcess::watch(child, None, true, move |pid, watch, exited| {
+            tx.send((pid, watch, exited)).unwrap();
+        });
+        assert_eq!(server.exited(), None);
+        assert!(signal(&pid.to_string(), "KILL"));
+        let (seen, watch, exited) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(seen, pid);
+        assert!(server.is(&watch));
+        assert!(!exited.success);
+        assert!(exited.status.contains("9"), "{}", exited.status);
+        assert_eq!(server.exited(), Some(exited));
+
+        let other = ServerProcess::new(Command::new("true").spawn().unwrap(), None, false);
+        assert!(!other.is(&watch));
+        assert!(other.exit.wait(Duration::from_secs(5)).unwrap().success);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn after_the_server_dies_what_it_left_running_is_stopped() {
+        let dir = temp_dir("cleanup");
+        fs::create_dir_all(dir.join("logs")).unwrap();
+        let lifecycle = std::sync::Arc::new(Lifecycle::new(&dir));
+        fs::write(&lifecycle.record_path, "{}").unwrap();
+        // A leader and a member of its own group, as Puma and Solid Queue are.
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "sleep 30 & echo started; wait"])
+            .stdout(Stdio::piped());
+        {
+            use std::os::unix::process::CommandExt as _;
+            cmd.process_group(0);
+        }
+        let mut leader = cmd.spawn().unwrap();
+        let group = format!("-{}", leader.id());
+        let mut started = [0u8; 8];
+        leader
+            .stdout
+            .take()
+            .unwrap()
+            .read_exact(&mut started)
+            .unwrap(); // the member has been started
+        assert!(signal(&leader.id().to_string(), "KILL"));
+        leader.wait().unwrap();
+        assert!(signal(&group, "0"), "the member outlives its leader");
+
+        lifecycle.clean_up_after(leader.id());
+        assert!(lifecycle
+            .stops
+            .wait_idle(STOP_TIMEOUT + Duration::from_secs(2)));
+        assert!(!signal(&group, "0"), "the member was stopped");
+        assert!(!lifecycle.record_path.exists());
+        let log = fs::read_to_string(&lifecycle.log_path).unwrap();
+        assert!(
+            log.contains("stopping what the server left running"),
+            "{log}"
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

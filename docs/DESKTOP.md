@@ -41,7 +41,12 @@ open pages start fresh that once, and stay from then on.
   Linux) and the window closes at once while Datum finishes in the
   background. Quitting from the Dock on macOS keeps the window open until the
   server has stopped. If the server is still busy after 10 seconds, Datum
-  stops it anyway.
+  stops it anyway. Ending Datum from a terminal or Activity Monitor with an
+  ordinary Quit or `kill` (not Force Quit or `kill -9`) stops it the same
+  way.
+- **If the local server stops.** Should the local server stop on its own
+  while you work, Datum says so and offers **Retry**, which starts it again
+  and takes you back to the page you were on.
 - **Opening Datum twice.** Datum runs once. Opening it again brings the open
   window to the front and starts nothing new.
 - **After a crash.** If Datum stopped without closing its local server, the

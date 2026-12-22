@@ -9,8 +9,9 @@ use profiles::{
 };
 use serde::Serialize;
 use server::{
-    check_health, configure_rails_cmd, load_or_create_secret, resolve_ruby_and_app, Control,
-    Lifecycle, ServerProcess, STOP_TIMEOUT,
+    check_health, configure_rails_cmd, exit_reason, judge_exit, load_or_create_secret, read_tail,
+    resolve_ruby_and_app, stopped_message, Control, ExitVerdict, ExitWatch, Exited, Lifecycle,
+    ServerProcess, STOP_TIMEOUT,
 };
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
@@ -49,6 +50,11 @@ struct RuntimeState {
     generation: u64,
     status_message: String,
     last_error: Option<String>,
+    /// The local server stopped on its own; the failure screen says so.
+    server_stopped: bool,
+    /// Where the window was when the local server stopped, to go back to
+    /// once it has started again.
+    resume_url: Option<Url>,
     bundled_ui_base: String,
 }
 
@@ -71,6 +77,7 @@ struct DesktopStateSnapshot {
     local_running: bool,
     status_message: String,
     last_error: Option<String>,
+    server_stopped: bool,
 }
 
 impl AppState {
@@ -98,6 +105,7 @@ impl AppState {
             local_running: rt.local_port.is_some(),
             status_message: rt.status_message.clone(),
             last_error: rt.last_error.clone(),
+            server_stopped: rt.server_stopped,
         }
     }
 
@@ -351,6 +359,7 @@ fn activate_profile(handle: AppHandle, state: AppState, target: ServerProfile) {
             rt.stop_local();
         }
         rt.last_error = None;
+        rt.server_stopped = false;
         rt.status_message = match &target.url {
             Some(origin) => format!("Connecting to {origin}…"),
             None => "Starting Local Workspace…".into(),
@@ -379,13 +388,30 @@ fn activate_profile(handle: AppHandle, state: AppState, target: ServerProfile) {
             if rt.generation != generation {
                 return;
             }
+            // A server that went away between answering and now is not used.
+            let gone = |rt: &RuntimeState| {
+                rt.child
+                    .as_ref()
+                    .is_none_or(|child| child.exited().is_some())
+            };
+            let result = match result {
+                Ok((Some(_), _)) if gone(&rt) => Err(stopped_message(None)),
+                other => other,
+            };
             match result {
                 Ok((port, origin)) => {
                     rt.local_port = port;
                     rt.active_origin = Some(origin.clone());
                     rt.status_message = format!("Connected to {}.", target.name);
+                    let resumed = rt.resume_url.take();
+                    let url = resume_target(resumed.clone(), &origin);
+                    if resumed.is_some() {
+                        state
+                            .lifecycle
+                            .log(&format!("back where the window was: {}", url.path()));
+                    }
                     drop(rt);
-                    navigate_webview(&app, &Url::parse(&origin).expect("validated origin"));
+                    navigate_webview(&app, &url);
                 }
                 Err(message) => {
                     rt.stop_local();
@@ -441,6 +467,7 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
     drop(current()?);
 
     let spawn = |mut cmd: Command, control: Option<Control>, is_server: bool| {
+        let (app, watched) = (handle.clone(), state.clone());
         configure_rails_cmd(
             &mut cmd, &ruby_bin, &app_dir, &data_dir, &tmp_dir, &secret, port,
         );
@@ -454,7 +481,16 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
         let child = cmd
             .spawn()
             .map_err(|e| format!("Failed launching Ruby: {e}"))?;
-        let process = ServerProcess::new(child, control, is_server);
+        let process = if is_server {
+            ServerProcess::watch(child, control, true, move |pid, watch, exited| {
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    server_exited(&handle, &watched, pid, &watch, &exited);
+                });
+            })
+        } else {
+            ServerProcess::new(child, control, false)
+        };
         if is_server {
             lifecycle.record(&process, port);
         }
@@ -462,22 +498,24 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
         Ok::<(), String>(())
     };
     let poll = || {
-        current()?
-            .child
-            .as_mut()
-            .ok_or("Missing Ruby process")?
-            .try_wait()
-            .map_err(|e| e.to_string())
+        Ok::<_, String>(
+            current()?
+                .child
+                .as_ref()
+                .ok_or("Missing Ruby process")?
+                .exited(),
+        )
     };
 
     let mut prep = Command::new(&ruby_bin);
     prep.args(["bin/rails", "db:prepare"]);
     spawn(prep, None, false)?;
     loop {
-        if let Some(status) = poll()? {
-            if !status.success() {
+        if let Some(exited) = poll()? {
+            if !exited.success {
                 return Err(format!(
-                    "Database setup failed ({status}). See {}",
+                    "Database setup failed ({}). See {}",
+                    exited.status,
                     log_path.display()
                 ));
             }
@@ -519,9 +557,10 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
     spawn(srv, control, true)?;
     let deadline = Instant::now() + LOCAL_START_TIMEOUT;
     while Instant::now() < deadline {
-        if let Some(status) = poll()? {
+        if let Some(exited) = poll()? {
             return Err(format!(
-                "Datum stopped during startup ({status}). See {}",
+                "Datum stopped during startup ({}). See {}",
+                exited.status,
                 log_path.display()
             ));
         }
@@ -536,6 +575,94 @@ fn start_local(handle: &AppHandle, state: &AppState, generation: u64) -> Result<
         "Timed out waiting for Datum on port {port}. See {}",
         log_path.display()
     ))
+}
+
+/// Where to go once connected: back where the window was when the local
+/// server stopped, if that was on this origin; otherwise the origin itself.
+fn resume_target(resume: Option<Url>, origin: &str) -> Url {
+    let home = Url::parse(origin).expect("validated origin");
+    match resume {
+        Some(url) if url.origin() == home.origin() => url,
+        _ => home,
+    }
+}
+
+/// Runs on the main thread when the local server exits, for whatever reason.
+/// Only an exit nobody asked for while the window used the server is
+/// reported: the window goes to the failure screen, whose Retry starts the
+/// server again (on the same port, once what it left behind has stopped) and
+/// returns to the page the person was on.
+fn server_exited(
+    handle: &AppHandle,
+    state: &AppState,
+    pid: u32,
+    watch: &Arc<ExitWatch>,
+    exited: &Exited,
+) {
+    let mut rt = state.runtime.lock().unwrap();
+    let current = rt.child.as_ref().is_some_and(|child| child.is(watch));
+    let verdict = judge_exit(
+        current,
+        true,
+        rt.local_port.is_some(),
+        state.quitting.load(Ordering::SeqCst),
+    );
+    if verdict != ExitVerdict::Unexpected {
+        return;
+    }
+    let lifecycle = Arc::clone(&state.lifecycle);
+    let reason = exit_reason(&read_tail(&lifecycle.log_path, 64 * 1024));
+    let message = stopped_message(reason.as_deref());
+    let was_at = handle
+        .get_webview_window("main")
+        .and_then(|win| win.url().ok())
+        .filter(|url| !is_bundled_ui_url(url));
+    lifecycle.log(&format!(
+        "the local server (pid {pid}) stopped on its own ({}); the window says so{}",
+        exited.status,
+        was_at
+            .as_ref()
+            .map(|url| format!(" (it was on {})", url.path()))
+            .unwrap_or_default()
+    ));
+    rt.child = None;
+    rt.local_port = None;
+    rt.active_origin = None;
+    rt.generation = rt.generation.wrapping_add(1);
+    rt.resume_url = was_at;
+    rt.last_error = Some(message.clone());
+    rt.server_stopped = true;
+    drop(rt);
+    lifecycle.clean_up_after(pid);
+    show_in_bundled_ui(
+        handle,
+        state,
+        &format!("window.__showError?.({})", js_string(&message)),
+    );
+}
+
+/// SIGTERM (`kill`, `killall`), SIGINT (Ctrl-C in a terminal) and SIGHUP (its
+/// terminal closed) quit the way the Quit menu does: the server is asked to
+/// stop and given up to STOP_TIMEOUT before the app exits.
+#[cfg(unix)]
+fn quit_on_signals(handle: &AppHandle) -> std::io::Result<()> {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    let mut signals = signal_hook::iterator::Signals::new([SIGTERM, SIGINT, SIGHUP])?;
+    let handle = handle.clone();
+    thread::spawn(move || {
+        for signal in signals.forever() {
+            handle.state::<AppState>().lifecycle.log(&format!(
+                "asked to quit (signal {signal}); quitting as Quit does"
+            ));
+            let app = handle.clone();
+            let _ = handle.run_on_main_thread(move || {
+                if !begin_quit(&app) {
+                    app.exit(0);
+                }
+            });
+        }
+    });
+    Ok(())
 }
 
 fn build_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
@@ -740,6 +867,8 @@ fn main() {
                 generation: 0,
                 status_message: "Starting Datum…".to_string(),
                 last_error: None,
+                server_stopped: false,
+                resume_url: None,
                 bundled_ui_base: default_bundled_ui_base().to_string(),
             }));
 
@@ -753,6 +882,8 @@ fn main() {
 
             app.manage(state.clone());
             app.set_menu(build_menu(&handle)?)?;
+            #[cfg(unix)]
+            quit_on_signals(&handle)?;
 
             // The window is created here, not from tauri.conf.json
             // ("create": false), so the navigation guard is in place before
@@ -877,6 +1008,8 @@ mod tests {
             generation: 0,
             status_message: String::new(),
             last_error: None,
+            server_stopped: false,
+            resume_url: None,
             bundled_ui_base: default_bundled_ui_base().into(),
         };
         rt.cancel_pending();
@@ -889,6 +1022,27 @@ mod tests {
         let log = fs::read_to_string(dir.join("logs").join("desktop.log")).unwrap();
         assert!(log.contains("the setup stopped in"), "{log}");
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn after_a_restart_the_window_goes_back_where_it_was_on_the_same_origin() {
+        let origin = "http://127.0.0.1:4321";
+        let was = Url::parse("http://127.0.0.1:4321/pages/12?view=3").unwrap();
+        assert_eq!(resume_target(Some(was.clone()), origin), was);
+        assert_eq!(
+            resume_target(None, origin).as_str(),
+            "http://127.0.0.1:4321/"
+        );
+        // Another port (the old one was taken) or another server: its home.
+        let elsewhere = Url::parse("http://127.0.0.1:5555/pages/12").unwrap();
+        assert_eq!(
+            resume_target(Some(elsewhere), origin).as_str(),
+            "http://127.0.0.1:4321/"
+        );
+        assert_eq!(
+            resume_target(Some(was), "https://datum.example.org").as_str(),
+            "https://datum.example.org/"
+        );
     }
 
     #[test]

@@ -138,6 +138,7 @@
       background: var(--danger-tint);
       color: var(--ink);
       word-break: break-word;
+      white-space: pre-line;
       user-select: text;
     }
 
@@ -347,7 +348,8 @@
         var profile = state && state.active_profile;
         var remote = Boolean(profile && profile.mode === "remote");
         $("error-target").textContent = describe(profile);
-        $("error-heading").textContent = remote ? "Could not reach the server" : "Could not start Datum";
+        $("error-heading").textContent = remote ? "Could not reach the server"
+          : state && state.server_stopped ? "Datum stopped" : "Could not start Datum";
         $("error").textContent = msg || "Something went wrong. Retry, or switch servers.";
         btnUseLocal.classList.toggle("hidden", !remote);
         setView("error");
