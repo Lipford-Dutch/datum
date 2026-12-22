@@ -144,9 +144,12 @@ class PrivateViewsTest < ApplicationSystemTestCase
     assert_selector ".board-column .card", text: "Fence"
     assert_no_button "Save for everyone"
     assert_empty board.reload.filters
+    # The export link exports the board as this member has it.
+    assert_includes find_link("Export this view to CSV")[:href], "filters"
 
     click_on "Reset"
     assert_selector ".board-column .card", count: 3
+    assert_equal page_view_export_path(@jobs.table, board), URI(find_link("Export this view to CSV")[:href]).request_uri
 
     # Calendar private filter + reset.
     visit page_view_path(@jobs.table, calendar, month: "2026-11")
@@ -164,9 +167,11 @@ class PrivateViewsTest < ApplicationSystemTestCase
     assert_selector ".calendar-grid .calendar-entry", text: "Roof"
     assert_no_button "Save for everyone"
     assert_empty calendar.reload.filters
+    assert_includes find_link("Export this view to CSV")[:href], "filters"
 
     click_on "Reset"
     assert_selector ".calendar-grid .calendar-entry", count: 2
+    assert_equal page_view_export_path(@jobs.table, calendar), URI(find_link("Export this view to CSV")[:href]).request_uri
   end
 
   test "Save for everyone keeps filters another editor saved while this member had a private draft" do
