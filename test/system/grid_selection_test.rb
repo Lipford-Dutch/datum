@@ -184,6 +184,29 @@ class GridSelectionTest < ApplicationSystemTestCase
     assert_equal [ "Fence", "Roof", "Row 449" ], priced.sort
   end
 
+  test "Ctrl+A selects every cell of the view, and in a cell being edited its text; Shift+click and Ctrl+Shift+Home select a block" do
+    visit page_path(@jobs.table)
+    find(cell_selector("Deck", "Price")).click
+    send_keys [ :control, "a" ]
+    assert_selector ".grid-bulk", text: "8 rows selected"
+    send_keys :escape
+    assert_no_selector ".grid-bulk"
+
+    find(cell_selector("Deck", "Name")).click
+    send_keys :enter
+    input = find(".grid-editor input, .grid-editor textarea", match: :first)
+    send_keys [ :control, "a" ]
+    assert_equal [ 0, 4 ], page.evaluate_script("[document.activeElement.selectionStart, document.activeElement.selectionEnd]")
+    assert_no_selector ".grid-bulk"
+    input.send_keys :escape
+
+    find(cell_selector("Fence", "Name")).click
+    find(cell_selector("Deck", "Price")).click(:shift)
+    assert_selector ".grid-bulk", text: "4 rows selected"
+    send_keys [ :control, :shift, :home ]
+    assert_selector ".grid-bulk", text: "2 rows selected" # from Fence, the anchor, up to Roof
+  end
+
   test "Edit field's Apply waits for a value or Clear value" do
     visit page_path(@jobs.table)
     find(cell_selector("Roof", "Name")).click

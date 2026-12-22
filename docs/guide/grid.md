@@ -60,7 +60,9 @@ and offers **Keep mine**, or **Copy your text** so you can paste it again.
 ## Selecting and bulk actions
 
 - **Drag** across cells, or hold ++shift++ and click or use the arrow keys,
-  to select a block.
+  to select a block. ++ctrl+shift+end++ and ++ctrl+shift+home++ select to
+  the last or the first cell, and ++ctrl+a++ (++cmd+a++ on a Mac) selects
+  every cell of the view; in a cell you are editing it selects the text.
 - Press ++delete++ or ++backspace++ to clear the selected cells. datum asks
   first when that is more than 1,000 cells.
 - Clearing and the bulk actions below change the rows you selected on

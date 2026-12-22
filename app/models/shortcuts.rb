@@ -17,7 +17,8 @@ module Shortcuts
     "Delete" => [ "Delete", "Delete", "delete" ], "Backspace" => [ "Backspace", "Backspace", "backspace" ],
     "ContextMenu" => [ "Menu key", "Menu key", "context-menu" ],
     "F2" => [ "F2", "F2", "f2" ], "F10" => [ "F10", "F10", "f10" ],
-    "/" => [ "/", "/", "slash" ], "?" => [ "?", "?", %("?") ]
+    "/" => [ "/", "/", "slash" ], "?" => [ "?", "?", %("?") ],
+    "Click" => [ "click", "click", %("click") ]
   }.merge(("A".."Z").to_h { [ it, [ it, it, it.downcase ] ] }).freeze
 
   # One way to press a shortcut, such as "Mod+Shift+Z".
