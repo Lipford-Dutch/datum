@@ -104,7 +104,9 @@ jobs:
           "$RUBY_BIN/bundle" config set --local deployment 'true'
           "$RUBY_BIN/bundle" config set --local path 'vendor/bundle'
           "$RUBY_BIN/bundle" config set --local without 'development test'
-          "$RUBY_BIN/bundle" install --jobs 4 --retry 3
+          # The app serves plain HTTP on loopback: Puma is built without
+          # OpenSSL, so it links no library the user's computer may lack (#131).
+          PUMA_DISABLE_SSL=1 "$RUBY_BIN/bundle" install --jobs 4 --retry 3
           SECRET_KEY_BASE_DUMMY=1 RAILS_ENV=production "$RUBY_BIN/ruby" bin/rails assets:precompile
           rm -rf tmp/cache log/* storage/*.sqlite3*
 
@@ -367,6 +369,8 @@ jobs:
           bundle config set --local deployment "true"
           bundle config set --local path "vendor/bundle"
           bundle config set --local without "development test"
+          # Puma without OpenSSL: the app serves plain HTTP on loopback (#131).
+          $env:PUMA_DISABLE_SSL = "1"
           bundle install --jobs 4 --retry 3
           if ($LASTEXITCODE -ne 0) { throw "bundle install failed" }
           $env:SECRET_KEY_BASE_DUMMY = "1"
@@ -528,7 +532,9 @@ jobs:
           "$RUBY_BIN/bundle" config set --local deployment 'true'
           "$RUBY_BIN/bundle" config set --local path 'vendor/bundle'
           "$RUBY_BIN/bundle" config set --local without 'development test'
-          "$RUBY_BIN/bundle" install --jobs 4 --retry 3
+          # The app serves plain HTTP on loopback: Puma is built without
+          # OpenSSL, so it links no library the user's computer may lack (#131).
+          PUMA_DISABLE_SSL=1 "$RUBY_BIN/bundle" install --jobs 4 --retry 3
           SECRET_KEY_BASE_DUMMY=1 RAILS_ENV=production "$RUBY_BIN/ruby" bin/rails assets:precompile
           rm -rf tmp/cache log/* storage/*.sqlite3*
 
