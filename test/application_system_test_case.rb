@@ -37,6 +37,11 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # The sign-in rate limits count in the cache; start every test from zero.
   setup { Rails.cache.clear }
 
+  # The window is shared by every system test, so one that changed the
+  # screen's size puts it back whatever happened in it: a phone-sized window
+  # left behind fails whichever tests run next.
+  teardown { viewport(*DESKTOP) if @sized }
+
   # Headless Chrome. CHROME_BIN and CHROMEDRIVER_PATH (set by scripts/accept.sh
   # when a system Chromium exists) stop Selenium from downloading a driver.
   if ENV["CHROMEDRIVER_PATH"].present?
@@ -93,6 +98,7 @@ module SystemSignIn
   # not pointed at (the phone layout asks: phone.js); touch: false is a
   # desktop window that size.
   def viewport(width, height, touch: [ width, height ] != ApplicationSystemTestCase::DESKTOP)
+    @sized = [ width, height ] != ApplicationSystemTestCase::DESKTOP
     page.current_window.resize_to(width, height)
     page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: touch)
     if [ width, height ] == ApplicationSystemTestCase::DESKTOP

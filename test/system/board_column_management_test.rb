@@ -14,7 +14,6 @@ class BoardColumnManagementTest < ApplicationSystemTestCase
     @board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "By status").view
   end
 
-  teardown { desktop_size } # one test here is phone sized; the window is shared with every test after it
 
   test "editor adds, renames and reorders board columns without breaking row values" do
     sign_in_as members(:editor)
