@@ -12,7 +12,7 @@ import { conditionsOf } from "grid/view_settings"
 
 export default {
   heard(signal) {
-    if (signal.event !== "task") this.refreshMatches() // #101: Find's matches follow the rows
+    if (signal.event !== "task" && signal.event !== "closed") this.refreshMatches() // #101: Find's matches follow the rows
     switch (signal.event) {
       case "changed": return signal.rows ? this.heardChanges(signal) : this.heardChange(signal)
       case "task": return this.heardTask(signal.task)
