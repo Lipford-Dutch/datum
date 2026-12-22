@@ -2,7 +2,10 @@
 # names, or the app's own storage/ when it is unset (config/application.rb).
 default: &default
   adapter: sqlite3
-  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # Where Ruby cannot fork (Windows), the job workers, dispatcher and
+  # scheduler run as threads in the server's own process (config/puma.rb,
+  # Datum.solid_queue_mode) and share its pools, so each pool has room for them.
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 }.to_i + (Process.respond_to?(:fork) ? 0 : 8) %>
   timeout: 5000
 
 development:
