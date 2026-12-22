@@ -63,8 +63,9 @@ class GridUndoTest < ApplicationSystemTestCase
     send_keys [ :control, "z" ]
     assert_value @jobs.fence, @jobs.price, 450.5
 
-    # A clear past the inline limit runs as a task (202): it is not in the
-    # history, and what came before it still is.
+    # A clear past the inline limit runs as a task (202): Ctrl+Z straight
+    # after it says it cannot be undone here, once, touching nothing; the
+    # next press undoes what came before it.
     inline = Rows::Clear::INLINE
     Rows::Clear.send(:remove_const, :INLINE)
     Rows::Clear.const_set(:INLINE, 1)
@@ -72,6 +73,10 @@ class GridUndoTest < ApplicationSystemTestCase
     send_keys [ :shift, :down ], :delete
     assert_no_text "Clearing…"
     send_keys [ :control, "z" ]
+    assert_text "That change was too large to undo here."
+    assert_value @jobs.roof, @jobs.price, 99
+    send_keys [ :control, "z" ]
+    assert_text "Change undone."
     assert_value @jobs.roof, @jobs.price, 1200
   ensure
     if inline

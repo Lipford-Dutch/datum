@@ -85,7 +85,13 @@ and offers **Keep mine**, or **Copy your text** so you can paste it again.
     - **Edit field…** sets or clears one editable field across all selected
       rows at once, logging every change and recalculating dependent formulas.
       **Apply** waits until you choose a value or tick **Clear value**.
-      Inline bulk edits can be undone with **Ctrl+Z** (**Cmd+Z** on Mac).
+      An edit of up to 500 rows can be undone with **Ctrl+Z** (**Cmd+Z**
+      on Mac). One over 500 rows, and a clear of over 500 rows, runs in the
+      background and cannot be undone that way: **Ctrl+Z** straight after it
+      says "That change was too large to undo here." and changes nothing,
+      and the press after that undoes what came before it. To take such a
+      change back, run **Edit field…** again with the old value; the
+      table's **Activity** shows what each row had before.
     - **Move to trash** asks first ("Move 3 rows to the trash?"), then moves
       the selected rows to the [trash](trash.md), with **Undo** in the
       message that follows.
