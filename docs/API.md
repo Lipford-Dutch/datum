@@ -1281,7 +1281,9 @@ nothing else of the table. Person fields are left out, and so is any field
 worked out from a table the agent may not view. The link is in this answer
 only: datum keeps its digest, not the link. A view that groups or places
 rows by a person field, or uses a field from a table the agent may not
-view, is refused (`422`) with a sentence saying why.
+view, is refused (`422`) with a sentence saying why. A viewer's agent, which
+may read the view but not share it, gets `404` with "Only someone who may
+edit this table can share its views."; so does switching the link off.
 
 With `{"restore": true}` it instead switches back on the link datum
 switched off (after a field change, say), at the same address: the view

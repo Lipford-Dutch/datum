@@ -221,6 +221,19 @@ class ViewLinkGuardTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a viewer's agent asking for a view's public link is told why it may not, a view it cannot see is not there" do
+    view, = shared("Open", "filters" => [ { "field" => @stage.key, "op" => "is", "value" => @open } ])
+    _, viewer_token = create_agent(members(:owner), role: "viewer")
+    [ [ :post, {} ], [ :post, { restore: true } ], [ :delete, nil ] ].each do |verb, params|
+      answer = api(verb, "/api/v1/views/#{view.id}/public_link", token: viewer_token, params: params)
+      assert_response :not_found
+      assert_equal "Only someone who may edit this table can share its views.", answer.dig("error", "message")
+    end
+    assert view.reload.live_link, "nothing changed"
+    answer = api(:post, "/api/v1/views/999999999/public_link", token: viewer_token, params: {})
+    assert_equal "There is no such view, or you do not have access to it.", answer.dig("error", "message")
+  end
+
   test "a guard of any other shape reads as changed" do
     view, token = shared("Open", "filters" => [ { "field" => @stage.key, "op" => "is", "value" => @open } ])
     [ "[]", %("text"), %({"fields":["#{@shop.key("Job name")}"]}), %({"digest":"x","fields":"all"}) ].each do |stored|
