@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# The desktop app's bundled server, started, used for one background job and
+# stopped, the way the app does it (desktop/src-tauri/src/server.rs,
+# configure_rails_cmd; main.rs, start_local). The release workflow runs it on
+# every system after the Ruby runtime and the app are staged and before the
+# installer is built, so no installer ships a server that cannot start or run
+# jobs.
+#
+#   bash scripts/desktop-smoke.sh [resources dir]
+#
+# The resources dir holds ruby/ and app/ (default desktop/src-tauri/resources).
+# Every file it writes goes to a scratch folder it removes, except what Rails
+# leaves under the app's own tmp/, log/ and storage/, which it removes too.
+# Runs on Linux, macOS (bash 3.2) and Git Bash on Windows.
+set -euo pipefail
+
+RES_DIR=$(cd "${1:-desktop/src-tauri/resources}" && pwd)
+APP_DIR="$RES_DIR/app"
+RUBY_DIR="$RES_DIR/ruby/bin"
+WINDOWS=
+case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) WINDOWS=1 ;; esac
+if [ -n "$WINDOWS" ]; then RUBY="$RUBY_DIR/ruby.exe"; else RUBY="$RUBY_DIR/ruby"; fi
+[ -x "$RUBY" ] || { echo "smoke: no bundled Ruby at $RUBY" >&2; exit 1; }
+[ -f "$APP_DIR/bin/rails" ] || { echo "smoke: no bundled app at $APP_DIR" >&2; exit 1; }
+
+# A path as the bundled Ruby reads it: Windows form under Git Bash.
+native() { if [ -n "$WINDOWS" ]; then cygpath -w "$1"; else printf '%s\n' "$1"; fi; }
+
+BASE="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+if [ -n "$WINDOWS" ]; then BASE=$(cygpath -u "$BASE"); fi
+SCRATCH=$(mktemp -d "$BASE/datum-smoke.XXXXXX")
+DATA="$SCRATCH/data"
+TMP_DIR="$SCRATCH/tmp"
+LOG="$SCRATCH/server.log"
+mkdir -p "$DATA" "$TMP_DIR/bootsnap"
+BEFORE="$SCRATCH/before.txt"
+(cd "$APP_DIR" && find tmp log storage -mindepth 1 2>/dev/null | sort) > "$BEFORE"
+
+free_port() { "$RUBY" -rsocket -e 'puts TCPServer.open("127.0.0.1", 0) { |s| s.addr[1] }' | tr -d '\r'; }
+PORT=$(free_port)
+SECRET=$("$RUBY" -rsecurerandom -e 'puts SecureRandom.hex(64)' | tr -d '\r')
+
+# configure_rails_cmd's environment, one for one.
+export PATH="$RUBY_DIR:$PATH"
+export RAILS_ENV=production RACK_ENV=production
+export DATUM_DATA DATUM_URL="http://127.0.0.1:$PORT"
+DATUM_DATA=$(native "$DATA")
+export SECRET_KEY_BASE="$SECRET"
+export SOLID_QUEUE_IN_PUMA=1 RAILS_SERVE_STATIC_FILES=true RAILS_LOG_TO_STDOUT=true
+export PORT
+export BUNDLE_GEMFILE BUNDLE_PATH BUNDLE_DEPLOYMENT=true BUNDLE_WITHOUT=development:test
+BUNDLE_GEMFILE=$(native "$APP_DIR/Gemfile")
+BUNDLE_PATH=$(native "$APP_DIR/vendor/bundle")
+export TMPDIR TEMP TMP BOOTSNAP_CACHE_DIR PIDFILE
+TMPDIR=$(native "$TMP_DIR"); TEMP="$TMPDIR"; TMP="$TMPDIR"
+BOOTSNAP_CACHE_DIR=$(native "$TMP_DIR/bootsnap")
+PIDFILE=$(native "$TMP_DIR/server.pid")
+unset GEM_HOME GEM_PATH RUBYOPT
+
+SERVER=
+finish() {
+  status=$?
+  if [ -n "$SERVER" ] && kill -0 "$SERVER" 2>/dev/null; then
+    kill -9 "$SERVER" 2>/dev/null || true
+    if [ -n "$WINDOWS" ] && [ -n "${WINPID:-}" ]; then taskkill //PID "$WINPID" //T //F >/dev/null 2>&1 || true; fi
+  fi
+  if [ "$status" -ne 0 ] && [ -f "$LOG" ]; then
+    echo "smoke: the server's output:"
+    cat "$LOG"
+  fi
+  (cd "$APP_DIR" && find tmp log storage -mindepth 1 2>/dev/null | sort) | comm -13 "$BEFORE" - |
+    while IFS= read -r made; do rm -rf "${APP_DIR:?}/$made"; done
+  rm -rf "$SCRATCH"
+  exit "$status"
+}
+trap finish EXIT
+
+cd "$APP_DIR"
+step() { echo "smoke: $*"; }
+step "$("$RUBY" --version)"
+step "Process.respond_to?(:fork): $("$RUBY" -e 'print Process.respond_to?(:fork)')"
+
+step "db:prepare"
+"$RUBY" bin/rails db:prepare >> "$LOG" 2>&1
+
+# start_local's command line; on Windows the control app it stops it with.
+set -- -r bundler/setup -e "load Gem.bin_path('puma', 'puma')" -- \
+  -C config/puma.rb -b "tcp://127.0.0.1:$PORT" -e production --pidfile "$PIDFILE"
+if [ -n "$WINDOWS" ]; then
+  CONTROL_PORT=$(free_port)
+  TOKEN=$("$RUBY" -rsecurerandom -e 'puts SecureRandom.hex(24)' | tr -d '\r')
+  set -- "$@" --control-url "tcp://127.0.0.1:$CONTROL_PORT" --control-token "$TOKEN"
+fi
+step "starting the server on port $PORT"
+"$RUBY" "$@" >> "$LOG" 2>&1 &
+SERVER=$!
+
+# GET /up answers 200 within 120 seconds, while the server is still running.
+up=
+i=0
+while [ "$i" -lt 240 ]; do
+  kill -0 "$SERVER" 2>/dev/null || { echo "smoke: the server stopped during startup" >&2; exit 1; }
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/up" || true)" = "200" ]; then up=1; break; fi
+  sleep 0.5
+  i=$((i + 1))
+done
+[ -n "$up" ] || { echo "smoke: GET /up did not answer 200 within 120 seconds" >&2; exit 1; }
+step "GET /up answered 200"
+WINPID=$(tr -d '\r\n' < "$TMP_DIR/server.pid" 2>/dev/null || true)
+
+# One real job, enqueued from outside the server, finished by its workers.
+# rails runner runs inside the executor, whose query cache would hide the
+# worker's writes: every read here is uncached.
+cat > "$SCRATCH/job.rb" <<'RUBY'
+$stdout.sync = true
+job = ResumeTasksJob.perform_later
+id = job.provider_job_id or abort("smoke: the job was not enqueued")
+puts "smoke: enqueued ResumeTasksJob as Solid Queue job #{id}"
+deadline = Time.now + 90
+loop do
+  record = SolidQueue::Job.uncached { SolidQueue::Job.includes(:failed_execution).find(id) }
+  abort "smoke: job #{id} failed: #{record.failed_execution.error.inspect}" if record.failed?
+  break puts("smoke: job #{id} finished at #{record.finished_at.utc.iso8601}") if record.finished?
+  abort "smoke: job #{id} did not finish within 90 seconds" if Time.now > deadline
+  sleep 1
+end
+kinds = SolidQueue::Process.uncached { SolidQueue::Process.pluck(:kind) }
+abort "smoke: no Solid Queue processes registered" if kinds.empty?
+puts "smoke: Solid Queue processes: #{kinds.tally.map { |k, n| "#{k} x#{n}" }.join(", ")}"
+RUBY
+"$RUBY" bin/rails runner "$(native "$SCRATCH/job.rb")"
+
+# Stopped the way the app stops it, and gone within 10 seconds.
+if [ -n "$WINDOWS" ]; then
+  step "stopping through the control app"
+  curl -fsS "http://127.0.0.1:$CONTROL_PORT/stop?token=$TOKEN" > /dev/null
+else
+  step "stopping with SIGTERM"
+  kill -TERM "$SERVER"
+fi
+i=0
+while kill -0 "$SERVER" 2>/dev/null; do
+  [ "$i" -lt 100 ] || { echo "smoke: the server was still running 10 seconds after it was asked to stop" >&2; exit 1; }
+  sleep 0.1
+  i=$((i + 1))
+done
+wait "$SERVER" || true
+if [ -n "$WINDOWS" ] && [ -n "$WINPID" ] && tasklist //FI "PID eq $WINPID" //NH //FO CSV | grep -q -e "\"$WINPID\""; then
+  echo "smoke: process $WINPID is still running" >&2; exit 1
+fi
+SERVER=
+step "the server stopped"
+
+# A supervisor that stopped with it removes its processes' registrations.
+cat > "$SCRATCH/after.rb" <<'RUBY'
+left = SolidQueue::Process.pluck(:kind)
+abort "smoke: Solid Queue processes still registered after the stop: #{left.join(", ")}" if left.any?
+puts "smoke: no Solid Queue processes left registered"
+RUBY
+"$RUBY" bin/rails runner "$(native "$SCRATCH/after.rb")"
+step "PASS"

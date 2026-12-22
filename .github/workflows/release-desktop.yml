@@ -103,6 +103,10 @@ jobs:
           SECRET_KEY_BASE_DUMMY=1 RAILS_ENV=production "$RUBY_BIN/ruby" bin/rails assets:precompile
           rm -rf tmp/cache log/* storage/*.sqlite3*
 
+      - name: Start the bundled server and run one job
+        shell: bash
+        run: bash scripts/desktop-smoke.sh desktop/src-tauri/resources
+
       - name: Build Datum.app (Tauri v2)
         working-directory: desktop
         run: |
@@ -346,6 +350,10 @@ jobs:
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "tmp\cache", "log\*", "storage\*.sqlite3*"
           Pop-Location
 
+      - name: Start the bundled server and run one job
+        shell: bash
+        run: bash scripts/desktop-smoke.sh desktop/src-tauri/resources
+
       - name: Build Datum Windows NSIS installer (Tauri v2)
         working-directory: desktop
         shell: pwsh
@@ -495,6 +503,10 @@ jobs:
           "$RUBY_BIN/bundle" install --jobs 4 --retry 3
           SECRET_KEY_BASE_DUMMY=1 RAILS_ENV=production "$RUBY_BIN/ruby" bin/rails assets:precompile
           rm -rf tmp/cache log/* storage/*.sqlite3*
+
+      - name: Start the bundled server and run one job
+        shell: bash
+        run: bash scripts/desktop-smoke.sh desktop/src-tauri/resources
 
       - name: Build Datum Linux AppImage & deb (Tauri v2)
         working-directory: desktop
