@@ -242,6 +242,14 @@ docker compose up -d --build
 Your data stays in the volume, untouched by the rebuild. To go back, check
 out the earlier version, build it, and restore the backup you took.
 
+!!! warning "Going back from 0.3 to 0.2"
+    To go back to a 0.2 version with the data you have now, rather than
+    by restoring the backup from before the update, first run
+    `bin/rails db:rollback` while 0.3 is still installed (with Docker:
+    `docker compose exec datum bin/rails db:rollback`). It switches every
+    view's public link off. Without it, 0.2 would treat those links as
+    whole-table links.
+
 ## When the disk is full
 
 datum keeps working for reading, but cannot save a change: it says "The disk

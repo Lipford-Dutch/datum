@@ -230,6 +230,8 @@ table.
 3. Press **Create a public link**, and copy the link shown. It is shown
    **once**: to get it again, make a new one.
 
+![The Share screen of Deals at Public links: the Pipeline board's line, marked Public, with Switch off and Make a new link, and What a visitor sees open: its fields, Owner left out as it shows member names, every row, in columns by Stage](../assets/screens/share-view-links.png)
+
 Editors and owners of the table can make and switch off its view links. Each
 view has at most one link, beside the table's own link (which shares the
 whole table).
@@ -247,6 +249,8 @@ only, in its layout:
   rows;
 - a row, opened from any of them: its title and the view's fields, nothing
   more.
+
+![The Pipeline board as a visitor sees it through its public link: the stage columns with their cards, each card's customer, value and expected close, and no owner; the header says "A view shared by public link · read only"](../assets/screens/public-view.png)
 
 Select choices keep their colours, dates and numbers read as in the grid,
 and files can be downloaded. A link field shows the names of the rows it

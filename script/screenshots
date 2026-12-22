@@ -39,7 +39,9 @@ FIND = <<~RUBY.freeze
   deal = deals.live_rows.ordered.find { it.values[stage.key] == negotiation }
   form = view.("Deals", "New lead")
   token = Views::Edit.new(Member.owners.first, deals).switch_on_form_link(form)
-  puts JSON.generate(welcome: welcome.id, deals: deals.id, tasks: tables.fetch("Tasks").id, customers: tables.fetch("Customers").id,
+  pipeline = view.("Deals", "Pipeline")
+  view_token = Sharing.new(Member.owners.first, deals).create_view_link(pipeline).token
+  puts JSON.generate(welcome: welcome.id, view_token: view_token, deals: deals.id, tasks: tables.fetch("Tasks").id, customers: tables.fetch("Customers").id,
     pipeline: view.("Deals", "Pipeline").id, open_tasks: view.("Tasks", "Open tasks").id, calendar: view.("Tasks", "Calendar").id,
     by_industry: view.("Customers", "By industry").id, deals_all_rows: view.("Deals", "All rows").id, deal: deal.id, form_token: token)
 RUBY
@@ -202,9 +204,20 @@ Dir.mktmpdir("datum-screens") do |data|
       end
     end
     shoot(driver, base, "workspace", "/workspace", "main form") if want.("workspace")
+    if want.("share-view-links")
+      shoot(driver, base, "share-view-links", "/pages/#{ids[:deals]}/sharing?view=#{ids[:pipeline]}#public-links", "#view-link-#{ids[:pipeline]}") do |page|
+        wait_for { !page.find_element(css: "body").text.include?("Loading pages") }
+      end
+    end
     if want.("deals-board-phone")
       size(driver, PHONE, phone: true)
       shoot(driver, base, "deals-board-phone", shots.first[1], "[data-controller=board] .card[data-row]")
+    end
+    # Last: a visitor, signed out, through the Pipeline's public link.
+    if want.("public-view")
+      size(driver, DESKTOP)
+      driver.manage.delete_all_cookies
+      shoot(driver, base, "public-view", "/public/views/#{ids[:pipeline]}?token=#{ids[:view_token]}", ".public-board")
     end
   ensure
     driver&.quit
