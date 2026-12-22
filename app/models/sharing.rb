@@ -316,15 +316,15 @@ class Sharing
   # #103: switches the view's link datum switched off (one with a reason)
   # back on, at the same address, made from the view as it is now and
   # vouched for by this member; refused with a sentence when there is none,
-  # a newer link is on, or the view cannot be shared now. A link a member
+  # a newer link was made, or the view cannot be shared now. A link a member
   # switched off stays off: only a new one replaces it. Returns the share
   # (its token is not known: it was shown once).
   def restore_view_link(view)
     change(signal: false) do
       view = page.views.find_by(id: view.id) or raise Refused, "That view was deleted."
-      share = page.shares.view_links.where(view_id: view.id).where.not(revoked_at: nil).where.not(switched_off_reason: nil).order(:revoked_at, :id).last
-      raise Refused, "There is no link datum switched off to switch back on." unless share
       raise Refused, "This view has a newer link. Switch that one off first, or keep using it." if view.live_link
+      share = self.class.restorable_view_link(view)
+      raise Refused, "There is no link datum switched off to switch back on." unless share
 
       problem = view.public_link_problem(Computed::Sources.new(Access.new(member)))
       raise Refused, problem if problem
@@ -335,11 +335,11 @@ class Sharing
   end
 
   # The link restore_view_link would switch back on, if any: for the screens
-  # that offer it.
+  # that offer it. Only the view's newest link, and only when datum switched
+  # it off: a link a newer one replaced never comes back (#124).
   def self.restorable_view_link(view)
-    return if view.live_link
-
-    view.shares.view_links.where.not(revoked_at: nil).where.not(switched_off_reason: nil).order(:revoked_at, :id).last
+    link = view.newest_link
+    link if link&.revoked_at && link.switched_off_reason
   end
 
   def switch_off_view_link(view)

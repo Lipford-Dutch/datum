@@ -309,7 +309,8 @@ A view's link never shows more because of a change made somewhere else:
   the view's line shows what a visitor would see now and offers **Switch it
   back on** beside **Make a new link** (the note above the view's rows leads
   there). The view must be one that can be shared. A link a member switched
-  off stays off, and so does one replaced by a newer link. **Dismiss** on
+  off stays off, and so does one replaced by a newer link, even after the
+  newer one is switched off. **Dismiss** on
   the note forgets the old link.
 - **Saving for everyone asks first.** On a view with a public link, **Save
   for everyone** says that anyone with the link will see the change, and
