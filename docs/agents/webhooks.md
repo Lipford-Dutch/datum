@@ -55,10 +55,11 @@ linked row, the linked row is sent too, with those fields in its changes.
 Some changes send nothing: more than 500 rows of a table changing that way
 at once, the daily update of `TODAY()` and `NOW()`, and a field deleted,
 retyped or losing a choice. For those the
-[events feed](../API.md#get-apiv1events) has one `table.recalculated`,
-`field.updated` or `field.deleted` for the table. If your program keeps a
-copy of a table, read the feed as well and read the table again on those
-three. A restored row is `row.created` with `"restored": true`.
+[events feed](../API.md#get-apiv1events) has a `field.updated` or
+`field.deleted` for the table, or one or more `table.recalculated`: a large
+recalculation is worked out in parts, and each part records its own event
+with the rows that part changed. If your program keeps a copy of a table,
+read the feed as well and read the table again on any of those. A restored row is `row.created` with `"restored": true`.
 
 ## Checking the signature
 

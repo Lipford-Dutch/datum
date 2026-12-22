@@ -1581,7 +1581,7 @@ it (`null` for datum itself). The kinds, with their `payload`:
 | `field.created` | the table | `field_key`, `field_name`, `field_type` |
 | `field.updated` | the table | the same, and `rows_changed` when the change rewrote values |
 | `field.deleted` | the table | the same, and `rows_changed`: the rows that had a value |
-| `table.recalculated` | the table | `fields`: the keys worked out again; `rows`: how many rows changed |
+| `table.recalculated` | the table | `fields`: the keys worked out again; `rows`: how many rows this part of the recalculation changed |
 
 A field in `fields` the agent may not see is left out.
 
@@ -1596,11 +1596,16 @@ A field in `fields` the agent may not see is left out.
   deal's value in its customer's total), each of those rows gets a
   `row.updated` with `"recalculated": true`, which [webhooks](#webhooks)
   send as any `row.updated`.
-- **Otherwise it is one `table.recalculated` for the table, and webhooks
-  send nothing**: when more than 500 rows of one table change from one
-  edit, when some of them are worked out in the background (past 300), and
-  always for changes no edit caused (the daily `TODAY()` and `NOW()`, a
+- **Otherwise it is one or more `table.recalculated` for the table, and
+  webhooks send nothing**: when more than 500 rows of one table change from
+  one edit, when some of them are worked out in the background (past 300),
+  and always for changes no edit caused (the daily `TODAY()` and `NOW()`, a
   field changed on a linked table, rows deleted for good after 30 days).
+  A large recalculation is worked out in parts, the first during the edit
+  and the rest in the background, and each part records its own
+  `table.recalculated` with `rows`, how many rows that part changed: 602
+  rows can arrive as three events of 300, 200 and 102. Read the table again
+  on any of them; do not add up `rows` as the size of one change.
   The field's own table has its `field.*` event instead.
 - So a program that keeps a copy of a table reads the feed, and reads the
   whole table again on `table.recalculated`, `field.updated` and
@@ -2021,8 +2026,9 @@ X-Datum-Signature: sha256=5d0f…
 - It gets nothing when more than 500 rows of a table change that way, when
   some are worked out in the background, or when no edit caused the change
   (the daily `TODAY()` and `NOW()`, a field changed, a choice removed). The
-  feed then has one `table.recalculated`, `field.updated` or
-  `field.deleted`, which webhooks do not send. A receiver that mirrors a
+  feed then has a `field.updated` or `field.deleted`, or one or more
+  `table.recalculated` (one for each part worked out, each with the rows
+  that part changed), which webhooks do not send. A receiver that mirrors a
   table must also read the feed and read the table again on those three.
   The other side of a link sends nothing either.
 - **Checking it.** `X-Datum-Signature` is `sha256=` and the hex HMAC-SHA256
