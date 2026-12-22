@@ -86,15 +86,17 @@ class BoardColumnManagementTest < ApplicationSystemTestCase
     assert_equal [ "Open", "Done", "No value" ], all(".board-column").map { it["data-name"] }
   end
 
-  test "renaming a column updates the formulas that name it, and says which" do
+  test "renaming a column updates the formulas that name it, and says which, and which to check" do
     assert Fields::Shape.new(members(:owner), @jobs.table).add(name: "Still open", type: "formula", options: { "formula" => %(IF({Status} = "Open", 1, 0)) }).ok?
+    assert Fields::Shape.new(members(:owner), @jobs.table).add(name: "Starts", type: "formula", options: { "formula" => %(LEFT({Status}, 2) = "Op") }).ok?
     sign_in_as members(:editor)
     visit page_view_path(@jobs.table, @board)
     find("button[aria-label='Options for the column Open']").click
     within("[role=menu]") { click_on "Rename column" }
     find(".board-column__rename-input").fill_in with: "Queued"
     within(".board-column__rename") { click_on "Save" }
-    assert_selector "[role=status]", text: "Renamed Open to Queued, and updated 1 formula that named it: Still open."
+    assert_selector "[role=status]", text: "Renamed Open to Queued, updated 1 formula that named it: Still open, " \
+      "and left 1 formula that reads Status another way: Starts. Check it."
     still_open = @jobs.table.fields.reload.find { it.name == "Still open" }
     assert_equal %(IF({Status} = "Queued", 1, 0)), still_open.value_type.display
     assert_equal 1, @jobs.roof.reload.values[still_open.key]

@@ -90,6 +90,35 @@ class ChoiceRenameFormulasTest < ActiveSupport::TestCase
     assert_no_match(/Tasks|Deal won/, answer.to_json)
   end
 
+  test "a text compared with part of the name is left as written, and the formula is named as one to check, in the notice and the API (#126)" do
+    has = add_field(@deals, "Has", "formula", { "formula" => %(IF(MID({Stage}, 1, 3) = "Won", 1, 0)) })
+    either = add_field(@deals, "Says", "formula", { "formula" => %(IF({Stage} = "Won", "Won", "no")) })
+    won = @deals.live_rows.find { it.values[@stage.key] == choice_id("Won") }
+    assert_equal [ 1, "Won" ], won.reload.values.values_at(has.key, either.key)
+
+    result = rename("Won", "Closed won")
+
+    assert_equal [ "Won value", "Open", "Says" ], result.formulas
+    assert_equal [ "Has", "Says" ], result.to_check
+    assert_equal "Renamed Won to Closed won, updated 3 formulas that named it: Won value, Open, Says, " \
+      "and left 2 formulas that read Stage another way: Has, Says. Check them.", result.notice
+    assert_equal %(IF(MID({Stage}, 1, 3) = "Won", 1, 0)), has.reload.value_type.display, "left as written"
+    assert_equal %(IF({Stage} = "Closed won", "Won", "no")), either.reload.value_type.display, "the result is not a comparison"
+    assert_equal [ 0, "Won" ], won.reload.values.values_at(has.key, either.key), "a part of the new name differs: why the notice says to check it"
+
+    answer = Api::Tables.new(@owner).change_field(@stage.id, { "choices" => @stage.reload.value_type.choices.map { it["name"] == "Lost" ? it.merge("name" => "Dead") : it } })
+    assert_equal [ "Open" ], answer["updated_formulas"]
+    assert_equal [ "Has" ], answer["formulas_to_check"], "Says keeps no name renamed this time"
+  end
+
+  test "a rename no formula compares directly says only what it left (#126)" do
+    add_field(@deals, "Short", "formula", { "formula" => %(LEFT({Stage}, 2)) })
+    result = rename("Lead", "Prospect")
+    assert_includes result.to_check, "Short"
+    assert_match(/\ARenamed Lead to Prospect, (and updated|updated|and left)/, result.notice)
+    assert_includes result.notice, "Short. Check"
+  end
+
   test "a lookup of a lookup is refused, so one link away is as far as a choice is read" do
     tasks = Page.find_by(title: "Tasks", kind: "table")
     deal_won_formula(tasks)
@@ -109,6 +138,8 @@ class ChoiceRenameFormulasTest < ActiveSupport::TestCase
     end
 
     def values_of(table, formula) = table.live_rows.order(:id).to_h { [ it.id, it.reload.values[formula.key] ] }
+
+    def choice_id(name) = @stage.reload.value_type.choices.find { it["name"] == name }["id"]
 
     def field(table, name) = table.fields.reload.find { it.name == name }
 

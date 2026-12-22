@@ -117,11 +117,14 @@ color the field uses least. Change a field's choices under **Fields** →
   that compares this field with the old name, such as
   `IF({Stage} = "Won", {Value}, 0)`, is changed to the new name at the same
   time, and so is one on another table that reads the field through a
-  lookup; datum says which formulas it updated. Only a formula that reads
-  the field is changed, and in it every text equal to the old name is
-  changed, even one compared with another select that has a choice of the
-  same name; a text that happens to equal the old name in a formula that
-  does not read the field is left as it is;
+  lookup; datum says which formulas it updated. Only a text compared
+  directly with the field itself is changed (`{Stage} = "Won"`,
+  `"Won" != {Stage}`, or a case of `SWITCH({Stage}, …)`). A text compared
+  with part of the field, such as `LEFT({Stage}, 3) = "Won"`, or written
+  anywhere else, such as a result of `IF`, is left as it is. A formula that
+  reads the field in such another way is named too ("left 1 formula that
+  reads Stage another way: Short. Check it."), since what it works out may
+  change with the new name;
 - clear a choice's name to remove it from the field and every row;
 - add new choices, one per line, then press **Save choices**.
 

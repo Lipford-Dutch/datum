@@ -100,7 +100,8 @@ class Pages::FieldsController < ApplicationController
         end
         format.json do
           if result.ok?
-            render json: { field: Computed::Shown.new(access).field(result.field), tasks: result.tasks, formulas: result.formulas, notice: result.notice, notices: result.notices }, status: status
+            render json: { field: Computed::Shown.new(access).field(result.field), tasks: result.tasks, formulas: result.formulas, formulas_to_check: result.to_check,
+              notice: result.notice, notices: result.notices }, status: status
           else
             render json: { errors: result.problems }, status: :unprocessable_entity
           end

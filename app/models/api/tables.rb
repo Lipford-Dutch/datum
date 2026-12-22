@@ -104,6 +104,8 @@ class Api::Tables < Api::Base
       answer = { "data" => json.field(result.field.reload) }
       answer["updated_formulas"] = choices.formulas if choices.formulas.any? # B11: rewritten after a choice rename
       answer["updated_formulas_hidden"] = choices.hidden_formulas if choices.hidden_formulas.positive? # on tables this member cannot see
+      answer["formulas_to_check"] = choices.to_check if choices.to_check.any? # #126: read the renamed field another way
+      answer["formulas_to_check_hidden"] = choices.hidden_to_check if choices.hidden_to_check.positive?
       answer["skipped"] = choices.skipped if choices.skipped.any?
       notices = (choices.notices + result.notices).uniq # #103: what the change did to views' public links
       answer["notices"] = notices if notices.any?
