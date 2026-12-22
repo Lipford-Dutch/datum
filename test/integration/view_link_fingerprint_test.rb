@@ -155,6 +155,59 @@ class ViewLinkFingerprintTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Fence", "the member's new filter is what the link shows now"
   end
 
+  test "a field unhidden behind datum's back stays off the public grid and row page, and the link stays on" do
+    view, token = shared("Open only", "filters" => [ { "field" => @stage.key, "op" => "is", "value" => @open } ], "hidden_fields" => [ @secret.key ])
+    view.update_columns(hidden_fields: [], field_order: [ @secret.key ])
+    [ public_view_path(view, token: token), public_view_row_path(view, @shop.deck, token: token) ].each do |url|
+      get url
+      assert_response :success, url
+      assert_not_includes response.body, "Deck note", url
+      assert_not_includes response.body, "Secret", url
+    end
+    assert_nil Share.where(view_id: view.id).sole.revoked_at, "showing less is never a leak: the link stays on"
+  end
+
+  test "a card field added to a shared board by a direct write does not appear" do
+    board, token = shared("Board", "layout" => "board", "group_by" => { "field" => @stage.key, "direction" => "asc" }, "card_fields" => [ @shop.key("Price") ])
+    board.update_columns(card_fields: [ @shop.key("Price"), @secret.key ])
+    get public_view_path(board, token: token)
+    assert_response :success
+    assert_includes response.body, "$12.50"
+    assert_not_includes response.body, "Deck note"
+    get public_view_row_path(board, @shop.deck, token: token)
+    assert_not_includes response.body, "Deck note"
+  end
+
+  test "a member unhiding a field, in the app or through the API, makes it appear" do
+    view, token = shared("Open only", "filters" => [ { "field" => @stage.key, "op" => "is", "value" => @open } ], "hidden_fields" => [ @secret.key, @shop.key("Qty") ])
+    get public_view_path(view, token: token)
+    assert_not_includes response.body, "Deck note"
+
+    sign_in_as members(:editor)
+    patch page_view_path(@jobs, view, format: :json), params: { view: { show: [ @secret.key ] } }, as: :json
+    assert_response :success
+    sign_out
+    get public_view_path(view, token: token)
+    assert_includes response.body, "Deck note", "shown by a member in the app"
+
+    _, api_token = create_agent(members(:owner), role: "editor")
+    api(:patch, "/api/v1/views/#{view.id}", token: api_token, params: { hidden_fields: [] })
+    assert_response :success
+    get public_view_row_path(view, @shop.deck, token: token)
+    assert_select ".row-value__label", text: "Qty"
+  end
+
+  test "a link without the list of fields it shows (made by an earlier build) is treated as changed: gone, and switched off with its reason" do
+    view, token = shared("Open only", "filters" => [ { "field" => @stage.key, "op" => "is", "value" => @open } ])
+    Share.where(view_id: view.id).update_all(view_fields: nil)
+    get public_view_path(view, token: token)
+    assert_response :not_found
+    assert_select "h1", "This link is no longer available."
+    share = Share.where(view_id: view.id).sole
+    assert share.revoked_at
+    assert_equal "The public link on Open only is switched off. #{CHANGED}", share.switched_off_reason
+  end
+
   private
     def shape = Fields::Shape.new(members(:owner), @jobs)
 

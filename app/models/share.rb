@@ -14,6 +14,10 @@ class Share < ApplicationRecord
   belongs_to :created_by, class_name: "Member"
   belongs_to :view, optional: true
 
+  # A view link's fields: the keys of those it shows, as its maker made or
+  # last saved it (Sharing.view_link_fields); it never shows another.
+  attribute :view_fields, :json
+
   attr_reader :token
 
   validates :level, inclusion: { in: LEVELS }, if: :member_id

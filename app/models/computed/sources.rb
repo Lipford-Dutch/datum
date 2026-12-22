@@ -99,11 +99,15 @@ class Computed::Sources
   # name members. Through a view's link, the fields that view shows, in its
   # order, less those, any worked out from a table its maker may not view,
   # and any lookup, rollup or formula reading other rows of this table (a
-  # link to it shows only the rows the view keeps: Computed::Reading).
+  # link to it shows only the rows the view keeps: Computed::Reading); and
+  # read as the link itself, only those on the list kept with it
+  # (Share#view_fields), so no field reaches it that no member chose.
   def public_fields(table, view: nil)
     return table.fields.reject { names_members?(it) } unless view
 
-    view.shown_fields.reject { names_members?(it) || (!it.link? && reads_own_rows?(it)) }.select { allowed?(it) }
+    fields = view.shown_fields.reject { names_members?(it) || (!it.link? && reads_own_rows?(it)) }.select { allowed?(it) }
+    link = @access.view_link&.link if @access.respond_to?(:view_link)
+    link ? fields.select { it.key.in?(Array(link.view_fields)) } : fields
   end
 
   # How a table is named to this reader: by its name when they may view it,

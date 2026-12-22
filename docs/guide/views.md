@@ -293,6 +293,10 @@ A view's link never shows more because of a change made somewhere else:
   make a new link or press **Dismiss**. Renaming a field, renaming,
   recolouring, adding or reordering choices, and editing rows change
   nothing here.
+- **And the fields it was shared with.** The link shows only the fields the
+  view showed when the link was made or a member last saved the view; a
+  field that comes to be shown some other way stays off the link until a
+  member saves the view.
 - **A view that can no longer be shared switches its link off.** If someone
   changes a shared view so it could not be shared now (it sorts by a person
   field, say), saving it switches the link off and says why, in the same way.

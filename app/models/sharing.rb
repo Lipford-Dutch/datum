@@ -142,7 +142,7 @@ class Sharing
     problem = view.public_link_problem(Computed::Sources.new(Access.new(link.created_by)))
     return ". #{problem}" if problem
 
-    ". #{CHANGED}" unless link.view_digest.present? && link.view_digest == view.link_digest
+    ". #{CHANGED}" unless link.view_digest.present? && !link.view_fields.nil? && link.view_digest == view.link_digest
   end
   private_class_method :off_reason
 
@@ -157,10 +157,19 @@ class Sharing
     Rails.logger.warn("Could not switch off view link #{link.id}: #{error.class}: #{error.message}")
   end
 
-  # #103: a member saved the view: its link now shows the view as saved.
+  # #103: a member saved the view: its link now shows the view as saved,
+  # its rows (the fingerprint) and its fields.
   def self.renew_view_digest(view)
     link = view.live_link or return
-    link.update_columns(view_digest: view.link_digest, updated_at: Time.current)
+    link.update_columns(view_digest: view.link_digest, view_fields: view_link_fields(view, link.created_by), updated_at: Time.current)
+  end
+
+  # The keys of the fields view's link shows, made by maker: what the view
+  # shows now, less what no public link shows or the maker may not see
+  # (Computed::Sources#public_fields). A field the view comes to show some
+  # other way stays off the link until a member saves the view.
+  def self.view_link_fields(view, maker)
+    Computed::Sources.new(Access.new(maker)).public_fields(view.table, view: view).map(&:key)
   end
 
   # #103: a member's change to a shared view (a sort by a person field, a
@@ -300,7 +309,8 @@ class Sharing
 
       page.shares.view_links.where(view_id: view.id).update_all(switched_off_reason: nil)
       page.shares.view_links.switched_on.where(view_id: view.id).update_all(revoked_at: Time.current)
-      Share.new_link(page: page, view: view, created_by: member).tap { it.view_digest = view.link_digest }.tap(&:save!)
+      Share.new_link(page: page, view: view, created_by: member)
+        .tap { it.assign_attributes(view_digest: view.link_digest, view_fields: Sharing.view_link_fields(view, member)) }.tap(&:save!)
     end
   end
 

@@ -49,7 +49,7 @@ class Access::ViewLink
   # backstop for any change no field change announced. One that does not is
   # switched off as it is found (Sharing.switch_off_changed).
   def unchanged?
-    return true if link.view_digest.present? && link.view_digest == view.link_digest
+    return true if link.view_digest.present? && !link.view_fields.nil? && link.view_digest == view.link_digest
 
     Sharing.switch_off_changed(link)
     false
