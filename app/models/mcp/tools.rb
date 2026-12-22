@@ -13,7 +13,7 @@ module Mcp::Tools
   FILTER = {
     "type" => "array", "maxItems" => 20,
     "description" => "Only rows matching every filter. Each names a field (by key or name), an operator the field takes (read_table lists each field's operators) and a value, e.g. {\"field\": \"Status\", \"op\": \"is\", \"value\": \"Open\"}. " \
-      "{\"any\": [filters]} matches rows meeting any one of them. A person field takes \"me\" (the member asking); a date takes \"within\" with today, yesterday, tomorrow, this_week, past_7_days, next_7_days, this_month or overdue; a link takes has_any_of or has_none_of with row ids.",
+      "{\"any\": [filters]} matches rows meeting any one of them. A person field takes \"me\": the person you work for (your owner, as read_me says), not you; a date takes \"within\" with today, yesterday, tomorrow, this_week, past_7_days, next_7_days, this_month or overdue; a link takes has_any_of or has_none_of with row ids.",
     "items" => { "anyOf" => [ CONDITION,
       { "type" => "object", "required" => %w[any], "additionalProperties" => false,
         "properties" => { "any" => { "type" => "array", "minItems" => 1, "maxItems" => 20, "items" => CONDITION } } } ] }
@@ -35,7 +35,13 @@ module Mcp::Tools
     "card_fields" => { "type" => "array", "items" => { "type" => "string" } },
     "date_field" => { "type" => %w[string null] },
     "end_date_field" => { "type" => %w[string null] },
-    "form" => { "type" => "object" }
+    "form" => { "type" => "object" },
+    "row_height" => { "type" => "string", "enum" => View::ROW_HEIGHTS, "description" => "How tall a grid's rows are." },
+    "summaries" => { "type" => "object", "description" => "The total under each grid column, by field name: {\"Price\": \"sum\"}. read_table's fields say which a type takes: count, filled, empty; for numbers also sum, avg, min, max; for a checkbox checked, unchecked, percent_checked; none for no total. Merged into the view's; null puts a field back to its default." },
+    "frozen_fields" => { "type" => "integer", "minimum" => View::FROZEN.min, "maximum" => View::FROZEN.max, "description" => "How many fields stay in place on the left of a grid as it scrolls." },
+    "field_widths" => { "type" => "object", "description" => "Column widths in pixels (#{View::WIDTHS.min} to #{View::WIDTHS.max}) by field name: {\"Name\": 240}. Merged into the view's; null takes a width away." },
+    "hidden_columns" => { "type" => "array", "items" => { "type" => "string" }, "description" => "A board's columns to hide, by choice name, or \"none\" for the rows with no value. The whole list." },
+    "collapsed_columns" => { "type" => "array", "items" => { "type" => "string" }, "description" => "A board's columns to show narrow, by choice name, or \"none\". The whole list." }
   }.freeze
   RULE_SETTINGS = {
     "name" => { "type" => "string", "maxLength" => 100 },
@@ -115,10 +121,15 @@ module Mcp::Tools
         "type" => { "type" => "string", "enum" => Field::TYPES },
         "options" => { "type" => "object", "description" => "Type-specific options (e.g. choices for select, formula for formula, table for link)." } }, %w[table_id name type]) { |member, args| Api::Tables.new(member).add_field(args["table_id"], args.except("table_id")) },
 
-    Tool.define("update_field", "Renames a field, updates its select choices or options, or retypes it. Leaving a choice out, or retyping, can blank values in every row.",
+    Tool.define("update_field", "Renames a field, changes a select's choices, changes its options, or retypes it. To add choices (a board column), send add_choices with only the new ones; never resend the list. " \
+        "A choices list that leaves out a choice the field has is refused, naming the rows that would lose it, unless remove_choices is true. Retyping can blank values in every row.",
       { "id" => ID,
         "name" => { "type" => "string", "minLength" => 1, "maxLength" => Field::NAME_MAXIMUM },
-        "choices" => { "type" => "array", "description" => "Full list of select choices (names or {id, name}). A name the field already has keeps that choice; a choice left out is removed from every row." },
+        "add_choices" => { "type" => "array", "description" => "Choices to add after the others: names, or {\"name\", \"color\"}. A name the field already has (ignoring capitals and accents) is left alone and listed in the answer's skipped. Not with choices.",
+                           "items" => { "anyOf" => [ { "type" => "string" }, { "type" => "object", "required" => %w[name], "additionalProperties" => false,
+                             "properties" => { "name" => { "type" => "string" }, "color" => { "type" => "string", "enum" => Field::Types::Choices::COLORS } } } ] } },
+        "choices" => { "type" => "array", "description" => "The whole list of select choices: names, or {id, name, color} to rename or recolor one. A name the field already has keeps that choice. Leaving one out is refused unless remove_choices is true." },
+        "remove_choices" => { "type" => "boolean", "description" => "true to let choices remove the choices it leaves out, blanking them in every row that has one." },
         "options" => { "type" => "object" },
         "type" => { "type" => "string", "enum" => Field::TYPES } }, %w[id], destructive: true, idempotent: true) { |member, args| Api::Tables.new(member).change_field(args["id"], args.except("id")) },
 
@@ -132,8 +143,9 @@ module Mcp::Tools
         "name" => { "type" => "string", "maxLength" => Field::NAME_MAXIMUM } }, %w[table_id formula], read_only: true, idempotent: true) { |member, args| Api::Tables.new(member).preview_formula(args["table_id"], args.except("table_id")) },
 
     # --- Rows ---
-    Tool.define("list_rows", "Lists a table's rows with their values, filtered, sorted and paged, and says the total. Give view to use a saved view's filters and sorts.",
-      { "table_id" => ID, "view" => ID.merge("description" => "A view id from read_table."), "filter" => FILTER, "sort" => SORT }.merge(PAGING), %w[table_id], read_only: true, idempotent: true) { |member, args| Api::Rows.new(member).list(args["table_id"], args.except("table_id")) },
+    Tool.define("list_rows", "Lists a table's rows with their values, filtered, sorted and paged, and says the total. Give view to use a saved view's filters and sorts, and summaries: true for the column totals the grid shows.",
+      { "table_id" => ID, "view" => ID.merge("description" => "A view id from read_table."), "filter" => FILTER, "sort" => SORT,
+        "summaries" => { "type" => "boolean", "description" => "true adds summaries: each field's total over every row matched, {fn, value} by field key, as the view (or the field's default) totals it." } }.merge(PAGING), %w[table_id], read_only: true, idempotent: true) { |member, args| Api::Rows.new(member).list(args["table_id"], args.except("table_id")) },
 
     Tool.define("read_row", "Reads one row by id: its values by field key, the field names, and its version.",
       { "id" => ID }, %w[id], read_only: true, idempotent: true) { |member, args| Api::Rows.new(member).read(args["id"]) },
@@ -147,16 +159,17 @@ module Mcp::Tools
     Tool.define("trash_row", "Moves a row to the trash (restorable for 30 days).",
       { "id" => ID }, %w[id], destructive: true, idempotent: true) { |member, args| Api::Rows.new(member).trash(args["id"]) },
 
-    Tool.define("batch_rows", "Batch-updates existing rows and/or adds new rows in a table (up to 500 total, partial saves with refused values reported).",
+    Tool.define("batch_rows", "Changes, adds and moves to the trash many rows of one table at once (up to 500 in all). A refused value is reported and the row's other values save; a new row with a refused value is not added; trash moves rows to the trash (restorable for 30 days).",
       { "table_id" => ID,
         "rows" => { "type" => "array", "items" => { "type" => "object", "required" => %w[id values], "properties" => { "id" => ID, "values" => VALUES } } },
-        "add" => { "type" => "array", "items" => { "type" => "object", "required" => %w[values], "properties" => { "values" => VALUES } } } }, %w[table_id]) { |member, args| Api::Rows.new(member).batch(args["table_id"], args.except("table_id")) },
+        "add" => { "type" => "array", "items" => { "type" => "object", "required" => %w[values], "properties" => { "values" => VALUES } } },
+        "trash" => { "type" => "array", "items" => ID, "description" => "Row ids to move to the trash. A row is not both changed and trashed in one batch." } }, %w[table_id], destructive: true) { |member, args| Api::Rows.new(member).batch(args["table_id"], args.except("table_id")) },
 
     # --- Views ---
-    Tool.define("create_view", "Creates a saved view (grid, board, calendar, or form) on a table.",
+    Tool.define("create_view", "Creates a saved view (grid, board, calendar, or form) on a table, with any of the settings update_view takes.",
       { "table_id" => ID, "layout" => { "type" => "string", "enum" => View::LAYOUTS } }.merge(VIEW_SETTINGS), %w[table_id]) { |member, args| Api::Views.new(member).create(args["table_id"], args.except("table_id")) },
 
-    Tool.define("update_view", "Updates a saved view's name, filters, sorts, grouping, or layout settings.",
+    Tool.define("update_view", "Changes a saved view's settings: name, filters, sorts, grouping, hidden fields, field order, a grid's row height, column totals (summaries), frozen fields and widths, a board's hidden and collapsed columns, card fields and dates. Its layout is fixed.",
       { "id" => ID }.merge(VIEW_SETTINGS), %w[id], idempotent: true) { |member, args| Api::Views.new(member).update(args["id"], args.except("id")) },
 
     Tool.define("delete_view", "Deletes a saved view from a table.",
@@ -185,6 +198,9 @@ module Mcp::Tools
 
     Tool.define("list_members", "Lists active workspace members (id, name, kind, role; never email addresses).",
       PAGING, [], read_only: true, idempotent: true) { |member, args| Api::Members.new(member).list(args) },
+
+    Tool.define("read_me", "Says who you are in datum: your member id, name, kind and role, and the person you work for (owner), whom \"me\" in a filter means.",
+      {}, [], read_only: true, idempotent: true) { |member, _args| Api::Me.new(member).read },
 
     Tool.define("list_attachments", "Lists files attached to a page body or row attachment fields (metadata only).",
       { "page_id" => ID }, %w[page_id], read_only: true, idempotent: true) { |member, args| Api::Pages.new(member).attachments(args["page_id"]) },

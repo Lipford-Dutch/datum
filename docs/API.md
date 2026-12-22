@@ -657,14 +657,18 @@ curl -s "$DATUM/api/v1/tables/$TABLE/fields" -H "Authorization: Bearer $TOKEN" -
 
 ### PATCH /api/v1/fields/:id
 
-Changes a field: any of `name`; `choices` (a select's whole list: a name the field already has, ignoring capitals, keeps that choice and its id; any other name is added; `{ "id", "name" }` keeps or renames one; a choice left out is removed from every row); `options` (a link, lookup, rollup or formula); `type` (retyped, converting every value, blanking those that will not convert).
+Changes a field: any of `name`; a select's choices, with `add_choices` or `choices`; `options` (a link, lookup, rollup or formula); `type` (retyped, converting every value, blanking those that will not convert). The choices change first; a refusal of them changes nothing.
+
+- `add_choices` adds choices after the others: names, or `{ "name", "color" }`. Nothing else changes, so no row loses its value: use it to add a board column. A name the field already has (ignoring capitals and however its accents are encoded) is left alone and listed in the answer's `skipped`, with a sentence; it is not an error.
+- `choices` is the whole list: a name the field already has keeps that choice and its id; any other name is added; `{ "id", "name" }` keeps or renames one. A list that leaves out a choice the field has is refused with 422 and changes nothing, naming each choice it would remove and how many rows have it. With `"remove_choices": true` the choices left out are removed, and every row that had one loses it.
+- `add_choices` and `choices` together are refused.
 
 Each choice of a select also has a `color`, one of `gray red orange yellow green blue purple pink`, sent on every field read (here, in `GET /api/v1/tables/:id` and in MCP's `read_table`; a choice saved without one reads as `gray`). Writing, a choice may give `{ "name", "color" }` or `{ "id", "name", "color" }`; any other color is refused with 422. A choice that names no color keeps the one it has, and a new one takes the color the field uses least, in that order. Renaming keeps the color. Row values do not change: they hold choice ids, and CSV exports hold names only.
 
 Formulas compare a select's value with a choice's name, so renaming a choice also rewrites, in the same change, every formula of the table that reads the field and quotes the old name as text (`IF({Stage} = "Won", …)` becomes `IF({Stage} = "Closed won", …)`). Formulas on other tables that read the field through a lookup are rewritten too. The answer then has `updated_formulas`, the names of those formula fields (one on another table as "Deal won in Tasks"), beside `data`; it is left out when no formula changed. A formula on a table the token's member cannot see is rewritten all the same but not named: `updated_formulas_hidden` counts those. MCP's `update_field` answers the same.
 
 ```sh
-curl -s -X PATCH "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Stage"}'
+curl -s -X PATCH "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Stage","add_choices":["On hold",{"name":"Blocked","color":"red"},"open"]}'
 ```
 
 `200`
@@ -679,28 +683,37 @@ curl -s -X PATCH "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN"
     "primary": false,
     "options": {
       "choices": [
-        {
-          "id": "opt_2pgziz4nta",
-          "name": "Open"
-        },
-        {
-          "id": "opt_b5pagccadi",
-          "name": "Done"
-        }
+        { "id": "opt_2pgziz4nta", "name": "Open", "color": "gray" },
+        { "id": "opt_b5pagccadi", "name": "Done", "color": "red" },
+        { "id": "opt_jldsqsodv9", "name": "On hold", "color": "orange" },
+        { "id": "opt_eiutaxvfxo", "name": "Blocked", "color": "red" }
       ]
     },
     "computed": false,
     "system": false,
-    "operators": [
-      "is",
-      "is_not",
-      "is_any_of",
-      "is_none_of",
-      "is_empty",
-      "is_not_empty"
-    ],
+    "operators": ["is", "is_not", "is_any_of", "is_none_of", "is_empty", "is_not_empty"],
     "sortable": true,
     "table_id": 17
+  },
+  "skipped": [
+    { "name": "open", "message": "Stage already has a choice called Open." }
+  ]
+}
+```
+
+A `choices` list that leaves choices out, without `remove_choices`:
+
+`422`
+```json
+{
+  "error": {
+    "status": 422,
+    "code": "validation_error",
+    "retryable": false,
+    "message": "This would remove Done (1 row), On hold (no rows), and Blocked (no rows). Send remove_choices: true to remove them, or use add_choices to add without sending the list.",
+    "problems": [
+      { "message": "This would remove Done (1 row), On hold (no rows), and Blocked (no rows). Send remove_choices: true to remove them, or use add_choices to add without sending the list." }
+    ]
   }
 }
 ```
@@ -728,7 +741,7 @@ curl -s -X DELETE "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN
 
 ### GET /api/v1/tables/:table_id/rows
 
-A table's rows. `filter` is a list of `{ "field", "op", "value" }` (an operator the field takes; JSON text in a query string), all of which a row must match; an item may instead be `{ "any": [filters] }`, matched when any one of its filters is (one level deep; every filter counts towards the 20). A person field takes `"me"`, the member the token belongs to (an agent's own id). A date, created time or updated time takes `within` with `today`, `yesterday`, `tomorrow`, `this_week`, `past_7_days`, `next_7_days`, `this_month` or `overdue`, on the workspace's clock. A link takes `has_any_of` or `has_none_of` with a list of row ids, only when the token may view the linked table; `sort` is a list of `{ "field", "direction" }`, or `Price,-Name` (a minus for highest first). `view` uses a saved view's filters and sorts: given filters are added to its own, a given sort replaces its own. Ties keep the table's order; blanks sort last.
+A table's rows. `filter` is a list of `{ "field", "op", "value" }` (an operator the field takes; JSON text in a query string), all of which a row must match; an item may instead be `{ "any": [filters] }`, matched when any one of its filters is (one level deep; every filter counts towards the 20). A person field takes `"me"`: the person the agent works for (its owner, as [GET /api/v1/me](#get-apiv1me) says), so an agent reading its person's "My deals" view gets what they get; an agent whose person has gone is "me" itself. Only "me" changes: the agent's role, what it may see and the name on its changes stay its own. A date, created time or updated time takes `within` with `today`, `yesterday`, `tomorrow`, `this_week`, `past_7_days`, `next_7_days`, `this_month` or `overdue`, on the workspace's clock. A link takes `has_any_of` or `has_none_of` with a list of row ids, only when the token may view the linked table; `sort` is a list of `{ "field", "direction" }`, or `Price,-Name` (a minus for highest first). `view` uses a saved view's filters and sorts: given filters are added to its own, a given sort replaces its own. Ties keep the table's order; blanks sort last. `summaries=true` adds `summaries`: each field's total over every row matched (not only this page), `{ "fn", "value" }` by field key, worked out as the grid's summary bar does: the view's choice for the field, or the field's default (`count` for the primary field, `sum` for numbers, `none` otherwise). A field whose values the token may not see has none.
 
 ```sh
 curl -s -G "$DATUM/api/v1/tables/$TABLE/rows" -H "Authorization: Bearer $TOKEN" --data-urlencode 'filter=[{"field":"Status","op":"is","value":"Open"}]' --data-urlencode 'sort=-Price' --data-urlencode 'limit=50'
@@ -934,9 +947,21 @@ curl -s -X DELETE "$DATUM/api/v1/rows/$ROW" -H "Authorization: Bearer $TOKEN"
 Added in M15. A table's saved views: grids, boards, calendars and forms,
 through the same object as the web's view controls. Wherever a setting
 names a field (`filters`, `sorts`, `group_by`, `hidden_fields`,
-`field_order`, `card_fields`, `date_field`, `end_date_field`, a form's
-`field`), it takes a key or a name; answers name fields by key. A viewer
-agent may read views and their rows but not change them (404).
+`field_order`, `card_fields`, `date_field`, `end_date_field`, `summaries`,
+`field_widths`, a form's `field`), it takes a key or a name; answers name
+fields by key. A viewer agent may read views and their rows but not change
+them (404).
+
+The settings a person changes in the grid and on a board are here too,
+checked as the app checks them:
+
+| Setting | What it is |
+|---|---|
+| `row_height` | a grid's rows: `compact`, `medium` or `tall` |
+| `summaries` | the total under each column, `{ field: function }`: `count`, `filled`, `empty` for any field; `sum`, `avg`, `min`, `max` for a number; `checked`, `unchecked`, `percent_checked` for a checkbox; `none` for no total. Added to the view's own; `null` puts a field back to its default. A function the field's type does not take is refused |
+| `frozen_fields` | how many fields stay in place on the left as the grid scrolls, 1 to 10 |
+| `field_widths` | column widths in pixels, `{ field: 60 to 800 }`, added to the view's own; `null` takes a width away |
+| `hidden_columns`, `collapsed_columns` | a board's columns to hide or show narrow, the whole list: each a choice's name or id, or `"none"` for the rows with no value. Answers give choice ids. Only a board takes them |
 
 ### POST /api/v1/tables/:table_id/views
 
@@ -949,7 +974,7 @@ rows by a date (`date_field`, its first when not given, and optionally
 
 ```sh
 curl -s -X POST "$DATUM/api/v1/tables/$TABLE/views" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"layout":"board","name":"Orders by status","group_by":{"field":"Status"},"card_fields":["Price"]}'
+  -d '{"layout":"board","name":"Orders by status","group_by":{"field":"Status"},"card_fields":["Price"],"collapsed_columns":["Done"]}'
 ```
 
 `201`
@@ -962,10 +987,16 @@ curl -s -X POST "$DATUM/api/v1/tables/$TABLE/views" -H "Authorization: Bearer $T
     "position": 1,
     "filters": [],
     "sorts": [],
-    "group_by": { "field": "f3", "direction": "asc" },
+    "group_by": { "field": "f3" },
     "hidden_fields": [],
     "field_order": [],
+    "field_widths": {},
+    "summaries": {},
+    "frozen_fields": 1,
+    "row_height": "compact",
     "card_fields": ["f2"],
+    "hidden_columns": [],
+    "collapsed_columns": ["opt_b5pagccadi"],
     "date_field": null,
     "end_date_field": null,
     "form_link": false
@@ -994,7 +1025,13 @@ curl -s "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN"
     "group_by": null,
     "hidden_fields": [],
     "field_order": [],
+    "field_widths": {},
+    "summaries": {},
+    "frozen_fields": 1,
+    "row_height": "compact",
     "card_fields": [],
+    "hidden_columns": [],
+    "collapsed_columns": [],
     "date_field": null,
     "end_date_field": null,
     "form_link": false
@@ -1005,13 +1042,14 @@ curl -s "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN"
 ### PATCH /api/v1/views/:id
 
 Changes any of a view's settings but its layout. `filters` and `sorts`
-replace the view's own. A form takes `form`, one change at a time: `title`,
-`intro` and `message` (the text after sending), or `field`, one field's
-`label`, `help`, `required` and `shown`.
+replace the view's own; `summaries` and `field_widths` are added to its
+own. A form takes `form`, one change at a time: `title`, `intro` and
+`message` (the text after sending), or `field`, one field's `label`,
+`help`, `required` and `shown`.
 
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"name":"Open orders","filters":[{"field":"Status","op":"is","value":"Open"}],"sorts":[{"field":"Price","direction":"desc"}]}'
+  -d '{"name":"Open orders","filters":[{"field":"Status","op":"is","value":"Open"}],"sorts":[{"field":"Price","direction":"desc"}],"row_height":"tall","summaries":{"Price":"avg"},"frozen_fields":2,"field_widths":{"Name":240}}'
 ```
 
 `200`
@@ -1021,8 +1059,21 @@ curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -
     "id": 20,
     "name": "Open orders",
     "layout": "grid",
-    "filters": [{ "field": "f3", "op": "is", "value": "opt_open" }],
+    "position": 0,
+    "filters": [{ "field": "f3", "op": "is", "value": "Open" }],
     "sorts": [{ "field": "f2", "direction": "desc" }],
+    "group_by": null,
+    "hidden_fields": [],
+    "field_order": [],
+    "field_widths": { "f1": 240 },
+    "summaries": { "f2": "avg" },
+    "frozen_fields": 2,
+    "row_height": "tall",
+    "card_fields": [],
+    "hidden_columns": [],
+    "collapsed_columns": [],
+    "date_field": null,
+    "end_date_field": null,
     "form_link": false
   }
 }
@@ -1107,6 +1158,50 @@ curl -s "$DATUM/api/v1/views/$VIEW/export" -H "Authorization: Bearer $TOKEN"
 Name,Price,Status,Due
 Website,1200.00,Open,2026-11-10
 Brochure,450.50,Done,
+```
+
+### GET /api/v1/views/:view_id/rows
+
+A view's rows, in its filters and sorts, as
+[GET /api/v1/tables/:table_id/rows](#get-apiv1tablestable_idrows) answers
+them with `view`: `filter` adds to its filters and `sort` replaces its
+sorts, and `summaries=true` adds its column totals, as its summary bar
+shows them (`{ "fn", "value" }` by field key, over every row it matches).
+A field whose values the token may not see has no total.
+
+```sh
+curl -s -G "$DATUM/api/v1/views/$VIEW/rows" -H "Authorization: Bearer $TOKEN" --data-urlencode 'summaries=true' --data-urlencode 'limit=50'
+```
+
+`200`
+```json
+{
+  "data": [
+    {
+      "id": 14,
+      "title": "Website",
+      "position": 0,
+      "values": { "f1": "Website", "f2": 1200, "f3": "opt_2pgziz4nta" },
+      "created_at": "2026-11-30T03:14:02Z",
+      "updated_at": "2026-11-30T03:14:02Z",
+      "table_id": 17,
+      "version": "1796008442242829"
+    }
+  ],
+  "total": 1,
+  "offset": 0,
+  "limit": 50,
+  "fields": [
+    { "key": "f1", "name": "Name", "type": "text" },
+    { "key": "f2", "name": "Price", "type": "currency" },
+    { "key": "f3", "name": "Status", "type": "single_select" }
+  ],
+  "summaries": {
+    "f1": { "fn": "count", "value": 1 },
+    "f2": { "fn": "avg", "value": 1200 },
+    "f3": { "fn": "none", "value": null }
+  }
+}
 ```
 
 ### POST /api/v1/views/:view_id/form_link
@@ -1203,22 +1298,73 @@ the header:
 ```
 
 `initialize`, `notifications/initialized` (202, no body), `ping`,
-`tools/list` and `tools/call` are answered. The tools call the same objects
-as the API, so each does what its endpoint does, with the same access and
-the same sentences:
+`tools/list`, `tools/call`, `resources/list`, `resources/templates/list`,
+`resources/read`, `prompts/list` and `prompts/get` are answered. The tools
+call the same objects as the API, so each does what its endpoint does, with
+the same access and the same sentences. A person field's `"me"` in a
+filter is the person the agent works for (`read_me` says who). This list is
+written from the server's own (`bin/rails docs:mcp`), and a test fails when
+the two differ:
 
-| Tool | Does | Arguments |
+<!-- mcp-reference: written by bin/rails docs:mcp from Mcp::Tools, Mcp::Resources and Mcp::Prompts; do not edit by hand -->
+#### Tools (35)
+
+| Tool | Does | Needs | Also takes | Kind |
+|---|---|---|---|---|
+| `list_pages` | Lists the pages and tables you may see, by parent and then position, with each one's id, kind (page or table), title and parent_id. Give parent_id to list one page's children, or "top" for the top level. | nothing | `parent_id`, `offset`, `limit` | reads |
+| `read_page` | Reads one page by id: its title, kind, parent, body as text and HTML, and body_version. | `id` | — | reads |
+| `create_page` | Creates a new page or table (kind: "page" or "table") at the top level or under parent_id. | nothing | `title`, `kind`, `parent_id` | changes |
+| `update_page` | Renames or moves a page, table, or row (title, parent_id, before_id). | `id` | `title`, `parent_id`, `before_id`, `sharing_confirmed`, `switch_off_links` | changes |
+| `update_page_body` | Replaces a page or row body with Markdown or sanitized HTML. Give body_version (from read_page) for optimistic locking (returns 409 conflict if stale). | `id` | `markdown`, `html`, `body_version` | changes |
+| `trash_page` | Moves a page, table, or row to the trash (restorable for 30 days). | `id` | — | changes; may remove |
+| `read_table` | Reads a table by id: its fields (each with its key, name, type, options and the filter operators it takes) and its saved views. Read this before list_rows, create_row or update_row to learn the field names. | `id` | — | reads |
+| `duplicate_table` | Duplicates a table beside it: its fields, views and links, and with include_rows its rows, copied in the background (the answer has the task). A table restricted on itself gives the copy the same members. Each other table it links to gains a link field to the copy, unless copy_links is false, which leaves those links and the lookups and rollups through them out. left_out names the fields and view filters not copied. | `table_id` | `name`, `include_rows`, `copy_links` | changes |
+| `add_field` | Adds a new field (column) to a table. | `table_id`, `name`, `type` | `options` | changes |
+| `update_field` | Renames a field, changes a select's choices, changes its options, or retypes it. To add choices (a board column), send add_choices with only the new ones; never resend the list. A choices list that leaves out a choice the field has is refused, naming the rows that would lose it, unless remove_choices is true. Retyping can blank values in every row. | `id` | `name`, `add_choices`, `choices`, `remove_choices`, `options`, `type` | changes; may remove |
+| `delete_field` | Deletes a non-primary field from a table and removes its values from rows. | `id` | — | changes; may remove |
+| `preview_formula` | Checks a formula expression against a table's fields without saving it and previews its result on up to 5 rows. | `table_id`, `formula` | `field_id`, `name` | reads |
+| `list_rows` | Lists a table's rows with their values, filtered, sorted and paged, and says the total. Give view to use a saved view's filters and sorts, and summaries: true for the column totals the grid shows. | `table_id` | `view`, `filter`, `sort`, `summaries`, `offset`, `limit` | reads |
+| `read_row` | Reads one row by id: its values by field key, the field names, and its version. | `id` | — | reads |
+| `create_row` | Adds a row to a table with the values given; fields left out stay blank. Answers the row as saved. | `table_id`, `values` | — | changes |
+| `update_row` | Changes some values of a row; only the fields given change. Give version (from read_row) to refuse the change if someone edited the row since. | `id`, `values` | `version` | changes |
+| `trash_row` | Moves a row to the trash (restorable for 30 days). | `id` | — | changes; may remove |
+| `batch_rows` | Changes, adds and moves to the trash many rows of one table at once (up to 500 in all). A refused value is reported and the row's other values save; a new row with a refused value is not added; trash moves rows to the trash (restorable for 30 days). | `table_id` | `rows`, `add`, `trash` | changes; may remove |
+| `create_view` | Creates a saved view (grid, board, calendar, or form) on a table, with any of the settings update_view takes. | `table_id` | `layout`, `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns` | changes |
+| `update_view` | Changes a saved view's settings: name, filters, sorts, grouping, hidden fields, field order, a grid's row height, column totals (summaries), frozen fields and widths, a board's hidden and collapsed columns, card fields and dates. Its layout is fixed. | `id` | `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns` | changes |
+| `delete_view` | Deletes a saved view from a table. | `id` | — | changes; may remove |
+| `read_board` | Reads a board view's columns, card counts, and first cards. | `view_id` | — | reads |
+| `read_calendar` | Reads a calendar view's rows dated between from (inclusive) and to (exclusive). | `view_id`, `from`, `to` | `offset`, `limit` | reads |
+| `list_comments` | Lists comments on a page, table, or row, oldest first. | `page_id` | `offset`, `limit` | reads |
+| `add_comment` | Adds a comment, in plain text, to a page, table or row by its id. | `page_id`, `text` | — | changes |
+| `list_events` | Polls workspace events after a cursor id (Access-filtered and redacted). | nothing | `after`, `limit`, `kind`, `table_id` | reads |
+| `list_members` | Lists active workspace members (id, name, kind, role; never email addresses). | nothing | `offset`, `limit` | reads |
+| `read_me` | Says who you are in datum: your member id, name, kind and role, and the person you work for (owner), whom "me" in a filter means. | nothing | — | reads |
+| `list_attachments` | Lists files attached to a page body or row attachment fields (metadata only). | `page_id` | — | reads |
+| `search` | Searches page titles, page bodies and row values you may see for the words given. | `q` | `group`, `offset`, `limit` | reads |
+| `list_rules` | Lists automation rules on a table. | `table_id` | `offset`, `limit` | reads |
+| `create_rule` | Creates an automation rule on a table (trigger + action). | `table_id`, `trigger`, `action` | `name`, `runs_per_hour`, `watch_field`, `op`, `value`, `date_field`, `offset_days`, `offset_side`, `offset`, `set_field`, `set_value`, `notify`, `message`, `url`, `allow_private`, `signing_format`, `version` | changes |
+| `update_rule` | Updates an automation rule's settings. | `id`, `trigger`, `action` | `name`, `runs_per_hour`, `watch_field`, `op`, `value`, `date_field`, `offset_days`, `offset_side`, `offset`, `set_field`, `set_value`, `notify`, `message`, `url`, `allow_private`, `signing_format`, `version` | changes |
+| `toggle_rule` | Switches an automation rule on or off. | `id`, `enabled` | — | changes |
+| `delete_rule` | Deletes an automation rule. | `id` | — | changes; may remove |
+
+#### Resources (4)
+
+| URI | Is | Type |
 |---|---|---|
-| `list_pages` | the pages and tables the agent may see, or one page's children | `parent_id`, `offset`, `limit` |
-| `read_page` | one page with its body | `id` |
-| `read_table` | a table's fields (with their operators) and views | `id` |
-| `duplicate_table` | a copy of a table beside it, its rows copied in the background | `table_id`, `name`, `include_rows`, `copy_links` |
-| `list_rows` | a table's rows, filtered, sorted and paged, with the total | `table_id`, `view`, `filter`, `sort`, `offset`, `limit` |
-| `read_row` | one row with its version | `id` |
-| `create_row` | adds a row | `table_id`, `values` |
-| `update_row` | changes some values; with `version`, refused if the row changed since | `id`, `values`, `version` |
-| `add_comment` | a plain text comment on a page, table or row | `page_id`, `text` |
-| `search` | pages and rows the agent may see whose words match, pages first | `q`, `group`, `offset`, `limit` |
+| `datum://workspace/skill` | Workspace Handbook: Dynamic, Access-scoped handbook listing visible tables, field keys/choices/operators, views, and examples. | `text/markdown` |
+| `datum://pages/{id}` (template) | Page: One page, table, or row with its body as HTML and text. | `application/json` |
+| `datum://tables/{id}/schema` (template) | Table Schema: A table's fields (keys, types, options, operators) and saved views. | `application/json` |
+| `datum://tables/{id}/views/{view_id}/csv` (template) | View CSV Export: A table view exported as CSV. | `text/csv` |
+
+#### Prompts (3)
+
+| Prompt | Does | Arguments |
+|---|---|---|
+| `explore_workspace` | Inspect the workspace's visible tables, pages, and recent events to understand its structure. | — |
+| `query_table` | Read a table's schema and build an accurate filtered/sorted query for a goal. | `table_id` (needed), `goal` |
+| `build_formula` | Design and test a datum formula field on a table using preview_formula before saving. | `table_id` (needed), `description` |
+
+<!-- /mcp-reference -->
 
 `tools/list` gives each tool's input schema. A tool's answer is its
 endpoint's JSON, as text and as `structuredContent`; a refusal is a tool
@@ -1392,22 +1538,49 @@ A field in `fields` the agent may not see is left out.
 
 ### POST /api/v1/tables/:table_id/rows/batch
 
-Batch-updates existing rows (`rows`) and/or adds new rows (`add`) up to 500 total. A row's refused values are left out and its other values save; a new row with any refused value is not added, so a corrected retry adds it once. `refused` lists each refusal: `row_id` (a row of `rows`) or `index` (a new row's place in `add`, from 0), `field` when it is about one value, and `message`. A row id that is not a row of this table, or one in the trash, is refused on its own. An `Idempotency-Key` makes a retry safe, as for any POST.
+Changes existing rows (`rows`), adds new rows (`add`) and moves rows to the trash (`trash`, a list of row ids), up to 500 in all. A row's refused values are left out and its other values save; a new row with any refused value is not added, so a corrected retry adds it once. The rows in `trash` go to the trash after the rest, through the same write path as the grid's Delete (each sends `row.deleted`; restorable for 30 days); `trashed` lists them, a row already in the trash included. A row is not both changed and trashed in one batch (422). `saved` counts the values saved. `refused` lists each refusal: `row_id` (a row of `rows` or `trash`) or `index` (a new row's place in `add`, from 0), `field` when it is about one value, and `message`. A row id that is not a row of this table, or a row of `rows` in the trash, is refused on its own. An `Idempotency-Key` makes a retry safe, as for any POST: the retry answers the same, and trashes nothing twice.
 
 ```sh
-curl -s "$DATUM/api/v1/tables/$TABLE/rows/batch" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"rows":[{"id":'"$ROW"',"values":{"Price":1350}}],"add":[{"values":{"Name":"Signage","Price":200}}]}'
+curl -s "$DATUM/api/v1/tables/$TABLE/rows/batch" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"rows":[{"id":'"$ROW"',"values":{"Price":1350}}],"add":[{"values":{"Name":"Signage","Price":200}}],"trash":['"$OTHER_ROW"']}'
 ```
 
 `200`
 ```json
 {
   "data": {
-    "rows": [],
-    "added": [],
+    "rows": [
+      {
+        "id": 14,
+        "title": "Website",
+        "position": 0,
+        "values": { "f1": "Website", "f2": 1350, "f3": "opt_2pgziz4nta" },
+        "created_at": "2026-11-30T03:14:02Z",
+        "updated_at": "2026-11-30T03:20:11Z",
+        "table_id": 17,
+        "version": "1796008811529371"
+      }
+    ],
+    "added": [
+      {
+        "id": 16,
+        "title": "Signage",
+        "position": 2,
+        "values": { "f1": "Signage", "f2": 200, "f3": null },
+        "created_at": "2026-11-30T03:20:11Z",
+        "updated_at": "2026-11-30T03:20:11Z",
+        "table_id": 17,
+        "version": "1796008811552904"
+      }
+    ],
+    "trashed": [15],
     "saved": 3,
     "refused": []
   },
-  "fields": []
+  "fields": [
+    { "key": "f1", "name": "Name", "type": "text" },
+    { "key": "f2", "name": "Price", "type": "currency" },
+    { "key": "f3", "name": "Status", "type": "single_select" }
+  ]
 }
 ```
 
@@ -1434,7 +1607,23 @@ curl -s "$DATUM/api/v1/tables/$TABLE/rules" -H "Authorization: Bearer $TOKEN"
 `200`
 ```json
 {
-  "data": [],
+  "data": [
+    {
+      "id": 1,
+      "table_id": 17,
+      "name": "",
+      "trigger": "created",
+      "trigger_settings": {},
+      "action": "set_field",
+      "action_settings": { "field": "f3", "value": "opt_b5pagccadi" },
+      "enabled": true,
+      "disabled_reason": null,
+      "runs_per_hour": 10000,
+      "version": "1796008442311204",
+      "created_at": "2026-11-30T03:14:02Z",
+      "updated_at": "2026-11-30T03:14:02Z"
+    }
+  ],
   "total": 1,
   "offset": 0,
   "limit": 100
@@ -1552,10 +1741,39 @@ curl -s "$DATUM/api/v1/members" -H "Authorization: Bearer $TOKEN"
 `200`
 ```json
 {
-  "data": [],
+  "data": [
+    { "id": 1, "name": "Olive Owner", "kind": "person", "role": "owner" },
+    { "id": 2, "name": "Eddie Editor", "kind": "person", "role": "editor" },
+    { "id": 3, "name": "Vera Viewer", "kind": "person", "role": "viewer" },
+    { "id": 9, "name": "Sync bot", "kind": "agent", "owner": { "id": 2, "name": "Eddie Editor" }, "role": "editor" }
+  ],
   "total": 4,
   "offset": 0,
   "limit": 100
+}
+```
+
+### GET /api/v1/me
+
+The member the token belongs to: `id`, `name`, `kind` (`agent` or
+`person`) and `role` (the one it acts with: an agent's, never above its
+person's), and for an agent its `owner`, the person it works for, whom
+`"me"` in a filter means. Never an email address.
+
+```sh
+curl -s "$DATUM/api/v1/me" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 9,
+    "name": "Sync bot",
+    "kind": "agent",
+    "owner": { "id": 2, "name": "Eddie Editor" },
+    "role": "editor"
+  }
 }
 ```
 
@@ -1570,7 +1788,20 @@ curl -s "$DATUM/api/v1/webhooks" -H "Authorization: Bearer $TOKEN"
 `200`
 ```json
 {
-  "data": [],
+  "data": [
+    {
+      "id": 1,
+      "url": "https://example.com/hook",
+      "events": ["row.created", "row.updated", "row.deleted"],
+      "table_ids": null,
+      "allow_private": false,
+      "signing_format": "datum",
+      "enabled": true,
+      "disabled_reason": null,
+      "created_at": "2026-11-30T03:14:02Z",
+      "updated_at": "2026-11-30T03:14:02Z"
+    }
+  ],
   "total": 1,
   "offset": 0,
   "limit": 100

@@ -126,7 +126,7 @@ class ApiTest < ActionDispatch::IntegrationTest
     qty = Field.find(added.dig("data", "id"))
     api(:patch, "/api/v1/fields/#{qty.id}", token: @token, params: { name: "Quantity" })
     assert_equal "Quantity", qty.reload.name
-    api(:patch, "/api/v1/fields/#{@jobs.status.id}", token: @token, params: { choices: [ { id: @jobs.open, name: "Open" }, "Waiting" ] })
+    api(:patch, "/api/v1/fields/#{@jobs.status.id}", token: @token, params: { choices: [ { id: @jobs.open, name: "Open" }, "Waiting" ], remove_choices: true })
     assert_equal %w[Open Waiting], @jobs.status.reload.value_type.choices.map { it["name"] }
     api(:patch, "/api/v1/fields/#{qty.id}", token: @token, params: { type: "text" })
     assert_equal "text", qty.reload.type

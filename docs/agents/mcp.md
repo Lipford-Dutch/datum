@@ -77,17 +77,65 @@ datum tells the assistant how to start: use `list_pages` to find a table,
 `read_table` to learn its fields, then `list_rows`, `read_row`, `create_row`
 and `update_row`. Fields are named by key (`f12`) or by name (`Price`).
 
-| Tool | Does | Takes |
+<!-- mcp-reference: written by bin/rails docs:mcp from Mcp::Tools, Mcp::Resources and Mcp::Prompts; do not edit by hand -->
+#### Tools (35)
+
+| Tool | Does | Needs | Also takes | Kind |
+|---|---|---|---|---|
+| `list_pages` | Lists the pages and tables you may see, by parent and then position, with each one's id, kind (page or table), title and parent_id. Give parent_id to list one page's children, or "top" for the top level. | nothing | `parent_id`, `offset`, `limit` | reads |
+| `read_page` | Reads one page by id: its title, kind, parent, body as text and HTML, and body_version. | `id` | — | reads |
+| `create_page` | Creates a new page or table (kind: "page" or "table") at the top level or under parent_id. | nothing | `title`, `kind`, `parent_id` | changes |
+| `update_page` | Renames or moves a page, table, or row (title, parent_id, before_id). | `id` | `title`, `parent_id`, `before_id`, `sharing_confirmed`, `switch_off_links` | changes |
+| `update_page_body` | Replaces a page or row body with Markdown or sanitized HTML. Give body_version (from read_page) for optimistic locking (returns 409 conflict if stale). | `id` | `markdown`, `html`, `body_version` | changes |
+| `trash_page` | Moves a page, table, or row to the trash (restorable for 30 days). | `id` | — | changes; may remove |
+| `read_table` | Reads a table by id: its fields (each with its key, name, type, options and the filter operators it takes) and its saved views. Read this before list_rows, create_row or update_row to learn the field names. | `id` | — | reads |
+| `duplicate_table` | Duplicates a table beside it: its fields, views and links, and with include_rows its rows, copied in the background (the answer has the task). A table restricted on itself gives the copy the same members. Each other table it links to gains a link field to the copy, unless copy_links is false, which leaves those links and the lookups and rollups through them out. left_out names the fields and view filters not copied. | `table_id` | `name`, `include_rows`, `copy_links` | changes |
+| `add_field` | Adds a new field (column) to a table. | `table_id`, `name`, `type` | `options` | changes |
+| `update_field` | Renames a field, changes a select's choices, changes its options, or retypes it. To add choices (a board column), send add_choices with only the new ones; never resend the list. A choices list that leaves out a choice the field has is refused, naming the rows that would lose it, unless remove_choices is true. Retyping can blank values in every row. | `id` | `name`, `add_choices`, `choices`, `remove_choices`, `options`, `type` | changes; may remove |
+| `delete_field` | Deletes a non-primary field from a table and removes its values from rows. | `id` | — | changes; may remove |
+| `preview_formula` | Checks a formula expression against a table's fields without saving it and previews its result on up to 5 rows. | `table_id`, `formula` | `field_id`, `name` | reads |
+| `list_rows` | Lists a table's rows with their values, filtered, sorted and paged, and says the total. Give view to use a saved view's filters and sorts, and summaries: true for the column totals the grid shows. | `table_id` | `view`, `filter`, `sort`, `summaries`, `offset`, `limit` | reads |
+| `read_row` | Reads one row by id: its values by field key, the field names, and its version. | `id` | — | reads |
+| `create_row` | Adds a row to a table with the values given; fields left out stay blank. Answers the row as saved. | `table_id`, `values` | — | changes |
+| `update_row` | Changes some values of a row; only the fields given change. Give version (from read_row) to refuse the change if someone edited the row since. | `id`, `values` | `version` | changes |
+| `trash_row` | Moves a row to the trash (restorable for 30 days). | `id` | — | changes; may remove |
+| `batch_rows` | Changes, adds and moves to the trash many rows of one table at once (up to 500 in all). A refused value is reported and the row's other values save; a new row with a refused value is not added; trash moves rows to the trash (restorable for 30 days). | `table_id` | `rows`, `add`, `trash` | changes; may remove |
+| `create_view` | Creates a saved view (grid, board, calendar, or form) on a table, with any of the settings update_view takes. | `table_id` | `layout`, `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns` | changes |
+| `update_view` | Changes a saved view's settings: name, filters, sorts, grouping, hidden fields, field order, a grid's row height, column totals (summaries), frozen fields and widths, a board's hidden and collapsed columns, card fields and dates. Its layout is fixed. | `id` | `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns` | changes |
+| `delete_view` | Deletes a saved view from a table. | `id` | — | changes; may remove |
+| `read_board` | Reads a board view's columns, card counts, and first cards. | `view_id` | — | reads |
+| `read_calendar` | Reads a calendar view's rows dated between from (inclusive) and to (exclusive). | `view_id`, `from`, `to` | `offset`, `limit` | reads |
+| `list_comments` | Lists comments on a page, table, or row, oldest first. | `page_id` | `offset`, `limit` | reads |
+| `add_comment` | Adds a comment, in plain text, to a page, table or row by its id. | `page_id`, `text` | — | changes |
+| `list_events` | Polls workspace events after a cursor id (Access-filtered and redacted). | nothing | `after`, `limit`, `kind`, `table_id` | reads |
+| `list_members` | Lists active workspace members (id, name, kind, role; never email addresses). | nothing | `offset`, `limit` | reads |
+| `read_me` | Says who you are in datum: your member id, name, kind and role, and the person you work for (owner), whom "me" in a filter means. | nothing | — | reads |
+| `list_attachments` | Lists files attached to a page body or row attachment fields (metadata only). | `page_id` | — | reads |
+| `search` | Searches page titles, page bodies and row values you may see for the words given. | `q` | `group`, `offset`, `limit` | reads |
+| `list_rules` | Lists automation rules on a table. | `table_id` | `offset`, `limit` | reads |
+| `create_rule` | Creates an automation rule on a table (trigger + action). | `table_id`, `trigger`, `action` | `name`, `runs_per_hour`, `watch_field`, `op`, `value`, `date_field`, `offset_days`, `offset_side`, `offset`, `set_field`, `set_value`, `notify`, `message`, `url`, `allow_private`, `signing_format`, `version` | changes |
+| `update_rule` | Updates an automation rule's settings. | `id`, `trigger`, `action` | `name`, `runs_per_hour`, `watch_field`, `op`, `value`, `date_field`, `offset_days`, `offset_side`, `offset`, `set_field`, `set_value`, `notify`, `message`, `url`, `allow_private`, `signing_format`, `version` | changes |
+| `toggle_rule` | Switches an automation rule on or off. | `id`, `enabled` | — | changes |
+| `delete_rule` | Deletes an automation rule. | `id` | — | changes; may remove |
+
+#### Resources (4)
+
+| URI | Is | Type |
 |---|---|---|
-| `list_pages` | Lists the pages and tables the agent may see, or one page's children | `parent_id` (a page id, or `top`), `offset`, `limit` |
-| `read_page` | Reads one page, table or row, with its body as text | `id` |
-| `read_table` | Reads a table's fields (with the filter operators each takes) and its views | `id` |
-| `list_rows` | Lists a table's rows, filtered, sorted and paged, with the total | `table_id`, `view` (use a view's filters and sorts), `filter`, `sort`, `offset`, `limit` |
-| `read_row` | Reads one row, with its version | `id` |
-| `create_row` | Adds a row | `table_id`, `values` |
-| `update_row` | Changes some values of a row. With `version`, refused if the row changed since it was read | `id`, `values`, `version` |
-| `add_comment` | Adds a plain-text comment to a page, table or row | `page_id`, `text` |
-| `search` | Finds pages and rows by words, pages first | `q`, `group` (`pages` or `rows`), `offset`, `limit` |
+| `datum://workspace/skill` | Workspace Handbook: Dynamic, Access-scoped handbook listing visible tables, field keys/choices/operators, views, and examples. | `text/markdown` |
+| `datum://pages/{id}` (template) | Page: One page, table, or row with its body as HTML and text. | `application/json` |
+| `datum://tables/{id}/schema` (template) | Table Schema: A table's fields (keys, types, options, operators) and saved views. | `application/json` |
+| `datum://tables/{id}/views/{view_id}/csv` (template) | View CSV Export: A table view exported as CSV. | `text/csv` |
+
+#### Prompts (3)
+
+| Prompt | Does | Arguments |
+|---|---|---|
+| `explore_workspace` | Inspect the workspace's visible tables, pages, and recent events to understand its structure. | — |
+| `query_table` | Read a table's schema and build an accurate filtered/sorted query for a goal. | `table_id` (needed), `goal` |
+| `build_formula` | Design and test a datum formula field on a table using preview_formula before saving. | `table_id` (needed), `description` |
+
+<!-- /mcp-reference -->
 
 Lists take `limit` from 1 to 500 (100 if not given); search takes up to 50.
 
@@ -101,21 +149,21 @@ as a number, a checkbox `true` or `false`, a date `"2026-11-29"`, a select by
 its choice's name, a person by member id, a link as a list of row ids. See
 [Fields and values](../API.md#fields-and-values).
 
+## "Me"
+
+A filter on a person field can name `"me"`. For an agent, "me" is the
+person it works for: the member who added it. So an assistant reading your
+"My deals" view sees your deals. Everything else stays the agent's own: its
+role, what it may see, and the name on its changes. `read_me` tells the
+assistant who it is and whom it works for.
+
 ## What an agent cannot do through MCP
 
-MCP covers reading, adding and changing rows, commenting and search. Today
-it cannot:
-
-- write or change a page's **body**: `read_page` reads it, nothing writes it;
-- add, rename, move or delete **pages or tables**;
-- add or change **fields**, or **views**;
-- **delete** rows;
-- upload **files**;
-- share pages, make rules or webhooks, manage members, import or export.
-
-The [REST API](../API.md) adds pages and tables (create, rename, move,
-delete), fields, deleting rows, and views, for a program that needs them.
-Everything else is done by a person in the app.
+Through MCP an agent works with pages, tables, fields, rows, views, rules,
+comments and search. Today it cannot import a file, upload or download a
+file, edit or delete a comment, restore anything from the trash, manage
+webhooks (the [REST API](../API.md#webhooks) can), share pages or manage
+members. A person does those in the app.
 
 ## Limits
 

@@ -26,7 +26,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
 
   test "every API route answers 404 for a restricted page, its table, rows and fields, until it is shared with the agent" do
     assert_operator @api_routes.size, :>=, 16
-    workspace_routes = %w[/api/v1/search /api/v1/events /api/v1/members /api/v1/skill.md /api/v1/openapi.json /api/v1/webhooks /api/v1/webhooks/:id /api/v1/webhooks/:webhook_id/ping]
+    workspace_routes = %w[/api/v1/search /api/v1/events /api/v1/members /api/v1/me /api/v1/skill.md /api/v1/openapi.json /api/v1/webhooks /api/v1/webhooks/:id /api/v1/webhooks/:webhook_id/ping]
     @api_routes.each do |verb, path|
       next if workspace_routes.include?(path)
 
@@ -98,7 +98,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
       "delete_rule" => { "id" => @rule.id },
       "list_pages" => { "parent_id" => @private.id }
     }
-    assert_equal Mcp::Tools::BY_NAME.keys.sort, (calls.keys + %w[search list_members]).sort, "every page/table tool is called here"
+    assert_equal Mcp::Tools::BY_NAME.keys.sort, (calls.keys + %w[search list_members read_me]).sort, "every page/table tool is called here"
     calls.each do |tool, arguments|
       result = mcp_call(tool, arguments)
       assert result["isError"], tool

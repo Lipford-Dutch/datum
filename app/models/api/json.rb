@@ -63,7 +63,7 @@ class Api::Json
   def view(view)
     # M7's board and calendar settings name fields by key, never values.
     @shown.view(view).as_json.slice("id", "name", "layout", "position", "filters", "sorts", "group_by", "hidden_fields", "field_order",
-      "card_fields", "date_field", "end_date_field")
+      "field_widths", "summaries", "frozen_fields", "row_height", "card_fields", "hidden_columns", "collapsed_columns", "date_field", "end_date_field")
   end
 
   # Rows of one table, in each field type's JSON form, with the table's

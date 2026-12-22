@@ -82,6 +82,10 @@ module Field::Types::Choices
     { "choices" => cleaned }
   end
 
+  # The choice called name, spelled the same or ignoring capitals, however
+  # its accents are encoded; nil when there is none.
+  def choice_like(name) = named(choices, name.to_s.squish)
+
   def format(value) = names(value).join(", ")
 
   # A form names choices by id.

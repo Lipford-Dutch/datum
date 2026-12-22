@@ -5,12 +5,15 @@
 class Api::Rows < Api::Base
   MAXIMUM_CREATE = 100
 
-  # { view, filter, sort, offset, limit }. filter and sort are lists (or
-  # JSON text of one, from a query string); sort may also be "Price,-Name".
-  # A view's filters come first and the given ones are added; a given sort
-  # replaces the view's.
+  # { view, filter, sort, offset, limit, summaries }. filter and sort are
+  # lists (or JSON text of one, from a query string); sort may also be
+  # "Price,-Name". A view's filters come first and the given ones are added;
+  # a given sort replaces the view's. summaries: true adds the totals of
+  # every row matched, as the grid's summary bar works them out
+  # (Rows::Summary: the view's choices, or each field's default), leaving
+  # out fields whose values the member may not see.
   def list(table_id, params)
-    params = input(params).only!(%w[view filter sort offset limit])
+    params = input(params).only!(%w[view filter sort offset limit summaries])
     table = find_table(:view, table_id)
     fields = table.fields.to_a
     refs = Api::FieldRefs.new(fields)
@@ -19,9 +22,11 @@ class Api::Rows < Api::Base
     filters = Array(view&.filters) + refs.query_list(listed(params["filter"], "filter") || [])
     sorts = refs.query_list(sorts_from(params["sort"])) || view&.sorts || []
     sorts = view.sorts if sorts.empty? && view
+    summaries = (view&.summaries || {} if params.boolean("summaries"))
     result = Rows::Query.new(table, member: member, access: access, filters: filters, sorts: sorts, group_by: view&.group_by,
-      offset: paging.offset, limit: paging.limit).result
-    paging.list(json.rows(result.rows, result.fields), result.total).merge("fields" => Api::FieldRefs.names(result.fields))
+      offset: paging.offset, limit: paging.limit, summaries: summaries).result
+    answer = paging.list(json.rows(result.rows, result.fields), result.total).merge("fields" => Api::FieldRefs.names(result.fields))
+    summaries ? answer.merge("summaries" => result.summaries.deep_stringify_keys) : answer
   rescue Rows::Query::Invalid => invalid
     refuse!(invalid.problems)
   end
@@ -93,20 +98,23 @@ class Api::Rows < Api::Base
     { "data" => { "id" => row.id, "trashed" => true, "url" => json.page_url(row) }.compact }
   end
 
-  # { rows: [{ id, values }], add: [{ values }] } — partial batch update/create
-  # through Rows::Batch (up to Rows::Batch::MAXIMUM_ROWS total). A row's
-  # refused value is left out and its others save; a new row with a refused
-  # value is not added. Each refusal names a row by row_id, or a new row by
-  # its index in add.
+  # { rows: [{ id, values }], add: [{ values }], trash: [row ids] } —
+  # partial batch update/create through Rows::Batch, then the rows in trash
+  # moved to the trash through Rows::Write#bulk_trash (up to
+  # Rows::Batch::MAXIMUM_ROWS in all). A row's refused value is left out and
+  # its others save; a new row with a refused value is not added. Each
+  # refusal names a row by row_id, or a new row by its index in add. A row
+  # already in the trash counts as trashed.
   def batch(table_id, params)
     table = find_table(:edit, table_id)
-    params = input(params).only!(%w[rows add])
+    params = input(params).only!(%w[rows add trash])
     fields = table.fields.to_a
     refs = Api::FieldRefs.new(fields)
     raw_rows = params.key?("rows") ? params.list("rows", required: true) : []
     raw_add = params.key?("add") ? params.list("add", required: true) : []
-    refuse!([ "Send rows to update or add to create." ]) if raw_rows.empty? && raw_add.empty?
-    refuse!([ "A batch can change at most #{Rows::Batch::MAXIMUM_ROWS} rows." ]) if raw_rows.size + raw_add.size > Rows::Batch::MAXIMUM_ROWS
+    trash = trash_ids(params)
+    refuse!([ "Send rows to update, add to create or trash to move to the trash." ]) if raw_rows.empty? && raw_add.empty? && trash.empty?
+    refuse!([ "A batch can change at most #{Rows::Batch::MAXIMUM_ROWS} rows." ]) if raw_rows.size + raw_add.size + trash.size > Rows::Batch::MAXIMUM_ROWS
 
     keyed_rows = raw_rows.each_with_index.map do |item, idx|
       refuse!([ { "message" => "Each item in rows must be an object with id and values.", "index" => idx } ]) unless item.is_a?(Hash) && item.key?("id") && item["values"].is_a?(Hash)
@@ -123,10 +131,15 @@ class Api::Rows < Api::Base
       raise Api::Error.invalid(error.problems.map { it.merge("index" => idx) })
     end
 
+    both = keyed_rows.map { it["id"] } & trash
+    refuse!(both.first(5).map { { "message" => "A row is changed or moved to the trash in one batch, not both.", "row_id" => it } }) if both.any?
+
     result = Rows::Batch.new(member, table).call(rows: keyed_rows, add: keyed_add, whole_adds: true)
     refuse!(result.problems) unless result.ok?
 
-    batch_answer(table, result.rows.map(&:reload), result.added.map(&:reload), result.saved, result.refused.map { batch_problem(it) })
+    trashed, not_ours = trash_rows(table, trash)
+    refused = result.refused.map { batch_problem(it) } + not_ours.map { { "row_id" => it, "message" => Rows::Batch::NOT_OURS } }
+    batch_answer(table, result.rows.map(&:reload), result.added.map(&:reload), result.saved, refused, trashed)
   end
 
   # A batch's answer again, for an Idempotency-Key repeat: the rows it
@@ -138,7 +151,7 @@ class Api::Rows < Api::Base
     added = Array(kept["added"]).map { find_row(:view, it) }
     raise Api::Error.not_found if (rows + added).any? { it.parent_id != table.id }
 
-    batch_answer(table, rows, added, kept["saved"], Array(kept["refused"]))
+    batch_answer(table, rows, added, kept["saved"], Array(kept["refused"]), Array(kept["trashed"]))
   end
 
   private
@@ -147,12 +160,34 @@ class Api::Rows < Api::Base
       { "data" => json.row(row, fields), "fields" => Api::FieldRefs.names(fields) }
     end
 
-    def batch_answer(table, rows, added, saved, refused)
+    def batch_answer(table, rows, added, saved, refused, trashed)
       fields = table.fields.reload.to_a
       {
-        "data" => { "rows" => json.rows(rows, fields), "added" => json.rows(added, fields), "saved" => saved, "refused" => refused },
+        "data" => { "rows" => json.rows(rows, fields), "added" => json.rows(added, fields), "trashed" => trashed, "saved" => saved, "refused" => refused },
         "fields" => Api::FieldRefs.names(fields)
       }
+    end
+
+    # A batch's trash: row ids, each once.
+    def trash_ids(params)
+      return [] unless params.key?("trash")
+
+      params.list("trash", required: true).each_with_index.map do |id, index|
+        input("id" => id).integer("id", range: 1..10**18, required: true)
+      rescue Api::Error
+        refuse!([ { "message" => "trash is a list of row ids.", "field" => "trash", "index" => index } ])
+      end.uniq
+    end
+
+    # Moves the table's rows among ids to the trash (Rows::Write#bulk_trash).
+    # Answers [the ids now in the trash, in the order sent; the ids that are
+    # not rows of this table].
+    def trash_rows(table, ids)
+      return [ [], [] ] if ids.empty?
+
+      ours = Page.rows.where(parent_id: table.id, id: ids).pluck(:id).to_set
+      Rows::Write.new(member).bulk_trash(table, ids.select { ours.include?(it) })
+      ids.partition { ours.include?(it) }
     end
 
     # A refusal of Rows::Batch as the API names it: row_id for a row's id,
