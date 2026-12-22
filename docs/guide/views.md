@@ -282,17 +282,32 @@ A view's link never shows more because of a change made somewhere else:
   share it.
 - **The link shows the view as it was shared.** When you make the link,
   and each time a member saves the view, datum notes what the view's rows
-  are chosen and placed by: its filter, sorts, grouping, a board's hidden
-  columns, a calendar's dates, and how each field those use is worked out.
-  If any of that changes some other way, the link stops working. Examples
-  are retyping or deleting such a field, editing a formula or lookup it
-  reads, removing a choice it filters by, or a linked table being deleted.
-  The change says so at once ("The public link on Open jobs is switched
-  off: its filter on Status no longer applies. Make a new link when the
-  view is right."), and the view says the same above its rows until you
-  make a new link or press **Dismiss**. Renaming a field, renaming,
-  recolouring, adding or reordering choices, and editing rows change
-  nothing here.
+  are chosen and placed by. That covers its filter, sorts, grouping, a
+  board's hidden columns and a calendar's dates; how each field it filters,
+  groups or places rows by is worked out, including the names of choices a
+  formula there reads; and the workspace's first day of the week and time
+  zone, when a relative date such as "this week" decides its rows. It also
+  notes how each formula, lookup or link field the view shows is worked
+  out. If any of that changes some other way, the link stops working.
+  Examples are retyping or deleting such a field, editing a formula or
+  lookup, renaming a choice a filtered formula reads, removing a choice it
+  filters by, a linked table being deleted, or an owner moving the week's
+  first day. The change says so at once ("The public link on Open jobs is
+  switched off: its filter on Status no longer applies. Make a new link
+  when the view is right."), and the view says the same above its rows.
+  Renaming a field; renaming, recolouring, adding or reordering choices
+  the view filters by directly; a formula's decimal places; what a sort
+  reads; and editing rows change nothing here.
+- **Switch it back on.** A link datum switched off can be switched back on
+  at the same address, so nobody needs a new one. On the **Share** screen,
+  the view's line shows what a visitor would see now and offers **Switch it
+  back on** beside **Make a new link** (the note above the view's rows leads
+  there). The view must be one that can be shared. A link a member switched
+  off stays off, and so does one replaced by a newer link. **Dismiss** on
+  the note forgets the old link.
+- **Saving for everyone asks first.** On a view with a public link, **Save
+  for everyone** says that anyone with the link will see the change, and
+  saves only when you confirm.
 - **And the fields it was shared with.** The link shows only the fields the
   view showed when the link was made or a member last saved the view; a
   field that comes to be shown some other way stays off the link until a

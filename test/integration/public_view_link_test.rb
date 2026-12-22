@@ -336,7 +336,9 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
   test "nothing a visitor or member sends changes the view a link shows: filters, sorts, hiding, grouping or search" do
     sent = { filters: [ { field: @shop.key("Job name"), op: "is", value: "Fence" } ], sorts: [ { field: @shop.key("Job name"), direction: "desc" } ],
       hidden: [ @shop.key("Price") ], hidden_fields: [ @shop.key("Price") ], group_by: { field: @secret.key, direction: "asc" },
+      summaries: { @shop.key("Price") => "sum" }, field_order: [ @secret.key, @shop.key("Price") ],
       group: @secret.key, q: "Fence", view: Views::Edit.new(members(:owner), @jobs).create("name" => "Every job").view.id }
+    private_state = %i[filters sorts group_by summaries hidden_fields field_order].to_h { [ it, sent[it].to_json ] } # as the grid sends them (#121)
     forms = [ sent, sent.transform_values { it.is_a?(Integer) || it.is_a?(String) ? it : it.to_json } ]
     saved = ->(url) { get(url) && [ response.status, css_select("table.rows-table th").map { it.text.strip }, css_select(".row-value__label").map { it.text.strip } ] }
     baseline = [ public_view_path(@view, token: @token), public_view_row_path(@view, @shop.deck, token: @token) ].to_h { [ it, saved.(it) ] }
@@ -345,7 +347,7 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     [ nil, members(:editor) ].each do |member|
       sign_in_as member if member
       if member # a member's private state for the view, as the grid keeps it, sent to the app first
-        get page_rows_path(@jobs, format: :json), params: { view: @view.id, filters: sent[:filters].to_json, sorts: sent[:sorts].to_json }
+        get page_rows_path(@jobs, format: :json), params: { view: @view.id, **private_state }
         assert_response :success
       end
       baseline.each do |url, expected|

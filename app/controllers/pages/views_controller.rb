@@ -12,7 +12,7 @@ class Pages::ViewsController < ApplicationController
   def show
     respond_to do |format|
       format.html { show_table(@table, @view) }
-      format.json { render json: { view: shown.view(@view), fields: shown.fields(@table.fields.to_a) } }
+      format.json { render json: { view: view_json(@view), fields: shown.fields(@table.fields.to_a) } }
     end
   end
 
@@ -43,6 +43,10 @@ class Pages::ViewsController < ApplicationController
     # What this member may be sent of the table's fields and views (M6).
     def shown = @shown ||= Computed::Shown.new(access)
 
+    # A view as the grid reads it, and whether it has a live public link
+    # (#103: "Save for everyone" asks first when it has).
+    def view_json(view) = shown.view(view).merge(public_link: access.allow?(:edit, @table) && view.live_link.present?)
+
     def set_table
       @table = find_table(action_name == "show" ? :view : :edit, params[:page_id])
     end
@@ -71,7 +75,7 @@ class Pages::ViewsController < ApplicationController
         end
         format.json do
           if result.ok?
-            render json: { view: shown.view(result.view), notices: result.notices }, status: status
+            render json: { view: view_json(result.view), notices: result.notices }, status: status
           else
             render json: { errors: result.problems }, status: :unprocessable_entity
           end

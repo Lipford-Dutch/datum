@@ -65,4 +65,27 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     visit links[1]
     assert_selector ".public-board"
   end
+
+  test "Save for everyone on a view with a public link asks first, in datum's own dialog" do
+    Sharing.new(members(:owner), @jobs.table).create_view_link(@grid)
+    sign_in_as members(:editor)
+    visit page_view_path(@jobs.table, @grid)
+    assert_selector "[data-live=connected]"
+    click_on "Row height"
+    within("[role=dialog]") { choose "Tall (4 lines)" }
+    send_keys :escape
+
+    click_on "Save for everyone"
+    within("dialog.dialog--confirm[open]") do
+      assert_text "Save for everyone?"
+      assert_text "This view has a public link: anyone with it will see this change."
+      click_on "Cancel"
+    end
+    assert_equal "compact", @grid.reload.row_height, "cancelled: nothing saved"
+    assert_button "Save for everyone"
+
+    answer_confirm("This view has a public link", with: "Save for everyone") { click_on "Save for everyone" }
+    assert_text "Saved for everyone."
+    assert_equal "tall", @grid.reload.row_height
+  end
 end

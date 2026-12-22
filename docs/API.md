@@ -1274,6 +1274,13 @@ only: datum keeps its digest, not the link. A view that groups or places
 rows by a person field, or uses a field from a table the agent may not
 view, is refused (`422`) with a sentence saying why.
 
+With `{"restore": true}` it instead switches back on the link datum
+switched off (after a field change, say), at the same address: the view
+must be shareable now, no newer link may be on, and a link a member
+switched off stays off. The answer then has no `url`, since the link was
+shown once when it was made: `{"data": {"id": 20, "public_link": true,
+"restored": true}}`.
+
 ```sh
 curl -s -X POST "$DATUM/api/v1/views/$VIEW/public_link" -H "Authorization: Bearer $TOKEN"
 ```
