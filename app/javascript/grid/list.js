@@ -166,8 +166,20 @@ export class RowList {
       this.drawn.set(line, el)
       this.body.append(el)
     }
-    if (count === 0) this.body.replaceChildren(element("p", { className: "muted row-list__empty", text: "No rows in this view." }))
+    if (count === 0) this.body.replaceChildren(this.emptyState())
     else this.body.querySelector(".row-list__empty")?.remove()
+  }
+
+  // No rows: why, as the grid says it, and Reset when a filter of this
+  // member's own hides them (#102).
+  emptyState() {
+    const filtered = this.view.filters.length > 0
+    const empty = element("div", { className: "row-list__empty" },
+      element("p", { className: "muted", text: filtered ? "No rows match this view's filters." : "No rows yet." }))
+    if (filtered && this.privateView.hasFilters) {
+      empty.append(element("button", { type: "button", className: "button", text: "Reset", onclick: () => this.resetPrivate() }))
+    }
+    return empty
   }
 
   line(line) {

@@ -200,6 +200,30 @@ class PhoneTest < ApplicationSystemTestCase
     assert_equal 1250, @jobs.roof.reload.values[@jobs.price.key].to_d
   end
 
+  test "a filter of the member's own that hides every row says so on the list and offers Reset, a 44px tap target" do
+    sign_in_as members(:viewer)
+    phone_size
+    visit page_path(@jobs.table)
+    assert_selector ".row-card", count: 2
+    click_on "Filter"
+    within(".popup--sheet[role=dialog]") do
+      click_on "Add a filter"
+      select "Price", from: "Field"
+      select ">", from: "Operator"
+      fill_in "Value", with: "5000"
+      assert_text "Only for you."
+    end
+    send_keys :escape
+    assert_no_selector ".row-card"
+    within(".row-list__empty") do
+      assert_text "No rows match this view's filters."
+      assert_operator find_button("Reset").evaluate_script("this.getBoundingClientRect().height"), :>=, 44
+      click_on "Reset"
+    end
+    assert_selector ".row-card", count: 2
+    assert_no_text "No rows match this view's filters."
+  end
+
   test "the list of rows keeps its place: open a row far down and come back to it" do
     Rows::Write.new(members(:owner)).create_rows(@jobs.table, 600.times.map { { @jobs.name.key => format("Row %03d", it) } })
     sign_in_as members(:editor)
