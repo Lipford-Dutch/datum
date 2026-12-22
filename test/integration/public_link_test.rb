@@ -186,6 +186,18 @@ class PublicLinkTest < ActionDispatch::IntegrationTest
     assert_match "Roof!", response.body, "a field worked out from no person is shown"
   end
 
+  test "a table's batch past the end shows the last page that has rows, or page 1 when there are none (#128)" do
+    get public_page_path(@jobs.table, token: @token, batch: 999999)
+    assert_response :success
+    assert_includes response.body, "Rows 1 to 2 of 2 rows"
+    assert_select "a", text: "Previous rows", count: 0
+    Rows::Write.new(members(:owner)).trash(@jobs.roof)
+    Rows::Write.new(members(:owner)).trash(@jobs.fence)
+    get public_page_path(@jobs.table, token: @token, batch: 5)
+    assert_includes response.body, "This table has no rows yet."
+    assert_select "a", text: "Previous rows", count: 0
+  end
+
   test "any batch, however large or odd, is answered" do
     [ @jobs.table, pages(:plans) ].each do |page|
       [ "99999999999999999999999", "200002", "-1", "0", "x" ].each do |batch|

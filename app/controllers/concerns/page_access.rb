@@ -41,6 +41,18 @@ module PageAccess
     # was sent, a batch whose offset SQLite and Rows::Query take.
     def batch_param(size) = params[:batch].to_s.to_i.clamp(1, Rows::Query::MAXIMUM_OFFSET / size + 1)
 
+    # #128: rows read by batch (a block taking a batch number), past the end
+    # read again as the last batch that has rows (1 when there are none).
+    # Sets @batch to the batch shown.
+    def rows_in_batch(size)
+      @batch = batch_param(size)
+      result = yield @batch
+      last = [ (result.total + size - 1) / size, 1 ].max
+      return result if @batch <= last
+
+      yield(@batch = last)
+    end
+
     # A parent id from a form: blank means the top level (nil).
     def find_parent(level, id)
       if id.blank?

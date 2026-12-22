@@ -251,6 +251,18 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "a batch past the end shows the last page that has rows (#128)" do
+    60.times { |i| Rows::Write.new(members(:owner)).create(@jobs, @shop.key("Job name") => "Job #{i}", @stage.key => @open) }
+    [ "3", "999999" ].each do |batch|
+      get public_view_path(@view, token: @token, batch: batch)
+      assert_response :success
+      assert_includes response.body, "Rows 51 to 61 of 61 rows"
+      assert_equal 11, css_select("table.rows-table tbody th[scope=row]").size
+      assert_select "a[href=?]", public_view_path(@view, token: @token, batch: 1), text: "Previous rows"
+      assert_select "a", text: "Next rows", count: 0
+    end
+  end
+
   test "a board shows its columns in order, leaves hidden ones out, caps the cards and opens a card's row" do
     board = Views::Edit.new(members(:owner), @jobs).create("name" => "Stages", "layout" => "board",
       "group_by" => { "field" => @stage.key, "direction" => "asc" }, "card_fields" => [ @shop.key("Price"), @lead.key, @shop.key("Customer") ]).view
