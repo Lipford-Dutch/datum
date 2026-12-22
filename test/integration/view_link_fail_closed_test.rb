@@ -159,7 +159,7 @@ class ViewLinkFailClosedTest < ActionDispatch::IntegrationTest
       assert_not_includes response.body, "Margin", url
     end
 
-    assert Views::Edit.new(members(:editor), @jobs.table).update(@plain.reload, { "show" => [ margin.key ] }).ok?
+    assert Views::Edit.new(members(:editor), @jobs.table, confirm_public: true).update(@plain.reload, { "show" => [ margin.key ] }).ok?
     get public_view_path(@plain, token: @tokens[@plain])
     assert_includes response.body, "Thirty percent", "shown on purpose, it is shared"
   end

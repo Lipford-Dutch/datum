@@ -8,6 +8,7 @@ import { listen } from "grid/live"
 import { applySettings } from "grid/view_settings"
 import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
+import { patchView } from "grid/view_patch"
 
 // The grid on a phone (M14): the same view's rows, from the same JSON in the
 // same blocks of 200, as a list of cards. Each card is a row's title and the
@@ -265,7 +266,7 @@ export class RowList {
     const patch = this.privateView.savePatch()
     if (Object.keys(patch).length === 0) return this.resetPrivate()
     this.say("Saving for everyone…")
-    const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
+    const answer = await patchView(this.tableId, this.view.id, patch)
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
@@ -283,7 +284,7 @@ export class RowList {
     const savedBefore = this.privateView.saved
     this.privateView.sync(applySettings(savedBefore, patch, this.fields), this.fields)
     this.view = this.privateView.effective
-    const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
+    const answer = await patchView(this.tableId, this.view.id, patch)
     if (!answer.ok) {
       this.privateView.sync(savedBefore, this.fields)
       this.view = this.privateView.effective

@@ -21,8 +21,10 @@ class Pages::ViewsController < ApplicationController
     respond edit.create(settings.reverse_merge("layout" => params[:layout].presence).compact), :created
   end
 
+  # confirm_public: the member confirmed a change anyone with the view's
+  # public link will see (#129); the grid asks, then sends it.
   def update
-    respond edit.update(@view, settings), :ok
+    respond Views::Edit.new(Current.member, @table, confirm_public: params[:confirm_public].to_s == "true").update(@view, settings), :ok
   end
 
   def destroy
@@ -77,7 +79,7 @@ class Pages::ViewsController < ApplicationController
           if result.ok?
             render json: { view: view_json(result.view), notices: result.notices }, status: status
           else
-            render json: { errors: result.problems }, status: :unprocessable_entity
+            render json: { errors: result.problems, confirm_public: result.unconfirmed }, status: :unprocessable_entity
           end
         end
       end

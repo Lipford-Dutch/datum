@@ -5,7 +5,8 @@ import { Toolbar } from "grid/toolbar"
 import { closePopup } from "grid/menu"
 import { listen } from "grid/live"
 import { PrivateView } from "grid/private_view"
-import { get, send } from "grid/api"
+import { get } from "grid/api"
+import { patchView } from "grid/view_patch"
 import { confirm } from "confirm"
 import { GridHistory } from "grid/history"
 import fillHandle from "grid/fill_handle"
@@ -378,10 +379,11 @@ export class Grid {
     const patch = this.privateView.savePatch()
     if (Object.keys(patch).length === 0) return this.resetPrivate()
     // #103: a view with a public link: anyone with it will see the change.
-    if (this.privateView.saved?.public_link &&
+    const confirmed = Boolean(this.privateView.saved?.public_link)
+    if (confirmed &&
         !await confirm("Save for everyone? This view has a public link: anyone with it will see this change.", { action: "Save for everyone", danger: false })) return
     this.say("Saving for everyone…")
-    const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
+    const answer = await patchView(this.tableId, this.view.id, patch, { confirmed })
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer

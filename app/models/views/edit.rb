@@ -5,24 +5,33 @@
 # that view reload its settings. A table always keeps one view.
 class Views::Edit
   # notices: what the change did to the view's public link (#103), as
-  # sentences for the member.
-  Result = Data.define(:view, :problems, :notices) do
-    def initialize(view:, problems:, notices: [])
+  # sentences for the member. unconfirmed: refused only because the change
+  # would show on the view's public link and was not confirmed (#129).
+  Result = Data.define(:view, :problems, :notices, :unconfirmed) do
+    def initialize(view:, problems:, notices: [], unconfirmed: false)
       super
     end
 
     def ok? = problems.empty?
   end
 
+  PUBLIC_CHANGE = "This view has a public link: anyone with it will see this change."
+
   MAXIMUM = 100 # views in one table
 
   attr_reader :member, :table
 
-  def initialize(member, table)
+  # confirm_public: the member was told that anyone with the view's public
+  # link will see the change, and said yes (#129). Without it, update
+  # refuses a change that would change what the view's live link shows (its
+  # fields, or what its rows are chosen and placed by), changing nothing; one
+  # that leaves the link as it is (a width, a new name) needs nothing.
+  def initialize(member, table, confirm_public: false)
     raise ArgumentError, "not a table" unless table&.table?
 
     @member = member
     @table = table
+    @confirm_public = confirm_public
   end
 
   # settings: any of View::SETTINGS, merged as View#apply says, and the
@@ -48,8 +57,9 @@ class Views::Edit
     end
   end
 
+  # A change the view's public link would show needs confirm_public (above).
   def update(view, settings)
-    in_transaction { save(view.reload, settings) }
+    in_transaction { save(view.reload, settings, confirm_public: @confirm_public) }
   end
 
   # A copy with every setting, placed just after the view.
@@ -124,12 +134,13 @@ class Views::Edit
       end
     end
 
-    def save(view, settings)
+    def save(view, settings, confirm_public: true)
       view.table = table
       before = reader_problems(view)
       view.apply(settings)
       added = reader_problems(view) - before
       return refused(view, added) if added.any?
+      return refused(view, [ PUBLIC_CHANGE ], unconfirmed: true) unless confirm_public || !changes_public_link?(view)
       return refused(view, view.errors.full_messages.map { it.end_with?(".") ? it : "#{it}." }) unless view.save
 
       off = Sharing.switch_off_unshareable(view)
@@ -152,9 +163,22 @@ class Views::Edit
       Result.new(view: view, problems: [], notices: notices)
     end
 
-    def refused(view, problems)
+    def refused(view, problems, unconfirmed: false)
       view&.restore_attributes if view&.persisted?
-      Result.new(view: view, problems: problems)
+      Result.new(view: view, problems: problems, unconfirmed: unconfirmed)
+    end
+
+    # Whether saving view as applied would change what its live public link
+    # shows: the fields it shows, or what its rows are chosen and placed by.
+    # A change that makes it unshareable switches the link off instead
+    # (Sharing.switch_off_unshareable), which shows nothing.
+    def changes_public_link?(view)
+      link = view.persisted? && view.live_link
+      return false unless link
+      return false if view.public_link_problem(Computed::Sources.new(Access.new(link.created_by)))
+
+      guard = link.view_guard
+      !(guard.is_a?(Hash) && view.link_guard(link.created_by)["fields"] == guard["fields"] && view.link_guard_matches?(guard))
     end
 
     # The single select a new board groups by, added through Fields::Shape.

@@ -18,11 +18,16 @@ class Api::Views < Api::Base
 
   def read(id) = { "data" => view_json(find_view(:view, id)) }
 
+  # confirm_public: true to save a change that anyone with the view's live
+  # public link would see (#129); without it such a change is refused.
   def update(id, params)
     view = find_view(:edit, id)
-    settings = settings(view.table, params, view: view)
+    confirmed = input(params).boolean("confirm_public")
+    settings = settings(view.table, input(params).hash.except("confirm_public"), view: view)
     refuse!([ { "message" => "A view's layout is fixed when it is made.", "field" => "layout" } ]) if settings.key?("layout")
-    result(Views::Edit.new(member, view.table).update(view, settings))
+    outcome = Views::Edit.new(member, view.table, confirm_public: confirmed || false).update(view, settings)
+    refuse!([ { "message" => "#{Views::Edit::PUBLIC_CHANGE} Send confirm_public: true to save it.", "field" => "confirm_public" } ]) if outcome.unconfirmed
+    result(outcome)
   end
 
   def delete(id)

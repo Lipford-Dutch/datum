@@ -1066,6 +1066,15 @@ own. A form takes `form`, one change at a time: `title`, `intro` and
 link one that could not be shared now (it sorts by a person field, for
 example) switches the link off, and the answer says so in `notices`.
 
+On a view with a public link, a change anyone with the link would see (a
+field shown or hidden, or a change to which rows it shows or how: filters,
+sorts, grouping, a board's columns, a calendar's dates) is refused with
+`422`, changing nothing: "This view has a public link: anyone with it will
+see this change. Send confirm_public: true to save it." Ask the person,
+then send the same change with `"confirm_public": true`. A change the link
+does not show (a new name, a width, a row height, totals) needs nothing.
+MCP's `update_view` takes `confirm_public` the same way.
+
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"name":"Open orders","filters":[{"field":"Status","op":"is","value":"Open"}],"sorts":[{"field":"Price","direction":"desc"}],"row_height":"tall","summaries":{"Price":"avg"},"frozen_fields":2,"field_widths":{"Name":240}}'
@@ -1402,7 +1411,7 @@ the two differ:
 | `trash_row` | Moves a row to the trash (restorable for 30 days). | `id` | — | changes; may remove |
 | `batch_rows` | Changes, adds and moves to the trash many rows of one table at once (up to 500 in all). A refused value is reported and the row's other values save; a new row with a refused value is not added; trash moves rows to the trash (restorable for 30 days). | `table_id` | `rows`, `add`, `trash` | changes; may remove |
 | `create_view` | Creates a saved view (grid, board, calendar, or form) on a table, with any of the settings update_view takes. | `table_id` | `layout`, `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns` | changes |
-| `update_view` | Changes a saved view's settings: name, filters, sorts, grouping, hidden fields, field order, a grid's row height, column totals (summaries), frozen fields and widths, a board's hidden and collapsed columns, card fields and dates. Its layout is fixed. | `id` | `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns` | changes |
+| `update_view` | Changes a saved view's settings: name, filters, sorts, grouping, hidden fields, field order, a grid's row height, column totals (summaries), frozen fields and widths, a board's hidden and collapsed columns, card fields and dates. Its layout is fixed. On a view with a public link, a change anyone with the link would see (its fields, or which rows it shows and how) is refused unless confirm_public is true; a new name or a width needs nothing. | `id` | `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns`, `confirm_public` | changes |
 | `delete_view` | Deletes a saved view from a table. | `id` | — | changes; may remove |
 | `read_board` | Reads a board view's columns, card counts, and first cards. | `view_id` | — | reads |
 | `read_calendar` | Reads a calendar view's rows dated between from (inclusive) and to (exclusive). | `view_id`, `from`, `to` | `offset`, `limit` | reads |
