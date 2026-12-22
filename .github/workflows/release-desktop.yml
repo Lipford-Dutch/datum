@@ -110,17 +110,28 @@ jobs:
 
       # The staged app links nothing outside the bundle and the system, and its
       # server starts and runs a job with Homebrew unreadable, as on a Mac that
-      # never had it (#131).
-      - name: Check the bundle's links, then start its server and run one job
+      # never had it (#131). Three steps, each run whatever the one before did.
+      - name: Check the bundle's links
+        timeout-minutes: 10
+        env:
+          PATH: /usr/bin:/bin:/usr/sbin:/sbin
+        run: /bin/bash scripts/desktop-links.sh desktop/src-tauri/resources
+
+      - name: Start the bundled server and run one job
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          PATH: /usr/bin:/bin:/usr/sbin:/sbin
+        run: /bin/bash scripts/desktop-smoke.sh desktop/src-tauri/resources
+
+      - name: The same with Homebrew unreadable
+        if: ${{ !cancelled() }}
         timeout-minutes: 10
         env:
           PATH: /usr/bin:/bin:/usr/sbin:/sbin
         run: |
-          status=0
-          /bin/bash scripts/desktop-links.sh desktop/src-tauri/resources || status=1
           sandbox-exec -p '(version 1)(allow default)(deny file-read* (subpath "/opt/homebrew") (subpath "/usr/local/opt") (subpath "/usr/local/Cellar"))' \
-            /bin/bash scripts/desktop-smoke.sh desktop/src-tauri/resources || status=1
-          exit "$status"
+            /bin/bash scripts/desktop-smoke.sh desktop/src-tauri/resources
 
       - name: Build Datum.app (Tauri v2)
         working-directory: desktop
