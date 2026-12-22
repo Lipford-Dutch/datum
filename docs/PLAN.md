@@ -671,8 +671,8 @@ Rules that hold the design together:
   never changes once it exists (`attr_readonly`: assigning it raises).
 - **Clearing a selection** is `POST /pages/:table/clear` (`row_ids` for
   the rows the grid has loaded; `view` and `ranges` of `[first, last,
-  first_id, last_id]` places for the rest, read with the grid's filters,
-  sorts and find term; `fields`), and the bulk actions name rows the same
+  first_id, last_id]` places for the rest, read with the grid's filters
+  and sorts; `fields`), and the bulk actions name rows the same
   way (#94). `Rows::Selection` works out the ids when the member confirms
   and refuses with 409 when other rows are now at a range's ends, so the
   selection counts, not what the browser has loaded, and those ids are the

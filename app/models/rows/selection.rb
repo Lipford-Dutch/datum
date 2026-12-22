@@ -4,7 +4,7 @@
 # or order. Only rows it has not loaded (a selection made with Ctrl+A over
 # thousands of rows) come as places, ranges of [first, last, first_id,
 # last_id]: the places are read as the grid read them (the view, its filters
-# and sorts as the grid has them, and the find term), and when the rows at
+# and sorts as the grid has them), and when the rows at
 # the first and last place are not the ids the grid expects there, the
 # selection is stale and refused (Stale) before anything changes.
 #
@@ -18,7 +18,7 @@ class Rows::Selection
   end
 
   # view: the view the places are counted in (needed only with ranges).
-  def initialize(member, table, row_ids: nil, ranges: nil, view: nil, filters: nil, sorts: nil, q: nil)
+  def initialize(member, table, row_ids: nil, ranges: nil, view: nil, filters: nil, sorts: nil)
     @member = member
     @table = table
     @row_ids = row_ids
@@ -26,7 +26,6 @@ class Rows::Selection
     @view = view
     @filters = filters
     @sorts = sorts
-    @q = q
   end
 
   # The live rows' ids, in the order selected. A selection of more than
@@ -54,7 +53,7 @@ class Rows::Selection
       raise Stale unless ranges.all? { it.is_a?(Array) && it.size == 4 && it[2].present? && it[3].present? }
 
       query = Rows::Query.new(@table, member: @member, filters: @filters || @view.filters, sorts: @sorts || @view.sorts,
-        group_by: @view.group_by, q: @q)
+        group_by: @view.group_by)
       query.runs(ranges.map { it.first(2) }).zip(ranges).flat_map do |found, (first, last, first_id, last_id)|
         # Fewer rows than places, or others at the ends: the rows have moved.
         raise Stale unless found.size == Integer(last.to_s, 10) - Integer(first.to_s, 10) + 1

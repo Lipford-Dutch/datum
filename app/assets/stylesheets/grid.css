@@ -242,6 +242,12 @@
 .grid-cell--editing { visibility: hidden; }
 .grid-cell--refused { outline: 1px dashed var(--danger); outline-offset: -3px; }
 .grid-cell--refused.grid-cell--active { outline: 2px solid var(--danger); }
+/* Find's matches: each with a tint and a dashed edge, the current one
+   with a solid, thicker edge and bold text, so it stands out without colour. */
+.grid-cell--match { background: var(--accent-surface); outline: 1px dashed var(--accent); outline-offset: -3px; }
+.grid-cell--match-current,
+.grid-cell--match-current.grid-cell--active { background: var(--option-yellow); outline: 3px solid var(--accent); outline-offset: -3px; }
+.grid-cell--match-current .grid-find-match { font-weight: 600; text-decoration: underline; }
 .grid-cell--flash { animation: grid-flash 1.2s ease-out; }
 @keyframes grid-flash { from { background: var(--selection); } }
 .grid-row--loading .grid-cell::after {

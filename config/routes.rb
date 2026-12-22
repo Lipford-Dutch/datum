@@ -59,7 +59,9 @@ Rails.application.routes.draw do
         end
       end
       resource :formula, only: :show # M6: the formula editor's check and preview
-      resources :rows, only: %i[ index create ]
+      resources :rows, only: %i[ index create ] do
+        get :matches, on: :collection # #101: where Find's matches are
+      end
       resource :values, only: :update
       # Sharing (M9): its own list or not, the members on it, its public link.
       resource :sharing, only: %i[ show update ]

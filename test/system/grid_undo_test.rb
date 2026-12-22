@@ -39,9 +39,10 @@ class GridUndoTest < ApplicationSystemTestCase
 
     click_on "Find"
     find("input[aria-label='Find in this table']").fill_in with: "Roof"
-    assert_selector "[role=row][data-row]", count: 1
+    assert_selector ".grid-find__count", text: "1 match"
+    assert_selector "[role=row][data-row]", count: 2 # Find hides no row (#101)
     send_keys :escape
-    assert_selector "[role=row][data-row]", count: 2
+    assert_no_selector ".grid-find__count"
     enter_grid
     send_keys [ :control, "z" ]
     assert_value @jobs.roof, @jobs.price, 99

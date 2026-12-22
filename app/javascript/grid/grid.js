@@ -22,6 +22,7 @@ import footer from "grid/footer"
 import tasks from "grid/tasks"
 import bulk from "grid/bulk"
 import summary from "grid/summary"
+import find from "grid/find"
 
 import { ROW_HEIGHT, ROW_HEIGHTS, BUFFER } from "grid/constants"
 
@@ -29,8 +30,8 @@ import { ROW_HEIGHT, ROW_HEIGHTS, BUFFER } from "grid/constants"
 // the row source, the columns, and saving the view. The rest is in modules
 // mixed into it, each for one job: drawing (render), the active cell and
 // selection (selection), keys and the pointer (keys), group headings
-// (groups), the footer, editing, the clipboard, the header, row actions and
-// live changes.
+// (groups), the footer, editing, the clipboard, the header, row actions,
+// live changes and Find (find).
 export class Grid {
   constructor(root, options) {
     this.element = root
@@ -57,6 +58,8 @@ export class Grid {
     this.refused = new Map() // "row:key" => sentence, from the last paste or clear
     this.findQuery = ""
     this.findOpen = false
+    this.findMatches = null // { list, total, more, cells }: see grid/find
+    this.findCurrent = -1
 
     this.viewport = this.el.viewport
     this.build()
@@ -82,6 +85,7 @@ export class Grid {
   destroy() {
     clearTimeout(this.summaryTimer)
     clearTimeout(this.findTimer)
+    clearTimeout(this.findRefresh)
     document.removeEventListener("keydown", this.findKey)
     this.cancelFill?.()
     this.history = null
@@ -95,33 +99,7 @@ export class Grid {
 
   rowsUrl() {
     const params = this.privateView.appendParams(new URLSearchParams({ view: this.view.id }))
-    if (this.findQuery) params.set("q", this.findQuery)
     return `/pages/${this.tableId}/rows.json?${params}`
-  }
-
-  openFind() {
-    this.findOpen = true
-    this.toolbar.render()
-    this.toolbar.focusFind?.()
-  }
-
-  closeFind() {
-    if (!this.findOpen && !this.findQuery) return
-    clearTimeout(this.findTimer)
-    const hadQuery = Boolean(this.findQuery)
-    this.findOpen = false
-    this.findQuery = ""
-    this.toolbar.render()
-    if (hadQuery) this.reload()
-    this.focus()
-  }
-
-  setFind(query) {
-    const next = (query || "").trim()
-    if (next === this.findQuery) return
-    this.findQuery = next
-    this.reload()
-    this.toolbar.updateFindCount?.()
   }
 
   // --- The page structure ---
@@ -190,6 +168,7 @@ export class Grid {
     this.renderSummary()
     if (this.display) this.body.style.height = `${this.display.count * this.rowHeight}px`
     this.repaint()
+    this.findColumnsChanged()
   }
 
   get rowHeightName() {
@@ -287,9 +266,8 @@ export class Grid {
       this.empty = null
       return
     }
-    const searching = Boolean(this.findQuery)
     const filtered = this.view.filters.length > 0
-    const text = searching ? `No rows match "${this.findQuery}".` : (filtered ? "No rows match this view's filters." : "No rows yet.")
+    const text = filtered ? "No rows match this view's filters." : "No rows yet."
     if (!this.empty) {
       this.empty = document.createElement("div")
       this.empty.className = "grid-empty"
@@ -297,14 +275,7 @@ export class Grid {
     const said = document.createElement("p")
     said.textContent = text
     this.empty.replaceChildren(said)
-    if (searching) {
-      const clear = document.createElement("button")
-      clear.type = "button"
-      clear.className = "button"
-      clear.textContent = "Clear find"
-      clear.addEventListener("click", () => this.closeFind())
-      this.empty.append(clear)
-    } else if (!filtered && this.editable) {
+    if (!filtered && this.editable) {
       const add = document.createElement("button")
       add.type = "button"
       add.className = "button button--primary"
@@ -355,6 +326,7 @@ export class Grid {
     }
     this.source.load(Math.floor(this.viewport.scrollTop / this.rowHeight / BLOCK))
     this.repaint()
+    this.refreshMatches()
   }
 
   // Rows in one Page Up or Page Down.
@@ -442,4 +414,4 @@ export class Grid {
 
 }
 
-Object.assign(Grid.prototype, render, selection, fillHandle, keys, groups, footer, tasks, bulk, summary, editing, clipboard, header, rowActions, changes)
+Object.assign(Grid.prototype, render, selection, fillHandle, keys, groups, footer, tasks, bulk, summary, editing, clipboard, header, rowActions, changes, find)

@@ -178,9 +178,9 @@ export default {
   // thousands) go as places, [first, last, first id, last id]: each run
   // reaches to the loaded selected row on either side, and the server
   // refuses the request when other rows are at its ends now. The view's
-  // filters and sorts as this grid has them and the find term go too, so the
-  // places are read as the grid read them. Null when the rows at a run's
-  // ends could not be loaded.
+  // filters and sorts as this grid has them go too, so the places are read
+  // as the grid read them. Null when the rows at a run's ends could not be
+  // loaded.
   async selection(places) {
     let parts = this.selectionParts(places)
     if (parts.missing.length) {
@@ -190,7 +190,6 @@ export default {
     }
     const selection = { view: this.view.id, row_ids: parts.ids, ...this.privateView.clearOverrides() }
     if (parts.ranges.length) selection.ranges = parts.ranges
-    if (this.findQuery) selection.q = this.findQuery
     return selection
   },
 

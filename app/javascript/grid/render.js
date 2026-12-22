@@ -103,7 +103,7 @@ export default {
     const indexes = []
     for (let c = 0; c < frozen; c++) indexes.push(c)
     for (let c = from; c < to; c++) indexes.push(c)
-    const layout = `${list.map(column => `${column.field.key}:${column.width}`).join()}|${frozen}|${from}|${to}|${this.rowHeightName}|${this.findQuery || ""}`
+    const layout = `${list.map(column => `${column.field.key}:${column.width}`).join()}|${frozen}|${from}|${to}|${this.rowHeightName}`
     if (el.dataset.layout === layout) {
       const cells = [ ...el.children ].filter(child => child.dataset.c)
       indexes.forEach((c, k) => this.cell(row, c, cells[k]))
@@ -150,7 +150,13 @@ export default {
     const value = document.createElement("span")
     value.className = "grid-cell__value"
     type.draw(value, row.values[field.key], field, this.ctx, row)
-    if (this.findQuery) this.highlightFind(value, this.findQuery)
+    // Find's matches (#101), the current one marked more strongly.
+    const found = this.findMatch(row.id, field.key)
+    if (found) {
+      cell.classList.add("grid-cell--match")
+      if (found === "current") cell.classList.add("grid-cell--match-current")
+      this.highlightFind(value, this.findQuery)
+    }
     if (field.primary) {
       value.classList.add("grid-cell__title")
       cell.append(...this.rowControls(row), value, this.openButton(row))

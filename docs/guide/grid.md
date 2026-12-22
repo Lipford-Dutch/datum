@@ -184,9 +184,23 @@ Above the grid: **Fields**, **Filter**, **Sort**, **Group**, **Row height** and
   (4 lines). Medium and Tall wrap text and long-text cells cleanly while keeping
   headers, summaries, selection and the fill handle aligned. Editors and owners
   save the height on the view; viewers can adjust it locally for themselves.
-- **Find** (or ++ctrl+f++ / ++cmd+f++) opens an inline find bar that filters
-  and highlights matching text across the current table without leaving the
-  grid. Press ++escape++ or **Close** to clear it.
+- **Find** (or ++ctrl+f++ / ++cmd+f++) opens a find box above the grid. It
+  finds without hiding anything: every row stays where it is, and the cells
+  that match are highlighted. Press ++enter++ to go to the next match and
+  ++shift+enter++ for the previous one; the box counts them ("3 of 41") and
+  says "No matches" when there are none. The grid scrolls to each match,
+  opening its group if it is folded, and makes it the active cell.
+    - Find looks at what each cell shows, in the fields on screen: a price of
+      $5,100.00 is found by "5,100", "5100" or "$5,100", a date by "Feb 8" or
+      "2027-02-08", a time on the workspace's clock, choices, people, files
+      and linked rows by name, and lookups, rollups and formulas by their
+      value. Hidden fields and checkboxes are not searched, and capitals and
+      accents do not matter.
+    - Up to 1,000 matches are counted; past that the box says "1,000+".
+    - While Find is open you can edit as usual; the matches follow the
+      changes. To narrow the rows to the ones you want, use **Filter**.
+    - Press ++escape++ or **Close** to close it. The active cell stays on the
+      last match, and ++ctrl+f++ opens Find again with the same words.
 
 ## Live changes
 

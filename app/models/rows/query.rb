@@ -68,7 +68,7 @@ class Rows::Query
   end
 
   # access: who is asking, when it is not a member (a public link).
-  def initialize(table, member:, access: Access.new(member), filters: [], sorts: [], group_by: nil, within: nil, q: nil, offset: 0, limit: 100, summaries: nil)
+  def initialize(table, member:, access: Access.new(member), filters: [], sorts: [], group_by: nil, within: nil, offset: 0, limit: 100, summaries: nil)
     @table = table
     @member = member
     @access = access
@@ -76,7 +76,6 @@ class Rows::Query
     @sorts = sorts
     @group_by = group_by
     @within = within
-    @q = q
     @offset = offset
     @limit = limit
     @summaries = summaries
@@ -141,6 +140,14 @@ class Rows::Query
     end
   end
 
+  # [id, *columns] for every row of the result, in its order (#101: Find
+  # counts places in it). columns are SQL the caller has made safe. Raises
+  # like #result.
+  def ordered_pluck(*columns)
+    _, rows, order, = prepare(paged: false)
+    rows.reorder(Arel.sql(order)).pluck(Arel.sql("pages.id"), *columns.map { Arel.sql(it) })
+  end
+
   private
     # [fields, the filtered rows, the ORDER BY, the grouping, offset, limit],
     # once Access says yes and every part of the request is understood.
@@ -158,56 +165,8 @@ class Rows::Query
 
       rows = filters.reduce(@table.live_rows) { |scope, condition| scope.where(*condition) }
       rows = rows.where(*range) if range
-      find = find_condition(fields)
-      rows = rows.where(*find) if find
       order = ((group ? grouped_order(*group) : []) + order.flatten + [ "pages.position ASC", "pages.id ASC" ]).join(", ")
       [ fields, rows, order, group, offset, limit ]
-    end
-
-    # Inline "Find in this table" substring match across every readable field
-    # the member may see (Computed::Sources), never leaking hidden tables.
-    def find_condition(fields)
-      term = @q.is_a?(String) ? @q.strip.first(200) : ""
-      return nil if term.empty?
-
-      clauses = []
-      binds = []
-      down = term.downcase
-      sources = Computed::Sources.new(@access)
-      fields.each do |field|
-        next unless sources.allowed?(field)
-
-        type = field.value_type
-        case field.type
-        when "text", "long_text", "url", "email", "phone", "number", "currency", "percent", "autonumber", "date"
-          clauses << "instr(lower(CAST(#{type.sql} AS TEXT)), lower(?)) > 0"
-          binds << term
-        when "single_select"
-          ids = type.choices.select { it["name"].downcase.include?(down) }.map { it["id"] }
-          next if ids.empty?
-
-          clauses << "#{type.sql} IN (#{Array.new(ids.size, '?').join(', ')})"
-          binds.concat(ids)
-        when "multi_select"
-          ids = type.choices.select { it["name"].downcase.include?(down) }.map { it["id"] }
-          next if ids.empty?
-
-          clauses << "EXISTS (SELECT 1 FROM json_each(#{type.sql}) WHERE value IN (#{Array.new(ids.size, '?').join(', ')}))"
-          binds.concat(ids)
-        when "person"
-          ids = Member.where("instr(lower(name), lower(?)) > 0", term).pluck(:id)
-          next if ids.empty?
-
-          clauses << "#{type.sql} IN (#{Array.new(ids.size, '?').join(', ')})"
-          binds.concat(ids)
-        when "formula"
-          next unless type.result_type.in?(%i[text number date datetime])
-
-          clauses << "instr(lower(CAST(#{type.sql} AS TEXT)), lower(?)) > 0"
-          binds << term
-        end
-      end
-      clauses.any? ? [ "(#{clauses.join(' OR ')})", *binds ] : NOTHING
     end
 
     # [[filter conditions, sort fragments, [group field, direction] or nil], problems]

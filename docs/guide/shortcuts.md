@@ -63,7 +63,8 @@ are not listed here.
 | Keys | Does |
 |---|---|
 | ++ctrl+f++ (on a Mac: ++cmd+f++) | Find in this table |
-| ++enter++ | In the find box, go to the first row found |
+| ++enter++ | In the find box, go to the next match |
+| ++shift+enter++ | In the find box, go to the previous match |
 | ++escape++ | In the find box, close it |
 | ++ctrl+enter++ (on a Mac: ++cmd+enter++) | Open the active cell's row |
 | ++shift+f10++ ++context-menu++ | Open the row's menu |
