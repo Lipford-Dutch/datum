@@ -102,8 +102,10 @@ within() {
     sleep 0.1
     n=$((n + 1))
   done
-  wait "$CHILD"
+  code=0
+  wait "$CHILD" || code=$?
   CHILD=
+  return "$code"
 }
 ruby_within() {
   limit=$1
