@@ -46,11 +46,38 @@ if [ -n "$WINDOWS" ]; then
 else
   RUN_PATH="$RUBY_DIR:/usr/bin:/bin:/usr/sbin:/sbin"
 fi
-rb() { PATH="$RUN_PATH" "$RUBY" "$@"; }
+# Every command this script waits for has a deadline: it is stopped, and the
+# smoke fails, when it overruns (no `timeout` on macOS). The command runs as
+# its own process, so stopping it stops Ruby, not a subshell around it.
+CHILD=
+within() {
+  limit=$1
+  shift
+  "$@" &
+  CHILD=$!
+  n=0
+  while kill -0 "$CHILD" 2>/dev/null; do
+    if [ "$n" -ge $((limit * 10)) ]; then
+      echo "smoke: still running after $limit seconds, stopped: $*" >&2
+      kill -9 "$CHILD" 2>/dev/null || true
+      CHILD=
+      return 1
+    fi
+    sleep 0.1
+    n=$((n + 1))
+  done
+  wait "$CHILD"
+  CHILD=
+}
+ruby_within() {
+  limit=$1
+  shift
+  within "$limit" env PATH="$RUN_PATH" "$RUBY" "$@"
+}
 
-free_port() { rb -rsocket -e 'puts TCPServer.open("127.0.0.1", 0) { |s| s.addr[1] }' | tr -d '\r'; }
+free_port() { ruby_within 60 -rsocket -e 'puts TCPServer.open("127.0.0.1", 0) { |s| s.addr[1] }' | tr -d '\r'; }
 PORT=$(free_port)
-SECRET=$(rb -rsecurerandom -e 'puts SecureRandom.hex(64)' | tr -d '\r')
+SECRET=$(ruby_within 60 -rsecurerandom -e 'puts SecureRandom.hex(64)' | tr -d '\r')
 
 # configure_rails_cmd's environment, one for one (PATH as above).
 export RAILS_ENV=production RACK_ENV=production
@@ -68,12 +95,23 @@ BOOTSNAP_CACHE_DIR=$(native "$TMP_DIR/bootsnap")
 PIDFILE=$(native "$TMP_DIR/server.pid")
 unset GEM_HOME GEM_PATH RUBYOPT
 
+# On any exit: whatever it started is stopped, the server with every process
+# it forked (its own process group outside Windows; the process tree there).
 SERVER=
+WINPID=
 finish() {
   status=$?
-  if [ -n "$SERVER" ] && kill -0 "$SERVER" 2>/dev/null; then
-    kill -9 "$SERVER" 2>/dev/null || true
-    if [ -n "$WINDOWS" ] && [ -n "${WINPID:-}" ]; then taskkill //PID "$WINPID" //T //F >/dev/null 2>&1 || true; fi
+  trap - EXIT INT TERM
+  if [ -n "$CHILD" ]; then kill -9 "$CHILD" 2>/dev/null || true; fi
+  if [ -n "$SERVER" ]; then
+    if [ -n "$WINDOWS" ]; then
+      [ -z "$WINPID" ] || taskkill //PID "$WINPID" //T //F > /dev/null 2>&1 || true
+      kill -9 "$SERVER" 2>/dev/null || true
+    else
+      kill -TERM -- "-$SERVER" 2>/dev/null || true
+      sleep 2
+      kill -KILL -- "-$SERVER" 2>/dev/null || true
+    fi
   fi
   if [ "$status" -ne 0 ] && [ -f "$LOG" ]; then
     echo "smoke: the server's output:"
@@ -85,33 +123,36 @@ finish() {
   exit "$status"
 }
 trap finish EXIT
+trap 'exit 130' INT TERM
 
 cd "$APP_DIR"
 step() { echo "smoke: $*"; }
-step "$(rb --version)"
-step "Process.respond_to?(:fork): $(rb -e 'print Process.respond_to?(:fork)')"
+step "$(ruby_within 60 --version)"
+step "Process.respond_to?(:fork): $(ruby_within 60 -e 'print Process.respond_to?(:fork)')"
 
 step "db:prepare"
-rb bin/rails db:prepare >> "$LOG" 2>&1
+ruby_within 300 bin/rails db:prepare >> "$LOG" 2>&1
 
 # start_local's command line; on Windows the control app it stops it with.
 set -- -r bundler/setup -e "load Gem.bin_path('puma', 'puma')" -- \
   -C config/puma.rb -b "tcp://127.0.0.1:$PORT" -e production --pidfile "$PIDFILE"
 if [ -n "$WINDOWS" ]; then
   CONTROL_PORT=$(free_port)
-  TOKEN=$(rb -rsecurerandom -e 'puts SecureRandom.hex(24)' | tr -d '\r')
+  TOKEN=$(ruby_within 60 -rsecurerandom -e 'puts SecureRandom.hex(24)' | tr -d '\r')
   set -- "$@" --control-url "tcp://127.0.0.1:$CONTROL_PORT" --control-token "$TOKEN"
 fi
 step "starting the server on port $PORT"
+if [ -z "$WINDOWS" ]; then set -m; fi # its own process group, as the app gives it
 PATH="$RUN_PATH" "$RUBY" "$@" >> "$LOG" 2>&1 &
 SERVER=$!
+set +m
 
 # GET /up answers 200 within 120 seconds, while the server is still running.
 up=
 i=0
 while [ "$i" -lt 240 ]; do
   kill -0 "$SERVER" 2>/dev/null || { echo "smoke: the server stopped during startup" >&2; exit 1; }
-  if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/up" || true)" = "200" ]; then up=1; break; fi
+  if [ "$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/up" || true)" = "200" ]; then up=1; break; fi
   sleep 0.5
   i=$((i + 1))
 done
@@ -130,7 +171,7 @@ puts "smoke: enqueued ResumeTasksJob as Solid Queue job #{id}"
 deadline = Time.now + 90
 loop do
   record = SolidQueue::Job.uncached { SolidQueue::Job.includes(:failed_execution).find(id) }
-  abort "smoke: job #{id} failed: #{record.failed_execution.error.inspect}" if record.failed?
+  abort "smoke: job #{id} failed: #{record.failed_execution.exception_class}: #{record.failed_execution.message}" if record.failed?
   break puts("smoke: job #{id} finished at #{record.finished_at.utc.iso8601}") if record.finished?
   abort "smoke: job #{id} did not finish within 90 seconds" if Time.now > deadline
   sleep 1
@@ -139,12 +180,12 @@ kinds = SolidQueue::Process.uncached { SolidQueue::Process.pluck(:kind) }
 abort "smoke: no Solid Queue processes registered" if kinds.empty?
 puts "smoke: Solid Queue processes: #{kinds.tally.map { |k, n| "#{k} x#{n}" }.join(", ")}"
 RUBY
-rb bin/rails runner "$(native "$SCRATCH/job.rb")"
+ruby_within 300 bin/rails runner "$(native "$SCRATCH/job.rb")"
 
 # Stopped the way the app stops it, and gone within 10 seconds.
 if [ -n "$WINDOWS" ]; then
   step "stopping through the control app"
-  curl -fsS "http://127.0.0.1:$CONTROL_PORT/stop?token=$TOKEN" > /dev/null
+  curl -fsS --max-time 10 "http://127.0.0.1:$CONTROL_PORT/stop?token=$TOKEN" > /dev/null
 else
   step "stopping with SIGTERM"
   kill -TERM "$SERVER"
@@ -156,17 +197,20 @@ while kill -0 "$SERVER" 2>/dev/null; do
   i=$((i + 1))
 done
 wait "$SERVER" || true
-if [ -n "$WINDOWS" ] && [ -n "$WINPID" ] && tasklist //FI "PID eq $WINPID" //NH //FO CSV | grep -q -e "\"$WINPID\""; then
+if [ -n "$WINDOWS" ] && [ -n "$WINPID" ] && within 30 tasklist //FI "PID eq $WINPID" //NH //FO CSV | grep -q -e "\"$WINPID\""; then
   echo "smoke: process $WINPID is still running" >&2; exit 1
+fi
+if [ -z "$WINDOWS" ] && kill -0 -- "-$SERVER" 2>/dev/null; then
+  echo "smoke: processes the server started were still running after it stopped" >&2; exit 1
 fi
 SERVER=
 step "the server stopped"
 
 # A supervisor that stopped with it removes its processes' registrations.
 cat > "$SCRATCH/after.rb" <<'RUBY'
-left = SolidQueue::Process.pluck(:kind)
+left = SolidQueue::Process.uncached { SolidQueue::Process.pluck(:kind) }
 abort "smoke: Solid Queue processes still registered after the stop: #{left.join(", ")}" if left.any?
 puts "smoke: no Solid Queue processes left registered"
 RUBY
-rb bin/rails runner "$(native "$SCRATCH/after.rb")"
+ruby_within 300 bin/rails runner "$(native "$SCRATCH/after.rb")"
 step "PASS"

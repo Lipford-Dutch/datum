@@ -27,6 +27,7 @@ native_files() {
   find "$RES_DIR" -type f \( -name '*.bundle' -o -name '*.dylib' -o -name '*.so' -o -name '*.so.*' -o -perm -u+x \)
 }
 
+echo "links: checking the native files under $RES_DIR"
 case "$(uname -s)" in
 Darwin)
   while IFS= read -r f; do

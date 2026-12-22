@@ -112,6 +112,7 @@ jobs:
       # server starts and runs a job with Homebrew unreadable, as on a Mac that
       # never had it (#131).
       - name: Check the bundle's links, then start its server and run one job
+        timeout-minutes: 10
         env:
           PATH: /usr/bin:/bin:/usr/sbin:/sbin
         run: |
@@ -365,6 +366,7 @@ jobs:
           Pop-Location
 
       - name: Start the bundled server and run one job
+        timeout-minutes: 10
         shell: bash
         run: bash scripts/desktop-smoke.sh desktop/src-tauri/resources
 
@@ -520,6 +522,7 @@ jobs:
           rm -rf tmp/cache log/* storage/*.sqlite3*
 
       - name: Check the bundle's links, then start its server and run one job
+        timeout-minutes: 10
         run: |
           status=0
           bash scripts/desktop-links.sh desktop/src-tauri/resources || status=1
