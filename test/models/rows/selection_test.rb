@@ -1,7 +1,8 @@
 require "test_helper"
 
 # #94: how a grid's selection becomes rows. Loaded rows by id; places only
-# with the ids expected at their ends, read with the find term.
+# with the ids expected at their ends, in the view's order (#101: Find does
+# not change it).
 class Rows::SelectionTest < ActiveSupport::TestCase
   setup do
     @jobs = create_jobs_table
@@ -23,8 +24,9 @@ class Rows::SelectionTest < ActiveSupport::TestCase
     assert_equal [ @second.id, @jobs.roof.id ], ids(row_ids: [ @second.id, @shed.id, other.id, "x", @jobs.roof.id ])
   end
 
-  test "places are read under the find term, after the ids" do
-    assert_equal [ @jobs.roof.id, @proposal.id, @second.id ], ids(q: "proposal", ranges: [ [ 0, 1, @proposal.id, @second.id ] ], row_ids: [ @jobs.roof.id ])
+  test "places are read in the view's order, after the ids" do
+    # Roof, Fence, Shed, Write the proposal, Send the proposal.
+    assert_equal [ @jobs.roof.id, @proposal.id, @second.id ], ids(ranges: [ [ 3, 4, @proposal.id, @second.id ] ], row_ids: [ @jobs.roof.id ])
     assert_raises(Rows::Selection::Stale) { ids(ranges: [ [ 0, 1, @proposal.id, @second.id ] ]) }
   end
 

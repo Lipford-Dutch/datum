@@ -1,8 +1,9 @@
 require "application_system_test_case"
 
 # #94: Delete, "Edit field…" and "Move to trash" act on the rows the person
-# selected on screen: under Find, and after an edit has taken a row out of
-# the view's filter (it stays on screen with "Rows have changed").
+# selected on screen: while Find is open (it hides no row, #101), and after
+# an edit has taken a row out of the view's filter (it stays on screen with
+# "Rows have changed").
 class GridSelectionTest < ApplicationSystemTestCase
   setup do
     @jobs = create_jobs_table
@@ -14,23 +15,26 @@ class GridSelectionTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
   end
 
-  test "under Find, Delete and Move to trash change the found rows, not the table's first rows" do
+  test "with Find open, Delete and Move to trash change the selected rows, matched or not" do
     visit page_path(@jobs.table)
     assert_selector "[role=row][data-row]", count: 8
     click_on "Find"
-    find("input[aria-label='Find in this table']").fill_in with: "proposal"
-    assert_selector "[role=row][data-row]", count: 2
+    input = find("input[aria-label='Find in this table']")
+    input.fill_in with: "proposal"
+    assert_selector ".grid-find__count", text: "2 matches"
+    assert_selector "[role=row][data-row]", count: 8
 
+    # Write the proposal and Deck, the row under it.
     find(cell_selector("Write the proposal", "Price")).click
     send_keys [ :shift, :down ], :delete
     assert_text "Cleared 2 values."
-    assert_equal [ nil, nil ], [ @rows[1], @rows[3] ].map { it.reload.value(@jobs.price) }
-    assert_equal [ 1200, 450.5, 10 ], [ @jobs.roof, @jobs.fence, @rows[0] ].map { it.reload.value(@jobs.price) }
+    assert_equal [ nil, nil ], [ @rows[1], @rows[2] ].map { it.reload.value(@jobs.price) }
+    assert_equal [ 1200, 450.5, 10, 10 ], [ @jobs.roof, @jobs.fence, @rows[0], @rows[3] ].map { it.reload.value(@jobs.price) }
 
     within(".grid-bulk") { click_on "Move to trash" }
     within("dialog") { click_on "Move to trash" }
     assert_text "2 rows are in the trash."
-    assert_equal [ @rows[1].id, @rows[3].id ].sort, Page.rows.trashed.where(parent_id: @jobs.table.id).pluck(:id).sort
+    assert_equal [ @rows[1].id, @rows[2].id ].sort, Page.rows.trashed.where(parent_id: @jobs.table.id).pluck(:id).sort
   end
 
   test "after a row leaves the filter, Delete, Edit field and Move to trash change the selected rows" do

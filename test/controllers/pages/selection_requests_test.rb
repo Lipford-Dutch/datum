@@ -2,8 +2,8 @@ require "test_helper"
 
 # #94: clearing, bulk editing and trashing act on the rows the person
 # selected. Loaded rows go by id; places only for rows the grid has not
-# loaded, with the ids it expects at each end, under the find term and the
-# view's filters and sorts as the grid has them.
+# loaded, with the ids it expects at each end, under the view's filters and
+# sorts as the grid has them (#101: not a find term, as Find hides no row).
 class Pages::SelectionRequestsTest < ActionDispatch::IntegrationTest
   STALE = "These rows have changed. Refresh and select again."
 
@@ -27,8 +27,11 @@ class Pages::SelectionRequestsTest < ActionDispatch::IntegrationTest
     assert_equal [ 1200, 450.5, 10, 10 ], [ @jobs.roof, @jobs.fence, @proposal, @second ].map { it.reload.value(@jobs.price) }
   end
 
-  test "places under a find term are the found rows, for trash, bulk edit and clear" do
-    find = { view: @view.id, q: "proposal", ranges: [ [ 0, 1, @proposal.id, @second.id ] ] }
+  test "places are the view's rows, for trash, bulk edit and clear, and a find term does not move them" do
+    # Roof, Fence, Shed, Write the proposal, Deck, Send the proposal.
+    post page_clear_path(@jobs.table), as: :json, params: { view: @view.id, q: "proposal", ranges: [ [ 0, 1, @proposal.id, @second.id ] ], fields: [ @jobs.price.key ] }
+    assert_response :conflict
+    find = { view: @view.id, ranges: [ [ 3, 3, @proposal.id, @proposal.id ], [ 5, 5, @second.id, @second.id ] ] }
 
     post page_bulk_action_path(@jobs.table), as: :json, params: find.merge(operation: "edit", field: @jobs.price.key, value: "99")
     assert_response :success
