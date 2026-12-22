@@ -26,6 +26,10 @@ runs datum on `127.0.0.1` only, so nothing else on your network can reach
 it. Your databases, files and the workspace's secret key stay in the app's
 data folder on this computer (below).
 
+Background work (imports, large changes, copying a table with its rows,
+webhooks, rules and the nightly clean-up) runs inside the app's own server,
+on every system, and only while Datum is open.
+
 Local Workspace uses the same port each time you open Datum, so your theme
 and the pages you had open in the sidebar are still there after a restart.
 If another program has taken that port, Datum picks a free one; the theme and
