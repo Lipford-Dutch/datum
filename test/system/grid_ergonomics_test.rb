@@ -57,6 +57,7 @@ class GridErgonomicsTest < ApplicationSystemTestCase
     visit page_path(@jobs.table)
     assert_selector "[role=row][data-row='#{@gate.id}']"
 
+    find("[role=row][data-row='#{@gate.id}']").hover # the open button shows on the hovered row
     find("[role=row][data-row='#{@gate.id}'] [data-open]").click
     assert_selector ".row-panel:not([hidden])"
     assert_selector ".row-panel__pos", text: "1 of 3"

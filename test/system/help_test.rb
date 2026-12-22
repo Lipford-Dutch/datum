@@ -15,7 +15,8 @@ class HelpTest < ApplicationSystemTestCase
     within("dialog#help-sheet") do
       assert_selector "h2", text: "Keyboard shortcuts"
       assert_selector "h3", text: "Grid: moving around"
-      assert_selector ".help-sheet__item", text: /Ctrl\s*\+\s*F\s*Find in this table/
+      # Cmd on a Mac, Ctrl elsewhere: asked of the page, as the sheet decides.
+      assert_selector ".help-sheet__item", text: /#{mac_page? ? "Cmd" : "Ctrl"}\s*\+\s*F\s*Find in this table/
     end
     send_keys :escape
     assert_no_selector "dialog#help-sheet[open]"
@@ -26,6 +27,32 @@ class HelpTest < ApplicationSystemTestCase
     assert_selector "dialog#help-sheet[open]"
     send_keys :escape
     assert_no_selector "dialog#help-sheet[open]"
+  end
+
+  # #133: a way a Mac does not have (Ctrl+Y for Redo) is hidden there, and
+  # stays hidden whatever the sheet's own styles say.
+  test "on a Mac the sheet shows Cmd and hides Ctrl+Y; elsewhere it shows Ctrl and both ways to redo" do
+    sign_in_as members(:editor)
+
+    reported_platform(:mac)
+    visit root_path
+    assert mac_page?
+    within(open_shortcuts) do
+      redo_item = find(".help-sheet__item", text: "Redo")
+      assert_equal "Cmd + Shift + Z Redo", redo_item.text.squish
+      assert_no_selector ".help-sheet__item", text: /Ctrl/
+      assert_selector ".help-sheet__item", text: /Cmd\s*\+\s*F\s*Find in this table/
+    end
+
+    reported_platform(:linux)
+    visit root_path
+    assert_not mac_page?
+    within(open_shortcuts) do
+      redo_item = find(".help-sheet__item", text: "Redo")
+      assert_equal "Ctrl + Shift + Z Ctrl + Y Redo", redo_item.text.squish
+      assert_selector ".help-sheet__item", text: /Ctrl\s*\+\s*F\s*Find in this table/
+      assert_no_selector ".help-sheet__item", text: /Cmd/
+    end
   end
 
   test "an editor has Help but no Workspace" do
@@ -67,4 +94,11 @@ class HelpTest < ApplicationSystemTestCase
     assert_selector "[role=status]", text: "Weeks now start on Monday."
     assert_equal 1, Workspace.current.reload.week_start
   end
+
+  private
+    def open_shortcuts
+      open_account_menu
+      click_on "Keyboard shortcuts"
+      find("dialog#help-sheet[open]")
+    end
 end

@@ -41,6 +41,7 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # screen's size puts it back whatever happened in it: a phone-sized window
   # left behind fails whichever tests run next.
   teardown { viewport(*DESKTOP) if @sized }
+  teardown { reported_platform(nil) if @platform }
 
   # Headless Chrome. CHROME_BIN and CHROMEDRIVER_PATH (set by scripts/accept.sh
   # when a system Chromium exists) stop Selenium from downloading a driver.
@@ -108,6 +109,34 @@ module SystemSignIn
       settled { page.evaluate_script("window.innerWidth") == width }
       assert_equal width, page.evaluate_script("window.innerWidth"), "the viewport did not take the width #{width}"
     end
+  end
+
+  # The browser reports itself as running on a Mac (:mac) or on Linux
+  # (:linux), whatever the test runs on, in navigator.platform and
+  # navigator.userAgentData, through CDP as viewport does. Set it before
+  # visiting the page: scripts read the platform as they load. nil puts the
+  # browser's own back.
+  PLATFORMS = {
+    mac: { platform: "MacIntel", ua_platform: "macOS", ua: "Macintosh; Intel Mac OS X 10_15_7" },
+    linux: { platform: "Linux x86_64", ua_platform: "Linux", ua: "X11; Linux x86_64" }
+  }.freeze
+
+  def reported_platform(name)
+    @platform = name
+    browser = page.driver.browser
+    # An empty user agent clears the override (Chrome's Emulation domain).
+    return browser.execute_cdp("Emulation.setUserAgentOverride", userAgent: "") unless name
+
+    system = PLATFORMS.fetch(name)
+    agent = browser.execute_script("return navigator.userAgent").sub(/\(([^)]*)\)/, "(#{system[:ua]})")
+    browser.execute_cdp("Emulation.setUserAgentOverride", userAgent: agent, platform: system[:platform],
+      userAgentMetadata: { platform: system[:ua_platform], platformVersion: "", architecture: "", model: "", mobile: false })
+  end
+
+  # True when the page's scripts take the browser for a Mac's, as
+  # help_controller.js and grid/keys.js decide.
+  def mac_page?
+    page.evaluate_script("/Mac|iPhone|iPad/.test(navigator.platform)")
   end
 
   # Answers the question asked in datum's own dialog (confirm.js) once the

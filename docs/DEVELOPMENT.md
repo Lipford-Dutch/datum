@@ -105,6 +105,13 @@ let two things cross. Find which before changing anything.
 - **Raise a limit only with a measurement.** A wait that is too short for a
   loaded runner is the last thing to suspect, and the measurement goes in
   the commit.
+- **Pass on Linux and on a Mac.** CI is Linux; the acceptance also runs on
+  macOS, where Chrome differs in three ways a test can trip on: a key's name
+  is the Mac's ("Cmd", so ask the page with `mac_page?` instead of expecting
+  "Ctrl"); a down arrow on a `<select>` opens its popup, so pick an option by
+  typing its first letters; and the mouse can hover, so a control that shows
+  on hover (a row's open button) is hovered first, as a person would. To test
+  what a Mac sees on any machine, `reported_platform(:mac)` before the visit.
 
 The whole system suite takes about five minutes on CI's Linux runner
 (280 to 313 seconds for 129 tests in December 2026), against
