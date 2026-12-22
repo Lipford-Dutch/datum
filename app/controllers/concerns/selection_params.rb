@@ -1,7 +1,7 @@
 # The rows a request about a grid's selection names (#94): { row_ids } for
 # the rows the grid has loaded, { view, ranges: [[first, last, first_id,
-# last_id]] } for the rest, read with the filters and sorts the grid has
-# (QueryParams). See Rows::Selection.
+# last_id]] } for the rest, read with the filters, sorts and group the grid
+# has (QueryParams#private_view). See Rows::Selection.
 module SelectionParams
   extend ActiveSupport::Concern
   include QueryParams
@@ -14,8 +14,8 @@ module SelectionParams
 
   private
     def selected_ids(table)
-      view = table.views.find(params[:view]) if params[:view].present?
+      view = private_view(table.views.find(params[:view])) if params[:view].present?
       Rows::Selection.new(Current.member, table, row_ids: plain(params[:row_ids]), ranges: plain(params[:ranges]),
-        view: view, **(view ? view_query_overrides(view) : {})).ids
+        view: view, **(view ? { filters: view.filters, sorts: view.sorts } : {})).ids
     end
 end

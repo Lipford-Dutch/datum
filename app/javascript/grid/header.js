@@ -11,8 +11,9 @@ const rulesSwitchedOff = (rules) =>
 
 // The header row, mixed into Grid: each field's name and type icon, a menu
 // for what can be done with the field (editors only), "+" to add a field,
-// and dragging a header to reorder or its edge to resize. Order and widths
-// save to the view; names, types and deleting go through the field endpoints.
+// and dragging a header to reorder or its edge to resize. Hiding, order,
+// widths and frozen fields change the view for this member only until saved
+// for everyone (#102); names, types and deleting go through the field endpoints.
 export default {
   // Builds the header again when what it shows changed.
   renderHead() {
@@ -119,7 +120,7 @@ export default {
     const up = () => {
       document.removeEventListener("pointermove", move)
       document.removeEventListener("pointerup", up)
-      if (width !== column.width) this.saveView({ field_widths: { [column.field.key]: width } })
+      if (width !== column.width) this.applyPrivate({ field_widths: { [column.field.key]: width } })
     }
     document.addEventListener("pointermove", move)
     document.addEventListener("pointerup", up)
@@ -131,14 +132,14 @@ export default {
     if (c === 0 || target === c || target === c + 1) return
     const key = this.columns.list[c].field.key
     const before = this.columns.list[target]?.field.key ?? null
-    this.saveView({ move_field: { field: key, before } })
+    this.applyPrivate({ move_field: { field: key, before } })
     this.active = { r: -1, c: this.columns.list.findIndex(column => column.field.key === key) }
   },
 
   resizeBy(c, step) {
     const column = this.columns.list[c]
     const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, column.width + step))
-    this.saveView({ field_widths: { [column.field.key]: width } })
+    this.applyPrivate({ field_widths: { [column.field.key]: width } })
   },
 
   headerMenu(c, point) {
@@ -154,12 +155,12 @@ export default {
       { label: "Rename…", action: () => this.renamePanel(field, anchor) },
       field.type === "formula" && { label: "Edit formula…", action: () => this.formulaPanel(field, anchor) },
       !field.primary && !field.computed && field.type !== "link" && { label: "Change type…", action: () => this.retypePanel(field, anchor) },
-      !field.primary && { label: "Hide", action: () => this.saveView({ hide: [ field.key ] }) },
+      !field.primary && { label: "Hide", action: () => this.applyPrivate({ hide: [ field.key ] }) },
       "-",
       field.sortable && { label: "Sort ascending", action: () => sortBy("asc") },
       field.sortable && { label: "Sort descending", action: () => sortBy("desc") },
       field.operators.length > 0 && { label: "Filter by this field…", action: () => this.filterBy(field) },
-      { label: c < this.columns.frozen && c > 0 ? "Unfreeze" : "Freeze up to here", action: () => this.saveView({ frozen_fields: c < this.columns.frozen && c > 0 ? c : Math.min(c + 1, 10) }) },
+      { label: c < this.columns.frozen && c > 0 ? "Unfreeze" : "Freeze up to here", action: () => this.applyPrivate({ frozen_fields: c < this.columns.frozen && c > 0 ? c : Math.min(c + 1, 10) }) },
       "-",
       c > 1 && { label: "Move left", action: () => this.moveField(c, c - 1) },
       c > 0 && c < this.columns.list.length - 1 && { label: "Move right", action: () => this.moveField(c, c + 2) },

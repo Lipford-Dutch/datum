@@ -142,9 +142,9 @@ export default {
     openMenu({ anchor, label: `Summary for ${field.name}`, items, returnTo: anchor })
   },
 
-  async setSummary(field, fn) {
-    const answer = await this.saveView({ summaries: { [field.key]: fn } })
-    if (answer?.ok) await this.refreshSummaries()
+  // #102: only for this member until saved for everyone; the totals are read again.
+  setSummary(field, fn) {
+    this.applyPrivate({ summaries: { [field.key]: fn } })
   },
 
   fillGroupSummary(el, item) {

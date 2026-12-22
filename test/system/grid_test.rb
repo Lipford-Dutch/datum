@@ -338,8 +338,8 @@ class GridTest < ApplicationSystemTestCase
     assert_selector "[role=grid][aria-readonly=true]"
     assert_no_selector "[role=columnheader][aria-label='Add a field']"
     assert_no_button "Add a row"
-    assert_no_button "Fields"
-    assert_no_button "Group"
+    assert_button "Fields" # #102: only for them
+    assert_button "Group"
     assert_no_button "Save for everyone"
     assert_button "Filter"
     assert_button "Sort"
@@ -358,7 +358,7 @@ class GridTest < ApplicationSystemTestCase
     assert_value @jobs.roof, @jobs.price, 1200
   end
 
-  test "a view's sort and hidden field, set from the header menu, survive a reload; another view keeps its own" do
+  test "a view's sort and hidden field, set from the header menu and saved for everyone, survive a reload; another view keeps its own" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
     enter_grid
@@ -369,6 +369,8 @@ class GridTest < ApplicationSystemTestCase
     send_keys :left, :enter
     within("[role=menu]") { click_on "Hide" }
     assert_no_selector "[role=columnheader]", text: "Price"
+    assert_empty @jobs.table.default_view.reload.hidden_fields # #102: only for them until saved
+    click_on "Save for everyone"
     wait_for { @jobs.table.default_view.reload.hidden_fields == [ @jobs.price.key ] }
 
     find(".view-tabs__add > summary").click
@@ -421,9 +423,11 @@ class GridTest < ApplicationSystemTestCase
     click_on "Group"
     within("[role=dialog][aria-label=Group]") do
       select "Price", from: "Group by"
-      assert_text "Saved."
+      assert_text "Only for you."
     end
     send_keys :escape
+    click_on "Save for everyone"
+    assert_text "Saved for everyone."
     assert_selector ".grid-row--group[aria-expanded=true]", count: 2
     assert_selector ".grid-row--group", text: /\$1,200.00\s+1 row/
     find(".grid-row--group", text: "$80.00").click
@@ -443,7 +447,7 @@ class GridTest < ApplicationSystemTestCase
     viewport(1280, 800)
   end
 
-  test "with the pointer: resize and reorder fields, which save to the view, and drag a row to a new place" do
+  test "with the pointer: resize and reorder fields, saved to the view for everyone, and drag a row to a new place" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
     assert_selector "[role=row][data-row]", count: 2
@@ -451,12 +455,15 @@ class GridTest < ApplicationSystemTestCase
 
     edge = find("[role=columnheader]", text: "Price").find(".grid-head__edge")
     mouse.click_and_hold(edge.native).move_by(60, 0).release.perform
-    wait_for { @jobs.table.default_view.reload.field_widths[@jobs.price.key] == 240 }
+    assert_button "Save for everyone"
 
     status = find("[role=columnheader]", text: "Status")
     mouse.click_and_hold(status.native).move_by(-150, 0).move_by(-200, 0).release.perform
-    wait_for { @jobs.table.default_view.reload.field_order.first == @jobs.status.key }
     assert_equal %w[Name Status Price], all("[role=columnheader][aria-colindex]").first(3).map(&:text)
+    assert_empty @jobs.table.default_view.reload.field_order # #102: only for them until saved
+    click_on "Save for everyone"
+    wait_for { @jobs.table.default_view.reload.field_widths[@jobs.price.key] == 240 }
+    wait_for { @jobs.table.default_view.reload.field_order.first == @jobs.status.key }
 
     fence = find("[role=row][data-row='#{@jobs.fence.id}']")
     fence.hover

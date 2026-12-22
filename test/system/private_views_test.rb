@@ -1,8 +1,9 @@
 require "application_system_test_case"
 
-# Private filters and sorts (#77): trying a filter or sort changes only what
-# this member sees (viewers included) until an editor chooses "Save for
-# everyone" or anyone clicks "Reset".
+# Private view changes (#77, #102): trying a filter, sort, group, row height,
+# which fields show and their order, widths, frozen fields or summaries
+# changes only what this member sees (viewers included) until an editor
+# chooses "Save for everyone" or anyone clicks "Reset".
 class PrivateViewsTest < ApplicationSystemTestCase
   setup do
     @jobs = create_jobs_table
@@ -103,8 +104,8 @@ class PrivateViewsTest < ApplicationSystemTestCase
     assert_text "3 rows"
     assert_button "Filter"
     assert_button "Sort"
-    assert_no_button "Fields"
-    assert_no_button "Group"
+    assert_button "Fields"
+    assert_button "Group"
     assert_no_button "Save for everyone"
 
     # Grid private filter + sort + reset.
@@ -269,7 +270,7 @@ class PrivateViewsTest < ApplicationSystemTestCase
     # Grid recovers from the 422 on initial load, resets the stale private filter, and shows all rows.
     visit page_path(@jobs.table)
     assert_text "3 rows"
-    assert_text "Private filters and sorts were reset."
+    assert_text "Your own changes to this view were reset."
     assert_no_button "Save for everyone"
 
     # Board also recovers cleanly from the 422 on initial load.
@@ -279,7 +280,206 @@ class PrivateViewsTest < ApplicationSystemTestCase
     assert_no_button "Save for everyone"
   end
 
+  test "row height, fields and group are private until Save for everyone saves them all at once, and Reset drops them" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_selector "[data-live=connected]"
+    assert_text "3 rows"
+    using_session(:owner) do
+      sign_in_as members(:owner)
+      visit page_path(@jobs.table)
+      assert_selector "[data-live=connected]"
+    end
+
+    click_on "Row height"
+    within("[role=dialog]") do
+      choose "Tall (4 lines)"
+      assert_text "Only for you."
+    end
+    send_keys :escape
+    click_on "Fields"
+    within("[role=dialog]") do
+      uncheck "Price"
+      assert_text "Only for you."
+    end
+    send_keys :escape
+    click_on "Group"
+    within("[role=dialog][aria-label=Group]") do
+      select "Status", from: "Group by"
+      assert_text "Only for you."
+    end
+    send_keys :escape
+
+    assert_selector ".grid.grid--height-tall"
+    assert_no_selector "[role=columnheader]", text: "Price"
+    assert_selector ".grid-row--group", count: 2
+    assert_selector ".grid-toolbar__private-label", exact_text: "Group: Status · Fields: 1 hidden · Row height: Tall · Only for you"
+    assert_equal [ "compact", [], nil ], view_settings
+
+    using_session(:owner) do
+      assert_selector ".grid.grid--height-compact"
+      assert_selector "[role=columnheader]", text: "Price"
+      assert_no_selector ".grid-row--group"
+    end
+
+    # They survive a reload in the tab, and the export link exports the view as this member has it.
+    visit page_path(@jobs.table)
+    assert_selector ".grid.grid--height-tall"
+    assert_no_selector "[role=columnheader]", text: "Price"
+    assert_includes find_link("Export this view to CSV")[:href], "hidden_fields"
+    assert_includes find_link("Export this view to CSV")[:href], "group_by"
+
+    click_on "Save for everyone"
+    assert_text "Saved for everyone."
+    assert_no_button "Save for everyone"
+    wait_for { view_settings == [ "tall", [ @jobs.price.key ], { "field" => @jobs.status.key, "direction" => "asc" } ] }
+    assert_not_includes find_link("Export this view to CSV")[:href], "?"
+    using_session(:owner) do
+      assert_selector ".grid.grid--height-tall"
+      assert_no_selector "[role=columnheader]", text: "Price"
+      assert_selector ".grid-row--group", count: 2
+    end
+
+    # A change taken back by Reset never reaches the view.
+    click_on "Fields: 1 hidden"
+    within("[role=dialog]") { check "Price" }
+    send_keys :escape
+    click_on "Row height: Tall"
+    within("[role=dialog]") { choose "Compact (1 line)" }
+    send_keys :escape
+    assert_selector "[role=columnheader]", text: "Price"
+    assert_selector ".grid-toolbar__private-label", exact_text: "Fields: none hidden · Row height: Compact · Only for you"
+    click_on "Reset"
+    assert_text "Reset to the shared view."
+    assert_selector ".grid.grid--height-tall"
+    assert_no_selector "[role=columnheader]", text: "Price"
+    assert_no_button "Reset"
+  end
+
+  test "a viewer's row height, fields and group are private and survive a reload, with no Save" do
+    sign_in_as members(:viewer)
+    visit page_path(@jobs.table)
+    assert_text "3 rows"
+    click_on "Group"
+    within("[role=dialog][aria-label=Group]") { select "Status", from: "Group by" }
+    send_keys :escape
+    click_on "Fields"
+    within("[role=dialog]") { uncheck "Price" }
+    send_keys :escape
+    click_on "Row height"
+    within("[role=dialog]") { choose "Medium (2 lines)" }
+    send_keys :escape
+    assert_selector ".grid-row--group", count: 2
+    assert_text "Only for you"
+    assert_no_button "Save for everyone"
+
+    visit page_path(@jobs.table)
+    assert_selector ".grid.grid--height-medium"
+    assert_selector ".grid-row--group", count: 2
+    assert_no_selector "[role=columnheader]", text: "Price"
+    assert_button "Reset"
+    assert_equal [ "compact", [], nil ], view_settings
+  end
+
+  test "the panels mark the filters and sorts that are this member's own, and an empty grid offers Reset" do
+    view = @jobs.table.default_view
+    Views::Edit.new(members(:owner), @jobs.table).update(view, "filters" => [ { "field" => @jobs.status.key, "op" => "is", "value" => @jobs.open } ],
+      "sorts" => [ { "field" => @jobs.name.key, "direction" => "asc" } ])
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_text "2 rows"
+
+    click_on "Filter: 1"
+    within("[role=dialog][aria-label=Filters]") do
+      assert_no_selector ".grid-toolbar__mine"
+      click_on "Add a filter"
+      all("select[aria-label=Field]").last.select "Price"
+      all("select[aria-label=Operator]").last.select ">"
+      all("input[aria-label=Value]").last.fill_in with: "5000"
+      assert_text "Only for you."
+      assert_selector ".grid-toolbar__mine", text: "Only for you", count: 1
+      assert_selector ".popup__row:nth-child(2) .grid-toolbar__mine"
+    end
+    send_keys :escape
+    assert_selector ".grid-toolbar__private-label", exact_text: "Filter: 2 · Only for you"
+
+    # No row matches the member's own filter: the empty grid offers Reset.
+    assert_text "No rows match this view's filters."
+    within(".grid-empty") { click_on "Reset" }
+    assert_text "2 rows"
+    assert_no_text "No rows match this view's filters."
+
+    click_on "Sort: 1"
+    within("[role=dialog][aria-label=Sorts]") do
+      click_on "Remove"
+      assert_text "1 of the view's sorts is off for you."
+      click_on "Add a sort"
+      assert_no_text "off for you" # the view's sort again
+      select "Price", from: "Field"
+      assert_text "1 of the view's sorts is off for you."
+      assert_selector ".grid-toolbar__mine", text: "Only for you", count: 1
+    end
+    send_keys :escape
+    assert_equal [ { "field" => @jobs.name.key, "direction" => "asc" } ], view.reload.sorts
+  end
+
+  test "widths, frozen fields, order and summaries are private until saved too" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_text "3 rows"
+    find("[role=columnheader]", text: "Status").click
+    within("[role=menu]") { click_on "Move left" }
+    assert_equal %w[Name Status Price], all("[role=columnheader][aria-colindex]").first(3).map(&:text)
+    find("[role=columnheader]", text: "Status").click
+    within("[role=menu]") { click_on "Wider" }
+    find("[role=columnheader]", text: "Status").click
+    within("[role=menu]") { click_on "Freeze up to here" }
+    find(".grid-summary [data-summary-field='#{@jobs.price.key}']").click
+    find("[role=menuitem]", text: "Average").click
+    assert_selector ".grid-summary [data-summary-field='#{@jobs.price.key}']", text: /Avg/
+    assert_selector ".grid-toolbar__private-label", exact_text: "Field order · Field widths · Frozen fields: 2 · Summaries · Only for you"
+    view = @jobs.table.default_view.reload
+    assert_equal [ [], {}, 1 ], [ view.field_order, view.field_widths, view.frozen_fields ]
+    assert_not_equal "avg", view.summaries[@jobs.price.key]
+
+    click_on "Save for everyone"
+    assert_text "Saved for everyone."
+    wait_for { @jobs.table.default_view.reload.frozen_fields == 2 }
+    view = @jobs.table.default_view.reload
+    assert_equal @jobs.status.key, view.field_order.first
+    assert_equal 220, view.field_widths[@jobs.status.key]
+    assert_equal "avg", view.summaries[@jobs.price.key]
+  end
+
+  test "a private group on a field deleted since is reset with a sentence" do
+    notes = add_field(@jobs.table, "Notes", "text")
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    click_on "Group"
+    within("[role=dialog][aria-label=Group]") { select "Notes", from: "Group by" }
+    send_keys :escape
+    assert_selector ".grid-row--group"
+    Fields::Shape.new(members(:owner), @jobs.table).delete(notes)
+
+    visit page_path(@jobs.table)
+    assert_text "3 rows"
+    assert_text "Your own changes to this view were reset."
+    assert_no_selector ".grid-row--group"
+    assert_no_button "Reset"
+  end
+
   private
+    def wait_for(seconds = Capybara.default_max_wait_time)
+      deadline = Time.current + seconds
+      sleep 0.05 until yield || Time.current > deadline
+      assert yield, "waited #{seconds} seconds"
+    end
+
+    def view_settings
+      view = @jobs.table.default_view.reload
+      [ view.row_height, view.hidden_fields, view.group_by ]
+    end
+
     def assert_titles(expected)
       titles = -> {
         page.evaluate_script(<<~JS)

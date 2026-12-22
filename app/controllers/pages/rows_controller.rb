@@ -1,6 +1,7 @@
 # A table's rows. JSON (the grid): the table's fields and a block of rows
 # with filters, sorts, grouping, offset and limit (up to 500), or with a
-# view's saved filters, sorts and grouping (view=id); where Find's term (q)
+# view's filters, sorts, grouping and summaries (view=id), as this member has
+# them privately (#102: QueryParams#private_view); where Find's term (q)
 # shows in those rows (matches, #101: Rows::Matches), in the fields on
 # screen (fields, a JSON list of keys; the view's shown fields when none
 # are sent); and adding a row. A form adds a row and goes back to the
@@ -66,8 +67,8 @@ class Pages::RowsController < ApplicationController
   private
     def query
       if params[:view].present?
-        view = @table.views.find(params[:view])
-        view_query_overrides(view).merge(group_by: view.group_by, summaries: view.summaries)
+        view = private_view(@table.views.find(params[:view]))
+        { filters: view.filters, sorts: view.sorts, group_by: view.group_by, summaries: view.summaries }
       else
         { filters: query_list_param(:filters), sorts: query_list_param(:sorts), group_by: group_param }
       end
@@ -86,6 +87,7 @@ class Pages::RowsController < ApplicationController
       view = @table.views.find_by(id: params[:view])
       return fields.map(&:key) unless view
 
+      view = private_view(view)
       order = view.field_order.filter_map { |key| fields.find { it.key == key } } + fields.reject { it.key.in?(view.field_order) }
       [ fields.find(&:primary?), *order.reject { it.primary? || it.key.in?(view.hidden_fields) } ].compact.map(&:key)
     end

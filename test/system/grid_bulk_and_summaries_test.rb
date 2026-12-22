@@ -89,7 +89,7 @@ class GridBulkAndSummariesTest < ApplicationSystemTestCase
     click_on "Group"
     within("[role=dialog][aria-label=Group]") do
       select "Status", from: "Group by"
-      assert_text "Saved."
+      assert_text "Only for you."
     end
     send_keys :escape
 
