@@ -4,11 +4,132 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
-## Unreleased
+## 0.3.0 (2026-12-22)
 
-- **Board column management (#77):** editors and owners can add, rename and reorder single-select columns inline from the board header without breaking existing row values; viewers and public links remain strictly read-only.
-- **Grid row height & wrapping (#77):** added a **Row height** selector (**Compact**, **Medium**, **Tall**) in the grid toolbar (persisted per view for editors, adjustable locally for viewers) with multi-line text wrapping for text and long-text cells.
-- **Daily table ergonomics (#77):** added **Previous** / **Next** row navigation inside the row detail panel (buttons + `K`/`J` and arrow shortcuts), **Find in this table** (`Cmd+F` / `Ctrl+F` and toolbar Find bar with inline highlighting), and **Duplicate table…** (structure-only or with rows).
+A release of new table tools, a public link for a single view, and the fixes
+from a whole-app review (#94 to #106).
+
+### New
+
+- **Share one view by a public link.** A view's fields, filter, sort and
+  grouping, as a grid, board or calendar, read only and signed out: **View
+  options → Share this view…**. The table's Share screen lists its public
+  links and shows what a visitor will see before you make one; a shared view
+  wears a **Public** mark. Linked rows read as names, and lookups and rollups
+  as values, while the member who made the link may see the tables they come
+  from; people are never shown. A view's link fails closed: it keeps a guard
+  of what chooses its rows and which fields it shows, and anything that
+  changes that other than a member saving the view switches the link off and
+  says why. A link datum switched off can be switched back on at the same
+  address, unless a newer link has replaced it. Saving a change to a shared
+  view asks first, in the app and through the API (`confirm_public`) (#103,
+  #124, #129).
+- **Find in a table** (`Ctrl+F` / `Cmd+F`) highlights the cells that match and
+  steps through them with Enter and Shift+Enter ("3 of 41"). Every row stays
+  in place. It matches what a cell shows, in the fields on screen (#77, #101).
+- **Your own view of a grid.** Filter, Sort, Group, which fields show and
+  their order, row height, widths, frozen fields and totals change only your
+  own grid until you choose **Save for everyone**; **Reset** goes back. The
+  bar names what is yours, and CSV export follows it (#81, #102).
+- **Richer filters:** by linked rows, "me" on person fields, relative dates
+  ("this week", "overdue"), and groups where any one filter may match (#90).
+- **Undo and redo** in the grid (`Ctrl+Z`), and a fill handle to repeat values
+  down or across (#86).
+- **Bulk actions:** select rows to **Edit field…** or **Move to trash** in one
+  step, and totals under any column (#88).
+- **Import rows into an existing table**, matching columns to fields, with the
+  select choices the file needs added for you (#87, #99).
+- **Duplicate a table**, with or without its rows, links and files. Rows copy
+  in the background; the copy keeps the source's restriction (#91, #96).
+- **Board columns** can be added, renamed and reordered from the board. A
+  renamed choice updates the formulas that compare with its name and lists
+  the ones to check (#91, #99, #126).
+- **Row height** (Compact, Medium, Tall) and **Previous / Next** in the row
+  panel (#91).
+- **A Workspace screen** for owners (time zone, first day of the week, the
+  sample workspace) and **Help** in the account menu: the docs, a sheet of
+  every keyboard shortcut (`?`) and the version (#100).
+- **Desktop app:** switch between a Local Workspace and a server your team
+  runs (#89).
+
+### Changed
+
+- The row panel's ↑ and ↓ scroll it; Alt+↑ and Alt+↓, or K and J, change row.
+- Members lists people only; workspace settings moved to **Workspace**.
+- datum's own pages for a dead link, a missing page and server errors.
+- Importing asks how dates are written only when they read two ways.
+
+### Fixed
+
+- Delete, **Edit field…** and **Move to trash** could change rows you had not
+  selected, after an edit moved a row out of the view's filter or order. They
+  now change exactly the rows selected (#94).
+- Bulk **Edit field…** with no value chosen blanked the field (#94).
+- Duplicating a restricted table gave everyone a copy of its rows; a copy
+  with rows notified people once per row and dropped links and files (#96).
+- Undo could get stuck on a change that could not be undone, was cleared by
+  a filter or Refresh, and left blank rows after an undone paste (#95).
+- Group headings went blank when the grid was scrolled sideways (#95).
+- Renaming a select choice silently changed what formulas worked out (#99).
+- A file refused as too large could lose its message while another field
+  saved (#106).
+- Adding the sample workspace no longer notifies the people its rows name.
+- A long selection is refused when rows were added or removed since the grid
+  read them; Ctrl+A selects every cell; Ctrl+Z straight after a change too
+  large to undo says so (#125).
+- An import or other background task cut off by a restart goes on as soon as
+  datum starts again, not ten minutes later (#134).
+- Where no image library can load, no preview is offered (the file keeps its
+  name and download) in place of an error (#136).
+- A workspace export keeps two files whose names differ only by how an accent
+  is encoded (#137).
+- A board's or calendar's CSV export follows your own filter and sort; the
+  phone list offers Reset when your own filter hides every row.
+
+### API, MCP and webhooks
+
+- For an agent, "me" in a filter is the person it works for. New
+  `GET /api/v1/me` and MCP `read_me` (#98).
+- **Changed:** a select's `choices` sent without one of its choices is
+  refused unless `remove_choices: true` is sent too; `add_choices` adds
+  without sending the list (#98).
+- **Changed:** batch problems name a row by `row_id` and a new row by
+  `index`; a new row with a refused value is not added (#97).
+- `Idempotency-Key` on the batch endpoint; `trash` in a batch; view settings
+  (row height, totals, frozen fields, widths, board columns) and totals with
+  `summaries=true`; `GET /api/v1/views/:id/rows`; duplicate a table; a view's
+  public link (#96, #97, #98, #103).
+- The events feed and webhooks report rows a recalculation rewrote
+  (`"recalculated": true`); large and background recalculations are one
+  `table.recalculated` event. `next_after` always moves on (#97).
+- The MCP reference in `docs/API.md` is generated from the server.
+- `bin/datum auth login` asks for the token and no longer takes it on the
+  command line.
+- New settings: `DATUM_DOCS_URL`; `DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS` and
+  `DATUM_DISCOVERY` now reach a Docker install.
+
+### Desktop app
+
+- Quitting, or switching to a server, lets the local server finish saving
+  (up to 10 seconds) before it stops; the app runs once; a server left by a
+  crash is stopped at the next launch; the theme and the sidebar's open pages
+  survive a restart (#104).
+- If the local server stops on its own, the app says so and offers to start
+  it again; a polite kill of the app stops its server as Quit does (#135).
+- **Windows:** the app's local workspace now starts. No earlier Windows
+  installer could start its server; background work (imports, large changes,
+  table copies, webhooks, rules) now runs inside the app's own server.
+- **macOS:** the app no longer needs Homebrew. Earlier builds could not start
+  on a Mac without Homebrew's OpenSSL (#131).
+- Each installer's bundled server is started, given a job and stopped before
+  a release is built, and a release tag cannot publish an unsigned macOS or
+  Windows installer (#130).
+
+### Upgrading
+
+- To go back to 0.2 with your current data, run `bin/rails db:rollback`
+  first: it switches every view's public link off. Without it, 0.2 would
+  treat those links as whole-table links.
 
 ## 0.2.1 (2026-12-21)
 
