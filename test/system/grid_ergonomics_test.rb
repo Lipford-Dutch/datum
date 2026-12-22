@@ -14,7 +14,7 @@ class GridErgonomicsTest < ApplicationSystemTestCase
     @gate = write.create(@jobs.table, { @jobs.name.key => "Gate", @jobs.price.key => "250", @jobs.status.key => "Open", @notes.key => "Wooden garden gate" }).row
   end
 
-  test "row height switches between compact, medium and tall, wraps text and persists for editors" do
+  test "row height switches between compact, medium and tall, wraps text, and is only for the member until saved" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
     assert_selector ".grid.grid--height-compact"
@@ -24,18 +24,19 @@ class GridErgonomicsTest < ApplicationSystemTestCase
     within("[role=dialog]") { choose "Medium (2 lines)" }
     assert_selector ".grid.grid--height-medium"
     assert_equal 56, row_height_px
-    wait_for { @jobs.table.default_view.reload.row_height == "medium" }
 
     click_on "Row height: Medium"
     within("[role=dialog]") { choose "Tall (4 lines)" }
     assert_selector ".grid.grid--height-tall"
     assert_equal 88, row_height_px
-    wait_for { @jobs.table.default_view.reload.row_height == "tall" }
+    assert_equal "compact", @jobs.table.default_view.reload.row_height # #102: only for them
 
-    # Persists across reload.
+    # Persists across reload, and is saved for everyone on Save.
     visit page_path(@jobs.table)
     assert_selector ".grid.grid--height-tall"
     assert_equal 88, row_height_px
+    click_on "Save for everyone"
+    wait_for { @jobs.table.default_view.reload.row_height == "tall" }
 
     # Viewer can adjust locally without changing the shared view.
     Capybara.reset_sessions!

@@ -96,7 +96,18 @@
   padding-left: var(--space-2);
   border-left: 1px solid var(--line);
 }
-.grid-toolbar__private-label { white-space: nowrap; }
+.grid-toolbar__private-label { overflow-wrap: anywhere; }
+/* Issue 102: a filter or sort in a panel that is this member's own. */
+.grid-toolbar__mine {
+  flex: none;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--accent-surface);
+  color: var(--accent);
+  font: var(--type-label);
+  white-space: nowrap;
+}
+.grid-toolbar__mine[hidden], .grid-toolbar__off[hidden] { display: none; }
 .grid-find {
   display: inline-flex;
   align-items: center;
@@ -537,6 +548,8 @@
 }
 .popup:not(.popup--sheet) .popup__rows > .popup__row:has(> [aria-label^="Remove the filter"]) > .input { width: 100%; max-width: none; }
 .popup:not(.popup--sheet) .popup__rows > .popup__row > [aria-label^="Remove the filter"] { grid-column: 5; }
+/* Issue 102: "Only for you" under the filter it marks. */
+.popup:not(.popup--sheet) .popup__rows > .popup__row > .grid-toolbar__mine { grid-column: 2 / 5; justify-self: start; }
 .popup__list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 
 /* The row panel beside the grid */

@@ -5,10 +5,11 @@ import { findBar } from "grid/find"
 
 // The controls above the grid: which fields show, filters (each from its
 // field's declared operators, joined by "and", or by "or" when the member
-// chooses to match any), sorts on several levels and grouping by one field.
-// Filters and sorts apply privately for the current member (viewers
-// included) until an editor chooses "Save for everyone" or anyone clicks
-// "Reset". Other view settings save directly (editors only).
+// chooses to match any), sorts on several levels, grouping by one field and
+// the row height. Every change applies only for the current member (viewers
+// included: #77, #102) until an editor chooses "Save for everyone" or anyone
+// clicks "Reset"; the bar says which parts are theirs, and the Filter and
+// Sort panels mark each line that is.
 const OPERATORS = {
   contains: "contains", does_not_contain: "does not contain", is: "is", is_not: "is not",
   is_empty: "is empty", is_not_empty: "is not empty", is_error: "is an error", "=": "=", "!=": "≠", "<": "<", "<=": "≤", ">": ">", ">=": "≥",
@@ -30,6 +31,11 @@ const ROW_HEIGHT_OPTIONS = [
   [ "tall", "Tall", "4 lines" ]
 ]
 let pickers = 0
+
+// A filter or sort as compared with the view's saved ones.
+const conditionKey = filter => JSON.stringify(Array.isArray(filter?.any) ? { any: filter.any.map(conditionKey) } : [ filter?.field, filter?.op, filter?.value ])
+const sortKey = sort => JSON.stringify([ sort?.field, sort?.direction || "asc" ])
+const capitalized = text => `${text[0].toUpperCase()}${text.slice(1)}`
 
 export class Toolbar {
   constructor(element, grid) {
@@ -57,24 +63,9 @@ export class Toolbar {
     this.filterButton = button(filters ? `Filter: ${filters}` : "Filter", anchor => this.openFilters(anchor), filters)
     this.sortButton = button(sorts ? `Sort: ${sorts}` : "Sort", anchor => this.openSorts(anchor), sorts)
     const heightName = this.grid.rowHeightName || "compact"
-    const heightLabel = heightName === "compact" ? "Row height" : `Row height: ${heightName[0].toUpperCase()}${heightName.slice(1)}`
+    const heightLabel = heightName === "compact" ? "Row height" : `Row height: ${capitalized(heightName)}`
     this.heightButton = this.phone ? null : button(heightLabel, anchor => this.openRowHeight(anchor), heightName !== "compact")
     const findControl = this.phone ? null : this.findControl()
-    if (!this.grid.editable) {
-      const said = [
-        group && `grouped by ${group}`,
-        hidden && `${hidden === 1 ? "1 field" : `${hidden} fields`} hidden`
-      ].filter(Boolean)
-      this.element.replaceChildren(...[
-        this.filterButton,
-        this.sortButton,
-        this.heightButton,
-        findControl,
-        this.grid.hasPrivateChanges ? this.privateBar() : null,
-        said.length ? element("p", { className: "muted label", text: `This view: ${said.join(" · ")}.` }) : null
-      ].filter(Boolean))
-      return
-    }
     // On a phone (the list of rows, M14) which fields show is the view's
     // layout, left to a larger screen; filters, sorts and grouping stay.
     this.element.replaceChildren(...[
@@ -88,9 +79,26 @@ export class Toolbar {
     ].filter(Boolean))
   }
 
+  // #102: the parts of the view that are this member's own, as they are now.
+  privateParts() {
+    const { view } = this
+    const named = {
+      filters: () => `Filter: ${conditionsOf(view.filters).length || "none"}`,
+      sorts: () => `Sort: ${view.sorts.length || "none"}`,
+      group_by: () => `Group: ${(view.group_by && this.field(view.group_by.field)?.name) || "none"}`,
+      hidden_fields: () => `Fields: ${view.hidden_fields.length || "none"} hidden`,
+      field_order: () => "Field order",
+      row_height: () => `Row height: ${capitalized(view.row_height || "compact")}`,
+      field_widths: () => "Field widths",
+      frozen_fields: () => `Frozen fields: ${view.frozen_fields}`,
+      summaries: () => "Summaries"
+    }
+    return this.grid.privateView.parts.map(part => named[part]())
+  }
+
   privateBar() {
     const bar = element("div", { className: "grid-toolbar__private", role: "group", "aria-label": "Private view changes" })
-    bar.append(element("span", { className: "label muted grid-toolbar__private-label", text: "Only for you" }))
+    bar.append(element("span", { className: "label muted grid-toolbar__private-label", text: [ ...this.privateParts(), "Only for you" ].join(" · ") }))
     if (this.grid.editable) {
       bar.append(element("button", {
         type: "button", className: "button button--primary", text: "Save for everyone",
@@ -110,6 +118,8 @@ export class Toolbar {
     this.render()
   }
 
+  // Saves for everyone at once: a board's and a calendar's own settings
+  // (layouts/toolbar.js), which are not private (#102).
   async save(patch, status) {
     status.textContent = "Saving…"
     const answer = await this.grid.saveView(patch)
@@ -138,7 +148,7 @@ export class Toolbar {
         const box = element("input", { type: "checkbox", id: `grid-show-${field.key}` })
         box.checked = !this.view.hidden_fields.includes(field.key)
         box.addEventListener("change", () => {
-          this.save(box.checked ? { show: [ field.key ] } : { hide: [ field.key ] }, status)
+          this.applyPrivate(box.checked ? { show: [ field.key ] } : { hide: [ field.key ] }, status)
         })
         list.append(element("li", { className: "field--check" }, box, element("label", { for: box.id, text: field.name })))
       })
@@ -164,11 +174,26 @@ export class Toolbar {
       this.drafts = shape.conditions.map(filter => ({ ...filter }))
       if (added) this.drafts.push(added)
       const rows = element("div", { className: "popup__rows" })
+      const off = element("p", { className: "hint grid-toolbar__off" })
       const save = () => {
         const complete = this.drafts.filter(filter => this.complete(filter))
         status.textContent = complete.length < this.drafts.length ? "Choose a value for each filter to use it." : ""
         const changes = filterChanges(this.view.filters, filtersFor(this.match, complete))
         if (changes.remove_filters.length || changes.add_filters.length) this.applyPrivate(changes, status)
+        mark()
+      }
+      // #102: each filter that is this member's own says so, and so do the view's they took away.
+      const mark = () => {
+        const mine = this.grid.privateView.hasFilters
+        const saved = conditionsOf(this.grid.privateView.saved.filters).map(conditionKey)
+        this.drafts.forEach((filter, index) => {
+          const badge = rows.children[index]?.querySelector(".grid-toolbar__mine")
+          if (badge) badge.hidden = !mine || saved.includes(conditionKey(filter))
+        })
+        const kept = this.drafts.map(conditionKey)
+        const gone = mine ? saved.filter(key => !kept.includes(key)).length : 0
+        off.hidden = gone === 0
+        off.textContent = gone === 1 ? "1 of the view's filters is off for you." : `${gone} of the view's filters are off for you.`
       }
       const match = select("Match", MATCHES, this.match)
       match.addEventListener("change", () => {
@@ -183,6 +208,7 @@ export class Toolbar {
         rows.replaceChildren(...this.drafts.map((filter, index) => this.filterRow(filter, index, draw, save)))
         if (this.drafts.length === 0) rows.append(element("p", { className: "muted", text: "No filters: every row shows." }))
         if (focus) (rows.children[focus[0]]?.querySelector(`[aria-label="${focus[1]}"]`) || add).focus()
+        mark()
       }
       const add = element("button", { type: "button", className: "button", text: "Add a filter", onclick: () => {
         const field = this.filterable[0]
@@ -192,7 +218,7 @@ export class Toolbar {
         rows.lastElementChild?.querySelector("select")?.focus()
       } })
       draw()
-      body.append(matchRow, rows, add, status)
+      body.append(matchRow, rows, off, add, status)
       if (added) save()
     } })
   }
@@ -237,7 +263,12 @@ export class Toolbar {
       save()
     })
     const joined = index === 0 ? "Where" : this.match === "any" ? "or" : "and"
-    return element("div", { className: "popup__row" }, element("span", { className: "label muted", text: joined }), fieldSelect, opSelect, value, remove)
+    return element("div", { className: "popup__row" }, element("span", { className: "label muted", text: joined }), fieldSelect, opSelect, value, remove, this.mineBadge())
+  }
+
+  // The mark on a filter or sort that is this member's own (shown by the panel).
+  mineBadge() {
+    return element("span", { className: "grid-toolbar__mine", text: "Only for you", hidden: true })
   }
 
   // The value input that suits the field and operator.
@@ -343,7 +374,23 @@ export class Toolbar {
       let sorts = this.view.sorts.map(sort => ({ direction: "asc", ...sort }))
       const rows = element("div", { className: "popup__rows" })
       const status = this.status()
-      const save = () => this.applyPrivate(sortChanges(this.view.sorts, sorts), status)
+      const off = element("p", { className: "hint grid-toolbar__off" })
+      const save = () => {
+        this.applyPrivate(sortChanges(this.view.sorts, sorts), status)
+        mark()
+      }
+      // #102: each sort that is this member's own says so, and so do the view's they took away.
+      const mark = () => {
+        const mine = this.grid.privateView.hasSorts
+        const saved = this.grid.privateView.saved.sorts.map(sortKey)
+        sorts.forEach((sort, index) => {
+          const badge = rows.children[index]?.querySelector(".grid-toolbar__mine")
+          if (badge) badge.hidden = !mine || saved.includes(sortKey(sort))
+        })
+        const gone = mine ? this.grid.privateView.saved.sorts.filter(old => !sorts.some(sort => sort.field === old.field)).length : 0
+        off.hidden = gone === 0
+        off.textContent = gone === 1 ? "1 of the view's sorts is off for you." : `${gone} of the view's sorts are off for you.`
+      }
       const draw = () => {
         rows.replaceChildren(...sorts.map((sort, index) => {
           const field = select("Field", sortable.map(f => [ f.name, f.key ]), sort.field)
@@ -356,9 +403,10 @@ export class Toolbar {
             ;(rows.children[Math.min(index, sorts.length - 1)]?.querySelector("select") || add).focus()
             save()
           } })
-          return element("div", { className: "popup__row" }, element("span", { className: "label muted", text: index === 0 ? "Sort by" : "then by" }), field, direction, remove)
+          return element("div", { className: "popup__row" }, element("span", { className: "label muted", text: index === 0 ? "Sort by" : "then by" }), field, direction, remove, this.mineBadge())
         }))
         if (sorts.length === 0) rows.append(element("p", { className: "muted", text: "No sorts: rows keep the table's order." }))
+        mark()
       }
       const add = element("button", { type: "button", className: "button", text: "Add a sort", onclick: () => {
         if (sorts.length >= 5) return
@@ -368,7 +416,7 @@ export class Toolbar {
         save()
       } })
       draw()
-      body.append(rows, add, status)
+      body.append(rows, off, add, status)
     } })
   }
 
@@ -380,12 +428,10 @@ export class Toolbar {
       ROW_HEIGHT_OPTIONS.forEach(([ value, label, note ]) => {
         const input = element("input", { type: "radio", name: "grid-row-height", id: `grid-row-height-${value}`, value })
         input.checked = current === value
-        input.addEventListener("change", async () => {
+        input.addEventListener("change", () => {
           if (!input.checked) return
-          status.textContent = this.grid.editable ? "Saving…" : ""
-          const answer = await this.grid.setRowHeight(value)
-          status.textContent = answer.local ? "Only for you." : (answer.ok ? "Saved." : `Not saved: ${answer.errors.join(" ")}`)
-          this.render()
+          this.grid.setRowHeight(value)
+          status.textContent = this.grid.hasPrivateChanges ? "Only for you." : "Matches the shared view."
         })
         group.append(element("div", { className: "field--check" }, input, element("label", { for: input.id, text: `${label} (${note})` })))
       })
@@ -399,7 +445,7 @@ export class Toolbar {
       const group = this.view.group_by || {}
       const field = select("Group by", [ [ "Not grouped", "" ], ...this.fields.filter(f => f.sortable).map(f => [ f.name, f.key ]) ], group.field)
       const direction = select("Group order", [ [ "Ascending", "asc" ], [ "Descending", "desc" ] ], group.direction || "asc")
-      const save = () => this.save({ group_by: field.value ? { field: field.value, direction: direction.value } : null }, status)
+      const save = () => this.applyPrivate({ group_by: field.value ? { field: field.value, direction: direction.value } : null }, status)
       field.addEventListener("change", save)
       direction.addEventListener("change", save)
       body.append(element("div", { className: "popup__row" }, element("span", { className: "label muted", text: "Group by" }), field, direction), status)

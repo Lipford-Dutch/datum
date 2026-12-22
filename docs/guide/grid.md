@@ -27,7 +27,9 @@ shortcut is also listed in [Keyboard shortcuts](shortcuts.md).
 
 The first field stays in place as you scroll sideways. To keep more fields
 in place, open a field's header menu and choose **Freeze up to here**
-(**Unfreeze** undoes it).
+(**Unfreeze** undoes it). Like every change to how the grid shows its rows,
+this is for you alone until saved for everyone (see
+[Only for you until saved](views.md#only-for-you-until-saved)).
 
 ## Typing into cells
 
@@ -86,9 +88,10 @@ filters — not just the rows currently scrolled into view:
   (number, currency, percent, and numeric formulas or rollups) show **Sum**,
   formatted with the field's own currency symbol, percent sign and decimal
   places.
-- Editors and owners can click any summary cell to choose a calculation and
-  save it on the view: **Sum**, **Average**, **Min**, **Max**, **Count**,
-  **Filled**, **Empty** or **None** for numeric fields; **Checked**,
+- Editors and owners can click any summary cell to choose a calculation,
+  for themselves until they save the view for everyone: **Sum**,
+  **Average**, **Min**, **Max**, **Count**, **Filled**, **Empty** or
+  **None** for numeric fields; **Checked**,
   **Unchecked**, **% Checked**, **Count** or **None** for checkboxes; and
   **Filled**, **Empty**, **Count** or **None** for other fields.
 - Viewers see the saved totals read-only.
@@ -172,18 +175,22 @@ Click a field's header (or right-click it) for its menu:
 | **Delete field…** | Deletes the field and its values, after asking |
 
 Drag a header to move the field; drag its right edge to change its width
-(60 to 800 pixels). Order, widths and frozen fields are saved with the view.
+(60 to 800 pixels). Hiding, order, widths, frozen fields and sorts change
+the view for you alone until you choose **Save for everyone** (see
+[Only for you until saved](views.md#only-for-you-until-saved)).
 The **+** after the last header adds a field.
 
 ## The toolbar
 
 Above the grid: **Fields**, **Filter**, **Sort**, **Group**, **Row height** and
-**Find**. See [Views](views.md).
+**Find**. See [Views](views.md). One rule covers all of them but Find: a
+change is yours alone ("Only for you") until **Save for everyone**, and
+**Reset** goes back to the saved view (see
+[Only for you until saved](views.md#only-for-you-until-saved)).
 
 - **Row height** chooses **Compact** (1 line), **Medium** (2 lines) or **Tall**
   (4 lines). Medium and Tall wrap text and long-text cells cleanly while keeping
-  headers, summaries, selection and the fill handle aligned. Editors and owners
-  save the height on the view; viewers can adjust it locally for themselves.
+  headers, summaries, selection and the fill handle aligned.
 - **Find** (or ++ctrl+f++ / ++cmd+f++) opens a find box above the grid. It
   finds without hiding anything: every row stays where it is, and the cells
   that match are highlighted. Press ++enter++ to go to the next match and

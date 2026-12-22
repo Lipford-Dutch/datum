@@ -4,7 +4,6 @@ import { columnsFor, columnWindow } from "grid/columns"
 import { Toolbar } from "grid/toolbar"
 import { closePopup } from "grid/menu"
 import { listen } from "grid/live"
-import { applySettings } from "grid/view_settings"
 import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
 import { GridHistory } from "grid/history"
@@ -25,6 +24,11 @@ import summary from "grid/summary"
 import find from "grid/find"
 
 import { ROW_HEIGHT, ROW_HEIGHTS, BUFFER } from "grid/constants"
+
+// The view settings the rows are read with: a change reads them again.
+const QUERY = [ "filters", "sorts", "group_by" ]
+const RESET = "Your own changes to this view were reset."
+const DROPPED = "Some of your own changes to this view no longer fit its fields and were reset."
 
 // The grid of one view. This class wires it together: the page structure,
 // the row source, the columns, and saving the view. The rest is in modules
@@ -72,6 +76,7 @@ export class Grid {
     })
     this.source.load(0)
     this.listening = listen(this.tableId, this)
+    this.updateExport()
     this.findKey = event => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
         if (this.element.classList.contains("grid--embedded") && !this.element.contains(document.activeElement)) return
@@ -172,8 +177,7 @@ export class Grid {
   }
 
   get rowHeightName() {
-    const chosen = this.localRowHeight || this.view.row_height
-    return ROW_HEIGHTS[chosen] ? chosen : "compact"
+    return ROW_HEIGHTS[this.view.row_height] ? this.view.row_height : "compact"
   }
 
   get rowHeight() {
@@ -188,15 +192,9 @@ export class Grid {
     this.element.classList.toggle("grid--height-tall", name === "tall")
   }
 
-  async setRowHeight(name) {
-    if (!ROW_HEIGHTS[name]) return { ok: false, errors: [ "Row height must be compact, medium or tall." ] }
-    if (this.editable) {
-      this.localRowHeight = null
-      return this.saveView({ row_height: name })
-    }
-    this.localRowHeight = name
-    this.reshape()
-    return { ok: true, local: true }
+  // #102: only for this member until saved for everyone, as every view setting is.
+  setRowHeight(name) {
+    if (ROW_HEIGHTS[name]) this.applyPrivate({ row_height: name })
   }
 
   get headHeight() {
@@ -215,8 +213,9 @@ export class Grid {
     this.say("Could not load these rows. Trying again…", { label: "Try now", action: () => this.source.retryNow() })
   }
 
-  // A read refused by the server: if a private filter or sort no longer fits
-  // (e.g. a field was deleted or retyped), reset to the shared view and reload.
+  // A read refused by the server: if a private filter, sort or group no
+  // longer fits (e.g. a field was deleted or retyped), reset to the shared
+  // view and reload.
   loadError(errors, status) {
     if (status === 404) return this.lost()
     if (status === 422 && this.privateView.active) {
@@ -224,7 +223,7 @@ export class Grid {
       this.view = this.privateView.effective
       this.reshape()
       this.reload()
-      this.say(`${errors.join(" ")} Private filters and sorts were reset.`)
+      this.say(`${errors.join(" ")} ${RESET}`)
       return
     }
     this.say(errors.join(" "))
@@ -237,9 +236,10 @@ export class Grid {
     }
     if (this.fields.length === 0 && this.source.fields) {
       this.fields = this.source.fields
-      this.privateView.sync(this.privateView.saved, this.fields)
+      const dropped = this.privateView.sync(this.privateView.saved, this.fields)
       this.view = this.privateView.effective
       this.reshape()
+      if (dropped) this.say(DROPPED)
     }
     this.updateDisplay()
     this.repaint()
@@ -275,6 +275,15 @@ export class Grid {
     const said = document.createElement("p")
     said.textContent = text
     this.empty.replaceChildren(said)
+    // #102: a filter of this member's own hides them; Reset brings back the view's.
+    if (filtered && this.privateView.hasFilters) {
+      const reset = document.createElement("button")
+      reset.type = "button"
+      reset.className = "button"
+      reset.textContent = "Reset"
+      reset.addEventListener("click", () => this.resetPrivate())
+      this.empty.append(reset)
+    }
     if (!filtered && this.editable) {
       const add = document.createElement("button")
       add.type = "button"
@@ -334,25 +343,35 @@ export class Grid {
     return Math.max(1, Math.floor((this.viewport.clientHeight - this.headHeight - this.summaryHeight) / this.rowHeight) - 1)
   }
 
-  // Applies a filter or sort change privately for this member only.
+  // Applies a change to the view for this member only (#77, #102): any of
+  // View#apply's settings, as the grid sends them.
   applyPrivate(patch) {
+    const before = this.view
     const changed = this.privateView.apply(patch, this.fields)
-    this.view = this.privateView.effective
-    this.reshape()
-    if (changed) this.reload()
+    this.privateChanged(before, changed)
   }
 
-  // Discards private filter/sort overrides and returns to the shared view.
+  // The view as this member has it changed: lay it out again, and read the
+  // rows (or only their summaries) again when what they show changed.
+  privateChanged(before, rowsChanged) {
+    this.view = this.privateView.effective
+    this.reshape()
+    this.updateExport()
+    if (rowsChanged) this.reload()
+    else if (JSON.stringify(before.summaries || {}) !== JSON.stringify(this.view.summaries || {})) this.refreshSummaries()
+  }
+
+  // Drops this member's own changes and returns to the shared view.
   resetPrivate() {
     if (!this.privateView.active) return
+    const before = this.view
     this.privateView.reset()
-    this.view = this.privateView.effective
     this.say("Reset to the shared view.")
-    this.reshape()
-    this.reload()
+    this.privateChanged(before, QUERY.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.privateView.effective[key])))
   }
 
-  // Saves private filter/sort overrides to the shared view for everyone (editors only).
+  // Saves every change of this member's own for everyone, in one request
+  // (editors only; the server refuses a viewer).
   async savePrivate() {
     if (!this.editable || !this.privateView.active) return
     const patch = this.privateView.savePatch()
@@ -366,36 +385,19 @@ export class Grid {
     const before = this.view
     this.privateView.reset()
     this.privateView.sync(answer.data.view, this.fields)
-    this.view = this.privateView.effective
     this.say("Saved for everyone.")
-    this.reshape()
-    const query = [ "filters", "sorts", "group_by" ]
-    if (query.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.view[key]))) this.reload()
+    this.privateChanged(before, QUERY.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.privateView.effective[key])))
     return answer
   }
 
-  // Saves view settings (optimistically); the rows reload when their
-  // filters, order or grouping changed. Answers { ok, errors }.
-  async saveView(patch) {
-    const before = this.view
-    const savedBefore = this.privateView.saved
-    this.privateView.sync(applySettings(savedBefore, patch, this.fields), this.fields)
-    this.view = this.privateView.effective
-    this.reshape()
-    const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
-    if (!answer.ok) {
-      this.privateView.sync(savedBefore, this.fields)
-      this.view = this.privateView.effective
-      this.reshape()
-      this.say(`The view is not saved: ${answer.errors.join(" ")}`)
-      return answer
-    }
-    this.privateView.sync(answer.data.view, this.fields)
-    this.view = this.privateView.effective
-    const query = [ "filters", "sorts", "group_by" ]
-    if (query.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.view[key]))) this.reload()
-    else this.reshape()
-    return answer
+  // The view's "Export this view to CSV" link exports it as this member has it.
+  updateExport() {
+    if (this.element.classList.contains("grid--embedded")) return
+    const link = document.querySelector(`.view-export a[href*="/views/${this.view.id}/export"]`)
+    if (!link) return
+    link.dataset.saved ||= link.getAttribute("href")
+    const params = this.privateView.appendParams(new URLSearchParams())
+    link.setAttribute("href", params.size ? `${link.dataset.saved}?${params}` : link.dataset.saved)
   }
 
   // The fields or this view changed elsewhere: read both again.
@@ -404,12 +406,13 @@ export class Grid {
     if (!answer.ok) return
     const before = this.view
     this.fields = answer.data.fields
-    this.privateView.sync(answer.data.view, this.fields)
+    const dropped = this.privateView.sync(answer.data.view, this.fields)
     this.view = this.privateView.effective
-    const query = [ "filters", "sorts", "group_by" ]
-    const changed = query.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.view[key]))
+    const changed = QUERY.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.view[key]))
     this.reshape()
+    this.updateExport()
     changed ? this.reload() : this.refreshVisible()
+    if (dropped) this.say(DROPPED)
   }
 
 }

@@ -9,8 +9,9 @@ A table's views are the tabs above its rows. Each view has its own address,
 so you can bookmark it or send it to a colleague.
 
 Views are shared: a view's filters, sorts and hidden fields are the same for
-everyone who opens it. Editors and owners change them; viewers see a line
-saying what the view does ("This view: 1 filter · sorted by Due.").
+everyone who opens it. What you change while you look is yours alone until
+an editor or owner saves it for everyone (see
+[Only for you until saved](#only-for-you-until-saved)).
 
 ## Layouts
 
@@ -43,15 +44,45 @@ A view name can be up to 100 characters.
 
 ## Filter, sort, group and hide
 
-The toolbar above the rows changes the view you are on. Each change saves
-at once ("Saved.").
+The toolbar above the rows changes the view you are on, for you alone at
+first: see [Only for you until saved](#only-for-you-until-saved).
+
+### Only for you until saved
+
+Everything you change about how a grid shows its rows changes only your own
+grid: **Filter**, **Sort**, **Group**, **Row height**, **Fields** (which
+fields show, and their order), field widths, frozen fields and summaries.
+Nobody else sees the change, and the view is not saved.
+
+While you have changes of your own, a bar above the rows names them and ends
+in "Only for you", such as "Filter: 2 · Row height: Tall · Only for you". In
+the **Filter** and **Sort** panels, each filter or sort that is yours alone
+is marked "Only for you", and a line says how many of the view's own you
+have taken away. When your filter leaves no rows, the empty grid offers
+**Reset**.
+
+- **Save for everyone** (editors and owners) saves all of your changes to
+  the view at once, for everyone who opens it. A filter or sort someone else
+  saved in the meantime stays.
+- **Reset** drops all of your changes and shows the view as it is saved.
+
+Your changes last while the browser tab stays open, through reloads; a new
+tab starts from the saved view. If the table changes so that one of your
+changes no longer fits (its field was deleted, or its type changed), your
+changes are reset and the grid says so. Viewers change a view this way too;
+they have no **Save for everyone**. Rows, totals, Find, a selection and
+**Export this view to CSV** all follow the view as you have it. The API and
+agents always read and change the saved view.
+
+Boards and calendars keep filters and sorts for you alone the same way; their
+other settings (columns, card fields, dates) save for everyone at once.
 
 ### Fields
 
 **Fields** (in a grid) lists the table's fields with a tick for each: untick
 one to hide it in this view. The primary field always shows. The button
 says how many are hidden ("Fields: 2 hidden"). You can also choose **Hide**
-in a field's header menu.
+in a field's header menu. Drag a field's header to change the order.
 
 ### Filter
 
@@ -184,9 +215,11 @@ date field), **Card fields**, **Filter** and **Sort**.
 
 **Export this view to CSV**, below any grid, board or calendar, downloads
 the rows of that view, with its filters and sorts and only the fields it
-shows. See [Import and export](import-export.md#exporting-a-view-to-csv).
+shows, as you have it (with your own changes, if you have any). See
+[Import and export](import-export.md#exporting-a-view-to-csv).
 
 !!! note "Not yet"
     - Timeline and gallery layouts are not available.
-    - Views are shared by everyone. There are no personal views yet:
-      duplicate a view and name it for yourself instead.
+    - There are no personal views yet: your own changes last only while the
+      tab is open. To keep a view of your own, duplicate a view and name it
+      for yourself.
