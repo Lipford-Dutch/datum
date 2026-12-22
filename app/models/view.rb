@@ -144,7 +144,9 @@ class View < ApplicationRecord
   # a calendar its date: they draw it. A field it draws by (its grouping,
   # columns or dates) may not name members, as no public link does; and
   # nothing it filters, sorts or draws by may come from a table the maker
-  # may not see, so the link never shows more than its maker could.
+  # may not see, so the link never shows more than its maker could; nor may
+  # it be drawn, sorted or filtered by a field that reads other rows of its
+  # own table, which could carry the rows its filter leaves out.
   def public_link_problem(sources)
     return "A form is shared by its own public link, in its settings." if form?
     return "This board has no field to make its columns from. Choose one first." if board? && group_field.nil?
@@ -157,8 +159,33 @@ class View < ApplicationRecord
     sorted = sort_fields.find { sources.names_members?(it) }
     return "It sorts by #{sorted.name}, a person field. Public links never show or order by people." if sorted
 
+    own = { (calendar? ? "places rows" : "groups") => drawn, "sorts" => sort_fields, "filters" => filter_fields }
+    own.each do |verb, fields|
+      reader = fields.find { sources.reads_own_rows?(it) }
+      return "It #{verb} by #{reader.name}, which reads other rows of this table. A public link shows only the rows the view keeps." if reader
+    end
+
     unseen = (drawn + condition_fields).find { !sources.allowed?(it) }
     "It uses #{unseen.name}, which shows data you do not have access to." if unseen
+  end
+
+  # A fingerprint of everything a public link chooses and places this
+  # view's rows by: its layout, filters, sorts, grouping, a board's hidden
+  # columns, a calendar's dates, and the lineage of every field those name
+  # (Computed::Sources#lineage: what decides each field's values, down to
+  # the fields they are worked out from). Kept on the view's link when it
+  # is made or the view is saved; a link whose view no longer matches it
+  # reaches nothing (Access::ViewLink). Names, choices' names and colours,
+  # display options, widths and the fields shown are not in it.
+  def link_digest
+    sources = Computed::Sources.new(Access.new(nil)) # walks definitions only; reads no value
+    named = ((calendar? ? [ start_field, end_field ] : [ group_field ]).compact + condition_fields).uniq
+    data = { "layout" => layout, "filters" => filters, "sorts" => sorts, "group_by" => group_by,
+      "hidden_columns" => board? ? Array(hidden_columns).map(&:to_s).sort : [], "date_field" => date_field, "end_date_field" => end_date_field,
+      "fields" => named.flat_map { sources.lineage(it) }.uniq }
+    canonical = sorted_keys(JSON.parse(JSON.generate(data)))
+    canonical["fields"] = canonical["fields"].sort_by { JSON.generate(it) }
+    OpenSSL::Digest::SHA256.hexdigest(JSON.generate(canonical))
   end
 
   # The board's field (a single select), or nil while it has none.
@@ -271,6 +298,22 @@ class View < ApplicationRecord
       breaks << "its date field #{name.(before[:date_field])} no longer applies" if before[:date_field] && before[:date_field] != date_field
       breaks << "its end date field #{name.(before[:end_date_field])} no longer applies" if before[:end_date_field] && before[:end_date_field] != end_date_field
       breaks
+    end
+
+    # Hashes with their keys in order, all the way down, so a fingerprint
+    # does not depend on the order a setting was written in.
+    def sorted_keys(value)
+      case value
+      when Hash then value.keys.sort.to_h { [ it, sorted_keys(value[it]) ] }
+      when Array then value.map { sorted_keys(it) }
+      else value
+      end
+    end
+
+    # The fields the view filters by, groups of filters included.
+    def filter_fields
+      keys = Array(filters).flat_map { it.is_a?(Hash) ? Array(it["any"] || it[:any] || [ it ]) : [] }.filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]).to_s : nil }
+      table.fields.select { it.key.in?(keys) }
     end
 
     # The fields the view sorts by.

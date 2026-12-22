@@ -107,17 +107,60 @@ class Sharing
     links_sentence(member, links_below(page)) if after && after != before
   end
 
-  # #103: a view's link fails closed. When a change to the table's fields
-  # (not a member editing the view) drops what the view's link is drawn by
-  # (breaks: View#fit_to_fields!'s phrases), its live link is switched off,
-  # keeping why for the members who edit the view. Answers the sentence for
-  # the member whose change it was, or nil when the view had no live link.
-  def self.switch_off_widened(view, breaks)
-    link = view.live_link or return
+  # Why a view's link is switched off when its view no longer matches the
+  # fingerprint kept with it.
+  CHANGED = "The view, or a field it filters, sorts or groups by, has changed. Make a new link when the view is right.".freeze
 
-    sentence = "The public link on #{view.name} is switched off: #{breaks.to_sentence}. Make a new link when the view is right."
-    link.update_columns(revoked_at: Time.current, switched_off_reason: sentence, updated_at: Time.current)
-    sentence
+  # #103: a view's link fails closed. After any change to fields (run in its
+  # transaction), every live view link whose view no longer matches the
+  # fingerprint kept with it (View#link_digest), or can no longer be shared
+  # (View#public_link_problem, asked as its maker), is switched off, keeping
+  # why for the members who edit the view. It does not depend on knowing
+  # which change can widen a link: whatever changed what a view's rows are
+  # chosen by, it no longer matches. breaks: what View#fit_to_fields! dropped,
+  # by view id, for a more particular reason. Answers the sentences for
+  # member: those on tables they may view.
+  def self.check_view_links(member, breaks: {})
+    access = Access.new(member)
+    Share.view_links.switched_on.includes(:view).filter_map do |link|
+      view = link.view or next
+      reason = off_reason(view, link, breaks[view.id]) or next
+
+      sentence = "The public link on #{view.name} is switched off#{reason}"
+      link.update_columns(revoked_at: Time.current, switched_off_reason: sentence, updated_at: Time.current)
+      sentence if access.allow?(:view, view.table)
+    end
+  end
+
+  # ": its filter on Status no longer applies. …" (what the change dropped,
+  # when it dropped something), ". It sorts by Lead…" (why the view can no
+  # longer be shared), ". The view … has changed. …", or nil while the link
+  # still matches.
+  def self.off_reason(view, link, breaks)
+    return ": #{breaks.to_sentence}. Make a new link when the view is right." if breaks.present?
+
+    problem = view.public_link_problem(Computed::Sources.new(Access.new(link.created_by)))
+    return ". #{problem}" if problem
+
+    ". #{CHANGED}" unless link.view_digest.present? && link.view_digest == view.link_digest
+  end
+  private_class_method :off_reason
+
+  # #103: a link whose view no longer matches its fingerprint, found when a
+  # visitor opens it (a change no field change announced): switched off in
+  # one short write of its own, which never fails the visitor's request
+  # (they get the gone page either way).
+  def self.switch_off_changed(link)
+    sentence = "The public link on #{link.view&.name} is switched off. #{CHANGED}"
+    Share.where(id: link.id).switched_on.update_all(revoked_at: Time.current, switched_off_reason: sentence, updated_at: Time.current)
+  rescue StandardError => error
+    Rails.logger.warn("Could not switch off view link #{link.id}: #{error.class}: #{error.message}")
+  end
+
+  # #103: a member saved the view: its link now shows the view as saved.
+  def self.renew_view_digest(view)
+    link = view.live_link or return
+    link.update_columns(view_digest: view.link_digest, updated_at: Time.current)
   end
 
   # #103: a member's change to a shared view (a sort by a person field, a
@@ -257,7 +300,7 @@ class Sharing
 
       page.shares.view_links.where(view_id: view.id).update_all(switched_off_reason: nil)
       page.shares.view_links.switched_on.where(view_id: view.id).update_all(revoked_at: Time.current)
-      Share.new_link(page: page, view: view, created_by: member).tap(&:save!)
+      Share.new_link(page: page, view: view, created_by: member).tap { it.view_digest = view.link_digest }.tap(&:save!)
     end
   end
 

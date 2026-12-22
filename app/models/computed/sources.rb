@@ -73,6 +73,28 @@ class Computed::Sources
     end
   end
 
+  # What makes a field's values what they are, as plain data: its key,
+  # table, type and the options that decide its values (a formula's text, a
+  # lookup's or rollup's link, field and function, a link's table, a date's
+  # time, a number's places, a broken field's sentence), for it and for
+  # every field its value is worked out from, on this table or another.
+  # Names, choices and display options are not in it. A view link's
+  # fingerprint is made of these (View#link_digest).
+  def lineage(field, seen = Set.new)
+    return [] if seen.include?(field.id || field.object_id)
+
+    seen << (field.id || field.object_id)
+    feeders =
+      case field.type
+      when "lookup", "rollup" then [ link_field(field), *reads(field) ].compact
+      when "formula" then reads(field)
+      else []
+      end
+    [ [ field.key, field.table_id, field.type, field.options.slice(*DECIDING).sort.to_h ] ] + feeders.flat_map { lineage(it, seen) }
+  end
+
+  DECIDING = %w[formula link field function table include_time decimals broken result_type].freeze
+
   # The fields of table a public link may show: every field but those that
   # name members. Through a view's link, the fields that view shows, in its
   # order, less those, any worked out from a table its maker may not view,
@@ -135,6 +157,9 @@ class Computed::Sources
       else []
       end
     end
+
+    # A lookup's or rollup's link field, on its own table.
+    def link_field(field) = fields_of(field.table_id).find { it.key == field.options["link"] && it.link? }
 
     # The id of the table a lookup or rollup reads through its link.
     def linked_table(field, options)

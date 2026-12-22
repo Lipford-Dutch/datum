@@ -132,7 +132,9 @@ class Views::Edit
       return refused(view, added) if added.any?
       return refused(view, view.errors.full_messages.map { it.end_with?(".") ? it : "#{it}." }) unless view.save
 
-      done(view, notices: [ Sharing.switch_off_unshareable(view) ].compact)
+      off = Sharing.switch_off_unshareable(view)
+      Sharing.renew_view_digest(view) unless off # #103: the link shows the view as the member saved it
+      done(view, notices: [ off ].compact)
     end
 
     # M6: what this member may not filter, sort or group by (a field derived

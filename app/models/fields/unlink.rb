@@ -17,6 +17,7 @@ class Fields::Unlink
   end
 
   def call
+    breaks = {}
     tables = self.class.links_to(@table).flat_map do |link|
       other = link.table
       # Stored in every row and read by members who never saw the table, so
@@ -26,11 +27,12 @@ class Fields::Unlink
       Rows::Write.new(@by).remove_field(other, link, check: false)
       Change.create!(page: other, field_key: link.key, old_value: link.definition, new_value: nil, member: @by) if @by
       link.destroy!
-      other.fit_views!(names: { link.key => link.name }) # a view link it widens is switched off, saying why
+      breaks.merge!(other.fit_views!(names: { link.key => link.name })) { |_, a, b| a + b }
       signal(other)
       broken
     end
     tables.compact.uniq(&:id).each { Rows::Write.new(@by).recalculate_table(it.reload, :all) }
+    Sharing.check_view_links(@by, breaks: breaks) # #103: view links this changed are switched off, saying why
   end
 
   private

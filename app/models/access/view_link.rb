@@ -10,8 +10,16 @@
 # view must still be one the maker could share (View#public_link_problem:
 # nothing drawn by a person field, nothing filtered, sorted or drawn by a
 # field from a table the maker may not see). While it is not, the link
-# opens nothing; a change that makes it so switches the link off
-# (Sharing.switch_off_widened, Sharing.switch_off_unshareable).
+# opens nothing.
+#
+# The link keeps a fingerprint of what its view's rows are chosen and
+# placed by (View#link_digest), made when the link is made and renewed when
+# a member saves the view. A view that no longer matches it reaches nothing,
+# and its link is switched off as it is found: whatever changed it, a link
+# shows only what its maker saw when they made it or last saved the view.
+# Field changes switch such links off at once, saying why
+# (Sharing.check_view_links); a member's save that leaves a view unshareable
+# does too (Sharing.switch_off_unshareable).
 #
 # One per Access, so per request: each row is asked about once.
 class Access::ViewLink
@@ -33,8 +41,18 @@ class Access::ViewLink
   def drawable?
     return @drawable if defined?(@drawable)
 
-    @drawable = view.present? && !view.form? && view.table_id == link.page_id &&
+    @drawable = view.present? && !view.form? && view.table_id == link.page_id && unchanged? &&
       view.public_link_problem(Computed::Sources.new(maker)).nil?
+  end
+
+  # Whether the view still matches the fingerprint kept with the link: the
+  # backstop for any change no field change announced. One that does not is
+  # switched off as it is found (Sharing.switch_off_changed).
+  def unchanged?
+    return true if link.view_digest.present? && link.view_digest == view.link_digest
+
+    Sharing.switch_off_changed(link)
+    false
   end
 
   # path: a page and its ancestors, nearest first.

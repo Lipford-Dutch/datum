@@ -280,17 +280,27 @@ A view's link never shows more because of a change made somewhere else:
   view that has a public link. The change says so ("Margin is hidden in Open
   jobs, which has a public link."). Show it in the view when you mean to
   share it.
-- **A field change switches the link off.** If a field change would drop
-  part of what the view is drawn by, datum switches the view's link off and
-  says why: deleting or retyping a field the view filters, groups or places
-  rows by, or removing a choice it filters by or a column it hides. For
-  example: "The public link on Open jobs is switched off: its filter on
-  Status no longer applies. Make a new link when the view is right." The
-  view says the same above its rows until you make a new link or press
-  **Dismiss**.
+- **The link shows the view as it was shared.** When you make the link,
+  and each time a member saves the view, datum notes what the view's rows
+  are chosen and placed by: its filter, sorts, grouping, a board's hidden
+  columns, a calendar's dates, and how each field those use is worked out.
+  If any of that changes some other way, the link stops working. Examples
+  are retyping or deleting such a field, editing a formula or lookup it
+  reads, removing a choice it filters by, or a linked table being deleted.
+  The change says so at once ("The public link on Open jobs is switched
+  off: its filter on Status no longer applies. Make a new link when the
+  view is right."), and the view says the same above its rows until you
+  make a new link or press **Dismiss**. Renaming a field, renaming,
+  recolouring, adding or reordering choices, and editing rows change
+  nothing here.
 - **A view that can no longer be shared switches its link off.** If someone
   changes a shared view so it could not be shared now (it sorts by a person
   field, say), saving it switches the link off and says why, in the same way.
+- **Some views cannot be shared at all.** A view can't be shared if it is
+  grouped, sorted, filtered or placed on the calendar by a field that reads
+  other rows of the same table (a link to the table itself, or a lookup,
+  rollup or formula through one). Those values could carry rows the view
+  leaves out. The Share screen says which field.
 
 To stop the link, press **Switch off** on the view's line under **Public
 links**. Deleting the view stops it for good; moving the table to the trash stops it until the table is restored.

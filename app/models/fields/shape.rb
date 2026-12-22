@@ -297,6 +297,7 @@ class Fields::Shape
     # the table as it is now.
     def in_transaction
       @notices = []
+      @breaks = {}
       Field.transaction do
         Field.uncached do
           table.reload
@@ -309,13 +310,14 @@ class Fields::Shape
     def done(field, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0, skipped: [])
       signal_fields(table)
       Result.new(field: field, problems: [], choice: choice, tasks: tasks, renamed: renamed, formulas: formulas, hidden_formulas: hidden_formulas,
-        skipped: skipped, notices: @notices.to_a.uniq)
+        skipped: skipped, notices: (@notices.to_a + Sharing.check_view_links(member, breaks: @breaks.to_h)).uniq)
     end
 
-    # Every view of on fits its fields again; a view link that widens is
-    # switched off, and the member is told (#103).
+    # Every view of on fits its fields again. What a view link is drawn by
+    # that this drops names the reason its link is switched off with, when
+    # done checks every view link (#103: Sharing.check_view_links).
     def fit_views(on = table, names: {})
-      on.fit_views!(names: names).each { notice(it) }
+      (@breaks ||= {}).merge!(on.fit_views!(names: names)) { |_, a, b| a + b }
     end
 
     def notice(sentence)
