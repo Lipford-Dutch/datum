@@ -27,12 +27,12 @@ class Pages::Fields::RetypesController < ApplicationController
     respond_to do |format|
       format.html do
         if result.ok?
-          redirect_to page_path(@table, anchor: "fields"), notice: "#{@field.name} is now #{result.field.value_type.label.downcase}."
+          redirect_to page_path(@table, anchor: "fields"), notice: [ "#{@field.name} is now #{result.field.value_type.label.downcase}.", *result.notices ].join(" ")
         else
           redirect_to page_path(@table, anchor: "fields"), alert: result.problems.to_sentence
         end
       end
-      format.json { result.ok? ? render(json: { field: result.field }) : render(json: { errors: result.problems }, status: :unprocessable_entity) }
+      format.json { result.ok? ? render(json: { field: result.field, notices: result.notices }) : render(json: { errors: result.problems }, status: :unprocessable_entity) }
     end
   end
 

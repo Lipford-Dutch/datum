@@ -48,12 +48,15 @@ module Page::Table
   end
 
   # After a field is deleted or retyped, or a choice removed: every view
-  # drops what no longer fits (View#fit_to_fields!).
-  def fit_views!
+  # drops what no longer fits (View#fit_to_fields!). Answers what each view
+  # dropped that a public link is drawn by, by view id, for the reason
+  # Sharing.check_view_links gives (#103). names: deleted fields' names by key.
+  def fit_views!(names: {})
     fields.reload
-    views.reload.each do |view|
+    views.reload.each_with_object({}) do |view, breaks|
       view.table = self
-      view.fit_to_fields!
+      dropped = view.fit_to_fields!(names: names)
+      breaks[view.id] = dropped if dropped.any?
     end
   end
 

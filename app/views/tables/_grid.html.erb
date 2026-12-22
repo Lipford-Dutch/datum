@@ -2,7 +2,7 @@
     embedded: in a page body (M8), with no side panel: a row opens as its own page.
     On a phone the same rows are a list of cards (M14: the list target, grid/list.js). %>
 <% embedded = local_assigns[:embedded] %>
-<%= tag.div class: class_names("grid", "grid--embedded": embedded), data: { controller: "grid", grid_table_value: table.id, grid_view_value: Computed::Shown.new(access).view(view).to_json,
+<%= tag.div class: class_names("grid", "grid--embedded": embedded), data: { controller: "grid", grid_table_value: table.id, grid_view_value: Computed::Shown.new(access).view(view).merge(public_link: editable && view.live_link.present?).to_json,
       grid_members_value: members.to_json, grid_types_value: grid_types.to_json,
       grid_editable_value: editable, grid_member_value: Current.member.id } do %>
   <div class="grid-bar">

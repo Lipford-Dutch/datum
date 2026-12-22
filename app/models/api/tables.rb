@@ -61,7 +61,7 @@ class Api::Tables < Api::Base
     field = find_field(:edit, id)
     result = shape(field.table).delete(field)
     refuse!(result.problems) unless result.ok?
-    { "data" => { "id" => field.id, "key" => field.key, "deleted" => true } }
+    with_notices({ "data" => { "id" => field.id, "key" => field.key, "deleted" => true } }, result)
   end
 
   # Checks a formula expression against table's fields without saving it, and
@@ -105,6 +105,12 @@ class Api::Tables < Api::Base
       answer["updated_formulas"] = choices.formulas if choices.formulas.any? # B11: rewritten after a choice rename
       answer["updated_formulas_hidden"] = choices.hidden_formulas if choices.hidden_formulas.positive? # on tables this member cannot see
       answer["skipped"] = choices.skipped if choices.skipped.any?
+      notices = (choices.notices + result.notices).uniq # #103: what the change did to views' public links
+      answer["notices"] = notices if notices.any?
       answer
     end
+
+    # #103: what a field change did to views' public links (one switched
+    # off, a new field kept hidden), as sentences beside the data.
+    def with_notices(answer, result) = result.notices.any? ? answer.merge("notices" => result.notices) : answer
 end

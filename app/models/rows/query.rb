@@ -107,6 +107,18 @@ class Rows::Query
     Result.new(rows: [], total: rows.count, fields: fields, groups: group_data, summaries: summary_data)
   end
 
+  # Whether row is among the rows this query keeps (its filters and date
+  # range), reading no other: what a view's public link asks of one row
+  # (Access::ViewLink). Raises like #result.
+  def include?(row) = kept_ids([ row.id ]).any?
+
+  # Which of ids this query keeps, in one query: a view's public link asks
+  # it of the rows a link to its own table names (Computed::Reading).
+  def kept_ids(ids)
+    _, rows, = prepare(paged: false)
+    rows.where(id: ids).pluck(:id).to_set
+  end
+
   # The ids of the rows at places in this order: ranges are [first, last]
   # places, counted from 0, as the grid's selection names them. At most
   # MAXIMUM_IDS ids. Raises like #result.

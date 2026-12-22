@@ -1,7 +1,8 @@
 # A table's views through the API (M15): adding, reading, changing and
 # deleting them through Views::Edit; a board's columns, a calendar's rows in
-# a range, a view as CSV (Export::View); and a form's public link switched
-# on and off. Fields are named by key or by name wherever a setting names
+# a range, a view as CSV (Export::View); a form's public link switched
+# on and off; and a view's public link (#103), through Sharing as the web
+# makes it. Fields are named by key or by name wherever a setting names
 # one, as everywhere in the API; answers name them by key.
 class Api::Views < Api::Base
   SETTINGS = %w[name layout filters sorts group_by hidden_fields field_order card_fields date_field end_date_field form
@@ -79,6 +80,30 @@ class Api::Views < Api::Base
     { "data" => { "id" => view.id, "form_link" => false } }
   end
 
+  # A new public link for a view that is not a form (the view's old one
+  # stops): the share, whose token is readable once. A view that cannot be
+  # shared is refused with Sharing's sentence.
+  # given: the body, read once the view is found (so a view the agent may
+  # not use answers 404 whatever was sent). restore: true switches the link
+  # datum switched off back on, at the same address
+  # (Sharing#restore_view_link); the share then has no token to answer.
+  def switch_on_public_link(id, given = input({}))
+    view = find_view(:edit, id)
+    raise Api::Error.not_found("There is no such view, or you do not have access to it.") if view.form?
+
+    restore = input(given).only!(%w[restore]).boolean("restore") || false
+    sharing = Sharing.new(member, view.table)
+    restore ? sharing.restore_view_link(view) : sharing.create_view_link(view)
+  rescue Sharing::Refused => refused
+    refuse!([ { "message" => refused.message } ])
+  end
+
+  def switch_off_public_link(id)
+    view = find_view(:edit, id)
+    Sharing.new(member, view.table).switch_off_view_link(view) unless view.form?
+    { "data" => { "id" => view.id, "public_link" => false } }
+  end
+
   private
     # A view of a table this member may use at level (of layout when given); otherwise 404.
     def find_view(level, id, layout: nil)
@@ -93,12 +118,14 @@ class Api::Views < Api::Base
       view
     end
 
-    def view_json(view) = json.view(view).merge("form_link" => view.form_token_digest.present?)
+    def view_json(view) = json.view(view).merge("form_link" => view.form_token_digest.present?, "public_link" => view.live_link.present?)
 
+    # notices: what the change did to the view's public link (#103).
     def result(outcome)
       refuse!(outcome.problems) unless outcome.ok?
 
-      { "data" => view_json(outcome.view.reload) }
+      answer = { "data" => view_json(outcome.view.reload) }
+      outcome.notices.any? ? answer.merge("notices" => outcome.notices) : answer
     end
 
     # The settings sent, with every field named as its key and every board

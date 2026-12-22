@@ -1,0 +1,81 @@
+/*
+ * A view through its public link (issue 103): its grid, board and calendar drawn
+ * on the server, read only, with no script. Built on the app's own grid,
+ * board and calendar styles; this file adds only what a page without
+ * script needs. Tokens only.
+ */
+.public-view__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.public-view__table { color: var(--ink-muted); font: var(--type-heading); font-weight: 400; }
+.public-back { margin: 0 0 var(--space-2); }
+
+/* A board or a calendar takes the width it needs. */
+.public-main:has(.public-board, .public-calendar) { max-width: 1280px; }
+
+/* The grid: cells as the grid draws them, numbers to the right; a group's heading spans the row. */
+.public-rows th.rows-table__number, .public-rows td.rows-table__number { text-align: right; }
+.public-rows td .chip + .chip { margin-left: var(--space-1); }
+.public-rows td .chip { vertical-align: baseline; }
+.public-rows .grid-check { vertical-align: middle; }
+.public-group__heading {
+  background: var(--surface-200);
+  font: var(--type-label);
+  font-weight: 600;
+}
+.public-group__heading .muted { margin-left: var(--space-2); font-weight: 400; }
+.public-rows__note { margin: var(--space-2) 0 0; }
+
+/* The board: its columns side by side, scrolling sideways; on a phone one column fills the screen at a time. */
+.public-board {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  margin-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+.public-board__column {
+  display: grid;
+  flex: 0 0 272px;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-200);
+  scroll-snap-align: start;
+}
+.public-board__column-head { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; font: var(--type-label); font-weight: 600; }
+.public-board__cards { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.public-board .card { cursor: auto; user-select: text; }
+.public-board .card__title { color: var(--ink); text-decoration: none; }
+.public-board .card__title:hover { color: var(--brand); text-decoration: underline; }
+.public-board__more { margin: 0; }
+
+/* The calendar: a month of weeks, each day drawn once; on a phone the same days are a list of those with rows. */
+.public-calendar__head { margin-top: var(--space-2); }
+.public-calendar { margin-top: var(--space-2); }
+.public-calendar .calendar-entry { text-decoration: none; }
+.public-calendar .calendar-entry:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.public-calendar__entries { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.public-calendar__day-name { display: none; }
+.public-calendar__more { margin: 0; }
+.public-calendar__none { display: none; }
+
+@media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
+  .public-board__column { flex-basis: calc(100% - var(--space-6)); }
+  .public-board .card__title { min-height: 44px; display: flex; align-items: center; }
+  .public-calendar { flex-direction: column; }
+  .public-calendar__month { display: block; border: 0; }
+  .public-calendar__month .calendar-grid__row { display: block; border: 0; }
+  .public-calendar__month .calendar-grid__row--head, .public-calendar__month .calendar-day__number { display: none; }
+  .public-calendar__month .public-calendar__day { min-height: 0; padding: 0 0 var(--space-2); border: 0; background: none; }
+  .public-calendar__month .public-calendar__day--empty { display: none; }
+  .public-calendar__day-name { display: block; }
+  .public-calendar__entries { gap: var(--space-2); }
+  .public-calendar .calendar-entry { min-height: 44px; font: var(--type-body); }
+  .public-calendar .calendar-entry .card__field { display: block; flex-basis: 100%; }
+  .public-calendar__none { display: block; }
+  .public-calendar .calendar-undated { width: 100%; }
+  .public-calendar__head .calendar-head__nav { flex-wrap: wrap; row-gap: var(--space-2); }
+  .public-calendar__head .calendar-head__nav .button { min-height: 44px; white-space: nowrap; }
+}

@@ -32,6 +32,8 @@ class Api::Openapi
     "GET /api/v1/views/{view_id}/rows" => [ "Views", "List a view's rows, with its column totals when asked" ],
     "POST /api/v1/views/{view_id}/form_link" => [ "Views", "Enable a form view's public link" ],
     "DELETE /api/v1/views/{view_id}/form_link" => [ "Views", "Disable a form view's public link" ],
+    "POST /api/v1/views/{view_id}/public_link" => [ "Views", "Share a view by a read-only public link" ],
+    "DELETE /api/v1/views/{view_id}/public_link" => [ "Views", "Switch off a view's public link" ],
     "GET /api/v1/tables/{table_id}/rules" => [ "Rules", "List rules on a table" ],
     "POST /api/v1/tables/{table_id}/rules" => [ "Rules", "Create a rule on a table" ],
     "GET /api/v1/rules/{id}" => [ "Rules", "Read a rule" ],

@@ -11,6 +11,11 @@
 # the formula editor's preview (Computed::Check), or read by a new link,
 # lookup, rollup or formula they make (Fields::Shape). The sentence never
 # names the other table.
+#
+# A view's public link (#103) may see a table its maker may view now
+# (Access#vouched?), so the view's links, lookups and rollups read as
+# values; once the maker may not, they are left out of what it shows
+# (public_fields).
 class Computed::Sources
   def initialize(access)
     @access = access
@@ -18,6 +23,7 @@ class Computed::Sources
     @fields = {}
     @visible = {}
     @people = {}
+    @own_rows = {}
   end
 
   # The ids of the tables field's value is derived from, besides its own.
@@ -49,8 +55,77 @@ class Computed::Sources
     end
   end
 
-  # The fields of table a public link may show.
-  def public_fields(table) = table.fields.reject { names_members?(it) }
+  # Whether field's value reads other rows of its own table: a link to its
+  # own table, or a lookup, rollup or formula reading through one, or
+  # through another table back to this one. A view's link shows only the
+  # rows its view keeps, so such a value could show the others (#103).
+  def reads_own_rows?(field)
+    @own_rows.fetch(field.id || field.object_id) do
+      @own_rows[field.id || field.object_id] = false # so a loop, refused when saved, would end
+      @own_rows[field.id || field.object_id] =
+        case field.type
+        when "link" then field.options["table"] == field.table_id
+        when "lookup", "rollup"
+          linked_table(field, field.options) == field.table_id || reads(field).any? { tables(it).include?(field.table_id) }
+        when "formula" then reads(field).any? { reads_own_rows?(it) }
+        else false
+        end
+    end
+  end
+
+  # field and every field its value is worked out from, on this table or
+  # another, each once, with how far it is from field (0: field itself).
+  # A view link's guard is made from these (View#link_guard).
+  def walk(field, depth = 0, seen = Set.new)
+    return [] if seen.include?(field.id || field.object_id)
+
+    seen << (field.id || field.object_id)
+    feeders =
+      case field.type
+      when "lookup", "rollup" then [ link_field(field), *reads(field) ].compact
+      when "formula" then reads(field)
+      else []
+      end
+    [ [ field, depth ] ] + feeders.flat_map { walk(it, depth + 1, seen) }
+  end
+
+  # What makes field's values what they are, as plain data: its key, table,
+  # type and the options that decide its values (a formula's text, a
+  # lookup's or rollup's link, field and function, a link's table, a date's
+  # time, a broken field's sentence, and places only where they round what
+  # is stored). Names, choices and display options are not in it.
+  # reads_only: what field reads, without what only rounds or times its
+  # values: for a field a link shows, which may change its places but not
+  # come to carry another field's values.
+  def definition(field, reads_only: false)
+    deciding = if reads_only then READS
+    elsif field.type.in?(ROUNDED) then DECIDING + %w[decimals]
+    else DECIDING
+    end
+    [ field.key, field.table_id, field.type, field.options.slice(*deciding).sort.to_h ]
+  end
+
+  # definition of field and of every field it is worked out from.
+  def lineage(field) = walk(field).map { definition(it.first) }
+
+  DECIDING = %w[formula link field function table include_time broken result_type].freeze
+  ROUNDED = %w[number currency percent].freeze # their places round the values stored
+  READS = %w[formula link field function table broken].freeze
+
+  # The fields of table a public link may show: every field but those that
+  # name members. Through a view's link, the fields that view shows, in its
+  # order, less those, any worked out from a table its maker may not view,
+  # and any lookup, rollup or formula reading other rows of this table (a
+  # link to it shows only the rows the view keeps: Computed::Reading); and
+  # read as the link itself, only those on the list kept with it
+  # (Share#guarded_fields), so no field reaches it that no member chose.
+  def public_fields(table, view: nil)
+    return table.fields.reject { names_members?(it) } unless view
+
+    fields = view.shown_fields.reject { names_members?(it) || (!it.link? && reads_own_rows?(it)) }.select { allowed?(it) }
+    link = @access.view_link&.link if @access.respond_to?(:view_link)
+    link ? fields.select { it.key.in?(link.guarded_fields) } : fields
+  end
 
   # How a table is named to this reader: by its name when they may view it,
   # otherwise "a table you cannot see", so no sentence carries a hidden
@@ -104,6 +179,9 @@ class Computed::Sources
       end
     end
 
+    # A lookup's or rollup's link field, on its own table.
+    def link_field(field) = fields_of(field.table_id).find { it.key == field.options["link"] && it.link? }
+
     # The id of the table a lookup or rollup reads through its link.
     def linked_table(field, options)
       fields_of(field.table_id).find { it.key == options["link"] && it.link? }&.options&.dig("table")
@@ -115,7 +193,7 @@ class Computed::Sources
     def visible?(table_id)
       @visible.fetch(table_id) do
         table = Page.find_by(id: table_id, kind: "table")
-        @visible[table_id] = table.nil? || @access.allow?(:view, table)
+        @visible[table_id] = table.nil? || @access.allow?(:view, table) || @access.vouched?(table)
       end
     end
 

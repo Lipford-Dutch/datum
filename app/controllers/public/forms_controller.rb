@@ -60,10 +60,6 @@ class Public::FormsController < Public::BaseController
       raise ActiveRecord::RecordNotFound unless access.allow?(:edit, @form&.table) && @form
     end
 
-    def html_only
-      raise ActiveRecord::RecordNotFound unless request.format.html? || request.format == Mime::ALL
-    end
-
     # Rows added through this form in the current window, counted in the
     # cache as the rate limits are. Two sends at the very end of a window can
     # each pass the check; the limit is a brake, not an exact count.

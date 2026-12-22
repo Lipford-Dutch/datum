@@ -27,6 +27,7 @@ module Fields::Shape::Links
         position: (Field.where(table_id: target.id).maximum(:position) || -1) + 1,
         options: { "table" => table.id, "partner" => field.id, "many" => true })
       field.update!(options: field.options.merge("partner" => partner.id))
+      notice(Sharing.hide_in_shared_views(partner))
       log(partner, nil, partner.definition, on: target)
       signal_fields(target) unless target.id == table.id
       partner
@@ -57,7 +58,7 @@ module Fields::Shape::Links
       writer.remove_field(other, partner)
       log(partner, partner.definition, nil, on: other)
       partner.destroy!
-      other.fit_views!
+      fit_views(other, names: { partner.key => partner.name })
       signal_fields(other) unless other.id == table.id
     end
 

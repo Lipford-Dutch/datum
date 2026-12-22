@@ -35,3 +35,26 @@
 
 /* "Shared with you" in the sidebar, below the tree. */
 .sidebar__subtitle { margin-top: var(--space-4); }
+
+/* Issue 103: a view with a public link wears a small "Public" mark on its tab and on the share page. */
+.view-tabs__mark {
+  display: inline-block;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink-muted);
+  font: var(--type-label);
+  font-weight: 500;
+  vertical-align: 1px;
+}
+.view-link-note { margin: var(--space-2) 0 0; }
+
+/* The share page's public links: the whole table, then one line per view. */
+.share-links__title { margin: var(--space-4) 0 var(--space-2); font: var(--type-heading); }
+.share-link { align-items: flex-start; }
+.share-link__problem, .share-link__preview { margin: var(--space-1) 0 0; }
+.share-link__preview > summary { color: var(--brand); cursor: pointer; }
+.share-link__preview > p { margin: var(--space-2) 0 0; max-width: 72ch; }
+.view-link-note--off { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); color: var(--ink); }
+.view-link-note__dismiss { margin: 0; }

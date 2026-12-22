@@ -4,7 +4,13 @@
 # uncached, and sends a small signal on the table's stream so open grids of
 # that view reload its settings. A table always keeps one view.
 class Views::Edit
-  Result = Data.define(:view, :problems) do
+  # notices: what the change did to the view's public link (#103), as
+  # sentences for the member.
+  Result = Data.define(:view, :problems, :notices) do
+    def initialize(view:, problems:, notices: [])
+      super
+    end
+
     def ok? = problems.empty?
   end
 
@@ -126,7 +132,9 @@ class Views::Edit
       return refused(view, added) if added.any?
       return refused(view, view.errors.full_messages.map { it.end_with?(".") ? it : "#{it}." }) unless view.save
 
-      done(view)
+      off = Sharing.switch_off_unshareable(view)
+      Sharing.renew_view_guard(view) unless off # #103: the link shows the view as the member saved it
+      done(view, notices: [ off ].compact)
     end
 
     # M6: what this member may not filter, sort or group by (a field derived
@@ -137,11 +145,11 @@ class Views::Edit
         .grep(/\AYou cannot /)
     end
 
-    def done(view)
+    def done(view, notices: [])
       payload = { event: :view, row: nil, changed: {}, by: member.id, view: view.id }
       stream = Rows::Write.stream(table)
       ActiveRecord.after_all_transactions_commit { ActionCable.server.broadcast(stream, payload) }
-      Result.new(view: view, problems: [])
+      Result.new(view: view, problems: [], notices: notices)
     end
 
     def refused(view, problems)

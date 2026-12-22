@@ -58,6 +58,39 @@ class ApiViewsTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a view's public link (#103) is made through the API, opens the view signed out, and is switched off" do
+    view = api(:post, "/api/v1/tables/#{@jobs.table.id}/views", token: @token,
+      params: { name: "Open", filters: [ { field: "Status", op: "is", value: "Open" } ] })["data"]
+    assert_equal false, view["public_link"]
+
+    link = api(:post, "/api/v1/views/#{view["id"]}/public_link", token: @token)["data"]
+    assert_response :created
+    assert_equal({ "id" => view["id"], "public_link" => true }, link.except("url"))
+    assert_match %r{\Ahttp://www.example.com/public/views/#{view["id"]}\?token=}, link["url"]
+    assert api(:get, "/api/v1/views/#{view["id"]}", token: @token)["data"]["public_link"]
+    listed = api(:get, "/api/v1/tables/#{@jobs.table.id}", token: @token)["data"]["views"].find { it["id"] == view["id"] }
+    assert_equal [ true, false ], listed.values_at("public_link", "form_link"), "the table's list of views says so too"
+    get link["url"]
+    assert_response :success
+    assert_includes response.body, "Roof"
+    assert_not_includes response.body, "Fence"
+
+    assert_equal({ "id" => view["id"], "public_link" => false }, api(:delete, "/api/v1/views/#{view["id"]}/public_link", token: @token)["data"])
+    get link["url"]
+    assert_response :not_found
+
+    form = api(:post, "/api/v1/tables/#{@jobs.table.id}/views", token: @token, params: { layout: "form" })["data"]
+    api(:post, "/api/v1/views/#{form["id"]}/public_link", token: @token)
+    assert_response :not_found, "a form has its own link"
+    lead = add_field(@jobs.table, "Lead", "person")
+    grouped = api(:post, "/api/v1/tables/#{@jobs.table.id}/views", token: @token, params: { group_by: { field: lead.key } })["data"]
+    refused = api(:post, "/api/v1/views/#{grouped["id"]}/public_link", token: @token)
+    assert_response :unprocessable_entity
+    assert_equal "It groups rows by Lead, which shows member names. A public link never does.", refused.dig("error", "problems", 0, "message")
+    api(:post, "/api/v1/views/#{view["id"]}/public_link", token: @viewer)
+    assert_response :not_found
+  end
+
   test "a viewer agent reads views but changes none; a stranger gets 401; bad settings are sentences" do
     view = @jobs.table.default_view
     assert_equal view.id, api(:get, "/api/v1/views/#{view.id}", token: @viewer)["data"]["id"]

@@ -47,9 +47,7 @@ class Export::View
       settings = { filters: @view.filters, sorts: @view.sorts, group_by: @view.group_by }
       if @view.board? && (field = @view.group_field)
         settings[:group_by] = { "field" => field.key, "direction" => "asc" }
-        hidden = @view.hidden_columns - [ View::NO_VALUE ]
-        settings[:filters] += [ { "field" => field.key, "op" => "is_none_of", "value" => hidden } ] if hidden.any?
-        settings[:filters] += [ { "field" => field.key, "op" => "is_not_empty" } ] if @view.hidden_columns.include?(View::NO_VALUE)
+        settings[:filters] += @view.board_column_filters
       elsif @view.calendar? && (field = @view.start_field)
         settings[:sorts] = ([ { "field" => field.key, "direction" => "asc" } ] + @view.sorts.reject { it["field"].to_s == field.key }).first(Rows::Query::MAXIMUM_SORTS)
         settings[:group_by] = nil

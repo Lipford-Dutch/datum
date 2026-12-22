@@ -11,24 +11,27 @@
     <p class="muted">This table has no rows yet.</p>
   <% else %>
     <p class="muted label">Rows <%= first + 1 %> to <%= first + @rows.rows.size %> of <%= pluralize(@rows.total, "row") %></p>
+    <% reading = reading_for(@page, @rows.rows) %>
+    <%# A link or computed field from a table this link does not reach is said once, here, and its cells stay empty. %>
+    <% unshown = @fields.select { (it.link? || it.computed?) && !reading.sources.allowed?(it) } %>
+    <% if unshown.any? %>
+      <p class="muted label public-rows__note"><%= unshown.map(&:name).to_sentence %> <%= unshown.one? ? "comes from a table" : "come from tables" %> this link does not show.</p>
+    <% end %>
     <div class="rows-scroll" tabindex="0" role="region" aria-label="Rows of <%= @page.name %>">
-      <table class="rows-table">
+      <table class="rows-table public-rows">
         <thead>
-          <tr><% @fields.each do |field| %><th scope="col"><%= field.name %></th><% end %></tr>
+          <tr><% @fields.each do |field| %><th scope="col" class="<%= "rows-table__number" if public_number?(field) %>"><%= field.name %></th><% end %></tr>
         </thead>
         <tbody>
           <% @rows.rows.each do |row| %>
             <tr>
               <% @fields.each do |field| %>
-                <% type = field.value_type %>
                 <% if field.primary? %>
                   <th scope="row"><%= link_to row.name, public_path_for(row) %></th>
-                <% elsif field.link? || field.computed? %>
-                  <td><%= shown_value(field, row, rows: @rows.rows, table: @page) %></td>
-                <% elsif field.type == "attachment" %>
-                  <td><%= pluralize(Array(type.read(row)).size, "file") if type.read(row).present? %></td>
+                <% elsif unshown.include?(field) %>
+                  <td></td>
                 <% else %>
-                  <td class="<%= "rows-table__number" if type.is_a?(Field::Types::Number) || type.is_a?(Field::Types::Autonumber) %>"><%= type.format(type.read(row)) %></td>
+                  <td class="<%= "rows-table__number" if public_number?(field) %>"><%= public_value(field, row, reading) %></td>
                 <% end %>
               <% end %>
             </tr>

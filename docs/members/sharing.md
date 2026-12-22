@@ -90,16 +90,24 @@ only**:
 - no sidebar, no editing, no comments or change log;
 - no member names: person fields are left out, and a mention reads
   "@member";
-- a page lists the pages inside it; a table shows its rows, 50 at a time;
-- files and images in page bodies can be opened; an attachment field shows
-  only how many files it holds;
+- a page lists the pages inside it; a table shows its rows, 50 at a time,
+  with select choices in their colours and dates as the grid writes them;
+- files and images in page bodies, and files in attachment fields, can be
+  opened;
+- a link, lookup or rollup that reads a table the link does not reach is
+  left empty, and the table says so once;
 - nothing restricted below the linked page.
+
+To share one view of a table rather than the whole table (its fields, its
+filter, its layout), give that view its own link: see
+[Share a view publicly](../guide/views.md#share-a-view-publicly).
 
 **Switch it off** stops the link at once. **Make a new link** stops the old
 link and makes another. Search engines are told not to index public pages.
 
 A public link stays on when the page is later restricted, or moved under a
-restricted page: it is a grant of its own. The Share and Move screens say
+restricted page: it is a grant of its own. So does a view's public link on a
+table there. The Share and Move screens say
 so, and offer to switch the links off in the same step ("Restrict to named
 members and switch the links off").
 

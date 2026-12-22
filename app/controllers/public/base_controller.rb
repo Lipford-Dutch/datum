@@ -22,6 +22,12 @@ class Public::BaseController < ApplicationController
 
     def link = access.link
 
+    # A page through a link is HTML and nothing else; any other format is
+    # 404 (*/*, a plain client, gets the page).
+    def html_only
+      raise ActiveRecord::RecordNotFound unless request.format.html? || request.format == Mime::ALL
+    end
+
     # Never indexed, and the token never leaves in a Referer header.
     def private_headers
       response.headers["X-Robots-Tag"] = "noindex, nofollow"

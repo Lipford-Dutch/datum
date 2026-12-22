@@ -1,8 +1,14 @@
-<%# The table's views as tabs, each its own URL; editors add, rename, duplicate, reorder and delete them. %>
+<%# The table's views as tabs, each its own URL; editors add, rename, duplicate, reorder and delete them.
+    #103: for editors, a view with a public link wears a "Public" mark, and the current one says once what that means. %>
+<% shared = editable ? View.shared_ids(views) : Set.new %>
 <nav class="view-tabs" aria-label="Views of <%= table.name %>">
   <ul class="view-tabs__list">
     <% views.each do |view| %>
-      <li><%= link_to view.name, page_view_path(table, view), class: "view-tabs__tab", aria: { current: ("page" if view == current) } %></li>
+      <li>
+        <%= link_to page_view_path(table, view), class: "view-tabs__tab", aria: { current: ("page" if view == current) } do %>
+          <%= view.name %><% if shared.include?(view.id) %> <span class="view-tabs__mark">Public</span><% end %>
+        <% end %>
+      </li>
     <% end %>
   </ul>
   <% if editable %>
@@ -35,6 +41,7 @@
           <% end %>
           <div class="inline-form">
             <%= button_to "Duplicate", page_view_duplicate_path(table, current), class: "button", aria: { label: "Duplicate this view" } %>
+            <%= link_to "Share this view…", page_sharing_path(table, view: current.id, anchor: "view-link-#{current.id}"), class: "button" unless current.form? %>
             <%= button_to "Move left", page_view_move_path(table, current), method: :patch, params: { direction: "left" }, class: "button", disabled: views.first == current, aria: { label: "Move this view left" } %>
             <%= button_to "Move right", page_view_move_path(table, current), method: :patch, params: { direction: "right" }, class: "button", disabled: views.last == current, aria: { label: "Move this view right" } %>
             <%= button_to "Delete", page_view_path(table, current), method: :delete, class: "button button--danger", disabled: views.size == 1,
@@ -45,3 +52,15 @@
     </div>
   <% end %>
 </nav>
+<% if shared.include?(current.id) %>
+  <p class="muted label view-link-note">This view has a public link. Changing its fields or filter changes what anyone with the link sees.
+    <%= "New fields stay hidden in it until you show them." if current.layout == "grid" %>
+    <%= link_to "Share settings", page_sharing_path(table, view: current.id, anchor: "view-link-#{current.id}") %></p>
+<% elsif editable && (reason = current.link_switched_off_reason) %>
+  <div class="label view-link-note view-link-note--off" role="note">
+    <span><%= reason.sub("The public link on #{current.name} is switched off", "The public link on this view was switched off") %></span>
+    <%= link_to "Switch it back on or make a new link", page_sharing_path(table, view: current.id, anchor: "view-link-#{current.id}") %>
+    <%= button_to "Dismiss", page_view_public_link_path(table, current), method: :delete, params: { dismiss: 1 }, class: "button button--quiet",
+          form_class: "view-link-note__dismiss", aria: { label: "Dismiss the note about this view's public link" } %>
+  </div>
+<% end %>

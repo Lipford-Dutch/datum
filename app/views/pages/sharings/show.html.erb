@@ -86,10 +86,12 @@
     </section>
   <% end %>
 
-  <section class="section" aria-labelledby="link-heading">
-    <h2 id="link-heading" class="section__title">Public link</h2>
+  <section class="section" aria-labelledby="link-heading" id="public-links">
+    <h2 id="link-heading" class="section__title"><%= @page.table? ? "Public links" : "Public link" %></h2>
+    <% if @page.table? %><h3 class="share-links__title">The whole table</h3><% end %>
+    <% what = @page.table? ? "this table: its notes and every row and field" : "this page and the pages under it" %>
     <% if @sharing.link %>
-      <p>A public link is on: anyone holding it can read this page and the pages under it, signed out. It shows no member names and cannot change anything.</p>
+      <p>A public link is on: anyone holding it can read <%= what %>, signed out. It shows no member names and cannot change anything.</p>
       <div class="inline-form">
         <%= button_to "Switch it off", page_public_link_path(@page), method: :delete, class: "button button--danger" %>
         <%= button_to "Make a new link", page_public_link_path(@page), class: "button",
@@ -97,8 +99,9 @@
       </div>
       <p class="hint">The link is shown once, when it is made. To get it again, make a new one.</p>
     <% else %>
-      <p>No public link. With one, anyone holding it can read this page and the pages under it, signed out.</p>
+      <p>No public link. With one, anyone holding it can read <%= what %>, signed out.</p>
       <%= button_to "Create a public link", page_public_link_path(@page), class: "button" %>
     <% end %>
+    <%= render "pages/sharings/view_links", table: @page if @page.table? %>
   </section>
 <% end %>

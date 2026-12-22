@@ -21,8 +21,10 @@ class Fields::Shape
   # named for the member: "Deal won in Tasks" on another table; one on a
   # table the member may not see is only counted (hidden_formulas).
   # skipped: the names add_choices left alone, each with a sentence saying why.
-  Result = Data.define(:field, :problems, :choice, :tasks, :renamed, :formulas, :hidden_formulas, :skipped) do
-    def initialize(field:, problems:, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0, skipped: [])
+  # notices: what the change did to views' public links (#103), as
+  # sentences for the member: a link switched off, a new field kept hidden.
+  Result = Data.define(:field, :problems, :choice, :tasks, :renamed, :formulas, :hidden_formulas, :skipped, :notices) do
+    def initialize(field:, problems:, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0, skipped: [], notices: [])
       super
     end
 
@@ -71,6 +73,7 @@ class Fields::Shape
       check_sources!(field, field.options)
       check_loops!(field, field.options) if field.computed?
       field.save!
+      notice(Sharing.hide_in_shared_views(field))
       add_partner(field, target) if field.link?
       number_rows(field) if field.type == "autonumber"
       log(field, nil, field.definition)
@@ -124,7 +127,7 @@ class Fields::Shape
       old = values_of(field, Page.rows.where(parent_id: table.id))
       new = old.transform_values { |value| Array(value).select { kept.include?(it) }.then { field.type == "single_select" ? it.first : it.presence } }
       writer.replace_field(table, field, new, old: old)
-      table.fit_views!
+      fit_views
       Search::Index.table(table) unless before == field.definition # M13: a renamed choice reads differently
       log(field, before, field.definition, rows_changed: changed_count(old, new)) unless before == field.definition
       tasks = before == field.definition ? [] : reread_by_readers(field)
@@ -228,11 +231,12 @@ class Fields::Shape
     in_transaction do
       partner = delete_partner_of!(field)
       affected = break_readers(field) + Array(partner && break_readers(partner))
+      affected.compact.each { @touched << it.id } # their readers now show an error
       with_value = values_of(field, Page.rows.where(parent_id: table.id)).count { |_, value| !value.nil? }
       writer.remove_field(table, field)
       log(field, field.definition, nil, rows_changed: with_value)
       field.destroy!
-      table.fit_views!
+      fit_views(names: { field.key => field.name })
       remove_partner(partner) if partner
       done(field, tasks: recalculate_after_delete(affected))
     rescue Access::Denied => denied
@@ -271,7 +275,7 @@ class Fields::Shape
       new = autonumbers_for(field, old.keys) if field.type == "autonumber"
       new = old.transform_values { nil } if target.system? && field.type != "autonumber"
       writer.replace_field(table, field, new, old: old, files: source.is_a?(Field::Types::Attachment))
-      table.fit_views!
+      fit_views
       Search::Index.table(table) if searched || Search::Text.searched?(field) # M13
       log(field, before, field.definition, rows_changed: changed_count(old, new))
       done(field, tasks: reread_by_readers(field))
@@ -293,6 +297,9 @@ class Fields::Shape
     # One IMMEDIATE transaction, read uncached, that first asks Access about
     # the table as it is now.
     def in_transaction
+      @notices = []
+      @breaks = {}
+      @touched = Set.new
       Field.transaction do
         Field.uncached do
           table.reload
@@ -305,7 +312,29 @@ class Fields::Shape
     def done(field, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0, skipped: [])
       signal_fields(table)
       Result.new(field: field, problems: [], choice: choice, tasks: tasks, renamed: renamed, formulas: formulas, hidden_formulas: hidden_formulas,
-        skipped: skipped)
+        skipped: skipped, notices: (@notices.to_a + checked_view_links).uniq)
+    end
+
+    # #103: the view links this change can reach (those read from a table it
+    # touched), checked in its transaction. A change that touched no table's
+    # views (a rename, a move, a choice added) changes no link's guard and
+    # checks none; every link is still checked on each request.
+    def checked_view_links
+      return [] if @touched.blank?
+
+      Sharing.check_view_links(member, breaks: @breaks.to_h, tables: @touched.to_a)
+    end
+
+    # Every view of on fits its fields again. What a view link is drawn by
+    # that this drops names the reason its link is switched off with, when
+    # done checks every view link (#103: Sharing.check_view_links).
+    def fit_views(on = table, names: {})
+      (@touched ||= Set.new) << on.id
+      (@breaks ||= {}).merge!(on.fit_views!(names: names)) { |_, a, b| a + b }
+    end
+
+    def notice(sentence)
+      (@notices ||= []) << sentence if sentence
     end
 
     # Why a list without these choices (gone) was refused: each with the

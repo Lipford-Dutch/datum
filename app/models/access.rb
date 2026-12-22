@@ -10,7 +10,11 @@
 #
 # A public link (a Share with a token) lets anyone holding it view its page
 # and everything under it, except what is restricted below the linked page.
-# It never edits.
+# It never edits. A view's public link (#103) views that view's table and
+# the rows the view keeps now, and nothing else: no page above or beside
+# it, no other table, no file outside a field the view shows
+# (Access::ViewLink). What it shows from another table, its maker vouches
+# for: they may view that table now (vouched?).
 #
 # A public form (a form view whose link is switched on) adds rows to its own
 # table and does nothing else: it may edit that table only (adding a row is
@@ -133,7 +137,7 @@ class Access
   def visible_ancestors(page)
     checked!
     path = page.path
-    return [] unless whole?(path)
+    return [] unless whole?(path) && view_link.nil?
 
     memo = {}
     path.each_index.drop(1).select { |i| path.drop(i).none?(&:trashed?) && grants?(:view, path.drop(i), memo) }.map { path[it] }.reverse
@@ -148,8 +152,24 @@ class Access
 
     holders = holders_of(blob)
     return !held_only && allow?(:edit, nil) if holders.empty?
+    return holders.any? { it.is_a?(Page) && it.row? && allow?(:view, it) && view_link.shows_file?(it, blob) } if view_link
 
     holders.any? { it.is_a?(Page) && allow?(:view, it) }
+  end
+
+  # May this view link's maker view table now (#103): what lets the link's
+  # visitor see a value worked out from another table, a linked row's name
+  # among them (Computed::Sources). Only a view link vouches; anyone else
+  # sees what they may view themselves.
+  def vouched?(table)
+    checked!
+    (view_link&.drawable? && table&.table? && view_link.maker.allow?(:view, table)) || false
+  end
+
+  # The reach of a view's public link (Access::ViewLink); nil for anyone else.
+  def view_link
+    @view_link = (Access::ViewLink.new(link, self) if link&.view_link?) unless defined?(@view_link)
+    @view_link
   end
 
   # The pages outside the trash this member may see.
@@ -165,7 +185,7 @@ class Access
   # member with a share on it. Rows are not among them: a table lists its
   # rows through rows_of.
   def children_of(parent)
-    return Page.none unless allow?(:view, parent)
+    return Page.none unless allow?(:view, parent) && view_link.nil?
 
     children = Page.untrashed.not_rows.where(parent_id: parent&.id).ordered
     return children if member&.owner?
@@ -186,9 +206,10 @@ class Access
   end
 
   # The live rows of a table this member or link may see. Asked once, for
-  # the table: rows follow their table, so no row is walked on its own.
+  # the table: rows follow their table, so no row is walked on its own. A
+  # view link's rows are its view's, read through Rows::Query.
   def rows_of(table)
-    return Page.none unless table&.table? && allow?(:view, table)
+    return Page.none unless table&.table? && allow?(:view, table) && view_link.nil?
 
     table.live_rows
   end
@@ -232,6 +253,7 @@ class Access
     # restricted page below it. The link was found switched on for this request.
     def link_grants?(level, path)
       return false unless level == :view && link
+      return view_link.reaches?(path) if view_link
 
       index = path.index { it.id == link.page_id }
       index.present? && path.first(index).none?(&:restricted?)

@@ -529,7 +529,9 @@ curl -s "$DATUM/api/v1/tables/$TABLE" -H "Authorization: Bearer $TOKEN"
         "sorts": [],
         "group_by": null,
         "hidden_fields": [],
-        "field_order": []
+        "field_order": [],
+        "form_link": false,
+        "public_link": false
       }
     ]
   }
@@ -620,6 +622,11 @@ curl -s "$DATUM/api/v1/tables/$TABLE/duplicate" -H "Authorization: Bearer $TOKEN
 
 Adds a field: `name`, `type` (one of `text long_text number currency percent checkbox date single_select multi_select person url email phone attachment autonumber created_time updated_time link lookup rollup formula`) and `options` as the type takes them: `decimals`; `symbol` (currency); `include_time` (date); `choices` (a list of names, for a select); `table` and `many` (a link); `link`, `field` and, for a rollup, `function` (sum, average, min, max, count, count_filled); `formula` (a formula field, with field names in braces: `{Price} * 2`).
 
+A new field is hidden in every grid view of the table that has a [public
+link](#post-apiv1viewsview_idpublic_link), so no link starts showing it
+unasked; the answer then says so in `notices`, a list of sentences beside
+`data` ("Start is hidden in Open jobs, which has a public link.").
+
 ```sh
 curl -s "$DATUM/api/v1/tables/$TABLE/fields" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Start","type":"date"}'
 ```
@@ -662,6 +669,12 @@ Changes a field: any of `name`; a select's choices, with `add_choices` or `choic
 - `add_choices` adds choices after the others: names, or `{ "name", "color" }`. Nothing else changes, so no row loses its value: use it to add a board column. A name the field already has (ignoring capitals and however its accents are encoded) is left alone and listed in the answer's `skipped`, with a sentence; it is not an error.
 - `choices` is the whole list: a name the field already has keeps that choice and its id; any other name is added; `{ "id", "name" }` keeps or renames one. A list that leaves out a choice the field has is refused with 422 and changes nothing, naming each choice it would remove and how many rows have it. With `"remove_choices": true` the choices left out are removed, and every row that had one loses it.
 - `add_choices` and `choices` together are refused.
+
+A change that drops part of what a view with a public link is drawn by (a
+choice its filter names, a field it filters, groups or places rows by) switches
+that link off. The answer, and `DELETE`'s, then carries `notices`: "The public
+link on Open orders is switched off: its filter on Status no longer applies.
+Make a new link when the view is right."
 
 Each choice of a select also has a `color`, one of `gray red orange yellow green blue purple pink`, sent on every field read (here, in `GET /api/v1/tables/:id` and in MCP's `read_table`; a choice saved without one reads as `gray`). Writing, a choice may give `{ "name", "color" }` or `{ "id", "name", "color" }`; any other color is refused with 422. A choice that names no color keeps the one it has, and a new one takes the color the field uses least, in that order. Renaming keeps the color. Row values do not change: they hold choice ids, and CSV exports hold names only.
 
@@ -999,14 +1012,17 @@ curl -s -X POST "$DATUM/api/v1/tables/$TABLE/views" -H "Authorization: Bearer $T
     "collapsed_columns": ["opt_b5pagccadi"],
     "date_field": null,
     "end_date_field": null,
-    "form_link": false
+    "form_link": false,
+    "public_link": false
   }
 }
 ```
 
 ### GET /api/v1/views/:id
 
-One view's settings, and for a form whether its public link is on.
+One view's settings, for a form whether its public link is on
+(`form_link`), and for any other view whether it is shared by a public
+link (`public_link`).
 
 ```sh
 curl -s "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN"
@@ -1034,7 +1050,8 @@ curl -s "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN"
     "collapsed_columns": [],
     "date_field": null,
     "end_date_field": null,
-    "form_link": false
+    "form_link": false,
+    "public_link": false
   }
 }
 ```
@@ -1045,7 +1062,9 @@ Changes any of a view's settings but its layout. `filters` and `sorts`
 replace the view's own; `summaries` and `field_widths` are added to its
 own. A form takes `form`, one change at a time: `title`, `intro` and
 `message` (the text after sending), or `field`, one field's `label`,
-`help`, `required` and `shown`.
+`help`, `required` and `shown`. A change that leaves a view with a public
+link one that could not be shared now (it sorts by a person field, for
+example) switches the link off, and the answer says so in `notices`.
 
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -1074,7 +1093,8 @@ curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -
     "collapsed_columns": [],
     "date_field": null,
     "end_date_field": null,
-    "form_link": false
+    "form_link": false,
+    "public_link": false
   }
 }
 ```
@@ -1239,6 +1259,57 @@ curl -s -X DELETE "$DATUM/api/v1/views/$FORM/form_link" -H "Authorization: Beare
   "data": {
     "id": 22,
     "form_link": false
+  }
+}
+```
+
+### POST /api/v1/views/:view_id/public_link
+
+Shares a view (not a form) by a public link, or makes a new one (the view's
+old link stops working). Anyone holding it can read that view signed out:
+its fields in its order and the rows its filter keeps, in its layout, and
+nothing else of the table. Person fields are left out, and so is any field
+worked out from a table the agent may not view. The link is in this answer
+only: datum keeps its digest, not the link. A view that groups or places
+rows by a person field, or uses a field from a table the agent may not
+view, is refused (`422`) with a sentence saying why.
+
+With `{"restore": true}` it instead switches back on the link datum
+switched off (after a field change, say), at the same address: the view
+must be shareable now, no newer link may be on, and a link a member
+switched off stays off. The answer then has no `url`, since the link was
+shown once when it was made: `{"data": {"id": 20, "public_link": true,
+"restored": true}}`.
+
+```sh
+curl -s -X POST "$DATUM/api/v1/views/$VIEW/public_link" -H "Authorization: Bearer $TOKEN"
+```
+
+`201`
+```json
+{
+  "data": {
+    "id": 20,
+    "public_link": true,
+    "url": "https://datum.example.com/public/views/20?token=Qm4vT9..."
+  }
+}
+```
+
+### DELETE /api/v1/views/:view_id/public_link
+
+Switches a view's public link off; it opens nothing from then on.
+
+```sh
+curl -s -X DELETE "$DATUM/api/v1/views/$VIEW/public_link" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 20,
+    "public_link": false
   }
 }
 ```

@@ -1,0 +1,53 @@
+<%= render "public/views/heading" %>
+
+<% per = Public::ViewsController::ROWS_PER_PAGE %>
+<% first = (@batch - 1) * per %>
+<% if @rows.total.zero? %>
+  <p class="muted">No rows to show.</p>
+<% else %>
+  <p class="muted label">Rows <%= first + 1 %> to <%= first + @rows.rows.size %> of <%= pluralize(@rows.total, "row") %></p>
+  <% reading = reading_for(@table, @rows.rows) %>
+  <% group_field = @view.group_field if @rows.groups %>
+  <div class="rows-scroll" tabindex="0" role="region" aria-label="Rows of <%= @view.name %>">
+    <table class="rows-table public-rows">
+      <thead>
+        <tr><% @fields.each do |field| %><th scope="col" class="<%= "rows-table__number" if public_number?(field) %>"><%= field.name %></th><% end %></tr>
+      </thead>
+      <tbody>
+        <% shown_group = nil %>
+        <% @rows.rows.each_with_index do |row, index| %>
+          <% if group_field %>
+            <% at = first + index %>
+            <% group = @rows.groups.find { at >= it[:start] && at < it[:start] + it[:count] } %>
+            <% if group && !group.equal?(shown_group) %>
+              <% shown_group = group %>
+              <tr class="public-group">
+                <th scope="rowgroup" colspan="<%= @fields.size %>" class="public-group__heading">
+                  <% if group[:more] %>
+                    <span>More rows</span>
+                  <% else %>
+                    <span class="public-group__value"><%= public_plain(group_field, group[:value]).presence || "No value" %></span>
+                  <% end %>
+                  <span class="muted label"><%= pluralize(group[:count], "row") %></span>
+                </th>
+              </tr>
+            <% end %>
+          <% end %>
+          <tr>
+            <% @fields.each do |field| %>
+              <% if field.primary? %>
+                <th scope="row"><%= link_to row.name, public_view_row_path(@view, row, token: params[:token]) %></th>
+              <% else %>
+                <td class="<%= "rows-table__number" if public_number?(field) %>"><%= public_value(field, row, reading) %></td>
+              <% end %>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+  <nav class="pager" aria-label="Pages of rows">
+    <%= link_to "Previous rows", public_view_path(@view, token: params[:token], batch: @batch - 1), class: "button" if @batch > 1 %>
+    <%= link_to "Next rows", public_view_path(@view, token: params[:token], batch: @batch + 1), class: "button" if first + @rows.rows.size < @rows.total %>
+  </nav>
+<% end %>

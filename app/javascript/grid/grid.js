@@ -6,6 +6,7 @@ import { closePopup } from "grid/menu"
 import { listen } from "grid/live"
 import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
+import { confirm } from "confirm"
 import { GridHistory } from "grid/history"
 import fillHandle from "grid/fill_handle"
 import editing from "grid/editing"
@@ -376,6 +377,9 @@ export class Grid {
     if (!this.editable || !this.privateView.active) return
     const patch = this.privateView.savePatch()
     if (Object.keys(patch).length === 0) return this.resetPrivate()
+    // #103: a view with a public link: anyone with it will see the change.
+    if (this.privateView.saved?.public_link &&
+        !await confirm("Save for everyone? This view has a public link: anyone with it will see this change.", { action: "Save for everyone", danger: false })) return
     this.say("Saving for everyone…")
     const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
     if (!answer.ok) {
