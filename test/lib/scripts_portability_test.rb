@@ -4,7 +4,7 @@ require "test_helper"
 # Linux (M15). These are the constructs that broke it there, or would pass
 # there without checking anything; each is named with what to write instead.
 class ScriptsPortabilityTest < ActiveSupport::TestCase
-  SCRIPTS = %w[scripts/accept.sh scripts/docker-check.sh scripts/desktop-smoke.sh].map { Rails.root.join(it) }.freeze
+  SCRIPTS = %w[scripts/accept.sh scripts/docker-check.sh scripts/desktop-smoke.sh scripts/desktop-links.sh].map { Rails.root.join(it) }.freeze
 
   # Whole-line patterns: [regexp, why].
   FORBIDDEN = [

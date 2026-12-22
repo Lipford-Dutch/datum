@@ -36,12 +36,23 @@ mkdir -p "$DATA" "$TMP_DIR/bootsnap"
 BEFORE="$SCRATCH/before.txt"
 (cd "$APP_DIR" && find tmp log storage -mindepth 1 2>/dev/null | sort) > "$BEFORE"
 
-free_port() { "$RUBY" -rsocket -e 'puts TCPServer.open("127.0.0.1", 0) { |s| s.addr[1] }' | tr -d '\r'; }
-PORT=$(free_port)
-SECRET=$("$RUBY" -rsecurerandom -e 'puts SecureRandom.hex(64)' | tr -d '\r')
+# The bundled Ruby runs with its own folder and the system's on PATH only, as
+# on a computer that has never had Ruby, Homebrew or a compiler: a library it
+# finds only on the build machine fails here (the app itself adds the user's
+# PATH after its Ruby; this is stricter).
+if [ -n "$WINDOWS" ]; then
+  SYSROOT=$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")
+  RUN_PATH="$RUBY_DIR:$SYSROOT/System32:$SYSROOT:$SYSROOT/System32/Wbem"
+else
+  RUN_PATH="$RUBY_DIR:/usr/bin:/bin:/usr/sbin:/sbin"
+fi
+rb() { PATH="$RUN_PATH" "$RUBY" "$@"; }
 
-# configure_rails_cmd's environment, one for one.
-export PATH="$RUBY_DIR:$PATH"
+free_port() { rb -rsocket -e 'puts TCPServer.open("127.0.0.1", 0) { |s| s.addr[1] }' | tr -d '\r'; }
+PORT=$(free_port)
+SECRET=$(rb -rsecurerandom -e 'puts SecureRandom.hex(64)' | tr -d '\r')
+
+# configure_rails_cmd's environment, one for one (PATH as above).
 export RAILS_ENV=production RACK_ENV=production
 export DATUM_DATA DATUM_URL="http://127.0.0.1:$PORT"
 DATUM_DATA=$(native "$DATA")
@@ -77,22 +88,22 @@ trap finish EXIT
 
 cd "$APP_DIR"
 step() { echo "smoke: $*"; }
-step "$("$RUBY" --version)"
-step "Process.respond_to?(:fork): $("$RUBY" -e 'print Process.respond_to?(:fork)')"
+step "$(rb --version)"
+step "Process.respond_to?(:fork): $(rb -e 'print Process.respond_to?(:fork)')"
 
 step "db:prepare"
-"$RUBY" bin/rails db:prepare >> "$LOG" 2>&1
+rb bin/rails db:prepare >> "$LOG" 2>&1
 
 # start_local's command line; on Windows the control app it stops it with.
 set -- -r bundler/setup -e "load Gem.bin_path('puma', 'puma')" -- \
   -C config/puma.rb -b "tcp://127.0.0.1:$PORT" -e production --pidfile "$PIDFILE"
 if [ -n "$WINDOWS" ]; then
   CONTROL_PORT=$(free_port)
-  TOKEN=$("$RUBY" -rsecurerandom -e 'puts SecureRandom.hex(24)' | tr -d '\r')
+  TOKEN=$(rb -rsecurerandom -e 'puts SecureRandom.hex(24)' | tr -d '\r')
   set -- "$@" --control-url "tcp://127.0.0.1:$CONTROL_PORT" --control-token "$TOKEN"
 fi
 step "starting the server on port $PORT"
-"$RUBY" "$@" >> "$LOG" 2>&1 &
+PATH="$RUN_PATH" "$RUBY" "$@" >> "$LOG" 2>&1 &
 SERVER=$!
 
 # GET /up answers 200 within 120 seconds, while the server is still running.
@@ -128,7 +139,7 @@ kinds = SolidQueue::Process.uncached { SolidQueue::Process.pluck(:kind) }
 abort "smoke: no Solid Queue processes registered" if kinds.empty?
 puts "smoke: Solid Queue processes: #{kinds.tally.map { |k, n| "#{k} x#{n}" }.join(", ")}"
 RUBY
-"$RUBY" bin/rails runner "$(native "$SCRATCH/job.rb")"
+rb bin/rails runner "$(native "$SCRATCH/job.rb")"
 
 # Stopped the way the app stops it, and gone within 10 seconds.
 if [ -n "$WINDOWS" ]; then
@@ -157,5 +168,5 @@ left = SolidQueue::Process.pluck(:kind)
 abort "smoke: Solid Queue processes still registered after the stop: #{left.join(", ")}" if left.any?
 puts "smoke: no Solid Queue processes left registered"
 RUBY
-"$RUBY" bin/rails runner "$(native "$SCRATCH/after.rb")"
+rb bin/rails runner "$(native "$SCRATCH/after.rb")"
 step "PASS"
