@@ -13,6 +13,10 @@
 # leaves under the app's own tmp/, log/ and storage/, which it removes too.
 # Runs on Linux, macOS (bash 3.2) and Git Bash on Windows.
 set -euo pipefail
+# The step's own output, kept: bash 3.2 (macOS) runs the EXIT trap with the
+# redirection of the command that failed still in place, and the trap that
+# printed the server's log then appended it to itself until the disk filled.
+exec 3>&1 4>&2
 
 RES_DIR=$(cd "${1:-desktop/src-tauri/resources}" && pwd)
 APP_DIR="$RES_DIR/app"
@@ -133,6 +137,8 @@ SERVER=
 WINPID=
 finish() {
   status=$?
+  exec 1>&3 2>&4
+  set +e
   trap - EXIT INT TERM
   if [ -n "$CHILD" ]; then kill -9 "$CHILD" 2>/dev/null || true; fi
   if [ -n "$SERVER" ]; then
@@ -163,7 +169,10 @@ step "$(ruby_within 60 --version)"
 step "Process.respond_to?(:fork): $(ruby_within 60 -e 'print Process.respond_to?(:fork)')"
 
 step "db:prepare"
-ruby_within 300 bin/rails db:prepare >> "$LOG" 2>&1
+if ! ruby_within 300 bin/rails db:prepare >> "$LOG" 2>&1; then
+  echo "smoke: db:prepare failed" >&2
+  exit 1
+fi
 
 # start_local's command line; on Windows the control app it stops it with.
 set -- -r bundler/setup -e "load Gem.bin_path('puma', 'puma')" -- \
