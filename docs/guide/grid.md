@@ -60,15 +60,23 @@ and offers **Keep mine**, or **Copy your text** so you can paste it again.
 ## Selecting and bulk actions
 
 - **Drag** across cells, or hold ++shift++ and click or use the arrow keys,
-  to select a block.
+  to select a block. ++ctrl+shift+end++ and ++ctrl+shift+home++ select to
+  the last or the first cell, and ++ctrl+a++ (++cmd+a++ on a Mac) selects
+  every cell of the view; in a cell you are editing it selects the text.
 - Press ++delete++ or ++backspace++ to clear the selected cells. datum asks
   first when that is more than 1,000 cells.
 - Clearing and the bulk actions below change the rows you selected on
   screen, also while **Find** is open and after an edit has moved a row out
-  of the view's filter or order. When part of a long selection (such as
-  one made with ++ctrl+shift+end++) is not loaded yet and the rows there
-  have moved since, datum changes nothing and says "These rows have
-  changed. Refresh and select again."
+  of the view's filter or order. Part of a long selection (such as one
+  made with ++ctrl+shift+end++) may not be loaded yet. datum changes
+  nothing and says "These rows have changed. Refresh and select again."
+  when the grid shows "Rows have changed" at the time, or when rows there
+  have been added, removed or moved to its ends, or the view has more or
+  fewer rows than the grid read. One case is not caught: a row moving out
+  of the part not loaded while another moves in, which the grid had not
+  yet heard of. The count, the ends and the total are as they were, and
+  those rows were never on your screen, so there is nothing to compare
+  them with; press **Refresh** first when others are editing the table.
 - When two or more rows are selected, editors and owners see a bar beside
   the toolbar that says how many ("3 rows selected"), with **Edit field…**,
   **Move to trash** and **Clear** (which only drops the selection). The
@@ -77,7 +85,13 @@ and offers **Keep mine**, or **Copy your text** so you can paste it again.
     - **Edit field…** sets or clears one editable field across all selected
       rows at once, logging every change and recalculating dependent formulas.
       **Apply** waits until you choose a value or tick **Clear value**.
-      Inline bulk edits can be undone with **Ctrl+Z** (**Cmd+Z** on Mac).
+      An edit of up to 500 rows can be undone with **Ctrl+Z** (**Cmd+Z**
+      on Mac). One over 500 rows, and a clear of over 500 rows, runs in the
+      background and cannot be undone that way: **Ctrl+Z** straight after it
+      says "That change was too large to undo here." and changes nothing,
+      and the press after that undoes what came before it. To take such a
+      change back, run **Edit field…** again with the old value; the
+      table's **Activity** shows what each row had before.
     - **Move to trash** asks first ("Move 3 rows to the trash?"), then moves
       the selected rows to the [trash](trash.md), with **Undo** in the
       message that follows.

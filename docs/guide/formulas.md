@@ -110,7 +110,9 @@ see". Its own table can still show it to members who may see both.
 - Rename a field, and formulas that use it follow the new name.
 - Rename a choice of a select field, and a formula that compares the field
   with the old name (`IF({Stage} = "Won", …)`) is changed to the new one;
-  datum lists the formulas it changed. See
+  datum lists the formulas it changed, and the ones that read the field
+  another way (`LEFT({Stage}, 3) = "Won"`), left as written, for you to
+  check. See
   [Choices and their colors](tables-and-fields.md#choices-and-their-colors).
 - Delete a field, and anything that reads it shows an error naming it.
 - Change a field's type, and the readers are worked out again; a value of

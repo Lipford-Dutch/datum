@@ -55,6 +55,12 @@
   shortcuts:
     - keys: [ "Shift+Up", "Shift+Down", "Shift+Left", "Shift+Right" ]
       does: Grow or shrink the selection
+    - keys: [ "Shift+Click" ]
+      does: Select from the active cell to the cell clicked
+    - keys: [ "Mod+Shift+Home", "Mod+Shift+End" ]
+      does: Select to the first cell of the first row, or to the last cell of the last row
+    - keys: [ "Mod+A" ]
+      does: Select every cell of the view (while editing a cell, its text)
     - keys: [ "Escape" ]
       does: Shrink the selection back to the active cell
 

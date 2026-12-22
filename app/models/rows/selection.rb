@@ -5,8 +5,11 @@
 # thousands of rows) come as places, ranges of [first, last, first_id,
 # last_id]: the places are read as the grid read them (the view, its filters
 # and sorts as the grid has them), and when the rows at
-# the first and last place are not the ids the grid expects there, the
-# selection is stale and refused (Stale) before anything changes.
+# the first and last place are not the ids the grid expects there, or the
+# view has more or fewer rows now than the total the grid read (#125), the
+# selection is stale and refused (Stale) before anything changes. A row out
+# and another in between a run's ends keep all three: the grid refuses that
+# itself when it has heard of it (grid/clipboard.js, selection()).
 #
 # The ids are worked out once, when the member confirms, and those are the
 # rows acted on, even by a BulkTask that runs later.
@@ -17,8 +20,9 @@ class Rows::Selection
     end
   end
 
-  # view: the view the places are counted in (needed only with ranges).
-  def initialize(member, table, row_ids: nil, ranges: nil, view: nil, filters: nil, sorts: nil)
+  # view: the view the places are counted in (needed only with ranges);
+  # total: how many rows the grid read in it, checked when sent.
+  def initialize(member, table, row_ids: nil, ranges: nil, view: nil, filters: nil, sorts: nil, total: nil)
     @member = member
     @table = table
     @row_ids = row_ids
@@ -26,6 +30,7 @@ class Rows::Selection
     @view = view
     @filters = filters
     @sorts = sorts
+    @total = total
   end
 
   # The live rows' ids, in the order selected. A selection of more than
@@ -54,6 +59,7 @@ class Rows::Selection
 
       query = Rows::Query.new(@table, member: @member, filters: @filters || @view.filters, sorts: @sorts || @view.sorts,
         group_by: @view.group_by)
+      raise Stale unless @total.nil? || @total.to_s == query.total.to_s
       query.runs(ranges.map { it.first(2) }).zip(ranges).flat_map do |found, (first, last, first_id, last_id)|
         # Fewer rows than places, or others at the ends: the rows have moved.
         raise Stale unless found.size == Integer(last.to_s, 10) - Integer(first.to_s, 10) + 1

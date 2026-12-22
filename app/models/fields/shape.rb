@@ -20,30 +20,42 @@ class Fields::Shape
   # names) and the formulas it rewrote to match (Fields::Shape::ChoiceRenames),
   # named for the member: "Deal won in Tasks" on another table; one on a
   # table the member may not see is only counted (hidden_formulas).
+  # to_check and hidden_to_check: likewise, the formulas that read a renamed
+  # field another way and were not, or not wholly, rewritten (#126).
   # skipped: the names add_choices left alone, each with a sentence saying why.
   # notices: what the change did to views' public links (#103), as
   # sentences for the member: a link switched off, a new field kept hidden.
-  Result = Data.define(:field, :problems, :choice, :tasks, :renamed, :formulas, :hidden_formulas, :skipped, :notices) do
-    def initialize(field:, problems:, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0, skipped: [], notices: [])
+  Result = Data.define(:field, :problems, :choice, :tasks, :renamed, :formulas, :hidden_formulas, :to_check, :hidden_to_check, :skipped, :notices) do
+    def initialize(field:, problems:, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0, to_check: [], hidden_to_check: 0, skipped: [], notices: [])
       super
     end
 
     def ok? = problems.empty?
 
-    # What to tell the member when formulas were rewritten, or nil.
+    # What to tell the member when formulas were rewritten, or read a
+    # renamed field another way, or nil.
     def notice
-      total = formulas.size + hidden_formulas
-      return if total.zero?
+      updated = formulas.size + hidden_formulas
+      left = to_check.size + hidden_to_check
+      return if updated.zero? && left.zero?
 
       them = renamed.size == 1 ? "it" : "them"
-      named = formulas.join(", ")
-      if hidden_formulas.positive?
-        unseen = "#{hidden_formulas} #{"formula".pluralize(hidden_formulas)} in a table you cannot see"
-        named = named.empty? ? unseen : "#{named}, and #{unseen}"
+      parts = []
+      parts << "updated #{updated} #{"formula".pluralize(updated)} that named #{them}: #{named(formulas, hidden_formulas)}" if updated.positive?
+      if left.positive?
+        reads = left == 1 ? "reads" : "read"
+        parts << "left #{left} #{"formula".pluralize(left)} that #{reads} #{field.name} another way: #{named(to_check, hidden_to_check)}. Check #{left == 1 ? "it" : "them"}"
       end
-      "Renamed #{renamed.map { "#{it.first} to #{it.last}" }.to_sentence}, and updated " \
-        "#{total} #{"formula".pluralize(total)} that named #{them}: #{named}."
+      "Renamed #{renamed.map { "#{it.first} to #{it.last}" }.to_sentence}, #{"and " if parts.size == 1}#{parts.join(", and ")}."
     end
+
+    private
+      def named(labels, hidden)
+        return labels.join(", ") unless hidden.positive?
+
+        unseen = "#{hidden} #{"formula".pluralize(hidden)} in a table you cannot see"
+        labels.empty? ? unseen : "#{labels.join(", ")}, and #{unseen}"
+      end
   end
 
   # What a retype would do: of the rows with a value, how many will not
@@ -133,7 +145,9 @@ class Fields::Shape
       tasks = before == field.definition ? [] : reread_by_readers(field)
       tasks += recalculate_elsewhere(rewritten)
       seen, unseen = rewritten.partition { access.allow?(:view, it.table) }
-      done(field, tasks: tasks, renamed: renames.pairs, formulas: seen.map { formula_label(it) }, hidden_formulas: unseen.size)
+      check_seen, check_unseen = renames.to_check.partition { access.allow?(:view, it.table) }
+      done(field, tasks: tasks, renamed: renames.pairs, formulas: seen.map { formula_label(it) }, hidden_formulas: unseen.size,
+        to_check: check_seen.map { formula_label(it) }, hidden_to_check: check_unseen.size)
     rescue Field::Type::Invalid => invalid
       refused(field.reload, [ invalid.message ])
     end
@@ -309,10 +323,10 @@ class Fields::Shape
       end
     end
 
-    def done(field, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0, skipped: [])
+    def done(field, choice: nil, tasks: [], renamed: [], formulas: [], hidden_formulas: 0, to_check: [], hidden_to_check: 0, skipped: [])
       signal_fields(table)
       Result.new(field: field, problems: [], choice: choice, tasks: tasks, renamed: renamed, formulas: formulas, hidden_formulas: hidden_formulas,
-        skipped: skipped, notices: (@notices.to_a + checked_view_links).uniq)
+        to_check: to_check, hidden_to_check: hidden_to_check, skipped: skipped, notices: (@notices.to_a + checked_view_links).uniq)
     end
 
     # #103: the view links this change can reach (those read from a table it

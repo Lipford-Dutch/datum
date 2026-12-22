@@ -112,12 +112,14 @@ class View < ApplicationRecord
   # which is form_token_digest).
   def live_link = shares.links.switched_on.first
 
-  # Why datum switched this view's link off itself (a field change widened
-  # it), while it has no live link and no member has dismissed it; or nil.
-  def link_switched_off_reason
-    return if live_link
+  # The last public link made for this view, on or off; or nil.
+  def newest_link = shares.view_links.order(:id).last
 
-    shares.view_links.where.not(switched_off_reason: nil).order(:revoked_at).last&.switched_off_reason
+  # Why datum switched this view's newest link off itself (a field change
+  # widened it), until a member dismisses it or makes a new link; or nil.
+  def link_switched_off_reason
+    link = newest_link
+    link.switched_off_reason if link&.revoked_at
   end
 
   # The ids among views that have a live public link: one query for a row of tabs.

@@ -3,19 +3,26 @@
 # recalculation a row write handed to the background must finish even if
 # nobody asks.
 #
-# Once when the app boots (config/initializers/resume_tasks.rb): where jobs
-# run inside the app's own process (development's in-process queue), every
-# task left queued or running lost its worker with that process, so all of
-# them go again; where a separate queue runs them (Solid Queue), only those
-# with no progress for BulkTask::STALE and no job at work on them. And every minute where Solid Queue's
-# recurring tasks run (config/recurring.yml). Each task on its own, so one
-# that fails to start does not stop the rest.
+# Once when a server has booted (at_boot, from config/puma.rb): one server
+# owns a data folder, so every lease it finds was held by a server that is
+# gone, and every task left queued or running goes again at once (#134). And
+# every minute where Solid Queue's recurring tasks run (config/recurring.yml),
+# those with no progress for BulkTask::STALE and no job at work on them. Each
+# task on its own, so one that fails to start does not stop the rest.
 class ResumeTasksJob < ApplicationJob
   queue_as :default
 
-  # all: every unfinished task, not only stale ones.
-  def perform(all: false)
-    BulkTask.release_leases if all
+  # When a server has started: every lease let go now, before any job of
+  # the new server can take one, and every unfinished task queued again.
+  def self.at_boot
+    BulkTask.release_leases
+    perform_later(all: true, release: false)
+  end
+
+  # all: every unfinished task, not only stale ones. release: let every
+  # lease go first (at_boot has).
+  def perform(all: false, release: all)
+    BulkTask.release_leases if release
     tasks = all ? BulkTask.unfinished : BulkTask.lost
     tasks.find_each do |task|
       task.enqueue
@@ -23,7 +30,4 @@ class ResumeTasksJob < ApplicationJob
       Rails.logger.error("Could not start task #{task.id} again: #{error.class}: #{error.message}")
     end
   end
-
-  # Whether jobs run inside this process, and so die with it.
-  def self.in_process? = queue_adapter_name.to_s.in?(%w[async inline])
 end

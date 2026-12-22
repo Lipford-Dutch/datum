@@ -62,4 +62,26 @@ class Rows::SelectionTest < ActiveSupport::TestCase
     error = assert_raises(Rows::Query::Invalid) { ids(row_ids: (1..100_001).to_a) }
     assert_equal [ "Select at most 100,000 rows at a time." ], error.problems
   end
+
+  test "places are stale when the view has more or fewer rows than the grid read, even with the same rows at their ends" do
+    by_name = [ { "field" => @jobs.name.key, "direction" => "asc" } ]
+    # Fence, Roof, Send the proposal, Shed, Write the proposal: the grid read 5.
+    assert_equal [ @jobs.fence.id ], ids(sorts: by_name, total: 5, ranges: [ [ 0, 0, @jobs.fence.id, @jobs.fence.id ] ])
+    Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Gate") # lands at place 1, past the run
+    assert_raises(Rows::Selection::Stale) { ids(sorts: by_name, total: 5, ranges: [ [ 0, 0, @jobs.fence.id, @jobs.fence.id ] ]) }
+    assert_equal [ @jobs.fence.id ], ids(sorts: by_name, total: 6, ranges: [ [ 0, 0, @jobs.fence.id, @jobs.fence.id ] ])
+    assert_raises(Rows::Selection::Stale) { ids(sorts: by_name, total: "x", ranges: [ [ 0, 0, @jobs.fence.id, @jobs.fence.id ] ]) }
+  end
+
+  test "a row out and a row in between a run's ends keep its count, ends and total: the server cannot tell, the grid refuses it" do
+    open = [ { "field" => @jobs.status.key, "op" => "is", "value" => @jobs.open } ]
+    by_name = [ { "field" => @jobs.name.key, "direction" => "asc" } ]
+    writer = Rows::Write.new(members(:owner))
+    newcomer = writer.create(@jobs.table, @jobs.name.key => "Sh new", @jobs.status.key => "Done").row
+    # The grid read Roof, Send the proposal, Shed, Write the proposal.
+    writer.update(@second, { @jobs.status.key => "Done" })
+    writer.update(newcomer, { @jobs.status.key => "Open" })
+    assert_includes ids(filters: open, sorts: by_name, total: 4, ranges: [ [ 0, 3, @jobs.roof.id, @proposal.id ] ]), newcomer.id,
+      "this one case is not caught on the server: docs/guide/grid.md says so"
+  end
 end

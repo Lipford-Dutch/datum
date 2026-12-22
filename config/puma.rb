@@ -40,3 +40,21 @@ plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]
 # Specify the PID file. Defaults to tmp/pids/server.pid in development.
 # In other environments, only set the PID file if requested.
 pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
+
+# #134: once this server has started, background tasks a stopped server left
+# unfinished go on at once (ResumeTasksJob.at_boot): one server owns a data
+# folder, so any lease it finds was held by a server that is gone. Here and
+# not in an initializer, because every way datum serves requests boots Puma
+# with this file (bin/rails server, which bin/dev and the Docker image run,
+# and the desktop app's own `puma -C config/puma.rb`), and nothing else does
+# (a console, bin/rails runner, rake, and the tests' server, which Capybara
+# starts without Puma's launcher, never fire after_booted). In cluster mode
+# without preloading the app is not loaded here, and the every-minute
+# ResumeTasksJob (config/recurring.yml) picks the tasks up instead.
+after_booted do
+  if defined?(Rails) && Rails.application&.initialized?
+    Rails.application.executor.wrap { ResumeTasksJob.at_boot }
+  end
+rescue StandardError => error
+  warn "datum: could not start unfinished tasks again at boot: #{error.class}: #{error.message}"
+end

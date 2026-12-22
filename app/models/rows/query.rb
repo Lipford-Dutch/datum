@@ -107,6 +107,9 @@ class Rows::Query
     Result.new(rows: [], total: rows.count, fields: fields, groups: group_data, summaries: summary_data)
   end
 
+  # How many rows this query keeps (#125: a selection's places check it).
+  def total = prepare(paged: false)[1].count
+
   # Whether row is among the rows this query keeps (its filters and date
   # range), reading no other: what a view's public link asks of one row
   # (Access::ViewLink). Raises like #result.

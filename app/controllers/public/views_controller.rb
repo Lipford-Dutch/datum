@@ -54,9 +54,9 @@ class Public::ViewsController < Public::BaseController
     def view_link = access.view_link
 
     def show_grid
-      @batch = batch_param(ROWS_PER_PAGE)
-      @rows = view_link.rows_query(sorts: @view.sorts, group_by: @view.group_by,
-        offset: (@batch - 1) * ROWS_PER_PAGE, limit: ROWS_PER_PAGE).result
+      @rows = rows_in_batch(ROWS_PER_PAGE) do |batch|
+        view_link.rows_query(sorts: @view.sorts, group_by: @view.group_by, offset: (batch - 1) * ROWS_PER_PAGE, limit: ROWS_PER_PAGE).result
+      end
       still_on!
       render :grid
     end

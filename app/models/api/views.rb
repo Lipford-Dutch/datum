@@ -18,11 +18,16 @@ class Api::Views < Api::Base
 
   def read(id) = { "data" => view_json(find_view(:view, id)) }
 
+  # confirm_public: true to save a change that anyone with the view's live
+  # public link would see (#129); without it such a change is refused.
   def update(id, params)
     view = find_view(:edit, id)
-    settings = settings(view.table, params, view: view)
+    confirmed = input(params).boolean("confirm_public")
+    settings = settings(view.table, input(params).hash.except("confirm_public"), view: view)
     refuse!([ { "message" => "A view's layout is fixed when it is made.", "field" => "layout" } ]) if settings.key?("layout")
-    result(Views::Edit.new(member, view.table).update(view, settings))
+    outcome = Views::Edit.new(member, view.table, confirm_public: confirmed || false).update(view, settings)
+    refuse!([ { "message" => "#{Views::Edit::PUBLIC_CHANGE} Send confirm_public: true to save it.", "field" => "confirm_public" } ]) if outcome.unconfirmed
+    result(outcome)
   end
 
   def delete(id)
@@ -88,7 +93,7 @@ class Api::Views < Api::Base
   # datum switched off back on, at the same address
   # (Sharing#restore_view_link); the share then has no token to answer.
   def switch_on_public_link(id, given = input({}))
-    view = find_view(:edit, id)
+    view = find_view_to_share(id)
     raise Api::Error.not_found("There is no such view, or you do not have access to it.") if view.form?
 
     restore = input(given).only!(%w[restore]).boolean("restore") || false
@@ -99,13 +104,22 @@ class Api::Views < Api::Base
   end
 
   def switch_off_public_link(id)
-    view = find_view(:edit, id)
+    view = find_view_to_share(id)
     Sharing.new(member, view.table).switch_off_view_link(view) unless view.form?
     { "data" => { "id" => view.id, "public_link" => false } }
   end
 
   private
     # A view of a table this member may use at level (of layout when given); otherwise 404.
+    # A view whose public link this agent may change. One it may only read
+    # answers 404, as every write a viewer may not make, saying why.
+    def find_view_to_share(id)
+      view = find_view(:view, id)
+      raise Api::Error.not_found("Only someone who may edit this table can share its views.") unless access.allow?(:edit, view.table)
+
+      view
+    end
+
     def find_view(level, id, layout: nil)
       view = View.find_by(id: id) if id.is_a?(Integer) || id.to_s.match?(/\A\d{1,18}\z/)
       message = "There is no such view, or you do not have access to it."

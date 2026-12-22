@@ -25,16 +25,18 @@ export class GridHistory {
     return this.enqueue(async () => {
       const answer = await send(method, url, body)
       const { added = [], ...cells } = answer.data.undo || {}
-      // A bulk task (202) is a change of its own that is not undone here:
-      // what came before it stays, and an entry it overtook fails on its
-      // own when replayed.
+      // A bulk task (202, over 500 rows) is a change of its own that is not
+      // undone here: it leaves a mark, so the next Ctrl+Z says so once
+      // instead of undoing what came before it, which stays for the press
+      // after. An entry the task overtook fails on its own when replayed.
       if (answer.status === 202) {
         this.redo.length = 0
+        this.undo.push({ background: true })
       } else if (answer.ok && (added.length || Object.keys(cells).length)) {
         this.redo.length = 0
         this.undo.push({ cells, added })
-        if (this.undo.length > 50) this.undo.shift()
       }
+      if (this.undo.length > 50) this.undo.shift()
       return answer
     })
   }
@@ -47,6 +49,10 @@ export class GridHistory {
       const to = redo ? this.undo : this.redo
       const entry = from.at(-1)
       if (!entry) return grid.say(redo ? "Nothing to redo." : "Nothing to undo.")
+      if (entry.background) {
+        from.pop()
+        return grid.say("That change was too large to undo here.")
+      }
 
       const answer = await send("PATCH", `/pages/${grid.tableId}/cells`, { rows: replayed(entry, redo) })
       if (grid.history !== this) return

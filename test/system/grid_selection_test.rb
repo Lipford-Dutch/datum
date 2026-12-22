@@ -104,6 +104,38 @@ class GridSelectionTest < ApplicationSystemTestCase
     assert_equal [ added[300].row.id ], Page.rows.trashed.where(parent_id: @jobs.table.id).pluck(:id)
   end
 
+  test "a selection past the loaded rows is refused by the grid itself, changing nothing, once it has heard rows changed (#125)" do
+    Views::Edit.new(members(:owner), @jobs.table).update(@jobs.table.default_view, "filters" => [ { "field" => @paid.key, "op" => "is", "value" => false } ])
+    added = Rows::Write.new(members(:owner)).create_rows(@jobs.table,
+      450.times.map { |n| { @jobs.name.key => "Row #{n}", @jobs.price.key => "3", @paid.key => n == 300 } }).map(&:row)
+    visit page_path(@jobs.table)
+    assert_selector "[role=row][data-row]", minimum: 10
+    find(cell_selector("Fence", "Price")).click
+    send_keys [ :shift, :control, :end ]
+    assert_selector ".grid-bulk", text: "456 rows selected"
+    assert_selector "[role=row][data-row]", text: "Row 449"
+
+    # Someone else takes a row out of the part never loaded and puts another
+    # in: the count, the ends and the view's total are as the grid read them.
+    writer = Rows::Write.new(members(:owner))
+    writer.update(added[250], { @paid.key => true })
+    writer.update(added[300], { @paid.key => false })
+    assert_text "Rows have changed"
+    within(".grid-bulk") { click_on "Move to trash" }
+    within("dialog") { click_on "Move to trash" }
+    assert_text "These rows have changed. Refresh and select again."
+    assert_empty Page.rows.trashed.where(parent_id: @jobs.table.id)
+
+    click_on "Refresh"
+    assert_no_text "Rows have changed"
+    find(cell_selector("Fence", "Price")).click
+    send_keys [ :shift, :control, :end ], :delete
+    within("dialog") { click_on "Clear" }
+    assert_text "Cleared 463 values." # 456 prices and 7 statuses
+    assert_equal 3, added[250].reload.value(@jobs.price)
+    assert_nil added[300].reload.value(@jobs.price)
+  end
+
   test "a long selection over a collapsed group clears the rows shown, by id and by place, and none in the group" do
     writer = Rows::Write.new(members(:owner))
     done = writer.create_rows(@jobs.table, 250.times.map { |n| { @jobs.name.key => "Done #{n}", @jobs.price.key => "3", @jobs.status.key => "Done" } })
@@ -150,6 +182,29 @@ class GridSelectionTest < ApplicationSystemTestCase
     assert_text "Cleared 455 values."
     priced = @jobs.table.live_rows.where("json_extract(vals, ?) IS NOT NULL", "$.\"#{@jobs.price.key}\"").pluck(:title)
     assert_equal [ "Fence", "Roof", "Row 449" ], priced.sort
+  end
+
+  test "Ctrl+A selects every cell of the view, and in a cell being edited its text; Shift+click and Ctrl+Shift+Home select a block" do
+    visit page_path(@jobs.table)
+    find(cell_selector("Deck", "Price")).click
+    send_keys [ :control, "a" ]
+    assert_selector ".grid-bulk", text: "8 rows selected"
+    send_keys :escape
+    assert_no_selector ".grid-bulk"
+
+    find(cell_selector("Deck", "Name")).click
+    send_keys :enter
+    input = find(".grid-editor input, .grid-editor textarea", match: :first)
+    send_keys [ :control, "a" ]
+    assert_equal [ 0, 4 ], page.evaluate_script("[document.activeElement.selectionStart, document.activeElement.selectionEnd]")
+    assert_no_selector ".grid-bulk"
+    input.send_keys :escape
+
+    find(cell_selector("Fence", "Name")).click
+    find(cell_selector("Deck", "Price")).click(:shift)
+    assert_selector ".grid-bulk", text: "4 rows selected"
+    send_keys [ :control, :shift, :home ]
+    assert_selector ".grid-bulk", text: "2 rows selected" # from Fence, the anchor, up to Roof
   end
 
   test "Edit field's Apply waits for a value or Clear value" do

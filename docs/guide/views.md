@@ -309,11 +309,14 @@ A view's link never shows more because of a change made somewhere else:
   the view's line shows what a visitor would see now and offers **Switch it
   back on** beside **Make a new link** (the note above the view's rows leads
   there). The view must be one that can be shared. A link a member switched
-  off stays off, and so does one replaced by a newer link. **Dismiss** on
+  off stays off, and so does one replaced by a newer link, even after the
+  newer one is switched off. **Dismiss** on
   the note forgets the old link.
 - **Saving for everyone asks first.** On a view with a public link, **Save
-  for everyone** says that anyone with the link will see the change, and
-  saves only when you confirm.
+  for everyone**, or a board's or calendar's change that anyone with the
+  link would see (hiding a column, say), says that anyone with the link will
+  see the change, and saves only when you confirm. An agent has to confirm
+  too (see the [API reference](../API.md#patch-apiv1viewsid)).
 - **And the fields it was shared with.** The link shows only the fields the
   view showed when the link was made or a member last saved the view; a
   field that comes to be shown some other way stays off the link until a

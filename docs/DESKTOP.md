@@ -35,8 +35,9 @@ open pages start fresh that once, and stay from then on.
 
 - **Quitting.** When you quit, or switch to a remote server, Datum asks the
   local server to stop and gives it up to 10 seconds to finish what it is
-  doing: a row you just edited, a comment, an import. Background jobs stop
-  with it. Quit from the menu or with **Cmd+Q** (**Ctrl+Q** on Windows and
+  doing: a row you just edited, a comment. Background work, such as an
+  import, stops after the part it is working on, and goes on from there as
+  soon as Datum starts again; nothing is lost or done twice. Quit from the menu or with **Cmd+Q** (**Ctrl+Q** on Windows and
   Linux) and the window closes at once while Datum finishes in the
   background. Quitting from the Dock on macOS keeps the window open until the
   server has stopped. If the server is still busy after 10 seconds, Datum

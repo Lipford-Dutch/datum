@@ -14,9 +14,45 @@ class FormulaRewriteTest < Minitest::Test
     assert_equal '{f3} != "Closed won"', rewrite('{f3} != "won"', { "Won" => "Closed won" })
   end
 
-  def test_every_place_is_changed_and_everything_else_stays_as_written
-    text = %(IF(OR({f3}="Won",  {f3} = "Lost"), "Won" & {f1},   "Wonder"))
-    assert_equal %(IF(OR({f3}="Done",  {f3} = "Lost"), "Done" & {f1},   "Wonder")), rewrite(text, { "Won" => "Done" })
+  def test_every_comparison_with_the_field_is_changed_and_everything_else_stays_as_written
+    text = %(IF(OR({f3}="Won",  "Won" = {f3}, {f3} = "Lost"), "Won" & {f1},   "Wonder"))
+    assert_equal %(IF(OR({f3}="Done",  "Done" = {f3}, {f3} = "Lost"), "Won" & {f1},   "Wonder")), rewrite(text, { "Won" => "Done" })
+  end
+
+  # #126: a text compared with a part of the field, or with anything but
+  # the field itself, is left as written, and the formula is one to check.
+  def test_a_text_compared_with_a_function_of_the_field_is_left_as_written_and_to_check
+    [ 'IF(MID({f3}, 1, 4) = "Open", 1, 0)', 'IF(LEFT({f3}, 4) = "Open", 1, 0)', 'IF({f1} = "Open", {f3}, 0)' ].each do |text|
+      plan = Formula::Rewrite.choices(text, { "Open" => "Closed" }, reading: "f3")
+      assert_nil plan.text, text
+      assert plan.check, text
+    end
+  end
+
+  def test_a_text_in_an_if_result_is_left_as_written_and_to_check
+    plan = Formula::Rewrite.choices('IF({f3} = "Open", "Open", "Other")', { "Open" => "Closed" }, reading: "f3")
+    assert_equal 'IF({f3} = "Closed", "Open", "Other")', plan.text
+    assert plan.check, "rewritten, but not wholly"
+  end
+
+  def test_a_formula_wholly_rewritten_or_with_nothing_to_rewrite_is_not_to_check
+    assert_equal [ 'IF({f3} != "Closed", 1, 0)', false ], Formula::Rewrite.choices('IF({f3} != "Open", 1, 0)', { "Open" => "Closed" }, reading: "f3").to_h.values_at(:text, :check)
+    assert_equal [ nil, false ], Formula::Rewrite.choices('IF({f3} = "Lost", 1, 0)', { "Open" => "Closed" }, reading: "f3").to_h.values_at(:text, :check)
+    assert_nil Formula::Rewrite.choices('IF({f1} = "Open", 1, 0)', { "Open" => "Closed" }, reading: "f3"), "it does not read the field"
+  end
+
+  def test_the_cases_of_a_switch_on_the_field_are_changed_and_its_results_are_not
+    text = 'SWITCH({f3}, "Open", "Open now", "Won", 1, "Open")'
+    plan = Formula::Rewrite.choices(text, { "Open" => "Closed" }, reading: "f3")
+    assert_equal 'SWITCH({f3}, "Closed", "Open now", "Won", 1, "Open")', plan.text
+    assert plan.check, "its last result is the old name, left as written"
+    assert_equal [ 'SWITCH({f3}, "Closed", 1, 0)', false ], Formula::Rewrite.choices('SWITCH({f3}, "Open", 1, 0)', { "Open" => "Closed" }, reading: "f3").to_h.values_at(:text, :check)
+  end
+
+  def test_two_names_swapped_at_once_swap_on_both_sides_and_a_part_is_to_check
+    plan = Formula::Rewrite.choices('IF(AND("A" = {f3}, {f3} != "B", LEFT({f3}, 1) = "A"), 1, 0)', { "A" => "B", "B" => "A" }, reading: "f3")
+    assert_equal 'IF(AND("B" = {f3}, {f3} != "A", LEFT({f3}, 1) = "A"), 1, 0)', plan.text
+    assert plan.check
   end
 
   def test_a_formula_that_does_not_read_the_field_is_left_alone
@@ -29,7 +65,7 @@ class FormulaRewriteTest < Minitest::Test
   end
 
   def test_two_names_swapped_at_once_swap
-    assert_equal '{f3} = "B" & {f3} = "A"', rewrite('{f3} = "A" & {f3} = "B"', { "A" => "B", "B" => "A" })
+    assert_equal 'OR({f3} = "B", {f3} = "A")', rewrite('OR({f3} = "A", {f3} = "B")', { "A" => "B", "B" => "A" })
   end
 
   def test_quotes_and_backslashes_in_the_new_name_are_escaped
@@ -40,7 +76,7 @@ class FormulaRewriteTest < Minitest::Test
   end
 
   def test_a_field_named_like_the_text_is_not_touched
-    assert_equal '{Won} & {f3} = "Lost"', rewrite('{Won} & {f3} = "Won"', { "Won" => "Lost" })
+    assert_equal 'AND({Won} = "Won", {f3} = "Lost")', rewrite('AND({Won} = "Won", {f3} = "Won")', { "Won" => "Lost" })
   end
 
   def test_a_formula_that_cannot_be_read_raises

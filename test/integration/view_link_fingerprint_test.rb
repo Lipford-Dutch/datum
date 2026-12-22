@@ -139,8 +139,8 @@ class ViewLinkFingerprintTest < ActionDispatch::IntegrationTest
       },
       "changing a currency's symbol" => -> { shape.retype(Field.find(@shop.fields["Price"].id), type: "currency", options: { "symbol" => "€", "decimals" => 2 }) },
       "editing row values" => -> { write_values(@shop, @shop.deck, { "Secret" => "Changed", "Qty" => "9" }) },
-      "a member hiding a field" => -> { Views::Edit.new(members(:editor), @jobs).update(view.reload, { "hide" => [ @secret.key ] }) },
-      "a member changing the filter" => -> { Views::Edit.new(members(:editor), @jobs).update(view.reload, { "filters" => [ { "field" => @stage.key, "op" => "is_not_empty" } ] }) }
+      "a member hiding a field" => -> { Views::Edit.new(members(:editor), @jobs, confirm_public: true).update(view.reload, { "hide" => [ @secret.key ] }) },
+      "a member changing the filter" => -> { Views::Edit.new(members(:editor), @jobs, confirm_public: true).update(view.reload, { "filters" => [ { "field" => @stage.key, "op" => "is_not_empty" } ] }) }
     }
     steps.each do |what, step|
       result = step.call
@@ -184,14 +184,14 @@ class ViewLinkFingerprintTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Deck note"
 
     sign_in_as members(:editor)
-    patch page_view_path(@jobs, view, format: :json), params: { view: { show: [ @secret.key ] } }, as: :json
+    patch page_view_path(@jobs, view, format: :json), params: { view: { show: [ @secret.key ] }, confirm_public: true }, as: :json
     assert_response :success
     sign_out
     get public_view_path(view, token: token)
     assert_includes response.body, "Deck note", "shown by a member in the app"
 
     _, api_token = create_agent(members(:owner), role: "editor")
-    api(:patch, "/api/v1/views/#{view.id}", token: api_token, params: { hidden_fields: [] })
+    api(:patch, "/api/v1/views/#{view.id}", token: api_token, params: { hidden_fields: [], confirm_public: true })
     assert_response :success
     get public_view_row_path(view, @shop.deck, token: token)
     assert_select ".row-value__label", text: "Qty"

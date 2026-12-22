@@ -48,6 +48,9 @@ are not listed here.
 | Keys | Does |
 |---|---|
 | ++shift+up++ ++shift+down++ ++shift+left++ ++shift+right++ | Grow or shrink the selection |
+| ++shift+"click"++ | Select from the active cell to the cell clicked |
+| ++ctrl+shift+home++ ++ctrl+shift+end++ (on a Mac: ++cmd+shift+home++ ++cmd+shift+end++) | Select to the first cell of the first row, or to the last cell of the last row |
+| ++ctrl+a++ (on a Mac: ++cmd+a++) | Select every cell of the view (while editing a cell, its text) |
 | ++escape++ | Shrink the selection back to the active cell |
 
 ## Grid: copy, paste, undo and fill

@@ -88,4 +88,25 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     assert_text "Saved for everyone."
     assert_equal "tall", @grid.reload.row_height
   end
+
+  test "hiding a column of a board with a public link asks first, and the server saves only once asked (#129)" do
+    Sharing.new(members(:owner), @jobs.table).create_view_link(@board)
+    sign_in_as members(:editor)
+    visit page_view_path(@jobs.table, @board)
+    assert_selector ".board-column", text: "Done"
+
+    find("button[aria-label='Options for the column Done']").click
+    within("[role=menu]") { click_on "Hide" }
+    within("dialog.dialog--confirm[open]") do
+      assert_text "This view has a public link: anyone with it will see this change."
+      click_on "Cancel"
+    end
+    assert_text "The view is not saved: Its public link stays as it was."
+    assert_empty @board.reload.hidden_columns
+
+    find("button[aria-label='Options for the column Done']").click
+    answer_confirm("This view has a public link", with: "Save for everyone") { within("[role=menu]") { click_on "Hide" } }
+    assert_no_selector ".board-column[data-name='Done']"
+    assert_equal [ @jobs.status.value_type.choices.find { it["name"] == "Done" }["id"] ], @board.reload.hidden_columns
+  end
 end

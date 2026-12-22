@@ -84,6 +84,23 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
     assert_equal "# Deck\n\nDeck notes\n", files.fetch("#{jobs}rows/#{@shop.deck.id}/row.md")
   end
 
+  test "two files whose names differ only by capitals, or only by Unicode form, come out as two names (#137)" do
+    photos = add_field(@shop.jobs, "Photos", "attachment")
+    composed, decomposed = "caf\u00e9.png", "cafe\u0301.png"
+    uploads = [ composed, decomposed, "Photo.png", "photo.png" ].map do |name|
+      Rack::Test::UploadedFile.new(StringIO.new(name), "image/png", original_filename: name)
+    end
+    Rows::Write.new(members(:owner)).update(Page.find(@shop.deck.id), { photos.key => uploads })
+    export = WorkspaceExport.start(members(:owner))
+    perform_enqueued_jobs(only: WorkspaceExportJob)
+    sign_in_as members(:owner)
+    get export_download_path(token: export.token)
+
+    folder = "/files/#{@shop.deck.id}/"
+    names = unzip(response.body).keys.select { it.include?(folder) }.map { it.dup.force_encoding("UTF-8").split(folder).last.unicode_normalize(:nfc) }
+    assert_equal [ "Photo.png", "café 2.png", "café.png", "photo 2.png" ], names.sort
+  end
+
   test "names with accents and emoji are marked UTF-8, and a file named .. gets a safe name" do
     pages(:handbook).update!(title: "Café 🙂")
     photos = add_field(@shop.jobs, "Photos", "attachment")

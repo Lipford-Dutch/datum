@@ -1,35 +1,85 @@
 module Formula
-  # Changes the text values written in a formula, guided by its syntax tree:
-  # in a formula that reads the field named `reading` (its name as written in
-  # the braces, or its id in stored text), each text value that equals a key
-  # of `renames`, ignoring capitals as = compares text, becomes that key's
-  # value. A text value in a formula that does not read the field, a field
-  # name and anything else in the text stay exactly as written.
+  # Changes the text values written in a formula, guided by its syntax tree,
+  # after choices of the field named `reading` (its name as written in the
+  # braces, or its id in stored text) are renamed: a text value that equals
+  # a key of `renames`, ignoring capitals as = compares text, becomes that
+  # key's value only where it is compared directly with the field itself
+  # ({Stage} = "Open", "Open" != {Stage}, or a case of SWITCH({Stage}, ...)).
+  # A text compared with something worked out from the field
+  # (MID({Stage}, 1, 4) = "Open"), or standing anywhere else, stays exactly
+  # as written, and so does every other part of the text (#126).
   module Rewrite
-    # The new formula text, or nil when nothing changes. Raises SyntaxError
-    # when the formula cannot be read.
-    def self.texts(formula, renames, reading:)
+    # text: the new formula text, or nil when nothing changes. check: the
+    # formula reads the field in some other way, or keeps an old name the
+    # rewrite left alone, so what it works out may change with the rename.
+    Plan = Data.define(:text, :check)
+
+    COMPARED = %w[= !=].freeze
+
+    # The Plan for a formula that reads the field, or nil for one that does
+    # not (or when no name changes). Raises SyntaxError when the formula
+    # cannot be read.
+    def self.choices(formula, renames, reading:)
       renames = renames.to_h { |from, to| [ fold(from), to ] }.reject { |from, to| from == fold(to) }
       return nil if renames.empty?
 
       text = Lexer.readable(formula)
       tokens = Lexer.tokenize(text)
-      nodes = walk(Parser.new(text, tokens).parse)
-      return nil unless nodes.any? { |node| node.is_a?(Nodes::FieldRef) && node.name == reading.to_s }
+      tree = Parser.new(text, tokens).parse
+      nodes = walk(tree)
+      field = ->(node) { node.is_a?(Nodes::FieldRef) && node.name == reading.to_s }
+      return nil unless nodes.any?(&field)
 
-      changed = nodes.filter_map { |node| [ node.position, renames[fold(node.value)] ] if text?(node) && renames.key?(fold(node.value)) }.to_h
-      return nil if changed.empty?
+      direct, cases = compared(tree, field)
+      changed = cases.filter_map { |node| [ node.position, renames[fold(node.value)] ] if renames.key?(fold(node.value)) }.to_h
+      left = nodes.any? { |node| text?(node) && renames.key?(fold(node.value)) && !changed.key?(node.position) }
+      other = nodes.any? { |node| field.(node) && !direct.include?(node.position) }
+      Plan.new(text: changed.empty? ? nil : replace(text, tokens, changed), check: left || other)
+    end
 
-      replace(text, tokens, changed)
+    # The new formula text, or nil when nothing changes (see choices).
+    def self.texts(formula, renames, reading:) = choices(formula, renames, reading:)&.text
+
+    # [positions of the field's references compared directly with a text,
+    # the text literals they are compared with], over the whole tree.
+    def self.compared(tree, field)
+      direct = Set.new
+      cases = []
+      each_node(tree) do |node|
+        case node
+        when Nodes::Operation
+          node.operators.each_with_index do |operator, k|
+            next unless COMPARED.include?(operator.value)
+
+            pair = node.operands[k, 2]
+            ref, literal = pair.find(&field), pair.find { text?(it) }
+            next unless ref && literal
+
+            direct << ref.position
+            cases << literal
+          end
+        when Nodes::Call
+          next unless node.name == "SWITCH" && field.(node.args.first)
+
+          direct << node.args.first.position
+          # SWITCH(value, case, result, case, result, ..., otherwise)
+          (1...node.args.size - 1).step(2) { |k| cases << node.args[k] if text?(node.args[k]) }
+        end
+      end
+      [ direct, cases ]
+    end
+
+    def self.each_node(node, &block)
+      yield node
+      case node
+      when Nodes::Negate then each_node(node.operand, &block)
+      when Nodes::Operation then node.operands.each { each_node(it, &block) }
+      when Nodes::Call then node.args.each { each_node(it, &block) }
+      end
     end
 
     def self.walk(node)
-      case node
-      when Nodes::Negate then [ node ] + walk(node.operand)
-      when Nodes::Operation then node.operands.flat_map { |operand| walk(operand) }
-      when Nodes::Call then [ node ] + node.args.flat_map { |arg| walk(arg) }
-      else [ node ]
-      end
+      [].tap { |nodes| each_node(node) { nodes << it } }
     end
 
     def self.text?(node) = node.is_a?(Nodes::Literal) && node.value.is_a?(String)

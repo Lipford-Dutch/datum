@@ -21,6 +21,15 @@ export default {
       event.preventDefault()
       return this.history.replay(extend || redoY)
     }
+    // Ctrl+A (Cmd+A) selects every cell of the view, as a spreadsheet does;
+    // a cell being edited keeps it for its own text (no key reaches here).
+    if (mod && !event.altKey && !extend && key === "a" && lastLine >= 0 &&
+        event.target.matches(".grid-cell, .grid-head__cell")) {
+      event.preventDefault()
+      this.anchor = { r: this.landing(lastLine, 1), c: lastCol }
+      this.active = { r: this.landing(0, 1), c: 0 }
+      return this.moveTo(this.active.r, 0, { extend: true })
+    }
     const go = (line, col) => {
       event.preventDefault()
       this.moveTo(this.landing(line, line >= r ? 1 : -1), col, { extend })

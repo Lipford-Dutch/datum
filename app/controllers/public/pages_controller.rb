@@ -33,7 +33,9 @@ class Public::PagesController < Public::BaseController
 
     def show_table
       @fields = public_fields(@page)
-      @rows = Rows::Query.new(@page, member: nil, access: access, offset: (@batch - 1) * ROWS_PER_PAGE, limit: ROWS_PER_PAGE).result
+      @rows = rows_in_batch(ROWS_PER_PAGE) do |batch|
+        Rows::Query.new(@page, member: nil, access: access, offset: (batch - 1) * ROWS_PER_PAGE, limit: ROWS_PER_PAGE).result
+      end
       render :table
     end
 

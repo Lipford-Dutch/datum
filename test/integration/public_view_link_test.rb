@@ -228,7 +228,7 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
   test "the view's own filter applies even on a field the visitor is not shown, and a grouped grid has its headings" do
     write_values(@shop, @shop.fence, { "Lead" => members(:editor).id, "Stage" => @open })
     Rows::Write.new(members(:owner)).create(@jobs, @shop.key("Job name") => "Shed", @stage.key => @done)
-    assert Views::Edit.new(members(:owner), @jobs).update(@view, { "filters" => [ { "field" => @lead.key, "op" => "is_not_empty" } ],
+    assert Views::Edit.new(members(:owner), @jobs, confirm_public: true).update(@view, { "filters" => [ { "field" => @lead.key, "op" => "is_not_empty" } ],
       "group_by" => { "field" => @stage.key, "direction" => "asc" } }).ok?
     get public_view_path(@view, token: @token)
     assert_equal %w[Deck Fence], css_select("table.rows-table tbody th[scope=row]").map { it.text.strip }
@@ -249,6 +249,18 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     end
     get public_view_path(@view), params: { token: @token, batch: { a: 1 } }
     assert_response :success
+  end
+
+  test "a batch past the end shows the last page that has rows (#128)" do
+    60.times { |i| Rows::Write.new(members(:owner)).create(@jobs, @shop.key("Job name") => "Job #{i}", @stage.key => @open) }
+    [ "3", "999999" ].each do |batch|
+      get public_view_path(@view, token: @token, batch: batch)
+      assert_response :success
+      assert_includes response.body, "Rows 51 to 61 of 61 rows"
+      assert_equal 11, css_select("table.rows-table tbody th[scope=row]").size
+      assert_select "a[href=?]", public_view_path(@view, token: @token, batch: 1), text: "Previous rows"
+      assert_select "a", text: "Next rows", count: 0
+    end
   end
 
   test "a board shows its columns in order, leaves hidden ones out, caps the cards and opens a card's row" do
@@ -312,7 +324,7 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
       add_field(@jobs, "Related names", "formula", { "formula" => %({Related} & "!") }) ]
     assert Rows::Write.new(members(:owner)).update(Page.find(@shop.deck.id), { related.key => [ @shop.fence.id, porch.id ] }).ok?
     shown = [ related.key, *through.map(&:key) ]
-    edit = Views::Edit.new(members(:owner), @jobs)
+    edit = Views::Edit.new(members(:owner), @jobs, confirm_public: true)
     assert edit.update(@view, { "show" => shown }).ok?, "new fields start hidden in a shared view"
     open_only = [ { "field" => @stage.key, "op" => "is", "value" => @open } ]
     board = edit.create("name" => "Stages", "layout" => "board", "group_by" => { "field" => @stage.key, "direction" => "asc" }, "card_fields" => shown, "filters" => open_only).view
@@ -425,6 +437,52 @@ class PublicViewLinkTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     get public_view_path(@view, token: @token)
     assert_response :success
+  end
+
+  test "an agent's change that the public link would show is refused unless it sends confirm_public; one the link does not show needs nothing (#129)" do
+    _, token = create_agent(members(:owner), role: "editor")
+    path = "/api/v1/views/#{@view.id}"
+    sentence = "This view has a public link: anyone with it will see this change. Send confirm_public: true to save it."
+
+    answer = api(:patch, path, token: token, params: { hidden_fields: [] })
+    assert_response :unprocessable_entity
+    assert_equal sentence, answer.dig("error", "message") || answer.dig("errors", 0, "message")
+    assert_equal [ @secret.key, @plans.key ], @view.reload.hidden_fields
+    answer = api(:patch, path, token: token, params: { filters: [] })
+    assert_response :unprocessable_entity
+    get public_view_path(@view, token: @token)
+    assert_not_includes response.body, "Combination 4471"
+    assert_not_includes response.body, "Fence"
+
+    api(:patch, path, token: token, params: { name: "Open work", field_widths: { @shop.key("Job name") => 240 } })
+    assert_response :success, "a new name and a width leave the link as it is"
+    api(:patch, path, token: token, params: { hidden_fields: [], confirm_public: true })
+    assert_response :success
+    get public_view_path(@view, token: @token)
+    assert_includes response.body, "Combination 4471", "the agent said it means it"
+
+    unshared = Views::Edit.new(members(:owner), @jobs).create("name" => "Mine", "hidden_fields" => [ @secret.key ]).view
+    api(:patch, "/api/v1/views/#{unshared.id}", token: token, params: { hidden_fields: [] })
+    assert_response :success, "a view with no link needs nothing"
+
+    result = api(:post, "/mcp", token: token, params: { jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "update_view", arguments: { id: @view.id, hidden_fields: [ @secret.key ] } } })["result"]
+    assert result["isError"]
+    assert_includes result.dig("content", 0, "text"), "Send confirm_public: true"
+    result = api(:post, "/mcp", token: token, params: { jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "update_view", arguments: { id: @view.id, hidden_fields: [ @secret.key ], confirm_public: true } } })["result"]
+    assert_not result["isError"], result.dig("content", 0, "text")
+  end
+
+  test "the app's own save of a change the link would show needs the member's yes, which its grid sends (#129)" do
+    sign_in_as members(:editor)
+    patch page_view_path(@jobs, @view), as: :json, params: { view: { hidden_fields: [] } }
+    assert_response :unprocessable_entity
+    assert_equal({ "errors" => [ "This view has a public link: anyone with it will see this change." ], "confirm_public" => true }, response.parsed_body)
+    patch page_view_path(@jobs, @view), as: :json, params: { view: { hidden_fields: [] }, confirm_public: true }
+    assert_response :success
+    patch page_view_path(@jobs, @view), as: :json, params: { view: { row_height: "tall" } }
+    assert_response :success, "the row height is not on the link"
   end
 
   private

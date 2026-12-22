@@ -169,8 +169,10 @@ module Mcp::Tools
     Tool.define("create_view", "Creates a saved view (grid, board, calendar, or form) on a table, with any of the settings update_view takes.",
       { "table_id" => ID, "layout" => { "type" => "string", "enum" => View::LAYOUTS } }.merge(VIEW_SETTINGS), %w[table_id]) { |member, args| Api::Views.new(member).create(args["table_id"], args.except("table_id")) },
 
-    Tool.define("update_view", "Changes a saved view's settings: name, filters, sorts, grouping, hidden fields, field order, a grid's row height, column totals (summaries), frozen fields and widths, a board's hidden and collapsed columns, card fields and dates. Its layout is fixed.",
-      { "id" => ID }.merge(VIEW_SETTINGS), %w[id], idempotent: true) { |member, args| Api::Views.new(member).update(args["id"], args.except("id")) },
+    Tool.define("update_view", "Changes a saved view's settings: name, filters, sorts, grouping, hidden fields, field order, a grid's row height, column totals (summaries), frozen fields and widths, a board's hidden and collapsed columns, card fields and dates. Its layout is fixed. " \
+        "On a view with a public link, a change anyone with the link would see (its fields, or which rows it shows and how) is refused unless confirm_public is true; a new name or a width needs nothing.",
+      { "id" => ID }.merge(VIEW_SETTINGS).merge("confirm_public" => { "type" => "boolean",
+        "description" => "true to save a change that anyone with the view's public link will see. Ask the person first." }), %w[id], idempotent: true) { |member, args| Api::Views.new(member).update(args["id"], args.except("id")) },
 
     Tool.define("delete_view", "Deletes a saved view from a table.",
       { "id" => ID }, %w[id], destructive: true) { |member, args| Api::Views.new(member).delete(args["id"]) },

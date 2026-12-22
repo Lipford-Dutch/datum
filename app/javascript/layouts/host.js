@@ -3,6 +3,7 @@ import { cellFor } from "grid/cells"
 import { applySettings } from "grid/view_settings"
 import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
+import { patchView } from "grid/view_patch"
 import { closePopup, element } from "grid/menu"
 import { phone } from "phone"
 import { leaveRow, settleRow } from "row_forms"
@@ -124,7 +125,7 @@ export class LayoutHost {
     const patch = this.privateView.savePatch()
     if (Object.keys(patch).length === 0) return this.resetPrivate()
     this.say("Saving for everyone…")
-    const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
+    const answer = await patchView(this.tableId, this.view.id, patch)
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
@@ -144,7 +145,7 @@ export class LayoutHost {
     const savedBefore = this.privateView.saved
     this.syncSavedView(withListChanges(applySettings(savedBefore, patch, this.fields), patch), this.fields)
     this.toolbar.render()
-    const answer = await send("PATCH", `/pages/${this.tableId}/views/${this.view.id}`, { view: patch })
+    const answer = await patchView(this.tableId, this.view.id, patch)
     if (!answer.ok) {
       this.syncSavedView(savedBefore, this.fields)
       this.toolbar.render()

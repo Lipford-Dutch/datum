@@ -678,7 +678,7 @@ Make a new link when the view is right."
 
 Each choice of a select also has a `color`, one of `gray red orange yellow green blue purple pink`, sent on every field read (here, in `GET /api/v1/tables/:id` and in MCP's `read_table`; a choice saved without one reads as `gray`). Writing, a choice may give `{ "name", "color" }` or `{ "id", "name", "color" }`; any other color is refused with 422. A choice that names no color keeps the one it has, and a new one takes the color the field uses least, in that order. Renaming keeps the color. Row values do not change: they hold choice ids, and CSV exports hold names only.
 
-Formulas compare a select's value with a choice's name, so renaming a choice also rewrites, in the same change, every formula of the table that reads the field and quotes the old name as text (`IF({Stage} = "Won", …)` becomes `IF({Stage} = "Closed won", …)`). Formulas on other tables that read the field through a lookup are rewritten too. The answer then has `updated_formulas`, the names of those formula fields (one on another table as "Deal won in Tasks"), beside `data`; it is left out when no formula changed. A formula on a table the token's member cannot see is rewritten all the same but not named: `updated_formulas_hidden` counts those. MCP's `update_field` answers the same.
+Formulas compare a select's value with a choice's name, so renaming a choice also rewrites, in the same change, every formula of the table that compares the field itself with the old name as text (`IF({Stage} = "Won", …)` becomes `IF({Stage} = "Closed won", …)`; so do `"Won" != {Stage}` and a case of `SWITCH({Stage}, …)`). Formulas on other tables that read the field through a lookup are rewritten too. The answer then has `updated_formulas`, the names of those formula fields (one on another table as "Deal won in Tasks"), beside `data`; it is left out when no formula changed. A formula on a table the token's member cannot see is rewritten all the same but not named: `updated_formulas_hidden` counts those. A text compared with something worked out from the field (`LEFT({Stage}, 3) = "Won"`) or written anywhere else (a result of `IF`) is left as written; a formula that reads the field in such another way, whose result may change with the new name, is named in `formulas_to_check` (and counted in `formulas_to_check_hidden` on tables the member cannot see), left out when there is none. MCP's `update_field` answers the same.
 
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Stage","add_choices":["On hold",{"name":"Blocked","color":"red"},"open"]}'
@@ -1066,6 +1066,15 @@ own. A form takes `form`, one change at a time: `title`, `intro` and
 link one that could not be shared now (it sorts by a person field, for
 example) switches the link off, and the answer says so in `notices`.
 
+On a view with a public link, a change anyone with the link would see (a
+field shown or hidden, or a change to which rows it shows or how: filters,
+sorts, grouping, a board's columns, a calendar's dates) is refused, with
+status `422` and changing nothing: "This view has a public link: anyone with it will
+see this change. Send confirm_public: true to save it." Ask the person,
+then send the same change with `"confirm_public": true`. A change the link
+does not show (a new name, a width, a row height, totals) needs nothing.
+MCP's `update_view` takes `confirm_public` the same way.
+
 ```sh
 curl -s -X PATCH "$DATUM/api/v1/views/$VIEW" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"name":"Open orders","filters":[{"field":"Status","op":"is","value":"Open"}],"sorts":[{"field":"Price","direction":"desc"}],"row_height":"tall","summaries":{"Price":"avg"},"frozen_fields":2,"field_widths":{"Name":240}}'
@@ -1272,12 +1281,15 @@ nothing else of the table. Person fields are left out, and so is any field
 worked out from a table the agent may not view. The link is in this answer
 only: datum keeps its digest, not the link. A view that groups or places
 rows by a person field, or uses a field from a table the agent may not
-view, is refused (`422`) with a sentence saying why.
+view, is refused (`422`) with a sentence saying why. A viewer's agent, which
+may read the view but not share it, gets `404` with "Only someone who may
+edit this table can share its views."; so does switching the link off.
 
 With `{"restore": true}` it instead switches back on the link datum
 switched off (after a field change, say), at the same address: the view
-must be shareable now, no newer link may be on, and a link a member
-switched off stays off. The answer then has no `url`, since the link was
+must be shareable now, and it must be the newest link made for the view:
+a link a member switched off stays off, and so does one a newer link
+replaced, even once that one is off. The answer then has no `url`, since the link was
 shown once when it was made: `{"data": {"id": 20, "public_link": true,
 "restored": true}}`.
 
@@ -1401,7 +1413,7 @@ the two differ:
 | `trash_row` | Moves a row to the trash (restorable for 30 days). | `id` | — | changes; may remove |
 | `batch_rows` | Changes, adds and moves to the trash many rows of one table at once (up to 500 in all). A refused value is reported and the row's other values save; a new row with a refused value is not added; trash moves rows to the trash (restorable for 30 days). | `table_id` | `rows`, `add`, `trash` | changes; may remove |
 | `create_view` | Creates a saved view (grid, board, calendar, or form) on a table, with any of the settings update_view takes. | `table_id` | `layout`, `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns` | changes |
-| `update_view` | Changes a saved view's settings: name, filters, sorts, grouping, hidden fields, field order, a grid's row height, column totals (summaries), frozen fields and widths, a board's hidden and collapsed columns, card fields and dates. Its layout is fixed. | `id` | `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns` | changes |
+| `update_view` | Changes a saved view's settings: name, filters, sorts, grouping, hidden fields, field order, a grid's row height, column totals (summaries), frozen fields and widths, a board's hidden and collapsed columns, card fields and dates. Its layout is fixed. On a view with a public link, a change anyone with the link would see (its fields, or which rows it shows and how) is refused unless confirm_public is true; a new name or a width needs nothing. | `id` | `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns`, `confirm_public` | changes |
 | `delete_view` | Deletes a saved view from a table. | `id` | — | changes; may remove |
 | `read_board` | Reads a board view's columns, card counts, and first cards. | `view_id` | — | reads |
 | `read_calendar` | Reads a calendar view's rows dated between from (inclusive) and to (exclusive). | `view_id`, `from`, `to` | `offset`, `limit` | reads |
@@ -1530,7 +1542,7 @@ curl -s "$DATUM/api/v1/openapi.json" -H "Authorization: Bearer $TOKEN"
   "openapi": "3.1.0",
   "info": {
     "title": "datum API",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "paths": {}
 }
@@ -1580,7 +1592,7 @@ it (`null` for datum itself). The kinds, with their `payload`:
 | `field.created` | the table | `field_key`, `field_name`, `field_type` |
 | `field.updated` | the table | the same, and `rows_changed` when the change rewrote values |
 | `field.deleted` | the table | the same, and `rows_changed`: the rows that had a value |
-| `table.recalculated` | the table | `fields`: the keys worked out again; `rows`: how many rows changed |
+| `table.recalculated` | the table | `fields`: the keys worked out again; `rows`: how many rows this part of the recalculation changed |
 
 A field in `fields` the agent may not see is left out.
 
@@ -1595,11 +1607,16 @@ A field in `fields` the agent may not see is left out.
   deal's value in its customer's total), each of those rows gets a
   `row.updated` with `"recalculated": true`, which [webhooks](#webhooks)
   send as any `row.updated`.
-- **Otherwise it is one `table.recalculated` for the table, and webhooks
-  send nothing**: when more than 500 rows of one table change from one
-  edit, when some of them are worked out in the background (past 300), and
-  always for changes no edit caused (the daily `TODAY()` and `NOW()`, a
+- **Otherwise it is one or more `table.recalculated` for the table, and
+  webhooks send nothing**: when more than 500 rows of one table change from
+  one edit, when some of them are worked out in the background (past 300),
+  and always for changes no edit caused (the daily `TODAY()` and `NOW()`, a
   field changed on a linked table, rows deleted for good after 30 days).
+  A large recalculation is worked out in parts, the first during the edit
+  and the rest in the background, and each part records its own
+  `table.recalculated` with `rows`, how many rows that part changed: 602
+  rows can arrive as three events of 300, 200 and 102. Read the table again
+  on any of them; do not add up `rows` as the size of one change.
   The field's own table has its `field.*` event instead.
 - So a program that keeps a copy of a table reads the feed, and reads the
   whole table again on `table.recalculated`, `field.updated` and
@@ -2020,8 +2037,9 @@ X-Datum-Signature: sha256=5d0f…
 - It gets nothing when more than 500 rows of a table change that way, when
   some are worked out in the background, or when no edit caused the change
   (the daily `TODAY()` and `NOW()`, a field changed, a choice removed). The
-  feed then has one `table.recalculated`, `field.updated` or
-  `field.deleted`, which webhooks do not send. A receiver that mirrors a
+  feed then has a `field.updated` or `field.deleted`, or one or more
+  `table.recalculated` (one for each part worked out, each with the rows
+  that part changed), which webhooks do not send. A receiver that mirrors a
   table must also read the feed and read the table again on those three.
   The other side of a link sends nothing either.
 - **Checking it.** `X-Datum-Signature` is `sha256=` and the hex HMAC-SHA256

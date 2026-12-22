@@ -192,6 +192,48 @@ class ViewLinkGuardTest < ActionDispatch::IntegrationTest
     assert_raises(Sharing::Refused, match: "This view has a newer link") { Sharing.new(members(:owner), @jobs).restore_view_link(view) }
   end
 
+  test "a link a newer link replaced is never offered or switched back on, even once a member switches the newer one off" do
+    view, token_a = shared("Open", "filters" => [ { "field" => @stage.key, "op" => "is", "value" => @open } ])
+    view.update_columns(filters: [ { "field" => @secret.key, "op" => "is_not_empty" } ]) # a change datum finds at the next request
+    assert_gone(view, token_a)
+    view.update_columns(filters: [ { "field" => @stage.key, "op" => "is", "value" => @open } ])
+    token_b = Sharing.new(members(:owner), @jobs).create_view_link(view.reload).token
+    Sharing.new(members(:owner), @jobs).switch_off_view_link(view) # on purpose
+
+    assert_nil Sharing.restorable_view_link(view.reload)
+    assert_nil view.link_switched_off_reason, "the reason belongs to the replaced link"
+    sign_in_as members(:editor)
+    get page_sharing_path(@jobs, view: view.id)
+    assert_not_includes css_select("#view-link-#{view.id}").sole.text, "Switch it back on"
+    get page_path(@jobs, view: view.id)
+    assert_not_includes response.body, "Switch it back on"
+    post page_view_public_link_path(@jobs, view), params: { restore: 1 }
+    assert_equal "There is no link datum switched off to switch back on.", flash[:alert]
+    sign_out
+
+    _, api_token = create_agent(members(:owner), role: "editor")
+    answer = api(:post, "/api/v1/views/#{view.id}/public_link", token: api_token, params: { restore: true })
+    assert_response :unprocessable_entity
+    assert_equal "There is no link datum switched off to switch back on.", answer.dig("error", "message")
+    get public_view_path(view, token: token_a)
+    assert_response :not_found
+    get public_view_path(view, token: token_b)
+    assert_response :not_found
+  end
+
+  test "a viewer's agent asking for a view's public link is told why it may not, a view it cannot see is not there" do
+    view, = shared("Open", "filters" => [ { "field" => @stage.key, "op" => "is", "value" => @open } ])
+    _, viewer_token = create_agent(members(:owner), role: "viewer")
+    [ [ :post, {} ], [ :post, { restore: true } ], [ :delete, nil ] ].each do |verb, params|
+      answer = api(verb, "/api/v1/views/#{view.id}/public_link", token: viewer_token, params: params)
+      assert_response :not_found
+      assert_equal "Only someone who may edit this table can share its views.", answer.dig("error", "message")
+    end
+    assert view.reload.live_link, "nothing changed"
+    answer = api(:post, "/api/v1/views/999999999/public_link", token: viewer_token, params: {})
+    assert_equal "There is no such view, or you do not have access to it.", answer.dig("error", "message")
+  end
+
   test "a guard of any other shape reads as changed" do
     view, token = shared("Open", "filters" => [ { "field" => @stage.key, "op" => "is", "value" => @open } ])
     [ "[]", %("text"), %({"fields":["#{@shop.key("Job name")}"]}), %({"digest":"x","fields":"all"}) ].each do |stored|

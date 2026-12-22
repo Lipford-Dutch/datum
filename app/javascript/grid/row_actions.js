@@ -175,6 +175,9 @@ export default {
     panelTitle.textContent = row?.title || "Untitled"
     panelLink.href = `/pages/${id}`
     panelFrame.src = `/pages/${id}`
+    // Each row starts at the top of the panel, also once its page has come.
+    panel.scrollTop = 0
+    panelFrame.loaded?.then(() => { if (this.openRowId === id) panel.scrollTop = 0 })
     panel.hidden = false
     this.element.classList.add("grid--panel-open")
     this.updatePanelNav()
