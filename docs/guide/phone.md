@@ -16,8 +16,9 @@ larger screen.
   pages"). Tap it to open the tree; tap a page to go there.
 - **The grid** becomes a list of rows, one card per row, showing its fields.
   Tap a row to open it and change its values. **Filter**, **Sort** and
-  **Group** still work; which fields show is the view's, set on a larger
-  screen.
+  **Group** still work, for you alone as on a larger screen. Which fields
+  show is set on a larger screen. Find, the bulk actions and column totals
+  are not on a phone.
 - **A board** shows one column at a time. Swipe, or use **Previous** and
   **Next** above it, to change column. Press and hold a card to drag it, or use its
   **…** menu to move it to another column.
@@ -43,4 +44,5 @@ The installed app is the same datum, signed in the same way. It needs a
 connection: without one it says "You are offline".
 
 !!! note "Not yet"
-    There is no native phone or desktop app, and nothing works offline.
+    There is no native phone app, and nothing works offline. There is a
+    [desktop app](../DESKTOP.md) for computers.

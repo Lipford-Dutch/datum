@@ -24,8 +24,10 @@ rows.
     - for a date column whose dates read either way (03/04/2026), choose how
       **Dates are written**: month first or day first. datum does not ask
       when the dates read only one way, such as 2026-03-04 or 25/03/2026.
-4. Press **Save choices** if you changed anything, then **Create the table
-   and import** (with the number of rows).
+4. Your choices save as you make them (**Save choices** saves them too, and
+   the preview is drawn again). Then press **Create the table and import**,
+   followed by the number of rows, such as **Create the table and import 40
+   rows**.
 
 datum can guess these types: text, long text, number, currency, percent,
 date, checkbox, single select, email, URL and phone. Change a field to any
@@ -57,7 +59,8 @@ formulas, macros and links in it are not.
    ticked: the import adds them to the field. Untick it to leave those
    values blank and list them in the report.
 5. If a date column's dates read either way (03/04/2026), choose how
-   **Dates are written**. Press **Save choices**, then **Import**.
+   **Dates are written**. Then press **Import** and the number of rows,
+   such as **Import 40 rows**.
 
 Each file row adds a new row, even if its title already exists. The import
 keeps the table's fields. Add any missing fields before importing. Separate
@@ -74,8 +77,12 @@ Check how many were added before retrying to avoid duplicates.
 ## Exporting a view to CSV
 
 Under any grid, board or calendar view, **Export this view to CSV**
-downloads that view's rows: its filters and sorts, and the fields it shows.
-Anyone who may see the table can export a view of it, viewers too.
+downloads that view's rows: the rows its filters keep, in its order, with
+the fields it shows. From a grid it is the view as you have it: your own
+filters, sorts, grouping and fields, if you have changed them for yourself
+(see [Only for you until saved](views.md#only-for-you-until-saved)). From a
+board or calendar it is the view as it is saved. Anyone who may see the
+table can export a view of it, viewers too.
 
 Values that start with `=`, `+`, `-`, `@` or a tab get a `'` in front, so a
 spreadsheet does not run them as formulas.

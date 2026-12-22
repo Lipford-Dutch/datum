@@ -58,11 +58,11 @@ Decided on 2026-11-29.
 | 6 | Tables: create a table as a page; add, rename, retype, reorder and delete fields | v1 | M4 | Simple field types only; computed ones are row 10 |
 | 7 | Rows: create, edit, delete; a row opens as a page with its fields and a body | v1 | M4 | |
 | 8 | Change log: every write records who changed which field from what to what | v1 | M4 | Recorded from M4; shown in M10 |
-| 9 | Grid view: scroll 10,000 rows, arrow keys, an editor per field type, add rows and fields, resize and reorder fields, copy and paste, frozen first field, live edits from others, multi-row bulk edit and trash, column summary totals | v1 | M5 | Bulk actions and footer/group column summaries added in #77 |
-| 10 | Saved views: each view keeps its own filters, sorts, grouping and visible fields | v1 | M5 | #77 added matching any filter (`{ "any": [...] }` groups), "me" on person fields, relative dates and filtering by linked rows |
+| 9 | Grid view: scroll 10,000 rows, arrow keys, an editor per field type, add rows and fields, resize and reorder fields, copy and paste, frozen first field, live edits from others, multi-row bulk edit and trash, column summary totals | v1 | M5 | Bulk actions and footer/group column summaries added in #77. 0.3.0 added undo and redo, the fill handle, row height, Find that steps through matches without hiding rows (#101), and Duplicate table with its rows, links and files (#96) |
+| 10 | Saved views: each view keeps its own filters, sorts, grouping and visible fields | v1 | M5 | #77 added matching any filter (`{ "any": [...] }` groups), "me" on person fields, relative dates and filtering by linked rows. 0.3.0: grouping, row height, fields, widths, frozen fields and totals are each member's own until saved for everyone, as filters and sorts were in 0.2.0 (#102); an agent's "me" is the person it works for (#98) |
 | 11 | Link fields between tables, both directions visible; lookup and rollup through a link | v1 | M6 | Rollups: sum, average, min, max, count, count filled |
 | 12 | Formula fields, recalculated when anything they read changes | v1 | M6 | Circular formulas refused when saved |
-| 13 | Board view: cards in columns by a select field; drag to change | v1 | M7 | |
+| 13 | Board view: cards in columns by a select field; drag to change | v1 | M7 | 0.3.0 added adding, renaming and reordering columns from the board; a rename also changes formulas that name the choice (#99) |
 | 14 | Calendar view: rows on a month by a date field; drag to change the date | v1 | M7 | |
 | 15 | Form view: a form that creates a row, for members or by public link | v1 | M8 | Public forms are rate limited |
 | 16 | Embedded views: a view of any table placed in a page body | v1 | M8 | |
@@ -73,7 +73,7 @@ Decided on 2026-11-29.
 | 21 | Webhooks when rows are created, changed or deleted, signed and retried | v1 | M11 | |
 | 22 | MCP server at `/mcp` | v1 | M11 | Streamable HTTP with the agent's token |
 | 23 | Rules: one trigger and one action each | v1 | M12 | Uses M11's webhook delivery |
-| 24 | Import a CSV or Excel file into a new table with guessed field types | v1 | M13 | |
+| 24 | Import a CSV or Excel file into a new table with guessed field types | v1 | M13 | 0.3.0 added importing rows into an existing table, adding the select choices it needs (#99) |
 | 25 | Export any view to CSV; export the whole workspace as files | v1 | M13 | |
 | 26 | Search over pages and rows | v1 | M13 | SQLite FTS5 |
 | 27 | Phone layout and installable web app | v1 | M14 | 16px inputs, 44px tap targets (`DESIGN.md` §6) |
@@ -87,7 +87,7 @@ Decided on 2026-11-29.
 | 35 | Rules with several steps or conditions; email to outside addresses | Later | | |
 | 36 | Importers for Airtable bases and Notion exports | Later | | |
 | 37 | One-click restore of earlier versions | Later | | The change log already holds the old values |
-| 38 | A native mobile or desktop app | Later | | |
+| 38 | A native mobile app | Later | | A desktop app for macOS, Windows and Linux ships with each release since 0.2.0 (`docs/DESKTOP.md`); 0.3.0 added switching it to a remote server |
 | 39 | Tables beyond 10,000 rows | Later | | Expression indexes first (`RESEARCH.md` §3) |
 
 ## 4. Architecture

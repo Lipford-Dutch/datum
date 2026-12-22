@@ -103,7 +103,10 @@ filter, its layout), give that view its own link: see
 [Share a view publicly](../guide/views.md#share-a-view-publicly).
 
 **Switch it off** stops the link at once. **Make a new link** stops the old
-link and makes another. Search engines are told not to index public pages.
+link and makes another. Someone who opens a link that has been switched off
+or replaced sees "This link is no longer available.", and is asked to get a
+new one from whoever sent it. Search engines are told not to index public
+pages.
 
 A public link stays on when the page is later restricted, or moved under a
 restricted page: it is a grant of its own. So does a view's public link on a

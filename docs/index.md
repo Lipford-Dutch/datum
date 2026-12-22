@@ -33,6 +33,14 @@ read and change the same data through an API, webhooks and an MCP server.
 
     [Install](INSTALL.md) · [First run](getting-started/first-run.md)
 
+- **Or use the desktop app**
+
+    datum as an app for macOS (Apple silicon), Windows (x64) and Linux
+    (x64): a workspace on your own computer with nothing else to install,
+    or a window onto your team's datum.
+
+    [The desktop app](DESKTOP.md)
+
 - **Use it**
 
     Pages, tables, fields, the grid, boards, calendars, forms, comments and
@@ -71,6 +79,9 @@ these pages.
 | Share | Who may see a page: named members, or anyone with a public link. |
 
 !!! note "Status"
-    datum is at version 0.1.0 and not yet released. Every feature planned
-    for the first version is built and tested, but no real team has used it
-    yet. Expect rough edges, and keep backups.
+    datum is released but not yet at version 1.0. Every feature planned for
+    the first version is built and tested; until 1.0, a new minor version
+    may change how an earlier one worked. Expect rough edges, and keep
+    backups. What changed in each release is in the
+    [changelog](reference/changelog.md); the version you run is at the foot
+    of the account menu.

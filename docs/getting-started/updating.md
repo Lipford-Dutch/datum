@@ -28,6 +28,14 @@ To go back to the version you had:
 3. [Restore](backup.md#restoring) the backup you took before updating. It puts
    the data back as it was before the update.
 
+!!! warning "Going back from 0.3 to 0.2"
+    To go back to a 0.2 version with the data you have now, rather than
+    by restoring the backup from before the update, first run
+    `bin/rails db:rollback` while 0.3 is still installed (with Docker:
+    `docker compose exec datum bin/rails db:rollback`). It switches every
+    view's public link off. Without it, 0.2 would treat those links as
+    whole-table links.
+
 ## From source
 
 If you run datum from source (see [Development](../DEVELOPMENT.md)), stop

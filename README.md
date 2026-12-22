@@ -57,14 +57,26 @@ covers HTTPS, backups, updates and a lost password, for someone who is not a
 developer. To run it from source and work on it, see
 [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+### The desktop app
+
+For one person on one computer, or to open a team's datum without a
+browser, there is a desktop app for macOS (Apple silicon), Windows (x64)
+and Linux (x64, as an AppImage or a .deb). It runs a workspace on that
+computer with nothing else to install, or connects to a datum on a server.
+Download it from the
+[latest release](https://github.com/Lipford-Dutch/datum/releases/latest);
+[docs/DESKTOP.md](docs/DESKTOP.md) says where it keeps its data, how to
+back it up and move it to a server, and how to update it.
+
 ## Status
 
-Version 0.1.0, not yet released. Every feature planned for v1
-([docs/PLAN.md](docs/PLAN.md) §3) is built and passes the acceptance,
-`scripts/accept.sh`, on Linux; the macOS run and a sceptical review come
-before the first release is tagged. It has not been used by a real team
-yet, so expect rough edges, and keep backups. What is planned for later is in
-the same table.
+Released, and before version 1.0: each release and what changed in it is
+in [CHANGELOG.md](CHANGELOG.md), and the downloads are on the
+[releases page](https://github.com/Lipford-Dutch/datum/releases). Every
+feature planned for v1 ([docs/PLAN.md](docs/PLAN.md) §3) is built and
+passes the acceptance, `scripts/accept.sh`. Until 1.0, a new minor version
+may change how an earlier one worked, so expect rough edges, and keep
+backups. What is planned for later is in the same table.
 
 ## License
 

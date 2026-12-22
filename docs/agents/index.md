@@ -15,7 +15,7 @@ rules:
 
 ## An agent's role
 
-An agent has a role like a person: owner, editor or viewer. Two rules keep
+An agent has a role like a person: owner, editor or viewer. Three rules keep
 it in check:
 
 - **Its role is at most its person's.** An editor can add editor and viewer
@@ -93,14 +93,17 @@ deactivate any of them.
 An agent never signs in to the web app, and a browser's sign-in never works
 for the API or MCP. Through the API and MCP an agent cannot:
 
-- write or change a page's **body** (it can read it);
-- upload **files** or set an attachment field;
-- **share** pages, restrict them or make public links;
-- make or change **rules** or **webhooks**;
+- upload **files** or set an attachment field (it can list them);
+- **share** pages: restrict them, change who is on their list, or make a
+  page's public link;
 - manage **members**, roles or other agents;
-- **import** files, export or back up the workspace, or use the **trash** (it can move
-  things to the trash, not restore them);
+- **import** files, export the whole workspace or back it up, or use the
+  **trash** (it can move things to the trash, not restore them);
 - change workspace settings.
+
+It can write a page's body, make and change rules and webhooks, export a
+view to CSV and switch a form's public link on or off, all within its
+role.
 
 Those are done by a person in the app. What each route can do is in the
 [REST API](../API.md) reference; MCP offers a smaller set, listed on the

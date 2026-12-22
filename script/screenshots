@@ -39,9 +39,11 @@ FIND = <<~RUBY.freeze
   deal = deals.live_rows.ordered.find { it.values[stage.key] == negotiation }
   form = view.("Deals", "New lead")
   token = Views::Edit.new(Member.owners.first, deals).switch_on_form_link(form)
-  puts JSON.generate(welcome: welcome.id, deals: deals.id, tasks: tables.fetch("Tasks").id, customers: tables.fetch("Customers").id,
+  pipeline = view.("Deals", "Pipeline")
+  view_token = Sharing.new(Member.owners.first, deals).create_view_link(pipeline).token
+  puts JSON.generate(welcome: welcome.id, view_token: view_token, deals: deals.id, tasks: tables.fetch("Tasks").id, customers: tables.fetch("Customers").id,
     pipeline: view.("Deals", "Pipeline").id, open_tasks: view.("Tasks", "Open tasks").id, calendar: view.("Tasks", "Calendar").id,
-    by_industry: view.("Customers", "By industry").id, deal: deal.id, form_token: token)
+    by_industry: view.("Customers", "By industry").id, deals_all_rows: view.("Deals", "All rows").id, deal: deal.id, form_token: token)
 RUBY
 
 def run(env, *command, stdin: nil)
@@ -99,14 +101,51 @@ def sign_in(driver, base)
 end
 
 # Opens path, waits for selector, the fonts and two frames, and saves the shot.
+# A block, given the driver, first brings the screen to the state to show.
 def shoot(driver, base, name, path, selector)
   driver.navigate.to("#{base}#{path}")
   Selenium::WebDriver::Wait.new(timeout: 30).until { driver.find_elements(css: selector).any? }
-  driver.execute_async_script("const done = arguments[0]; document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))")
+  settle(driver)
+  if block_given?
+    yield driver
+    settle(driver)
+  end
   file = File.join(OUT, "#{name}.png")
   driver.save_screenshot(file)
   optimize(file)
   puts format("%-24s %4d KB", "#{name}.png", (File.size(file) / 1024.0).round)
+end
+
+def settle(driver)
+  driver.execute_async_script("const done = arguments[0]; document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))")
+end
+
+def wait_for(timeout = 20, &) = Selenium::WebDriver::Wait.new(timeout: timeout, ignore: Selenium::WebDriver::Error::StaleElementReferenceError).until(&)
+
+# The visible button, link or menu item that reads text.
+def press(driver, text)
+  wait_for { driver.find_elements(css: "button, a, summary, [role=menuitem]").find { it.displayed? && it.text.strip == text } }.click
+end
+
+# The grid's Find with a word typed and the second match current.
+def find_matches(driver, word)
+  press(driver, "Find")
+  box = wait_for { driver.find_elements(css: ".grid-find__input").find(&:displayed?) }
+  count = -> { driver.find_element(css: ".grid-find__count").text }
+  box.send_keys(word)
+  wait_for { count.().end_with?(" matches") }
+  box.send_keys(:enter)
+  wait_for { count.().start_with?("1 of ") }
+  box.send_keys(:enter)
+  wait_for { count.().start_with?("2 of ") }
+end
+
+# Three rows selected from the first cell, so the bulk bar shows.
+def select_rows(driver, count)
+  rows = driver.find_elements(css: "[role=grid] [role=row][data-row]")
+  rows[0].find_elements(css: "[role=gridcell]")[0].click
+  driver.action.key_down(:shift).click(rows[count - 1].find_elements(css: "[role=gridcell]")[2]).key_up(:shift).perform
+  wait_for { driver.find_elements(css: ".grid-bulk__count").any?(&:displayed?) }
 end
 
 def optimize(file)
@@ -146,9 +185,39 @@ Dir.mktmpdir("datum-screens") do |data|
     size(driver, DESKTOP)
     sign_in(driver, base)
     shots.each { |name, path, selector| shoot(driver, base, name, path, selector) if only.empty? || only.include?(name) }
-    if only.empty? || only.include?("deals-board-phone")
+    open_tasks = shots.find { it.first == "open-tasks" }[1]
+    deals_grid = "/pages/#{ids[:deals]}/views/#{ids[:deals_all_rows]}"
+    want = ->(name) { only.empty? || only.include?(name) }
+    shoot(driver, base, "grid-find", open_tasks, "[role=grid] [role=row][data-row]") { find_matches(it, "intro") } if want.("grid-find")
+    shoot(driver, base, "grid-bulk", open_tasks, "[role=grid] [role=row][data-row]") { select_rows(it, 3) } if want.("grid-bulk")
+    if want.("duplicate-table")
+      shoot(driver, base, "duplicate-table", deals_grid, "[role=grid] [role=row][data-row]") do |page|
+        press(page, "⋯")
+        press(page, "Duplicate table…")
+        wait_for { page.find_element(css: "#duplicate-table-dialog").displayed? }
+      end
+    end
+    if want.("help-sheet")
+      shoot(driver, base, "help-sheet", "/", "main") do |page|
+        page.find_element(css: "body").send_keys("?")
+        wait_for { page.find_elements(css: "dialog[open]").any? }
+      end
+    end
+    shoot(driver, base, "workspace", "/workspace", "main form") if want.("workspace")
+    if want.("share-view-links")
+      shoot(driver, base, "share-view-links", "/pages/#{ids[:deals]}/sharing?view=#{ids[:pipeline]}#public-links", "#view-link-#{ids[:pipeline]}") do |page|
+        wait_for { !page.find_element(css: "body").text.include?("Loading pages") }
+      end
+    end
+    if want.("deals-board-phone")
       size(driver, PHONE, phone: true)
       shoot(driver, base, "deals-board-phone", shots.first[1], "[data-controller=board] .card[data-row]")
+    end
+    # Last: a visitor, signed out, through the Pipeline's public link.
+    if want.("public-view")
+      size(driver, DESKTOP)
+      driver.manage.delete_all_cookies
+      shoot(driver, base, "public-view", "/public/views/#{ids[:pipeline]}?token=#{ids[:view_token]}", ".public-board")
     end
   ensure
     driver&.quit

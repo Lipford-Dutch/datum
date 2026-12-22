@@ -6,7 +6,9 @@ like, and rows load as you reach them.
 
 ![The open tasks of the sample workspace in the grid, soonest due first: each task's deal, due date, assignee and priority](../assets/screens/open-tasks.png)
 
-Viewers can scroll, select and copy. Editing needs an editor or owner.
+Viewers can scroll, select, copy and use Find, and change how the grid
+shows rows for themselves (see [Views](views.md#only-for-you-until-saved)).
+Editing needs an editor or owner.
 
 ## Moving around
 
@@ -67,22 +69,28 @@ and offers **Keep mine**, or **Copy your text** so you can paste it again.
   one made with ++ctrl+shift+end++) is not loaded yet and the rows there
   have moved since, datum changes nothing and says "These rows have
   changed. Refresh and select again."
-- When two or more rows are selected, editors and owners see a bulk action
-  bar above the grid (and matching items in the right-click row menu):
+- When two or more rows are selected, editors and owners see a bar beside
+  the toolbar that says how many ("3 rows selected"), with **Edit field…**,
+  **Move to trash** and **Clear** (which only drops the selection). The
+  row's menu has the same two actions, named for the count ("Edit 3
+  rows…", "Move 3 rows to trash"):
     - **Edit field…** sets or clears one editable field across all selected
       rows at once, logging every change and recalculating dependent formulas.
       **Apply** waits until you choose a value or tick **Clear value**.
       Inline bulk edits can be undone with **Ctrl+Z** (**Cmd+Z** on Mac).
-    - **Move to trash** moves all selected rows to the [trash](trash.md)
-      after confirmation, with **Undo** in the message that follows.
+    - **Move to trash** asks first ("Move 3 rows to the trash?"), then moves
+      the selected rows to the [trash](trash.md), with **Undo** in the
+      message that follows.
     - Selections over 500 rows run in the background and report progress in
-      the footer. Viewers never see bulk mutating controls.
+      the footer. Viewers never see the bar.
+
+![Three rows of the open tasks selected in the grid, and beside the toolbar the bar that reads "3 rows selected" with Edit field…, Move to trash and Clear](../assets/screens/grid-bulk.png)
 
 ## Column summaries
 
 A summary row stays pinned to the bottom of the grid (and under each open
-group when grouped), showing totals across every row matching the view's
-filters — not just the rows currently scrolled into view:
+group when grouped). Its totals count every row the view's filters keep,
+not only the rows scrolled into view:
 
 - By default, the primary column shows **Count** and numeric columns
   (number, currency, percent, and numeric formulas or rollups) show **Sum**,
@@ -94,7 +102,7 @@ filters — not just the rows currently scrolled into view:
   **None** for numeric fields; **Checked**,
   **Unchecked**, **% Checked**, **Count** or **None** for checkboxes; and
   **Filled**, **Empty**, **Count** or **None** for other fields.
-- Viewers see the saved totals read-only.
+- Viewers see the totals but cannot change them.
 
 ## Copy and paste
 
@@ -183,20 +191,25 @@ The **+** after the last header adds a field.
 ## The toolbar
 
 Above the grid: **Fields**, **Filter**, **Sort**, **Group**, **Row height** and
-**Find**. See [Views](views.md). One rule covers all of them but Find: a
+**Find**. A button shows what is set on it, such as "Fields: 2 hidden" or
+"Filter: 1". See [Views](views.md). One rule covers all of them but Find: a
 change is yours alone ("Only for you") until **Save for everyone**, and
 **Reset** goes back to the saved view (see
 [Only for you until saved](views.md#only-for-you-until-saved)).
 
 - **Row height** chooses **Compact** (1 line), **Medium** (2 lines) or **Tall**
-  (4 lines). Medium and Tall wrap text and long-text cells cleanly while keeping
-  headers, summaries, selection and the fill handle aligned.
-- **Find** (or ++ctrl+f++ / ++cmd+f++) opens a find box above the grid. It
+  (4 lines). Medium and Tall wrap the text in text and long-text cells over
+  that many lines.
+- **Find** (or ++ctrl+f++ / ++cmd+f++) opens a find box in the toolbar. It
   finds without hiding anything: every row stays where it is, and the cells
-  that match are highlighted. Press ++enter++ to go to the next match and
-  ++shift+enter++ for the previous one; the box counts them ("3 of 41") and
-  says "No matches" when there are none. The grid scrolls to each match,
-  opening its group if it is folded, and makes it the active cell.
+  that match are highlighted. Beside the box, datum counts them ("8
+  matches", or "No matches"). Press ++enter++ to go to the next match and
+  ++shift+enter++ for the previous one; the count then says which one you
+  are on ("2 of 8"), and that cell stands out from the other matches. The
+  grid scrolls to each match, opening its group if it is folded, and makes
+  it the active cell.
+
+![The open tasks in the grid with Find open: "intro" typed in the find box, "2 of 8" beside it, and every Intro call cell marked, the second one more strongly](../assets/screens/grid-find.png)
     - Find looks at what each cell shows, in the fields on screen: a price of
       $5,100.00 is found by "5,100", "5100" or "$5,100", a date by "Feb 8" or
       "2027-02-08", a time on the workspace's clock, choices, people, files

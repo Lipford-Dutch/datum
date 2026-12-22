@@ -18,6 +18,15 @@ command, and edit a small text file. Every command here is run by
 - About 1 GB of memory and a few GB of disk to start with. Your data and
   files grow from there.
 
+!!! tip "Just for yourself? The desktop app"
+    For one person on one computer there is a desktop app for macOS (Apple
+    silicon), Windows (x64) and Linux (x64, AppImage or .deb), with no
+    Docker and no server: download it from the
+    [latest release](https://github.com/Lipford-Dutch/datum/releases/latest).
+    It can also open a datum your team runs on a server. See
+    [The desktop app](DESKTOP.md). The rest of this page is for a datum
+    your team shares.
+
 ## What datum does not need
 
 - **No mail server.** datum sends no email. People join through an invite
@@ -43,8 +52,9 @@ The first build takes a few minutes. Then open <http://localhost:3000> on that
 computer, or `http://<its address>:3000` from another one on your network.
 The first visit shows **Set up datum**: create the owner's account there.
 On the empty home page that follows, **Start with a sample workspace** adds a
-small business's hub (customers, deals and tasks) to look around in; remove it in one step when you are
-done (from its Welcome page, or Members → Workspace).
+small business's hub (customers, deals and tasks) to look around in;
+remove it in one step when you are done (from its Welcome page, or the
+**Workspace** screen in the account menu).
 
 `docker compose up -d` runs datum in the background and starts it again
 after a restart of the computer. To see what it is doing:
@@ -231,6 +241,14 @@ docker compose up -d --build
 
 Your data stays in the volume, untouched by the rebuild. To go back, check
 out the earlier version, build it, and restore the backup you took.
+
+!!! warning "Going back from 0.3 to 0.2"
+    To go back to a 0.2 version with the data you have now, rather than
+    by restoring the backup from before the update, first run
+    `bin/rails db:rollback` while 0.3 is still installed (with Docker:
+    `docker compose exec datum bin/rails db:rollback`). It switches every
+    view's public link off. Without it, 0.2 would treat those links as
+    whole-table links.
 
 ## When the disk is full
 
