@@ -121,13 +121,23 @@ class Export::Workspace
       Rails::HTML5::SafeListSanitizer.new.sanitize(html)
     end
 
+    # A name not yet in names for this folder, " 2", " 3" added before its
+    # extension. Names are compared as a Mac's or Windows's disk compares
+    # them: ignoring capitals and Unicode form (#137: café.png composed and
+    # decomposed would land on one file).
     def unique(names, name)
       name = safe_name(name, "file")
       candidate = name
       number = 1
-      candidate = "#{File.basename(name, ".*")} #{number += 1}#{File.extname(name)}" while names.include?(candidate.downcase)
-      names << candidate.downcase
+      candidate = "#{File.basename(name, ".*")} #{number += 1}#{File.extname(name)}" while names.include?(name_key(candidate))
+      names << name_key(candidate)
       candidate
+    end
+
+    def name_key(name)
+      name.unicode_normalize(:nfc).downcase(:fold)
+    rescue ArgumentError, Encoding::CompatibilityError
+      name.downcase
     end
 
     def table(table, folder)
