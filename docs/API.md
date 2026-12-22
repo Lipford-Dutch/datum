@@ -1068,8 +1068,8 @@ example) switches the link off, and the answer says so in `notices`.
 
 On a view with a public link, a change anyone with the link would see (a
 field shown or hidden, or a change to which rows it shows or how: filters,
-sorts, grouping, a board's columns, a calendar's dates) is refused with
-`422`, changing nothing: "This view has a public link: anyone with it will
+sorts, grouping, a board's columns, a calendar's dates) is refused, with
+status `422` and changing nothing: "This view has a public link: anyone with it will
 see this change. Send confirm_public: true to save it." Ask the person,
 then send the same change with `"confirm_public": true`. A change the link
 does not show (a new name, a width, a row height, totals) needs nothing.
