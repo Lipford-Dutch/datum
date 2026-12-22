@@ -336,6 +336,7 @@ a { color: var(--brand); }
 .help-sheet__keys { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
 .help-sheet__does { margin: 0; color: var(--ink-muted); }
 .help-sheet__combo { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.help-sheet__combo[hidden] { display: none; } /* a way a Mac does not have (help_controller.js) */
 .help-sheet__plus { color: var(--ink-muted); font: var(--type-label); }
 .kbd {
   display: inline-flex;

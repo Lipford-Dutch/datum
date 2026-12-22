@@ -144,6 +144,9 @@ class GridFindTest < ApplicationSystemTestCase
     click_on "Find"
     find("input[aria-label='Find in this table']").send_keys("gate")
     assert_selector ".grid-find__count", text: "2 matches"
+    # Pointed at, as a person with a mouse would: the open button shows on
+    # the hovered row (on a Mac, hover: hover), or always (Linux, hover: none).
+    find("[role=row][data-row='#{@gate.id}']").hover
     find("[role=row][data-row='#{@gate.id}'] [data-open]").click
     assert_selector ".row-panel__pos", text: "3 of 3"
     find("button[aria-label='Previous row']").click

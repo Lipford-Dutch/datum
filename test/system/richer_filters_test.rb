@@ -96,7 +96,9 @@ class RicherFiltersSystemTest < ApplicationSystemTestCase
     assert_text "No rows match this view's filters."
 
     within("[role=dialog][aria-label=Filters]") do
-      find("select[aria-label=Match]").send_keys(:down) # "any of these filters", from the keyboard
+      # "any of these filters", from the keyboard: typed, which picks the
+      # option on every system (a down arrow opens the popup on macOS).
+      find("select[aria-label=Match]").send_keys("an")
       assert_equal "any", find("select[aria-label=Match]").value
       assert_text "or"
     end
