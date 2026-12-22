@@ -65,8 +65,17 @@ class BulkTask < ApplicationRecord
     end
   end
 
-  # For a process starting when jobs run inside it: whatever held a lease is gone.
+  # For a server starting: whatever held a lease is gone.
   def self.release_leases = unfinished.update_all(lease_token: nil, leased_at: nil)
+
+  # #134: set once this process's job worker has been asked to stop
+  # (config/initializers/solid_queue_stop.rb). A task then stops between
+  # chunks and gives its lease up, so the next server goes on with it at once.
+  STOPPING = Concurrent::AtomicBoolean.new(false)
+
+  def self.stopping! = STOPPING.make_true
+
+  def self.stopping? = STOPPING.true?
 
   # It cannot go on (no longer allowed, or failing every time): it says so
   # in the kind's words, and may be asked to go on later.
@@ -101,6 +110,7 @@ class BulkTask < ApplicationRecord
 
         update!(done: done + chunk.size, count: count + changed)
         announce
+        return if self.class.stopping? # the lease goes in run's ensure
       end
       return unless renew_lease(token)
 

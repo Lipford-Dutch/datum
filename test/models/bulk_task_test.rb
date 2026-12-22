@@ -61,6 +61,17 @@ class BulkTaskTest < ActiveSupport::TestCase
     assert_nil @task.reload.lease_token
   end
 
+  test "a job told to stop between chunks gives its lease up and leaves the rest for the next server (#134)" do
+    hook = SolidQueue::Worker.lifecycle_hooks[:stop].last
+    chunks = []
+    while_clearing(->(ids) { chunks << ids.size; hook.call(nil) }) { @task.run }
+    assert BulkTask.stopping?
+    assert_equal [ BulkTask::CHUNK ], chunks
+    assert_equal [ "running", BulkTask::CHUNK, nil ], @task.reload.values_at(:state, :done, :lease_token)
+  ensure
+    BulkTask::STOPPING.make_false
+  end
+
   private
     # Runs the block with each chunk's work calling seen first.
     def while_clearing(seen)
