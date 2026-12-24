@@ -58,17 +58,14 @@ class Tables::Duplicate::Rows
 
   def initialize(task)
     @task = task
-    @source = Page.find_by(id: task.options["source"], kind: "table")
-    @writer = Rows::Write.new(task.member, copy: @source)
   end
 
   # One chunk of items. Answers the rows copied.
   def call(items)
-    raise Access::Denied unless @source && !@source.in_trash? && Access.new(@task.member).allow?(:view, @source)
-
     rows, links = items.partition { it.is_a?(Integer) }
     Page.transaction do
       Page.uncached do
+        open_source!
         stored = BulkTask.find(@task.id).options
         map = stored.fetch("map", {})
         @refused = stored.fetch("refused", {})
@@ -88,6 +85,17 @@ class Tables::Duplicate::Rows
   end
 
   private
+    # The source and the member as they are now, read again for each chunk
+    # inside its transaction: a source restricted away from the member, put in
+    # the trash or deleted while the copy runs ends it.
+    def open_source!
+      member = @task.member.reload
+      @source = Page.find_by(id: @task.options["source"], kind: "table")
+      raise Access::Denied unless @source && Access.new(member).allow?(:view, @source)
+
+      @writer = Rows::Write.new(member, copy: @source)
+    end
+
     def keys = @task.options.fetch("keys")
 
     # " 3 values could not be copied: 2 in Client, 1 in Lead." or "".

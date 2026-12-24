@@ -28,8 +28,9 @@ class Rows::BulkEdit
     @task = task
   end
 
+  # The member is read again for each chunk: they may have lost their role since.
   def call(ids)
-    result = Rows::Write.new(@task.member).bulk_update(@task.table, ids, @task.options.fetch("field"), @task.options["value"])
+    result = Rows::Write.new(@task.member.reload).bulk_update(@task.table, ids, @task.options.fetch("field"), @task.options["value"])
     result.changed
   end
 end
