@@ -21,7 +21,8 @@ class Rows::BulkTrash
     @task = task
   end
 
+  # The member is read again for each chunk: they may have lost their role since.
   def call(ids)
-    Rows::Write.new(@task.member).bulk_trash(@task.table, ids).size
+    Rows::Write.new(@task.member.reload).bulk_trash(@task.table, ids).size
   end
 end

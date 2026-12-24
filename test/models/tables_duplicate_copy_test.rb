@@ -69,6 +69,30 @@ class TablesDuplicateCopyTest < ActiveSupport::TestCase
     assert_equal "The copy stopped after 1 of 2 rows.", task.reload.message
   end
 
+  # The source is asked about again before every chunk, as it is then.
+  {
+    "the member's share on it is removed" => [ true, ->(source, starter) { Sharing.new(Member.find_by!(role: "owner"), source).remove(starter) } ],
+    "it is restricted away from the member" => [ false, ->(source, _) { Sharing.new(Member.find_by!(role: "owner"), source).restrict } ],
+    "it goes to the trash" => [ false, ->(source, _) { source.trash(by: Member.find_by!(role: "owner")) } ],
+    "it is deleted for good" => [ false, ->(source, _) { source.destroy_for_good(by: Member.find_by!(role: "owner")) } ]
+  }.each do |what, (restricted, close)|
+    test "a copy stops at its next chunk once its source is closed: #{what}" do
+      if restricted
+        Sharing.new(members(:owner), @jobs.table).restrict
+        Sharing.new(members(:owner), @jobs.table).add(members(:editor), "edit")
+      end
+      Rows::Write.new(members(:owner)).create_rows(@jobs.table, Array.new(BulkTask::CHUNK) { { @jobs.name.key => "Job #{it}" } })
+      result = Tables::Duplicate.new(members(:editor), @jobs.table).call(name: "Cut short", include_rows: true)
+      after_first_chunk(-> { close.call(Page.find(@jobs.table.id), members(:editor)) }) { perform_enqueued_jobs(only: BulkTaskJob) }
+
+      task = result.task.reload
+      assert_equal [ "stopped", BulkTask::CHUNK ], [ task.state, task.done ]
+      assert_equal "The copy stopped after 200 of 202 rows.", task.message
+      assert_equal BulkTask::CHUNK, result.table.live_rows.count, "the rows already copied stay, and no more come"
+      assert_no_enqueued_jobs(only: BulkTaskJob)
+    end
+  end
+
   test "copying rows notifies nobody, though a person field names other members" do
     people = add_field(@jobs.table, "Lead", "person")
     Rows::Write.new(members(:owner)).update(@jobs.roof, { people.key => members(:editor).id })
@@ -348,5 +372,15 @@ class TablesDuplicateCopyTest < ActiveSupport::TestCase
       copy = Tables::Duplicate.new(members(:owner), @jobs.table).call(name: "Shared", include_rows: true).table
       perform_enqueued_jobs(only: BulkTaskJob)
       [ photos, @jobs.roof.reload.files.sole.blob, copy ]
+    end
+
+    # Runs the block; close is called once the copy's first chunk is in.
+    def after_first_chunk(close)
+      call = Tables::Duplicate::Rows.instance_method(:call)
+      chunks = 0
+      Tables::Duplicate::Rows.define_method(:call) { |items| call.bind_call(self, items).tap { close.call if (chunks += 1) == 1 } }
+      yield
+    ensure
+      Tables::Duplicate::Rows.define_method(:call, call)
     end
 end

@@ -26,7 +26,8 @@ class Rows::Clear
   end
 
   # One chunk: the values cleared.
+  # The member is read again for each chunk: they may have lost their role since.
   def call(ids)
-    Rows::Write.new(@task.member).clear(@task.table, ids, @task.options.fetch("keys"))
+    Rows::Write.new(@task.member.reload).clear(@task.table, ids, @task.options.fetch("keys"))
   end
 end

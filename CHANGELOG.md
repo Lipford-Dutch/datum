@@ -4,6 +4,14 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
+## Unreleased
+
+- **A background task stops when access ends while it runs.** Copying a
+  table's rows stops at the next part once the source is restricted away from
+  the member, put in the trash or deleted; and a copy, bulk edit, clear, bulk
+  trash, import or large link change stops once its member is made a viewer
+  or deactivated. What was already done stays, as before.
+
 ## 0.3.0 (2026-12-22)
 
 A release of new table tools, a public link for a single view, and the fixes

@@ -31,6 +31,7 @@ class Import::Run
   def call(indexes)
     return 0 if state == "cancelling"
 
+    @task.member.reload # the writer's member too: they may have lost their role since the last chunk
     Page.transaction do
       Page.uncached do
         next 0 if Import.where(id: @import.id).pick(:rows_done) >= indexes.last + 1
