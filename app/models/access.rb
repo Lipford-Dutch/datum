@@ -93,6 +93,18 @@ class Access
     Member.active.where(role: "owner").or(Member.active.where(id: Share.where(page_id: decider.id).for_members.select(:member_id)))
   end
 
+  # Whether everyone who may view other may view page too: what lets page be
+  # named there (#144). Where other is open and page is not, no, whoever is
+  # on page's list today: the next member would not be. Read fresh, not from
+  # page's path: a copy is restricted while its fields are made.
+  def self.as_open_as?(page, other)
+    decider, theirs = [ page, other ].map { |asked| asked.self_and_ancestors.find(&:restricted?) }
+    return true if decider.nil? || decider == theirs
+    return false if theirs.nil?
+
+    members_who_may_view(other).where.not(id: members_who_may_view(page).select(:id)).none?
+  end
+
   # level: :view or :edit. page: a Page, or nil for the top level of the
   # tree (editing it means adding a page there). trashed: true asks about a
   # page in the trash itself (restore, delete for good): only a page that was

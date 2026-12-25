@@ -40,6 +40,13 @@ restricted**. You need to be able to edit the page: editors and owners.
 3. The page now has its own list. If you are not an owner, you are put on it
    with **Edit**, so you never lock yourself out.
 
+A link field added on a restricted table does not give that table's name to
+the [partner field](../guide/tables-and-fields.md#links-between-tables) on a
+table more members can see: the partner is called "A table you cannot see".
+A table restricted **after** its link was made leaves the partner field's
+name as it is, so rename that field on the other table if the name should not
+show there.
+
 ## Changing who is on the list
 
 Below, the screen lists the members on the list, each with their level and

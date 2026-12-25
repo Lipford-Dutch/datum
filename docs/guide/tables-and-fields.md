@@ -34,7 +34,8 @@ You need to be an editor or owner.
     fields. Only the rows' field values are copied: what is written in a
     row's own page, and its comments, stay with the original.
   - **Links:** a link to the table itself links the copy to itself. A link to
-    another table is kept, and that table gains a link field to the copy; the
+    another table is kept, and that table gains a link field to the copy,
+    named as for [any new link](#links-between-tables); the
     dialog names those tables. Untick **Copy links to other tables** to leave
     those links, and the lookups and rollups that read through them, out of the
     copy. Links to a table you may see but not change are left out, and the
@@ -144,6 +145,12 @@ customer; a customer then shows its deals.
 datum adds a **partner** field to the other table at the same time: the same
 links, seen from there. Change a link on either side and the other side
 follows. Deleting a link field deletes its partner too.
+
+The partner is named after the table you added the link to. If that table is
+[restricted](../members/sharing.md) away from anyone who can see the other
+table, the partner is called "A table you cannot see" instead, so the
+restricted table's name does not show there. Everyone sees the same name for
+a field; you can rename it.
 
 To set a link, open the cell (or the row) and pick rows from the list; type
 to find one. You may link only to rows of a table you may see.

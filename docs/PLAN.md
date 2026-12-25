@@ -936,7 +936,11 @@ Rules that hold the design together:
   is a line for the job's link field and a line back for its partner. Every
   link field has a partner on the other table (options `table`, `partner`,
   `many`), made with it and named after this table (`Jobs`, or `Jobs 2`; a
-  link to the same table names its partner "… (from)"). Renaming one leaves
+  link to the same table names its partner "… (from)"). Where some member who
+  may view the other table may not view this one (`Access.as_open_as?`), the
+  partner is named "A table you cannot see" instead, since a field has one
+  name for all its readers (#144); a field already made is never renamed when
+  sharing changes. Renaming one leaves
   the other alone; deleting one deletes both, and needs edit on both tables.
   A row's `vals` mirror its lines (a list of row ids in order), so a block
   of rows reads without a join. `many: false` takes one row; when the

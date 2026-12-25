@@ -1,6 +1,7 @@
 # Part of Fields::Shape: a link field and its partner. Making a link field
 # makes its partner on the linked table (the same links seen from there),
-# named after this table; renaming one leaves the other alone; deleting one
+# named after this table where everyone who sees it there may view this
+# table (partner_name); renaming one leaves the other alone; deleting one
 # deletes both. Both tables' fields change, so the member must be able to
 # change both.
 module Fields::Shape::Links
@@ -22,8 +23,7 @@ module Fields::Shape::Links
 
     def add_partner(field, target)
       target.reload
-      base = target.id == table.id ? "#{field.name} (from)" : table.name.presence || "Untitled"
-      partner = target.fields.create!(name: free_name(target, base), type: "link",
+      partner = target.fields.create!(name: free_name(target, partner_name(field, target)), type: "link",
         position: (Field.where(table_id: target.id).maximum(:position) || -1) + 1,
         options: { "table" => table.id, "partner" => field.id, "many" => true })
       field.update!(options: field.options.merge("partner" => partner.id))
@@ -31,6 +31,14 @@ module Fields::Shape::Links
       log(partner, nil, partner.definition, on: target)
       signal_fields(target) unless target.id == table.id
       partner
+    end
+
+    # A field has one name for all its readers, so a table some of the
+    # target's readers may not view does not give the partner its title (#144).
+    def partner_name(field, target)
+      return "#{field.name} (from)" if target.id == table.id
+
+      Access.as_open_as?(table, target) ? table.name : Computed::Sources::HIDDEN_TABLE.upcase_first
     end
 
     # A name the table does not have yet: base, then "base 2", "base 3"...
