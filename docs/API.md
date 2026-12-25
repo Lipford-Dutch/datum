@@ -622,7 +622,7 @@ curl -s "$DATUM/api/v1/tables/$TABLE/duplicate" -H "Authorization: Bearer $TOKEN
 
 Adds a field: `name`, `type` (one of `text long_text number currency percent checkbox date single_select multi_select person url email phone attachment autonumber created_time updated_time link lookup rollup formula`) and `options` as the type takes them: `decimals`; `symbol` (currency); `include_time` (date); `choices` (a list of names, for a select); `table` and `many` (a link); `link`, `field` and, for a rollup, `function` (sum, average, min, max, count, count_filled); `formula` (a formula field, with field names in braces: `{Price} * 2`).
 
-A link also makes its partner, a link field on the other table, named after this one. If some member who may view the other table may not view this one (this one is restricted), the partner is named `A table you cannot see` instead, numbered when that name is taken. A table restricted after its link was made leaves the partner's name as it is; `PATCH` renames it. The partner's `options.table` is this table's id either way.
+A link also makes its partner, a link field on the other table, named after this one. If some member who may view the other table may not view this one (this one is restricted), the partner is named `Linked rows` instead, numbered when that name is taken. A table restricted after its link was made leaves the partner's name as it is; `PATCH` renames it. The partner's `options.table` is this table's id either way.
 
 A new field is hidden in every grid view of the table that has a [public
 link](#post-apiv1viewsview_idpublic_link), so no link starts showing it

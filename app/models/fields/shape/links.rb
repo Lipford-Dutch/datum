@@ -33,12 +33,15 @@ module Fields::Shape::Links
       partner
     end
 
+    PLAIN_NAME = "Linked rows".freeze
+
     # A field has one name for all its readers, so a table some of the
-    # target's readers may not view does not give the partner its title (#144).
+    # target's readers may not view does not give the partner its title
+    # (#144): it gets a name that is true for every reader.
     def partner_name(field, target)
       return "#{field.name} (from)" if target.id == table.id
 
-      Access.as_open_as?(table, target) ? table.name : Computed::Sources::HIDDEN_TABLE.upcase_first
+      Access.as_open_as?(table, target) ? table.name : PLAIN_NAME
     end
 
     # A name the table does not have yet: base, then "base 2", "base 3"...

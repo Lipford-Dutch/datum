@@ -42,10 +42,12 @@ restricted**. You need to be able to edit the page: editors and owners.
 
 A link field added on a restricted table does not give that table's name to
 the [partner field](../guide/tables-and-fields.md#links-between-tables) on a
-table more members can see: the partner is called "A table you cannot see".
+table more members can see: the partner is called "Linked rows".
 A table restricted **after** its link was made leaves the partner field's
 name as it is, so rename that field on the other table if the name should not
-show there.
+show there. A public link on the other table shows that table's field names to
+its visitors, so check the partner field's name before you share a table by
+public link.
 
 ## Changing who is on the list
 

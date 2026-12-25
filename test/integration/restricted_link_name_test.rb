@@ -6,7 +6,7 @@ require "test_helper"
 # title is nowhere in what a member or an agent of the open table is sent.
 class RestrictedLinkNameTest < ActionDispatch::IntegrationTest
   SECRET = "Zanzibar merger".freeze
-  NEUTRAL = "A table you cannot see".freeze
+  NEUTRAL = "Linked rows".freeze
 
   setup do
     @clients = Page.add_table(created_by: members(:owner), title: "Clients")

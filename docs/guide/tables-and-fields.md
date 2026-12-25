@@ -148,7 +148,7 @@ follows. Deleting a link field deletes its partner too.
 
 The partner is named after the table you added the link to. If that table is
 [restricted](../members/sharing.md) away from anyone who can see the other
-table, the partner is called "A table you cannot see" instead, so the
+table, the partner is called "Linked rows" instead, so the
 restricted table's name does not show there. Everyone sees the same name for
 a field; you can rename it.
 

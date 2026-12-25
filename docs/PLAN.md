@@ -938,7 +938,7 @@ Rules that hold the design together:
   `many`), made with it and named after this table (`Jobs`, or `Jobs 2`; a
   link to the same table names its partner "… (from)"). Where some member who
   may view the other table may not view this one (`Access.as_open_as?`), the
-  partner is named "A table you cannot see" instead, since a field has one
+  partner is named "Linked rows" instead, since a field has one
   name for all its readers (#144); a field already made is never renamed when
   sharing changes. Renaming one leaves
   the other alone; deleting one deletes both, and needs edit on both tables.
