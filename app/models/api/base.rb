@@ -4,6 +4,12 @@
 class Api::Base
   attr_reader :member, :access
 
+  # The answers of these methods name the background tasks they started
+  # (with_tasks).
+  def self.answers_with_tasks(*names)
+    prepend(Module.new { names.each { |name| define_method(name) { |*args, **options| with_tasks { super(*args, **options) } } } })
+  end
+
   def initialize(member)
     @member = member
     @access = Access.new(member)
@@ -35,6 +41,24 @@ class Api::Base
 
       field.table = table
       field
+    end
+
+    # The block's answer, with the background tasks it started: "task", the
+    # first, and "tasks", all of them, when there are several. Only those on
+    # tables this member may view, the ones they may read (Api::Tasks). A
+    # refusal names them too: an earlier part of the change may be saved.
+    def with_tasks(&)
+      started = []
+      BulkTask.collecting(started, &).merge(named(started))
+    rescue Api::Error, Access::Denied, ActiveRecord::RecordNotFound => refusal
+      refusal = Api::Error.not_found unless refusal.is_a?(Api::Error) # as the API answers them
+      refusal.tasks = named(started)
+      raise refusal
+    end
+
+    def named(started)
+      tasks = started.sort_by(&:id).select { access.allow?(:view, it.table) }.map { json.task(it) }
+      { "task" => tasks.first, "tasks" => (tasks if tasks.many?) }.compact
     end
 
     def refuse!(problems) = raise(Api::Error.invalid(problems))

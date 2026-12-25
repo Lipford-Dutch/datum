@@ -22,6 +22,10 @@ class Api::Error < StandardError
 
   attr_reader :status, :code, :retryable, :problems
 
+  # What the refused change had already started, named beside the error as an
+  # answer names it: { "task" => …, "tasks" => … } (Api::Base#with_tasks).
+  attr_accessor :tasks
+
   def initialize(status, message, problems: nil, code: nil, retryable: nil)
     @status = status
     @code = (code || CODES.fetch(status, "error")).to_s
@@ -39,6 +43,6 @@ class Api::Error < StandardError
   end
 
   def as_json(*)
-    { "error" => { "status" => status, "code" => code, "retryable" => retryable, "message" => message, "problems" => problems } }
+    { "error" => { "status" => status, "code" => code, "retryable" => retryable, "message" => message, "problems" => problems } }.merge(tasks || {})
   end
 end

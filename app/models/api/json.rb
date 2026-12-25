@@ -89,6 +89,13 @@ class Api::Json
     }
   end
 
+  # A background task, the same wherever it is answered. These keys and no
+  # others: its items and options hold row ids, values and a copy's source.
+  def task(task)
+    { "id" => task.id, "kind" => task.kind, "state" => task.state, "done" => task.done, "total" => task.total,
+      "count" => task.count, "message" => task.message, "by" => task.member_id }
+  end
+
   # Who did something: a member, never their email.
   def member(member)
     return nil unless member

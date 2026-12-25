@@ -693,7 +693,8 @@ Rules that hold the design together:
   the table's stream. `GET /pages/:table/tasks/:id` answers where it is and
   starts again a task left queued or running for a minute with no progress
   (its process ended); `POST …/tasks/:id/resumption` lets an editor do the
-  rest of a stopped one. The grid shows the progress, asks for the task
+  rest of a stopped one. `GET /api/v1/tasks/:id` and MCP's `read_task` read any
+  task the same way (`Api::Tasks`). The grid shows the progress, asks for the task
   after 10 quiet seconds and on reconnecting, and offers "Clear the rest"
   when it stopped. Solid Queue runs the job in production (it needs its
   worker, M15); development uses Rails' in-process queue.

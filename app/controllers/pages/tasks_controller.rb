@@ -6,8 +6,7 @@ class Pages::TasksController < ApplicationController
 
   def show
     table = find_table(:view, params[:page_id])
-    task = table.bulk_tasks.find(params[:id])
-    task.enqueue if task.stale?
+    task = table.bulk_tasks.progress.find(params[:id]).picked_up
     render json: { task: task }
   end
 end

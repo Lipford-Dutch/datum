@@ -11,7 +11,7 @@
 # (Rows::Clear for "clear", Rows::Recalculation for "recalculate",
 # Import::Run for "import", Tables::Duplicate::Rows for "duplicate"). A kind may also answer finish (after its last
 # chunk, before the task is done; it must be safe to do twice) and
-# self.after_stop (once the task has stopped for good). Every change of state
+# self.after_stop (as the task stops, in the same transaction). Every change of state
 # goes out as { event: "task", task } on the table's stream.
 class BulkTask < ApplicationRecord
   KINDS = { "clear" => "Rows::Clear", "recalculate" => "Rows::Recalculation", "link" => "Rows::LinkChanges", "import" => "Import::Run",
@@ -35,18 +35,35 @@ class BulkTask < ApplicationRecord
   scope :unfinished, -> { where(state: %w[queued running]) }
   # Those whose work was lost: no progress for STALE, and no job holding the lease.
   scope :lost, -> { unfinished.where(updated_at: ...STALE.ago).unleased }
+  # Where a task has got, without the work it holds: items and options can
+  # name thousands of rows, and a read of the task needs neither.
+  scope :progress, -> { select(column_names - %w[items options]) }
   scope :unleased, -> { where(lease_token: nil).or(where(leased_at: ...LEASE.ago)) }
 
   validates :kind, inclusion: { in: KINDS.keys }
   validates :state, inclusion: { in: STATES }
 
+  after_create_commit { ActiveSupport::IsolatedExecutionState[:bulk_tasks_started]&.push(self) }
+
   def self.start(kind:, table:, member:, items:, options: {})
     create!(kind: kind, table: table, member: member, items: items, options: options, total: items.size).tap(&:enqueue)
   end
 
-  # Queues the rest of the work (all of it, the first time).
+  # The tasks made (and committed) while the block runs, however deep in the
+  # write they start, added to started, which has them even when the block
+  # raises: what an API answer names (Api::Base#with_tasks).
+  def self.collecting(started)
+    outer = ActiveSupport::IsolatedExecutionState[:bulk_tasks_started]
+    ActiveSupport::IsolatedExecutionState[:bulk_tasks_started] = started
+    yield
+  ensure
+    ActiveSupport::IsolatedExecutionState[:bulk_tasks_started] = outer
+  end
+
+  # Queues the rest of the work (all of it, the first time). updated_at moves
+  # even for a task already queued, so a lost one is picked up once.
   def enqueue
-    update!(state: "queued", message: nil)
+    update!(state: "queued", message: nil, updated_at: Time.current)
     announce
     BulkTaskJob.perform_later(self)
   end
@@ -78,15 +95,44 @@ class BulkTask < ApplicationRecord
   def self.stopping? = STOPPING.true?
 
   # It cannot go on (no longer allowed, or failing every time): it says so
-  # in the kind's words, and may be asked to go on later.
+  # in the kind's words, and may be asked to go on later (enqueue; no job
+  # takes a stopped task). Not while another job holds the lease, which will
+  # finish or stop it itself, nor once it is over. It stops with its kind's
+  # clean-up (after_stop) or not at all: when that fails the task is left as it
+  # was, for the job's retry, or ResumeTasksJob, to come to it again.
   def stop(reason = nil)
+    return unless self.class.exists?(id) # its table was deleted for good
+
+    reload
     work = KINDS.fetch(kind).constantize
-    update!(state: "stopped", message: work.stopped_message(self, reason))
-    announce
-    work.after_stop(self) if work.respond_to?(:after_stop)
+    self.class.transaction do
+      stopped = self.class.unfinished.unleased.where(id: id)
+        .update_all(state: "stopped", message: work.stopped_message(self, reason), updated_at: Time.current) == 1
+      reload
+      next unless stopped
+
+      announce
+      work.after_stop(self) if work.respond_to?(:after_stop)
+    end
   end
 
   def finished? = state == "done"
+
+  # For every read of a task, once the reader is known to be allowed: one
+  # that was lost (stale?) is started again from where it was. Asked again
+  # inside the transaction: it may have stopped, or gone on, since it was read.
+  # Answers the task as it is now, with the columns this one was read with.
+  def picked_up
+    return self unless stale?
+
+    self.class.transaction do
+      self.class.uncached do
+        now = self.class.select(attribute_names).find_by(id: id) || self
+        now.enqueue if now.stale?
+        now
+      end
+    end
+  end
 
   def stale? = state.in?(%w[queued running]) && updated_at < STALE.ago && !leased?
 
@@ -122,7 +168,7 @@ class BulkTask < ApplicationRecord
     # Answers whether it did; the task is then read again, as another job may
     # have moved it on since.
     def take_lease(token)
-      taken = self.class.unleased.where(id: id).where.not(state: "done")
+      taken = self.class.unleased.where(id: id).where.not(state: %w[done stopped])
         .update_all(lease_token: token, leased_at: Time.current) == 1
       reload if taken
       taken

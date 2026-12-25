@@ -133,6 +133,39 @@ class ImportTest < ActiveSupport::TestCase
     assert_not Page.exists?(import.table_id)
   end
 
+  test "a stopped import whose clean-up fails once is cleaned up by the retry (#120)" do
+    import = upload_import("Name\n" + (1..600).map { "Row #{it}\n" }.join)
+    import.start!
+    table_id = import.reload.table_id
+    failures = 0
+    replacing(Import, :failed, ->(original) { (failures += 1) == 1 ? raise(ActiveRecord::StatementTimeout, "database is locked") : original.call }) do
+      replacing(Import::Run, :call, ->(_original) { raise Access::Denied }) { 2.times { perform_enqueued_jobs(only: BulkTaskJob) } } # the job, then its retry
+    end
+    assert_equal [ 2, "failed" ], [ failures, import.reload.state ]
+    assert_not Page.exists?(table_id)
+    assert_not BulkTask.exists?(kind: "import")
+  end
+
+  test "a stop whose clean-up fails leaves the task to go on, never stopped with the clean-up undone (#120)" do
+    import = upload_import(CSV_TEXT)
+    import.start!
+    task = BulkTask.find(import.reload.bulk_task_id)
+    replacing(Import, :failed, ->(_original) { raise "no" }) { assert_raises(RuntimeError) { task.stop } }
+    assert_equal "queued", BulkTask.find(task.id).state
+    assert Page.exists?(import.table_id)
+  end
+
+  test "a table that cannot be removed is left whole when its import stops (#120)" do
+    import = upload_import(CSV_TEXT)
+    import.start!
+    task = BulkTask.find(import.reload.bulk_task_id)
+    Import::Run.new(task).call([ 0, 1, 2, 3 ])
+    replacing(Fields::Unlink, :call, ->(_original) { raise "no" }) { task.stop }
+    assert_equal [ "failed", "stopped" ], [ import.reload.state, task.reload.state ]
+    assert_includes import.message, "could not be removed"
+    assert_equal 4, Page.rows.where(parent_id: import.table_id).count
+  end
+
   test "a chunk done before a crash is not done again" do
     import = upload_import(CSV_TEXT)
     import.start!
@@ -210,4 +243,14 @@ class ImportTest < ActiveSupport::TestCase
     import.report.each { |row| assert_equal 200, row[2].length }
     assert import.report.first[2].start_with?("free free")
   end
+
+  private
+    # Runs the block with klass's method replaced; with gets the original, ready to call.
+    def replacing(klass, name, with)
+      original = klass.instance_method(name)
+      klass.define_method(name) { |*args, **options| with.call(-> { original.bind_call(self, *args, **options) }) }
+      yield
+    ensure
+      klass.define_method(name, original)
+    end
 end

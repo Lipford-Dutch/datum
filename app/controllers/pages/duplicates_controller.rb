@@ -7,8 +7,7 @@ class Pages::DuplicatesController < ApplicationController
 
   def show
     table = find_table(:view, params[:page_id])
-    task = table.bulk_tasks.where(kind: "duplicate").order(:id).last
-    task.enqueue if task&.stale?
+    task = table.bulk_tasks.where(kind: "duplicate").order(:id).last&.picked_up
     render partial: "pages/duplicates/progress", locals: { table: table, task: task, editable: access.allow?(:edit, table) }
   end
 

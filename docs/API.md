@@ -10,13 +10,13 @@ is `PLAN.md` §6. Terms are from `../CONTEXT.md`.
 - [Requests and answers](#requests-and-answers): JSON, the version, errors, paging, limits
 - [Fields and values](#fields-and-values): naming fields, the value form of each type
 - [Conflicts](#conflicts) and [retries](#retrying-a-post-idempotency-key)
-- Endpoints: [pages](#pages), [comments](#comments), [tables and fields](#tables-and-fields), [rows](#rows), [views](#views), [search](#search)
+- Endpoints: [pages](#pages), [comments](#comments), [tables and fields](#tables-and-fields), [background tasks](#background-tasks), [rows](#rows), [views](#views), [search](#search)
 - [MCP](#mcp)
 - [Webhooks](#webhooks)
 
 The examples use three shell variables: `DATUM` is the install's address
 (such as `https://datum.example.com`), `TOKEN` an agent's token, and
-`PAGE`, `TABLE`, `ROW`, `FIELD` ids, and `VIEW`, `BOARD`, `CALENDAR` and
+`PAGE`, `TABLE`, `ROW`, `FIELD`, `TASK` ids, and `VIEW`, `BOARD`, `CALENDAR` and
 `FORM` the ids of a grid, a board, a calendar and a form. Each example is
 run by `test/integration/api_docs_test.rb` against a workspace like the one
 shown: a table Orders with Name, Price (currency), Status (Open or Done)
@@ -84,7 +84,7 @@ appear in the log.
   |---|---|
   | 400 | The body is not JSON, or the request holds a null character |
   | 401 | No working token |
-  | 404 | The page, table, row or field does not exist **or the agent may not see it** (never 403, so nothing reveals that a page exists), and any write a viewer agent may not make |
+  | 404 | The page, table, row, field or task does not exist **or the agent may not see it** (never 403, so nothing reveals that a page exists), and any write a viewer agent may not make |
   | 409 | A conflict: the row changed since it was read ([Conflicts](#conflicts)), or an Idempotency-Key still being answered |
   | 413 | The body is larger than 20 MB |
   | 422 | Input of the wrong shape (a name the request does not take, text where a number goes, a list where an object goes), or a value or change refused |
@@ -544,7 +544,7 @@ Duplicates a table beside it, as **⋯ → Duplicate table…** does, for a toke
 
 A link to the table itself links the copy to itself. A link to another table is kept, and that table gains a link field to the copy (its partner, named as for a new link field), only when the token may change it; `copy_links: false` leaves out every link to another table and the lookups and rollups that read through them. A view filter that names rows of the table itself (`has_any_of` or `has_none_of` on a link to itself) names the copied rows once they are in; without rows it is left out. `left_out` names the fields the copy does not have, and each filter, sort or grouping a copied view goes without because it named one of them ("the filter on Client in Open jobs").
 
-With `include_rows`, the answer comes at once with `task`, and the rows are copied in the background, in order, with their links and files (the copy shares each stored file): `rows` is how many. Each copied row is one `row.created` event (`GET /api/v1/events`) and one webhook delivery, as an import's rows are, with its values except links to the table itself, which are filled in afterwards and not reported; the rows of other tables that gain a link to the copied rows are not reported either. A person field keeps the member the source row names, even one deactivated since; a link keeps the linked rows that are not in the trash. A value the copy could not take is left out and counted: once done, the task's `message` says so ("Copied 40 rows into Orders 2027. 3 values could not be copied: 2 in Client, 1 in Lead."). Copying notifies nobody. The answer below is shortened: `fields` and `views` are as in `GET /api/v1/tables/:id`.
+With `include_rows`, the answer comes at once with `task`, and the rows are copied in the background, in order, with their links and files (the copy shares each stored file): `rows` is how many. Each copied row is one `row.created` event (`GET /api/v1/events`) and one webhook delivery, as an import's rows are, with its values except links to the table itself, which are filled in afterwards and not reported; the rows of other tables that gain a link to the copied rows are not reported either. A person field keeps the member the source row names, even one deactivated since; a link keeps the linked rows that are not in the trash. A value the copy could not take is left out and counted: once done, the task's `message` says so ("Copied 40 rows into Orders 2027. 3 values could not be copied: 2 in Client, 1 in Lead."). Copying notifies nobody. [Read the task](#get-apiv1tasksid) to see how far the copy is; a repeat with the same Idempotency-Key answers with the copy and no `task`. The answer below is shortened: `fields` and `views` are as in `GET /api/v1/tables/:id`.
 
 ```sh
 curl -s "$DATUM/api/v1/tables/$TABLE/duplicate" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Orders 2027","include_rows":true}'
@@ -748,6 +748,86 @@ curl -s -X DELETE "$DATUM/api/v1/fields/$FIELD" -H "Authorization: Bearer $TOKEN
     "id": 3,
     "key": "f3",
     "deleted": true
+  }
+}
+```
+
+## Background tasks
+
+Work too big for one request is finished in the background, a chunk at a
+time. The answer that started it then has `task` beside its `data`, saying
+where the work was as the answer was made:
+
+- `POST /api/v1/tables/:table_id/duplicate` with `include_rows` (its `task`
+  also has `rows`, how many rows are copied);
+- adding, changing or deleting a field, when that works out a lookup, rollup
+  or formula again on a table of more than 500 rows;
+- changing a row (`PATCH /api/v1/rows/:id` or `POST …/rows/batch`) by more
+  than 500 links in one cell: 500 are made at once and the rest by the task;
+- changing a row or moving one to the trash (in a batch's `trash` too), when
+  more than 300 rows linked to it must be worked out again: 300 are done at
+  once and the rest by the task. A batch's `rows` do up to 500 at once; past
+  that the task does all of them;
+- any other change to rows that reaches many linked rows, such as a batch's
+  `add`.
+
+An answer without `task` left nothing for later that the token may read. When
+one change starts several tasks (a field read by lookups on another large
+table), `task` is the first and `tasks` lists them all. A repeat answered from
+an Idempotency-Key has no `task`. A task on a table the
+token may not view is not named. MCP's tools answer the same.
+
+A refused change may already have applied an earlier part: `PATCH
+/api/v1/fields/:id` saves a field's choices before it renames it, say. The
+error answer then has `task` (and `tasks`) beside `error`, naming what that
+part started. A `503` (the workspace is busy) or `507` (its disk is full)
+part-way does not name one.
+
+### GET /api/v1/tasks/:id
+
+Where a background task has got. Anyone who may view the task's table now may
+read it, whoever started it, and having started it gives no right to it. An
+id that does not exist, one that is not a number, and a task on a table the
+token may not view or that is in the trash all answer the same `404`: "There
+is no such task, or you do not have access to it." (An address that is not
+valid text is a `400`, on every route.) A task can be read for as long as its
+table exists.
+
+| Key | Is |
+|---|---|
+| `id` | The task's id |
+| `kind` | `duplicate`, `recalculate` or `link` for work the API starts; `clear`, `bulk_edit`, `bulk_trash` or `import` for work started in the browser |
+| `state` | `queued` (not begun, or waiting to go on), `running`, `done`, or `stopped` (it could not go on: its member lost access, or it failed five times) |
+| `done`, `total` | How much of the work is behind it: rows, or links for `link`. A copy of a table that links to itself goes over its linked rows a second time, and `total` counts them again |
+| `count` | How much it changed: rows copied, values cleared, links changed (added or removed) |
+| `message` | A sentence, or `null`. A finished copy says what it could not take ("Copied 600 rows into Orders 2027. 9 values could not be copied: 9 in Client."); a stopped task says how far it got |
+| `by` | The id of the member or agent who started it |
+
+Read it every 2 to 5 seconds until `state` is `done` or `stopped`; each read
+counts towards the token's rate limit. Events are not needed to follow a
+task, and none marks its end. A task left `queued` or `running` for a minute
+with no progress, and with no job at work on it, is taken to be lost: its
+process ended, or it is waiting to try again after a failure. Reading it queues
+it again from where it was, as the browser's own read does. Reading a `done` or
+`stopped` task changes nothing, and a stopped task does not go on by itself: a
+stopped copy is continued from the browser, with **Copy the rest**.
+
+```sh
+curl -s "$DATUM/api/v1/tasks/$TASK" -H "Authorization: Bearer $TOKEN"
+```
+
+`200`
+```json
+{
+  "data": {
+    "id": 1,
+    "kind": "duplicate",
+    "state": "running",
+    "done": 200,
+    "total": 600,
+    "count": 200,
+    "message": null,
+    "by": 12
   }
 }
 ```
@@ -1392,7 +1472,7 @@ written from the server's own (`bin/rails docs:mcp`), and a test fails when
 the two differ:
 
 <!-- mcp-reference: written by bin/rails docs:mcp from Mcp::Tools, Mcp::Resources and Mcp::Prompts; do not edit by hand -->
-#### Tools (35)
+#### Tools (36)
 
 | Tool | Does | Needs | Also takes | Kind |
 |---|---|---|---|---|
@@ -1403,15 +1483,16 @@ the two differ:
 | `update_page_body` | Replaces a page or row body with Markdown or sanitized HTML. Give body_version (from read_page) for optimistic locking (returns 409 conflict if stale). | `id` | `markdown`, `html`, `body_version` | changes |
 | `trash_page` | Moves a page, table, or row to the trash (restorable for 30 days). | `id` | — | changes; may remove |
 | `read_table` | Reads a table by id: its fields (each with its key, name, type, options and the filter operators it takes) and its saved views. Read this before list_rows, create_row or update_row to learn the field names. | `id` | — | reads |
-| `duplicate_table` | Duplicates a table beside it: its fields, views and links, and with include_rows its rows, copied in the background (the answer has the task). A table restricted on itself gives the copy the same members. Each other table it links to gains a link field to the copy, unless copy_links is false, which leaves those links and the lookups and rollups through them out. left_out names the fields and view filters not copied. | `table_id` | `name`, `include_rows`, `copy_links` | changes |
+| `duplicate_table` | Duplicates a table beside it: its fields, views and links, and with include_rows its rows, copied in the background (the answer has the task: follow it with read_task). A table restricted on itself gives the copy the same members. Each other table it links to gains a link field to the copy, unless copy_links is false, which leaves those links and the lookups and rollups through them out. left_out names the fields and view filters not copied. | `table_id` | `name`, `include_rows`, `copy_links` | changes |
 | `add_field` | Adds a new field (column) to a table. | `table_id`, `name`, `type` | `options` | changes |
-| `update_field` | Renames a field, changes a select's choices, changes its options, or retypes it. To add choices (a board column), send add_choices with only the new ones; never resend the list. A choices list that leaves out a choice the field has is refused, naming the rows that would lose it, unless remove_choices is true. Retyping can blank values in every row. | `id` | `name`, `add_choices`, `choices`, `remove_choices`, `options`, `type` | changes; may remove |
+| `update_field` | Renames a field, changes a select's choices, changes its options, or retypes it. To add choices (a board column), send add_choices with only the new ones; never resend the list. A choices list that leaves out a choice the field has is refused, naming the rows that would lose it, unless remove_choices is true. Retyping can blank values in every row. A change that recalculates a large table answers with task (read_task). | `id` | `name`, `add_choices`, `choices`, `remove_choices`, `options`, `type` | changes; may remove |
 | `delete_field` | Deletes a non-primary field from a table and removes its values from rows. | `id` | — | changes; may remove |
 | `preview_formula` | Checks a formula expression against a table's fields without saving it and previews its result on up to 5 rows. | `table_id`, `formula` | `field_id`, `name` | reads |
+| `read_task` | Reads where a background task has got, by the id in an answer's task (a duplicate with rows, a field change that recalculates over 500 rows, a change of over 500 links): state (queued, running, done or stopped), done of total, count and message, which says what a finished copy could not take, or how far a stopped task got. While it is queued or running, read it again every 2 to 5 seconds. You may read any task on a table you may view. | `id` | — | reads |
 | `list_rows` | Lists a table's rows with their values, filtered, sorted and paged, and says the total. Give view to use a saved view's filters and sorts, and summaries: true for the column totals the grid shows. | `table_id` | `view`, `filter`, `sort`, `summaries`, `offset`, `limit` | reads |
 | `read_row` | Reads one row by id: its values by field key, the field names, and its version. | `id` | — | reads |
 | `create_row` | Adds a row to a table with the values given; fields left out stay blank. Answers the row as saved. | `table_id`, `values` | — | changes |
-| `update_row` | Changes some values of a row; only the fields given change. Give version (from read_row) to refuse the change if someone edited the row since. | `id`, `values` | `version` | changes |
+| `update_row` | Changes some values of a row; only the fields given change. Give version (from read_row) to refuse the change if someone edited the row since. Over 500 links changed in one cell finish in the background: the answer has the task (read_task). | `id`, `values` | `version` | changes |
 | `trash_row` | Moves a row to the trash (restorable for 30 days). | `id` | — | changes; may remove |
 | `batch_rows` | Changes, adds and moves to the trash many rows of one table at once (up to 500 in all). A refused value is reported and the row's other values save; a new row with a refused value is not added; trash moves rows to the trash (restorable for 30 days). | `table_id` | `rows`, `add`, `trash` | changes; may remove |
 | `create_view` | Creates a saved view (grid, board, calendar, or form) on a table, with any of the settings update_view takes. | `table_id` | `layout`, `name`, `filters`, `sorts`, `group_by`, `hidden_fields`, `field_order`, `card_fields`, `date_field`, `end_date_field`, `form`, `row_height`, `summaries`, `frozen_fields`, `field_widths`, `hidden_columns`, `collapsed_columns` | changes |

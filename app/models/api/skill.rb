@@ -85,6 +85,12 @@ class Api::Skill < Api::Base
       lines << %(curl -s "#{@base_url}/api/v1/tables/#{table_id}/rows?limit=20" -H "Authorization: Bearer $TOKEN")
       lines << "```"
       lines << ""
+      lines << "### Follow a background task (curl)"
+      lines << "An answer with `task` started work that is not finished yet. Read it by its id every 2 to 5 seconds until `state` is `done` or `stopped`; `message` says what a finished copy could not take, or how far a stopped task got. MCP: `read_task`."
+      lines << "```sh"
+      lines << %(curl -s "#{@base_url}/api/v1/tasks/<TASK_ID>" -H "Authorization: Bearer $TOKEN")
+      lines << "```"
+      lines << ""
       lines << "### Poll events (curl)"
       lines << "```sh"
       lines << %(curl -s "#{@base_url}/api/v1/events?after=0&limit=50" -H "Authorization: Bearer $TOKEN")

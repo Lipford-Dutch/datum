@@ -5,6 +5,8 @@
 class Api::Pages < Api::Base
   KINDS = %w[page table].freeze
 
+  answers_with_tasks :update, :trash # a row's title and trash reach the rows linked to it
+
   # Every page and table the member may see (never rows), by parent and
   # position, or with parent_id the children of one page ("top" for the
   # top level), in their order.
