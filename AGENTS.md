@@ -68,6 +68,9 @@ Version 0.3.0 (2026-12-22): a whole-app review (2026-12-21, #94 to #106) and its
 with public links for a single view (`Access::ViewLink`, `shares.view_guard`), a member's own
 view of a grid (`QueryParams#private_view`), Find as a find (`Rows::Matches`), rows selected by id
 (`Rows::Selection`), Duplicate table in the background (`Tables::Duplicate::Rows`) and agent parity.
+Version 0.4.0 (2026-12-24): agents read a background task (`Api::Tasks`, `GET /api/v1/tasks/:id`, MCP `read_task`, #120),
+a task stops when access ends while it runs and stays stopped (`BulkTask`), and a restricted table's link partner
+is named "Linked rows" (`Access.as_open_as?`, #144).
 Skeptical review round 2 (2026-12-21, main at `1bf1d99`, Linux, macOS and the desktop app): #124 to #137.
 The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
