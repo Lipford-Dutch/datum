@@ -4,8 +4,29 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
-## Unreleased
+## 0.4.0 (2026-12-24)
 
+Agents can follow background work, and three fixes to what a background task
+and a link field do when access is restricted.
+
+- **Agents can follow a background task.** `GET /api/v1/tasks/:id` and the MCP
+  tool `read_task` say where a copy, a recalculation or a large link change
+  has got: its state, how much is done, and the sentence the browser shows
+  when values could not be copied or the work stopped. Anyone who may view the
+  table may read its tasks. Changes to fields and rows through the API and MCP
+  now answer with `task` when they leave work for the background, as
+  duplicating a table did, even when a later part of the change is refused
+  (#120).
+- **A background task that stopped stays stopped** until someone continues it.
+  Before, a second job left over from asking about it could start it again. A
+  task whose work was lost is picked up once, not once for every read, and an
+  import that stops finishes its clean-up or is tried again.
+- **A restricted table's name no longer shows on the other table's link
+  field.** Adding a link on a restricted table, or duplicating one, calls the
+  link field made on the other table "Linked rows" when some member who may
+  view that table may not view the restricted one. Fields made before keep
+  their names, and so does the field of a table restricted after its link was
+  made: rename it if the name should not show (#144).
 - **A background task stops when access ends while it runs.** Copying a
   table's rows stops at the next part once the source is restricted away from
   the member, put in the trash or deleted; and a copy, bulk edit, clear, bulk
