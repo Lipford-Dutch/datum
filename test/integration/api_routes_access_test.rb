@@ -15,6 +15,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
     edit = Views::Edit.new(members(:owner), @jobs.table)
     @views = { "grid" => @jobs.table.default_view }.merge(%w[board calendar form].to_h { [ it, edit.create("layout" => it).view ] }) # M15
     @rule = Rules::Edit.new(members(:owner), @jobs.table).create("trigger" => "created", "action" => "set_field", "set_field" => @jobs.status.key, "set_value" => "Done").rule
+    @task = BulkTask.create!(kind: "clear", table: @jobs.table, member: members(:owner), items: [ @jobs.roof.id ], total: 1, options: { "keys" => [] })
     Sharing.new(members(:owner), @private).restrict
     Sharing.new(members(:owner), @private).add(members(:editor), "edit") # the agent's person may see it; the agent may not
     @api_routes = Rails.application.routes.routes.filter_map do |route|
@@ -37,7 +38,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
         assert_response :not_found, "adding under a restricted page"
       else
         assert_response :not_found, "#{verb} #{path}"
-        assert_equal Api::Error::NOT_FOUND, body.dig("error", "message") unless path.include?("fields/") || path.include?("views/") || path.include?("rules/")
+        assert_equal Api::Error::NOT_FOUND, body.dig("error", "message") unless path.include?("fields/") || path.include?("views/") || path.include?("rules/") || path.include?("tasks/")
       end
       assert_no_match SECRET, response.body, "#{verb} #{path}"
       assert_no_match "Inner notes", response.body, "#{verb} #{path}"
@@ -76,6 +77,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
       "update_field" => { "id" => @jobs.price.id, "name" => "Renamed" },
       "delete_field" => { "id" => @jobs.price.id },
       "preview_formula" => { "table_id" => @jobs.table.id, "formula" => "{Price} * 2" },
+      "read_task" => { "id" => @task.id },
       "list_rows" => { "table_id" => @jobs.table.id },
       "read_row" => { "id" => @jobs.roof.id },
       "create_row" => { "table_id" => @jobs.table.id, "values" => { "Name" => "Sneaky" } },
@@ -102,7 +104,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
     calls.each do |tool, arguments|
       result = mcp_call(tool, arguments)
       assert result["isError"], tool
-      assert_match(/There is no such (page|field|view|rule), or you do not have access to it\./, result.dig("content", 0, "text"), tool)
+      assert_match(/There is no such (page|field|view|rule|task), or you do not have access to it\./, result.dig("content", 0, "text"), tool)
       assert_no_match SECRET, result.to_json
     end
     listed = mcp_call("list_pages", { "limit" => 500 })
@@ -115,7 +117,7 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
     # Ids of the restricted page's things in place of each segment.
     def request_route(verb, path)
       path = path.sub(":table_id", @jobs.table.id.to_s).sub(":page_id", @private.id.to_s).sub(":rule_id", @rule.id.to_s)
-      id = { "/tables/" => @jobs.table.id, "/rows/" => @jobs.roof.id, "/fields/" => @jobs.price.id, "/views/" => @views["grid"].id, "/rules/" => @rule.id }.find { |part, _| path.include?(part) }&.last || @private.id
+      id = { "/tables/" => @jobs.table.id, "/rows/" => @jobs.roof.id, "/fields/" => @jobs.price.id, "/views/" => @views["grid"].id, "/rules/" => @rule.id, "/tasks/" => @task.id }.find { |part, _| path.include?(part) }&.last || @private.id
       path = path.sub(":id", id.to_s)
       layout = { "/board" => "board", "/calendar" => "calendar", "/form_link" => "form" }.find { |part, _| path.end_with?(part) }&.last || "grid"
       path = path.sub(":view_id", @views[layout].id.to_s)

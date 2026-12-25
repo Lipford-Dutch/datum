@@ -35,13 +35,29 @@ class BulkTask < ApplicationRecord
   scope :unfinished, -> { where(state: %w[queued running]) }
   # Those whose work was lost: no progress for STALE, and no job holding the lease.
   scope :lost, -> { unfinished.where(updated_at: ...STALE.ago).unleased }
+  # Where a task has got, without the work it holds: items and options can
+  # name thousands of rows, and a read of the task needs neither.
+  scope :progress, -> { select(column_names - %w[items options]) }
   scope :unleased, -> { where(lease_token: nil).or(where(leased_at: ...LEASE.ago)) }
 
   validates :kind, inclusion: { in: KINDS.keys }
   validates :state, inclusion: { in: STATES }
 
+  after_create_commit { ActiveSupport::IsolatedExecutionState[:bulk_tasks_started]&.push(self) }
+
   def self.start(kind:, table:, member:, items:, options: {})
     create!(kind: kind, table: table, member: member, items: items, options: options, total: items.size).tap(&:enqueue)
+  end
+
+  # The tasks made (and committed) while the block runs, however deep in the
+  # write they start, in order: what an API answer names (Api::Base#with_tasks).
+  def self.started_during
+    outer = ActiveSupport::IsolatedExecutionState[:bulk_tasks_started]
+    started = ActiveSupport::IsolatedExecutionState[:bulk_tasks_started] = []
+    yield
+    started.sort_by(&:id)
+  ensure
+    ActiveSupport::IsolatedExecutionState[:bulk_tasks_started] = outer
   end
 
   # Queues the rest of the work (all of it, the first time).
@@ -87,6 +103,10 @@ class BulkTask < ApplicationRecord
   end
 
   def finished? = state == "done"
+
+  # For every read of a task, once the reader is known to be allowed: one
+  # that was lost (stale?) is started again from where it was.
+  def picked_up = tap { enqueue if stale? }
 
   def stale? = state.in?(%w[queued running]) && updated_at < STALE.ago && !leased?
 

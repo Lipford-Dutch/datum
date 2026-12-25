@@ -109,7 +109,7 @@ module Mcp::Tools
     Tool.define("read_table", "Reads a table by id: its fields (each with its key, name, type, options and the filter operators it takes) and its saved views. Read this before list_rows, create_row or update_row to learn the field names.",
       { "id" => ID }, %w[id], read_only: true, idempotent: true) { |member, args| Api::Tables.new(member).read(args["id"]) },
 
-    Tool.define("duplicate_table", "Duplicates a table beside it: its fields, views and links, and with include_rows its rows, copied in the background (the answer has the task). A table restricted on itself gives the copy the same members. Each other table it links to gains a link field to the copy, unless copy_links is false, which leaves those links and the lookups and rollups through them out. left_out names the fields and view filters not copied.",
+    Tool.define("duplicate_table", "Duplicates a table beside it: its fields, views and links, and with include_rows its rows, copied in the background (the answer has the task: follow it with read_task). A table restricted on itself gives the copy the same members. Each other table it links to gains a link field to the copy, unless copy_links is false, which leaves those links and the lookups and rollups through them out. left_out names the fields and view filters not copied.",
       { "table_id" => ID,
         "name" => { "type" => "string", "maxLength" => Page::TITLE_MAXIMUM, "description" => "Default \"Copy of\" and the table's name." },
         "include_rows" => { "type" => "boolean", "description" => "Copy the rows too. Default false." },
@@ -122,7 +122,7 @@ module Mcp::Tools
         "options" => { "type" => "object", "description" => "Type-specific options (e.g. choices for select, formula for formula, table for link)." } }, %w[table_id name type]) { |member, args| Api::Tables.new(member).add_field(args["table_id"], args.except("table_id")) },
 
     Tool.define("update_field", "Renames a field, changes a select's choices, changes its options, or retypes it. To add choices (a board column), send add_choices with only the new ones; never resend the list. " \
-        "A choices list that leaves out a choice the field has is refused, naming the rows that would lose it, unless remove_choices is true. Retyping can blank values in every row.",
+        "A choices list that leaves out a choice the field has is refused, naming the rows that would lose it, unless remove_choices is true. Retyping can blank values in every row. A change that recalculates a large table answers with task (read_task).",
       { "id" => ID,
         "name" => { "type" => "string", "minLength" => 1, "maxLength" => Field::NAME_MAXIMUM },
         "add_choices" => { "type" => "array", "description" => "Choices to add after the others: names, or {\"name\", \"color\"}. A name the field already has (ignoring capitals and accents) is left alone and listed in the answer's skipped. Not with choices.",
@@ -142,6 +142,10 @@ module Mcp::Tools
         "field_id" => { "type" => %w[integer null], "description" => "Existing formula field id if editing one." },
         "name" => { "type" => "string", "maxLength" => Field::NAME_MAXIMUM } }, %w[table_id formula], read_only: true, idempotent: true) { |member, args| Api::Tables.new(member).preview_formula(args["table_id"], args.except("table_id")) },
 
+    Tool.define("read_task", "Reads where a background task has got, by the id in an answer's task (a duplicate with rows, a field change that recalculates over 500 rows, a change of over 500 links): state (queued, running, done or stopped), done of total, count and message, " \
+        "which says when a copy could not take some values or why a task stopped. While it is queued or running, read it again every 2 to 5 seconds. You may read any task on a table you may view.",
+      { "id" => ID }, %w[id], read_only: true, idempotent: true) { |member, args| Api::Tasks.new(member).read(args["id"]) },
+
     # --- Rows ---
     Tool.define("list_rows", "Lists a table's rows with their values, filtered, sorted and paged, and says the total. Give view to use a saved view's filters and sorts, and summaries: true for the column totals the grid shows.",
       { "table_id" => ID, "view" => ID.merge("description" => "A view id from read_table."), "filter" => FILTER, "sort" => SORT,
@@ -153,7 +157,7 @@ module Mcp::Tools
     Tool.define("create_row", "Adds a row to a table with the values given; fields left out stay blank. Answers the row as saved.",
       { "table_id" => ID, "values" => VALUES }, %w[table_id values]) { |member, args| Api::Rows.new(member).create(args["table_id"], args.slice("values")) },
 
-    Tool.define("update_row", "Changes some values of a row; only the fields given change. Give version (from read_row) to refuse the change if someone edited the row since.",
+    Tool.define("update_row", "Changes some values of a row; only the fields given change. Give version (from read_row) to refuse the change if someone edited the row since. Over 500 links changed in one cell finish in the background: the answer has the task (read_task).",
       { "id" => ID, "values" => VALUES, "version" => { "type" => "string", "pattern" => "^[0-9]{1,25}$", "description" => "The row's version when you read it." } }, %w[id values], idempotent: true) { |member, args| Api::Rows.new(member).update(args["id"], args.slice("values"), version: args["version"]) },
 
     Tool.define("trash_row", "Moves a row to the trash (restorable for 30 days).",

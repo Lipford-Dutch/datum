@@ -3,13 +3,16 @@
 # its choices, its options or its type; deleting it), and duplicating it
 # (Tables::Duplicate, #96).
 class Api::Tables < Api::Base
+  answers_with_tasks :add_field, :change_field, :delete_field
+
   def read(id)
     { "data" => json.table(find_table(:view, id)) }
   end
 
   # { name, include_rows, copy_links }: a copy beside the table, as the
   # Duplicate dialog makes it. With rows, the task copying them comes too
-  # (BulkTask as JSON); the rows arrive in the background.
+  # (as Api::Tasks reads it, with rows: how many it copies); the rows arrive
+  # in the background.
   def duplicate(id, params)
     table = find_table(:edit, id)
     params = input(params).only!(%w[name include_rows copy_links])
@@ -17,7 +20,7 @@ class Api::Tables < Api::Base
       include_rows: params.boolean("include_rows") || false, copy_links: params.boolean("copy_links") != false)
     refuse!(result.problems) unless result.ok?
 
-    { "data" => json.table(result.table), "left_out" => result.left_out, "task" => result.task&.as_json&.stringify_keys&.merge("rows" => result.task.options["rows"]) }.compact
+    { "data" => json.table(result.table), "left_out" => result.left_out, "task" => (json.task(result.task).merge("rows" => result.task.options["rows"]) if result.task) }.compact
   end
 
   # { name, type, options }

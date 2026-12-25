@@ -173,6 +173,7 @@ Rails.application.routes.draw do
       patch "webhooks/:id" => "webhooks#update", as: nil
       resource :search, only: :show
       resources :events, only: :index
+      resources :tasks, only: :show # #120: where a background task has got
       get "skill.md" => "skills#show", as: :skill, format: false
       get "openapi.json" => "openapis#show", as: :openapi, format: false
     end

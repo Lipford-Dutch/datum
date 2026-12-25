@@ -5,6 +5,8 @@
 class Api::Rows < Api::Base
   MAXIMUM_CREATE = 100
 
+  answers_with_tasks :create, :update, :trash, :batch
+
   # { view, filter, sort, offset, limit, summaries }. filter and sort are
   # lists (or JSON text of one, from a query string); sort may also be
   # "Price,-Name". A view's filters come first and the given ones are added;
