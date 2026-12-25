@@ -105,6 +105,34 @@ class BulkTaskTest < ActiveSupport::TestCase
     assert_equal "stopped", @task.reload.state
   end
 
+  test "a lost task gets one job however many ask for it, queued or running, until it is lost again (#120)" do
+    %w[queued running].each do |state|
+      lose = -> { @task.update_columns(state: state, message: nil, updated_at: 2.minutes.ago) }
+      lose.call
+      readers = Array.new(2) { BulkTask.progress.find(@task.id) } # both read before either asks
+      assert_enqueued_jobs(1, only: BulkTaskJob) do
+        readers.each(&:picked_up)
+        5.times { BulkTask.progress.find(@task.id).picked_up }
+      end
+      lose.call
+      assert_enqueued_jobs(1, only: BulkTaskJob) { 5.times { ResumeTasksJob.perform_now } }
+      lose.call
+      assert_enqueued_jobs(1, only: BulkTaskJob) { BulkTask.find(@task.id).picked_up }
+    end
+  end
+
+  test "a task picked up has the columns its reader asked for, brought up to date (#120)" do
+    @task.update_columns(updated_at: 2.minutes.ago)
+    whole = BulkTask.find(@task.id)
+    part = BulkTask.progress.find(@task.id)
+    @task.update_columns(done: 7)
+    whole = whole.picked_up
+    assert_equal [ 7, @task.items, @task.options ], [ whole.done, whole.items, whole.options ]
+    @task.update_columns(updated_at: 2.minutes.ago)
+    part = part.picked_up
+    assert_equal [ 7, false, false ], [ part.done, part.has_attribute?(:items), part.has_attribute?(:options) ]
+  end
+
   private
     # Runs the block with each chunk's work calling seen first.
     def while_clearing(seen)

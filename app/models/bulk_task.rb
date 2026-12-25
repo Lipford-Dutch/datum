@@ -11,7 +11,7 @@
 # (Rows::Clear for "clear", Rows::Recalculation for "recalculate",
 # Import::Run for "import", Tables::Duplicate::Rows for "duplicate"). A kind may also answer finish (after its last
 # chunk, before the task is done; it must be safe to do twice) and
-# self.after_stop (once the task has stopped for good). Every change of state
+# self.after_stop (as the task stops, in the same transaction). Every change of state
 # goes out as { event: "task", task } on the table's stream.
 class BulkTask < ApplicationRecord
   KINDS = { "clear" => "Rows::Clear", "recalculate" => "Rows::Recalculation", "link" => "Rows::LinkChanges", "import" => "Import::Run",
@@ -60,9 +60,10 @@ class BulkTask < ApplicationRecord
     ActiveSupport::IsolatedExecutionState[:bulk_tasks_started] = outer
   end
 
-  # Queues the rest of the work (all of it, the first time).
+  # Queues the rest of the work (all of it, the first time). updated_at moves
+  # even for a task already queued, so a lost one is picked up once.
   def enqueue
-    update!(state: "queued", message: nil)
+    update!(state: "queued", message: nil, updated_at: Time.current)
     announce
     BulkTaskJob.perform_later(self)
   end
@@ -96,19 +97,23 @@ class BulkTask < ApplicationRecord
   # It cannot go on (no longer allowed, or failing every time): it says so
   # in the kind's words, and may be asked to go on later (enqueue; no job
   # takes a stopped task). Not while another job holds the lease, which will
-  # finish or stop it itself, nor once it is over.
+  # finish or stop it itself, nor once it is over. It stops with its kind's
+  # clean-up (after_stop) or not at all: when that fails the task is left as it
+  # was, for the job's retry, or ResumeTasksJob, to come to it again.
   def stop(reason = nil)
     return unless self.class.exists?(id) # its table was deleted for good
 
     reload
     work = KINDS.fetch(kind).constantize
-    stopped = self.class.unfinished.unleased.where(id: id)
-      .update_all(state: "stopped", message: work.stopped_message(self, reason), updated_at: Time.current) == 1
-    reload
-    return unless stopped
+    self.class.transaction do
+      stopped = self.class.unfinished.unleased.where(id: id)
+        .update_all(state: "stopped", message: work.stopped_message(self, reason), updated_at: Time.current) == 1
+      reload
+      next unless stopped
 
-    announce
-    work.after_stop(self) if work.respond_to?(:after_stop)
+      announce
+      work.after_stop(self) if work.respond_to?(:after_stop)
+    end
   end
 
   def finished? = state == "done"
@@ -116,12 +121,13 @@ class BulkTask < ApplicationRecord
   # For every read of a task, once the reader is known to be allowed: one
   # that was lost (stale?) is started again from where it was. Asked again
   # inside the transaction: it may have stopped, or gone on, since it was read.
+  # Answers the task as it is now, with the columns this one was read with.
   def picked_up
     return self unless stale?
 
     self.class.transaction do
       self.class.uncached do
-        now = self.class.progress.find_by(id: id) || self
+        now = self.class.select(attribute_names).find_by(id: id) || self
         now.enqueue if now.stale?
         now
       end

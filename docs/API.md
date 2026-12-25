@@ -764,11 +764,12 @@ where the work was as the answer was made:
   or formula again on a table of more than 500 rows;
 - changing a row (`PATCH /api/v1/rows/:id` or `POST …/rows/batch`) by more
   than 500 links in one cell: 500 are made at once and the rest by the task;
-- any other change to a row, or moving one to the trash (in a batch's `trash`
-  too), that reaches more than 300 linked rows: 300 are worked out at once and
-  the rest by the task;
-- a batch's `rows` or `add` reaching more than 500 linked rows of a table: the
-  task works out all of them.
+- changing a row or moving one to the trash (in a batch's `trash` too), when
+  more than 300 rows linked to it must be worked out again: 300 are done at
+  once and the rest by the task. A batch's `rows` do up to 500 at once; past
+  that the task does all of them;
+- any other change to rows that reaches many linked rows, such as a batch's
+  `add`.
 
 An answer without `task` left nothing for later that the token may read. When
 one change starts several tasks (a field read by lookups on another large
@@ -779,7 +780,8 @@ token may not view is not named. MCP's tools answer the same.
 A refused change may already have applied an earlier part: `PATCH
 /api/v1/fields/:id` saves a field's choices before it renames it, say. The
 error answer then has `task` (and `tasks`) beside `error`, naming what that
-part started.
+part started. A `503` (the workspace is busy) or `507` (its disk is full)
+part-way does not name one.
 
 ### GET /api/v1/tasks/:id
 

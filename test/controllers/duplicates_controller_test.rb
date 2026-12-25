@@ -50,6 +50,19 @@ class DuplicatesControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame#duplicate_progress", count: 0
   end
 
+  test "the page of a lost copy, queued or running, shows how far it got and starts it again (#120)" do
+    sign_in_as members(:editor)
+    %w[queued running].each do |state|
+      copy = Tables::Duplicate.new(members(:editor), @jobs.table).call(name: "Lost #{state}", include_rows: true).table
+      clear_enqueued_jobs
+      copy.bulk_tasks.sole.update_columns(state: state, done: 1, updated_at: 2.minutes.ago)
+      assert_enqueued_jobs(1, only: BulkTaskJob) { get page_duplicate_path(copy) }
+      assert_response :success
+      assert_select "[data-controller=poll] [role=status]", text: /Copying rows… 1 of 2 done./
+      assert_equal "queued", copy.bulk_tasks.sole.state
+    end
+  end
+
   test "a copy of a restricted table cannot be seen or read by members outside its list" do
     outsider = Member.create!(name: "Sam Second", email: "sam@example.com", password: SessionTestHelper::PASSWORD, role: "editor")
     Sharing.new(members(:owner), @jobs.table).restrict
