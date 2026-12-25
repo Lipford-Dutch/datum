@@ -45,14 +45,20 @@ class Api::Base
 
     # The block's answer, with the background tasks it started: "task", the
     # first, and "tasks", all of them, when there are several. Only those on
-    # tables this member may view, the ones they may read (Api::Tasks).
-    def with_tasks
-      answer = nil
-      started = BulkTask.started_during { answer = yield }
-      tasks = started.select { access.allow?(:view, it.table) }.map { json.task(it) }
-      return answer if tasks.empty?
+    # tables this member may view, the ones they may read (Api::Tasks). A
+    # refusal names them too: an earlier part of the change may be saved.
+    def with_tasks(&)
+      started = []
+      BulkTask.collecting(started, &).merge(named(started))
+    rescue Api::Error, Access::Denied, ActiveRecord::RecordNotFound => refusal
+      refusal = Api::Error.not_found unless refusal.is_a?(Api::Error) # as the API answers them
+      refusal.tasks = named(started)
+      raise refusal
+    end
 
-      answer.merge({ "task" => tasks.first, "tasks" => (tasks if tasks.many?) }.compact)
+    def named(started)
+      tasks = started.sort_by(&:id).select { access.allow?(:view, it.table) }.map { json.task(it) }
+      { "task" => tasks.first, "tasks" => (tasks if tasks.many?) }.compact
     end
 
     def refuse!(problems) = raise(Api::Error.invalid(problems))

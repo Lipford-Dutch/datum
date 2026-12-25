@@ -143,7 +143,7 @@ module Mcp::Tools
         "name" => { "type" => "string", "maxLength" => Field::NAME_MAXIMUM } }, %w[table_id formula], read_only: true, idempotent: true) { |member, args| Api::Tables.new(member).preview_formula(args["table_id"], args.except("table_id")) },
 
     Tool.define("read_task", "Reads where a background task has got, by the id in an answer's task (a duplicate with rows, a field change that recalculates over 500 rows, a change of over 500 links): state (queued, running, done or stopped), done of total, count and message, " \
-        "which says when a copy could not take some values or why a task stopped. While it is queued or running, read it again every 2 to 5 seconds. You may read any task on a table you may view.",
+        "which says what a finished copy could not take, or how far a stopped task got. While it is queued or running, read it again every 2 to 5 seconds. You may read any task on a table you may view.",
       { "id" => ID }, %w[id], read_only: true, idempotent: true) { |member, args| Api::Tasks.new(member).read(args["id"]) },
 
     # --- Rows ---

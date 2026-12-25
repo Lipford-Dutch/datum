@@ -68,8 +68,10 @@ class ApiTasksTest < ActionDispatch::IntegrationTest
 
   test "6, 7, 9 and 11: forbidden, unknown and malformed ids answer the same 404, byte for byte, in REST and MCP" do
     id = task_on(@jobs.table).id
+    open = task_on(create_jobs_table(title: "Open").table).id # a readable task's id, with a format after it
+    assert_equal open, read(open)["id"]
     Sharing.new(@owner, @jobs.table).restrict
-    answers = [ id, 99_999, 0, -1, "abc", "9" * 20, "1e3", "%20" ].to_h do |asked|
+    answers = [ id, 99_999, 0, -1, "abc", "9" * 20, "1e3", "%20", "#{open}.0", "#{open}.json", "#{open}.html" ].to_h do |asked|
       api(:get, "/api/v1/tasks/#{asked}", token: @token)
       assert_equal 404, response.status, asked.to_s
       [ asked, response.body ]
@@ -147,7 +149,7 @@ class ApiTasksTest < ActionDispatch::IntegrationTest
     api(:get, "/api/v1/tables/#{@jobs.table.id}", token: @token)
     assert_response :not_found
 
-    states = [ -> { }, -> { perform(result.task.id) }, -> { BulkTask.find(result.task.id).stop } ].map do |step|
+    states = [ -> { }, -> { BulkTask.find(result.task.id).stop }, -> { BulkTask.find(result.task.id).enqueue; perform(result.task.id) } ].map do |step|
       step.call
       task = read(result.task.id)
       assert_equal KEYS, task.keys
@@ -156,7 +158,7 @@ class ApiTasksTest < ActionDispatch::IntegrationTest
       assert_not_includes task["message"].to_s.scan(/\d+/), @jobs.table.id.to_s
       task
     end
-    assert_equal [ nil, "Copied 2 rows into Plain copy. 1 value could not be copied: 1 in Client.", "The copy stopped after 2 of 2 rows." ], states.map { it["message"] }
+    assert_equal [ nil, "The copy stopped after 0 of 2 rows.", "Copied 2 rows into Plain copy. 1 value could not be copied: 1 in Client." ], states.map { it["message"] }
   end
 
   test "21: a formula change that recalculates in the background answers with its task" do
@@ -203,6 +205,42 @@ class ApiTasksTest < ActionDispatch::IntegrationTest
     deleted = api(:delete, "/api/v1/fields/#{@jobs.price.id}", token: @token)
     assert_response :success
     assert_equal [ true, 600 ], [ deleted.dig("data", "deleted"), deleted.dig("task", "total") ]
+  end
+
+  test "a change refused half way names the task its earlier part started, on tables the agent may view" do
+    add_field(@jobs.table, "Is open", "formula", { "formula" => 'IF({Status} = "Open", 1, 0)' })
+    add_rows 598
+    keep = ->(names) { { "choices" => names, "remove_choices" => true, "name" => "Price" } }
+    answer = api(:patch, "/api/v1/fields/#{@jobs.status.id}", token: @token, params: keep.(%w[Open]))
+    assert_response :unprocessable_entity
+    assert_equal %w[error task], answer.keys
+    assert_match(/already has a field called Price/, answer.dig("error", "message"))
+    assert_equal [ "recalculate", 600 ], answer["task"].values_at("kind", "total")
+    assert_equal answer["task"], read(answer.dig("task", "id"))
+    assert_equal [ "Open" ], @jobs.status.reload.value_type.choices.map { it["name"] }, "the earlier part stays"
+
+    result = mcp_call("update_field", { "id" => @jobs.status.id }.merge(keep.(%w[Open Later])))
+    assert result["isError"]
+    assert_equal %w[error task], result["structuredContent"].keys
+    assert_equal result.dig("structuredContent", "task"), read(result.dig("structuredContent", "task", "id"))
+
+    refused = api(:patch, "/api/v1/fields/#{@jobs.status.id}", token: @token, params: { name: "Price" })
+    assert_equal %w[error], refused.keys, "a refusal that started nothing names no task"
+  end
+
+  test "a refused change does not name a task on a table the agent may not view" do
+    result = Class.new(Api::Base) do
+      answers_with_tasks :call
+      def call(table)
+        BulkTask.create!(kind: "clear", table: table, member: member, items: [ 1 ], total: 1)
+        refuse!([ "No." ])
+      end
+    end.new(@agent)
+    seen = assert_raises(Api::Error) { result.call(@jobs.table) }
+    assert_equal %w[error task], seen.as_json.keys
+    Sharing.new(@owner, @jobs.table).restrict
+    hidden = assert_raises(Api::Error) { result.call(@jobs.table) }
+    assert_equal %w[error], hidden.as_json.keys
   end
 
   test "22: 597 links in one cell answer with the task for the 97 left" do

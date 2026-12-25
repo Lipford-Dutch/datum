@@ -25,7 +25,7 @@ class ResumeTasksJob < ApplicationJob
     BulkTask.release_leases if release
     tasks = all ? BulkTask.unfinished : BulkTask.lost
     tasks.find_each do |task|
-      task.enqueue
+      all ? task.enqueue : task.picked_up
     rescue StandardError => error
       Rails.logger.error("Could not start task #{task.id} again: #{error.class}: #{error.message}")
     end

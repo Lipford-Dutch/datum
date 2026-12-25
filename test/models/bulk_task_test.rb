@@ -73,6 +73,38 @@ class BulkTaskTest < ActiveSupport::TestCase
     BulkTask::STOPPING.make_false
   end
 
+  test "stopped is final: a job left over from a read does nothing, and Copy the rest still goes on (#120)" do
+    @task.update_columns(state: "running", updated_at: 2.minutes.ago) # its job waits to try again
+    assert_enqueued_jobs(1, only: BulkTaskJob) { BulkTask.find(@task.id).picked_up }
+    BulkTask.find(@task.id).stop # that job's last try failed
+    chunks = []
+    while_clearing(->(ids) { chunks << ids.size }) do
+      perform_enqueued_jobs(only: BulkTaskJob)
+      assert_equal [ [], "stopped", 0 ], [ chunks, *@task.reload.values_at(:state, :done) ]
+
+      @task.enqueue # what every deliberate resume does
+      assert_equal "queued", @task.reload.state
+      perform_enqueued_jobs(only: BulkTaskJob)
+    end
+    assert_equal [ [ BulkTask::CHUNK, 1 ], "done" ], [ chunks, @task.reload.state ]
+  end
+
+  test "a job that has given up does not stop a task another job is working on, or one that is done (#120)" do
+    failed = BulkTask.find(@task.id)
+    while_clearing(->(_) { failed.stop }) { @task.run }
+    assert_equal [ "done", BulkTask::CHUNK + 1, nil ], @task.reload.values_at(:state, :done, :message)
+    failed.stop
+    assert_equal "done", @task.reload.state
+  end
+
+  test "a read that began before a task stopped does not start it again (#120)" do
+    @task.update_columns(state: "running", updated_at: 2.minutes.ago)
+    read = BulkTask.progress.find(@task.id)
+    BulkTask.find(@task.id).stop
+    assert_no_enqueued_jobs(only: BulkTaskJob) { assert_equal "stopped", read.picked_up.state }
+    assert_equal "stopped", @task.reload.state
+  end
+
   private
     # Runs the block with each chunk's work calling seen first.
     def while_clearing(seen)

@@ -764,8 +764,11 @@ where the work was as the answer was made:
   or formula again on a table of more than 500 rows;
 - changing a row (`PATCH /api/v1/rows/:id` or `POST …/rows/batch`) by more
   than 500 links in one cell: 500 are made at once and the rest by the task;
-- any other change to rows, or moving a row to the trash, that reaches more
-  linked rows than are worked out at once (300; 500 for a batch).
+- any other change to a row, or moving one to the trash (in a batch's `trash`
+  too), that reaches more than 300 linked rows: 300 are worked out at once and
+  the rest by the task;
+- a batch's `rows` or `add` reaching more than 500 linked rows of a table: the
+  task works out all of them.
 
 An answer without `task` left nothing for later that the token may read. When
 one change starts several tasks (a field read by lookups on another large
@@ -773,14 +776,20 @@ table), `task` is the first and `tasks` lists them all. A repeat answered from
 an Idempotency-Key has no `task`. A task on a table the
 token may not view is not named. MCP's tools answer the same.
 
+A refused change may already have applied an earlier part: `PATCH
+/api/v1/fields/:id` saves a field's choices before it renames it, say. The
+error answer then has `task` (and `tasks`) beside `error`, naming what that
+part started.
+
 ### GET /api/v1/tasks/:id
 
 Where a background task has got. Anyone who may view the task's table now may
 read it, whoever started it, and having started it gives no right to it. An
 id that does not exist, one that is not a number, and a task on a table the
 token may not view or that is in the trash all answer the same `404`: "There
-is no such task, or you do not have access to it." A task can be read for as
-long as its table exists.
+is no such task, or you do not have access to it." (An address that is not
+valid text is a `400`, on every route.) A task can be read for as long as its
+table exists.
 
 | Key | Is |
 |---|---|
@@ -788,17 +797,18 @@ long as its table exists.
 | `kind` | `duplicate`, `recalculate` or `link` for work the API starts; `clear`, `bulk_edit`, `bulk_trash` or `import` for work started in the browser |
 | `state` | `queued` (not begun, or waiting to go on), `running`, `done`, or `stopped` (it could not go on: its member lost access, or it failed five times) |
 | `done`, `total` | How much of the work is behind it: rows, or links for `link`. A copy of a table that links to itself goes over its linked rows a second time, and `total` counts them again |
-| `count` | How much it changed: rows copied, values cleared, links made |
+| `count` | How much it changed: rows copied, values cleared, links changed (added or removed) |
 | `message` | A sentence, or `null`. A finished copy says what it could not take ("Copied 600 rows into Orders 2027. 9 values could not be copied: 9 in Client."); a stopped task says how far it got |
 | `by` | The id of the member or agent who started it |
 
 Read it every 2 to 5 seconds until `state` is `done` or `stopped`; each read
 counts towards the token's rate limit. Events are not needed to follow a
 task, and none marks its end. A task left `queued` or `running` for a minute
-with no progress, and with no job at work on it, was lost with its process;
-reading it starts it again from where it was, as the browser's own read does.
-Reading a `done` or `stopped` task changes nothing: a stopped copy is
-continued from the browser, with **Copy the rest**.
+with no progress, and with no job at work on it, is taken to be lost: its
+process ended, or it is waiting to try again after a failure. Reading it queues
+it again from where it was, as the browser's own read does. Reading a `done` or
+`stopped` task changes nothing, and a stopped task does not go on by itself: a
+stopped copy is continued from the browser, with **Copy the rest**.
 
 ```sh
 curl -s "$DATUM/api/v1/tasks/$TASK" -H "Authorization: Bearer $TOKEN"
@@ -1476,7 +1486,7 @@ the two differ:
 | `update_field` | Renames a field, changes a select's choices, changes its options, or retypes it. To add choices (a board column), send add_choices with only the new ones; never resend the list. A choices list that leaves out a choice the field has is refused, naming the rows that would lose it, unless remove_choices is true. Retyping can blank values in every row. A change that recalculates a large table answers with task (read_task). | `id` | `name`, `add_choices`, `choices`, `remove_choices`, `options`, `type` | changes; may remove |
 | `delete_field` | Deletes a non-primary field from a table and removes its values from rows. | `id` | — | changes; may remove |
 | `preview_formula` | Checks a formula expression against a table's fields without saving it and previews its result on up to 5 rows. | `table_id`, `formula` | `field_id`, `name` | reads |
-| `read_task` | Reads where a background task has got, by the id in an answer's task (a duplicate with rows, a field change that recalculates over 500 rows, a change of over 500 links): state (queued, running, done or stopped), done of total, count and message, which says when a copy could not take some values or why a task stopped. While it is queued or running, read it again every 2 to 5 seconds. You may read any task on a table you may view. | `id` | — | reads |
+| `read_task` | Reads where a background task has got, by the id in an answer's task (a duplicate with rows, a field change that recalculates over 500 rows, a change of over 500 links): state (queued, running, done or stopped), done of total, count and message, which says what a finished copy could not take, or how far a stopped task got. While it is queued or running, read it again every 2 to 5 seconds. You may read any task on a table you may view. | `id` | — | reads |
 | `list_rows` | Lists a table's rows with their values, filtered, sorted and paged, and says the total. Give view to use a saved view's filters and sorts, and summaries: true for the column totals the grid shows. | `table_id` | `view`, `filter`, `sort`, `summaries`, `offset`, `limit` | reads |
 | `read_row` | Reads one row by id: its values by field key, the field names, and its version. | `id` | — | reads |
 | `create_row` | Adds a row to a table with the values given; fields left out stay blank. Answers the row as saved. | `table_id`, `values` | — | changes |

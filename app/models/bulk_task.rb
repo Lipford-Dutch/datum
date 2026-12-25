@@ -50,12 +50,12 @@ class BulkTask < ApplicationRecord
   end
 
   # The tasks made (and committed) while the block runs, however deep in the
-  # write they start, in order: what an API answer names (Api::Base#with_tasks).
-  def self.started_during
+  # write they start, added to started, which has them even when the block
+  # raises: what an API answer names (Api::Base#with_tasks).
+  def self.collecting(started)
     outer = ActiveSupport::IsolatedExecutionState[:bulk_tasks_started]
-    started = ActiveSupport::IsolatedExecutionState[:bulk_tasks_started] = []
+    ActiveSupport::IsolatedExecutionState[:bulk_tasks_started] = started
     yield
-    started.sort_by(&:id)
   ensure
     ActiveSupport::IsolatedExecutionState[:bulk_tasks_started] = outer
   end
@@ -94,10 +94,19 @@ class BulkTask < ApplicationRecord
   def self.stopping? = STOPPING.true?
 
   # It cannot go on (no longer allowed, or failing every time): it says so
-  # in the kind's words, and may be asked to go on later.
+  # in the kind's words, and may be asked to go on later (enqueue; no job
+  # takes a stopped task). Not while another job holds the lease, which will
+  # finish or stop it itself, nor once it is over.
   def stop(reason = nil)
+    return unless self.class.exists?(id) # its table was deleted for good
+
+    reload
     work = KINDS.fetch(kind).constantize
-    update!(state: "stopped", message: work.stopped_message(self, reason))
+    stopped = self.class.unfinished.unleased.where(id: id)
+      .update_all(state: "stopped", message: work.stopped_message(self, reason), updated_at: Time.current) == 1
+    reload
+    return unless stopped
+
     announce
     work.after_stop(self) if work.respond_to?(:after_stop)
   end
@@ -105,8 +114,19 @@ class BulkTask < ApplicationRecord
   def finished? = state == "done"
 
   # For every read of a task, once the reader is known to be allowed: one
-  # that was lost (stale?) is started again from where it was.
-  def picked_up = tap { enqueue if stale? }
+  # that was lost (stale?) is started again from where it was. Asked again
+  # inside the transaction: it may have stopped, or gone on, since it was read.
+  def picked_up
+    return self unless stale?
+
+    self.class.transaction do
+      self.class.uncached do
+        now = self.class.progress.find_by(id: id) || self
+        now.enqueue if now.stale?
+        now
+      end
+    end
+  end
 
   def stale? = state.in?(%w[queued running]) && updated_at < STALE.ago && !leased?
 
@@ -142,7 +162,7 @@ class BulkTask < ApplicationRecord
     # Answers whether it did; the task is then read again, as another job may
     # have moved it on since.
     def take_lease(token)
-      taken = self.class.unleased.where(id: id).where.not(state: "done")
+      taken = self.class.unleased.where(id: id).where.not(state: %w[done stopped])
         .update_all(lease_token: token, leased_at: Time.current) == 1
       reload if taken
       taken
