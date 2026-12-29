@@ -10,6 +10,6 @@ export default class extends Controller {
   connect() {
     const form = this.element.closest("form")
     const name = () => form?.querySelector("[name='field[name]']")?.value || ""
-    this.editor = new FormulaEditor(null, { tableId: this.tableValue, fieldId: this.fieldValue || null, name, input: this.inputTarget })
+    this.editor = new FormulaEditor(null, { tableId: this.tableValue, fieldId: this.fieldValue || null, name, input: this.inputTarget, left: () => !this.element.isConnected })
   }
 }

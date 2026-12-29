@@ -54,6 +54,7 @@ export class Grid {
       addChoice: (field, name) => this.addChoice(field, name),
       saveFiles: (field, keep, added) => this.saveFiles(field, keep, added),
       saveLinks: (field, ops) => this.saveLinks(field, ops), // M6: the link editor
+      left: () => this.closed,
       tableId: this.tableId,
       rowOf: () => this.editing && (this.source.find(this.editing.rowId) || this.editing.row)
     }
@@ -238,6 +239,7 @@ export class Grid {
       this.privateView.reset()
       this.view = this.privateView.effective
       this.reshape()
+      this.updateExport()
       this.reload()
       this.say(`${errors.join(" ")} ${RESET}`)
       return
@@ -255,6 +257,7 @@ export class Grid {
       const dropped = this.privateView.sync(this.privateView.saved, this.fields)
       this.view = this.privateView.effective
       this.reshape()
+      this.updateExport()
       if (dropped) this.say(DROPPED)
     }
     this.updateDisplay()
@@ -397,7 +400,7 @@ export class Grid {
     if (confirmed &&
         !await confirm("Save for everyone? This view has a public link: anyone with it will see this change.", { action: "Save for everyone", danger: false })) return
     this.say("Saving for everyone…")
-    const answer = await patchView(this.tableId, this.view.id, patch, { confirmed })
+    const answer = await patchView(this.tableId, this.view.id, patch, { confirmed, left: () => this.closed })
     if (this.closed) return answer
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)

@@ -170,6 +170,71 @@ class LeavingAViewTest < ApplicationSystemTestCase
     end
   end
 
+  test "a save refused after the member left asks nothing on the page they went to" do
+    board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "By status").view
+    grid = @jobs.table.default_view
+    [ [ grid, ApplicationSystemTestCase::DESKTOP, ".grid-row[data-row]", "#{controller("grid")}.grid" ],
+      [ grid, PHONE, ".row-card", "#{controller("grid")}.grid" ],
+      [ board, ApplicationSystemTestCase::DESKTOP, ".board-column .card", "#{controller("board")}.layout", 2 ] ].each do |view, size, ready, open, held_back = 1|
+      viewport(*size)
+      open_view page_view_path(@jobs.table, view), ready
+      Sharing.new(members(:owner), @jobs.table).create_view_link(view) # while it is open, so only the server knows
+      hold "/views/#{view.id}"
+      page.execute_script("#{open}.applyPrivate({ sorts: [ { field: arguments[0], direction: 'desc' } ] }); #{open}.savePrivate()", @jobs.price.key)
+      settled { held == held_back } # the save, and the board's cards in their new order
+      assert_equal held_back, held
+      leave
+      release
+      assert_no_selector "dialog[open]"
+      assert_empty view.reload.sorts
+      Share.where(view: view).destroy_all
+    end
+  end
+
+  test "a filter the server no longer takes leaves the export link too, on a wide window and a phone" do
+    path = page_view_export_path(@jobs.table, @jobs.table.default_view)
+    [ ApplicationSystemTestCase::DESKTOP, PHONE ].each do |size|
+      viewport(*size)
+      notes = add_field(@jobs.table, "Notes #{size.first}", "text")
+      visit page_path(@jobs.table)
+      assert_selector ".row-card, .grid-row[data-row]", minimum: 2
+      page.execute_script("#{controller("grid")}.grid.applyPrivate({ filters: [ { field: arguments[0], op: 'contains', value: 'x' } ] })", notes.key)
+      assert_includes export_link, "filters"
+      Fields::Shape.new(members(:owner), @jobs.table).retype(notes, type: "number")
+      visit page_path(@jobs.table)
+      assert_selector ".row-card, .grid-row[data-row]", minimum: 2
+      assert_text "were reset."
+      assert_equal path, export_link
+    end
+  end
+
+  test "a field's panel, the formula editor and the link editor left while the workspace is busy do not ask again" do
+    clients = create_jobs_table(members(:owner), title: "Clients")
+    client = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id })
+    add_field(@jobs.table, "Total", "formula", { "formula" => "{Price} * 2" })
+    grid = "const grid = #{controller("grid")}.grid, field = name => grid.fields.find(field => field.name === name);"
+    type = ->(name) { page.execute_script("#{grid} grid.addFieldPanel(grid.viewport)"); within("[role=dialog]") { select name, from: "Type" } }
+    [ [ page_path(@jobs.table), ".grid-row[data-row]", "/fields/new.json", -> { type.("Link") } ],
+      [ page_path(@jobs.table), ".grid-row[data-row]", "/formula.json", -> { type.("Formula") } ],
+      [ page_path(@jobs.table), ".grid-row[data-row]", "/formula.json", -> { page.execute_script("#{grid} grid.formulaPanel(field('Total'), grid.viewport)") } ],
+      [ page_path(@jobs.table), ".grid-row[data-row]", "/link_rows.json",
+        -> { page.execute_script("#{grid} grid.moveTo(0, grid.columns.list.findIndex(column => column.field.name === 'Client')); grid.startEdit()") } ],
+      [ page_path(@jobs.roof), ".link-field__choose", "/link_rows.json", -> { find(".link-field__choose").click } ],
+      [ page_path(@jobs.table), ".grid-row[data-row]", "/formula.json", # the field list's own form, closed below the grid
+        -> { page.execute_script("document.querySelector('[data-controller=formula-editor] textarea').dispatchEvent(new Event('input'))") } ]
+    ].each do |path, ready, part, open|
+      open_view path, ready
+      page.execute_script("window.busy = arguments[0]; window.waits = []", part)
+      open.call
+      settled { page.evaluate_script("window.waits.length") == 1 }
+      assert_equal 1, page.evaluate_script("window.waits.length"), "#{path}: #{part} waits to ask again"
+      leave
+      page.execute_script("window.waits.splice(0).forEach(action => action())")
+      sleep 0.3
+      assert_empty page.evaluate_script("window.asked").grep(/#{Regexp.escape(part)}/), "#{path}: #{part} asked again after leaving"
+    end
+  end
+
   private
     def controller(name) = "window.Stimulus.controllers.find(c => c.identifier === '#{name}')"
 
@@ -209,6 +274,7 @@ class LeavingAViewTest < ApplicationSystemTestCase
 
     def leave
       page.execute_script("window.Turbo.visit(arguments[0])", page_path(pages(:handbook)))
+      assert_current_path page_path(pages(:handbook))
       assert_selector ".body-head"
       assert_no_selector "[data-controller~=grid], [data-controller~=calendar], [data-controller~=board]"
       page.execute_script("window.asked = []")

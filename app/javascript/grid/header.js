@@ -251,7 +251,7 @@ export default {
       const more = element("div", { className: "popup__more" })
       let extra = { options: () => ({}) }
       type.addEventListener("change", async () => {
-        extra = await fieldOptions(more, { tableId: this.tableId, type: type.value, name: () => name.value })
+        extra = await fieldOptions(more, { tableId: this.tableId, type: type.value, name: () => name.value, left: () => this.closed })
         reposition(popup.element, anchor)
       })
       const form = element("form", { className: "popup__form popup__form--stacked", onsubmit: async event => {
@@ -277,7 +277,7 @@ export default {
     const now = about.data.field
     const more = element("div", { className: "popup__more" })
     const name = element("input", { className: "input", "aria-label": "Name", maxlength: 100, required: true, value: now.name })
-    const extra = await fieldOptions(more, { tableId: this.tableId, type: now.type, name: () => name.value, field: now, formula: about.data.formula || "" })
+    const extra = await fieldOptions(more, { tableId: this.tableId, type: now.type, name: () => name.value, field: now, formula: about.data.formula || "", left: () => this.closed })
     if (this.closed) return
     openPanel({ anchor: anchor.isConnected ? anchor : this.viewport, title: `Edit ${now.name}`, returnTo: anchor, build: (body, popup) => {
       const status = element("p", { className: "hint", role: "status" })
@@ -308,7 +308,7 @@ export default {
     if (!about.ok) return this.say(about.errors.join(" "))
     openPanel({ anchor, title: `Formula of ${field.name}`, returnTo: anchor, build: (body, popup) => {
       const more = element("div", { className: "popup__more" })
-      const extra = formulaOptions(more, { tableId: this.tableId, fieldId: field.id, name: () => field.name, text: about.data.formula || "", options: field.options })
+      const extra = formulaOptions(more, { tableId: this.tableId, fieldId: field.id, name: () => field.name, text: about.data.formula || "", options: field.options, left: () => this.closed })
       const status = element("p", { className: "hint", role: "status" })
       const form = element("form", { className: "popup__form popup__form--stacked", onsubmit: async event => {
         event.preventDefault()

@@ -58,7 +58,7 @@ export class LinkEditor extends Editor {
   async search() {
     const text = this.input.value.trim()
     const asked = (this.asked = (this.asked || 0) + 1)
-    const answer = await get(`/pages/${this.ctx.tableId}/fields/${this.field.id}/link_rows.json?q=${encodeURIComponent(text)}`)
+    const answer = await get(`/pages/${this.ctx.tableId}/fields/${this.field.id}/link_rows.json?q=${encodeURIComponent(text)}`, { left: () => this.done || this.ctx.left() })
     if (asked !== this.asked || this.done) return
     if (!answer.ok) {
       this.found = []

@@ -8,24 +8,25 @@ import { FormulaEditor } from "grid/formula_editor"
 // or rollup reads, the rollup's function, a formula in the formula editor
 // and how its numbers show. field is the one being edited, or null for a new
 // one. What can be read comes from the server (GET fields/new.json), which
-// lists only tables the member may change.
+// lists only tables the member may change. left: true once the view is left
+// (grid/api).
 //
 //   const extra = await fieldOptions(container, { tableId, type, name, field, formula })
 //   extra.options()  // the options to send, or null when not ready
 //   extra.choices()  // a select's being edited: what to send as choices
 const COLORS = [ "gray", "red", "orange", "yellow", "green", "blue", "purple", "pink" ]
 
-export async function fieldOptions(container, { tableId, type, name, field = null, formula = "" }) {
+export async function fieldOptions(container, { tableId, type, name, field = null, formula = "", left }) {
   container.replaceChildren()
   const options = field?.options || {}
   if (type === "single_select" || type === "multi_select") return choiceOptions(container, field)
   if ([ "number", "currency", "percent" ].includes(type)) return numberOptions(container, type, field)
   if (type === "date") return dateOptions(container, field)
-  if (type === "formula") return formulaOptions(container, { tableId, name, fieldId: field?.id, text: formula, options })
+  if (type === "formula") return formulaOptions(container, { tableId, name, fieldId: field?.id, text: formula, options, left })
   if (type === "link" && field) return linkOptions(container, options)
   if (![ "link", "lookup", "rollup" ].includes(type)) return { options: () => ({}) }
 
-  const answer = await get(`/pages/${tableId}/fields/new.json`)
+  const answer = await get(`/pages/${tableId}/fields/new.json`, { left })
   if (!answer.ok) {
     container.append(element("p", { className: "hint", text: answer.errors.join(" ") }))
     return { options: () => null }
@@ -133,8 +134,8 @@ function numbersShown(container, options) {
   return () => ({ format: format.value, decimals: decimals.value })
 }
 
-function formulaOptions(container, { tableId, name, fieldId = null, text = "", options = {} }) {
-  const editor = new FormulaEditor(container, { tableId, fieldId, name })
+function formulaOptions(container, { tableId, name, fieldId = null, text = "", options = {}, left }) {
+  const editor = new FormulaEditor(container, { tableId, fieldId, name, left })
   editor.input.value = text
   const shown = numbersShown(container, options)
   return { editor, options: () => ({ formula: editor.text, ...shown() }) }

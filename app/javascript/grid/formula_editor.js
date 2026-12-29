@@ -6,8 +6,9 @@ import { get } from "grid/api"
 // sent by the server), a preview of the result for the first rows, and the
 // engine's sentence as the member types, with the place it points at marked.
 //
-//   new FormulaEditor(container, { tableId, fieldId, name, input })
+//   new FormulaEditor(container, { tableId, fieldId, name, input, left })
 //
+// left answers true once the page it is on was left (grid/api).
 // input: a textarea to use (the field form's); otherwise one is made.
 // The editor checks the text on the server (Pages::FormulasController);
 // nothing here parses formulas.
@@ -29,10 +30,11 @@ function element(tag, attributes = {}, ...children) {
 const braced = name => `{${name.replace(/[{}\\]/g, char => `\\${char}`)}}`
 
 export class FormulaEditor {
-  constructor(container, { tableId, fieldId = null, name = () => "", input = null }) {
+  constructor(container, { tableId, fieldId = null, name = () => "", input = null, left }) {
     this.tableId = tableId
     this.fieldId = fieldId
     this.name = name
+    this.left = left
     const id = `formula-editor-${++editors}`
     this.input = input || element("textarea", { className: "input formula-editor__input", rows: 3, "aria-label": "Formula", spellcheck: "false" })
     this.input.classList.add("formula-editor__input")
@@ -75,7 +77,7 @@ export class FormulaEditor {
     const params = new URLSearchParams({ text: this.text, name: this.name() || "" })
     if (this.fieldId) params.set("field", this.fieldId)
     if (catalog) params.set("catalog", "1")
-    const answer = await get(`/pages/${this.tableId}/formula.json?${params}`)
+    const answer = await get(`/pages/${this.tableId}/formula.json?${params}`, { left: this.left })
     if (asked !== this.asked || !answer.ok) return
     const data = answer.data
     if (catalog) this.fillLists(data)
