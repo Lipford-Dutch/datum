@@ -1,10 +1,12 @@
 require "test_helper"
 
 # A stored body or a form's text is drawn with the classes datum writes and no
-# others (BodyClasses); its elements, words and what is stored stay.
+# others (BodyClasses); its elements, words and what is stored stay. What the
+# real editor saves is in test/system/body_classes_test.rb.
 class BodyClassesTest < ActionDispatch::IntegrationTest
   WRITTEN = <<~HTML.freeze
     <figure class="lexxy-content__table-wrapper"><table><tbody><tr><th class="lexxy-content__table-cell--header">Post</th></tr></tbody></table></figure>
+    <ul><li class="lexxy-nested-listitem"><ul><li>Deeper</li></ul></li></ul>
     <div class="attachment-gallery attachment-gallery--2">Gallery</div>
     <figure class="attachment attachment--preview"><figcaption class="attachment__caption">Caption</figcaption></figure>
     <figure class="attachment attachment--file attachment--pdf"><span class="attachment__name">Name</span> <span class="attachment__size">Size</span></figure>
@@ -64,7 +66,7 @@ class BodyClassesTest < ActionDispatch::IntegrationTest
   end
 
   private
-    # As a browser could have sent it, past what a save cleans.
+    # Stored as it is, without the editor.
     def store(record, html)
       record.update!(body: "<p>x</p>") unless record.rich_text_body
       ActionText::RichText.where(record: record).update_all(body: html)

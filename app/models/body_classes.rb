@@ -4,8 +4,10 @@
 # what is stored. A class the editor or a view starts to write is added here.
 module BodyClasses
   NAMES = [
-    # The editor (Lexxy): tables, and images side by side.
-    *%w[ lexxy-content__table-wrapper lexxy-content__table-cell--header attachment-gallery ],
+    # The editor (Lexxy): tables, and a list item that holds only a list.
+    *%w[ lexxy-content__table-wrapper lexxy-content__table-cell--header lexxy-nested-listitem ],
+    # Action Text, as it draws: images side by side.
+    "attachment-gallery",
     # datum's views of a file, a mention and something deleted since.
     *%w[ attachment attachment__caption attachment__name attachment__size mention embed__placeholder ]
   ].freeze

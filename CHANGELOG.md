@@ -19,6 +19,12 @@ change what an earlier one did.
 - **A calendar, a board and the list on a phone say when your own filter or
   sort was reset** because a field changed, as the grid does. Before, it went
   without a word (#185).
+- **Page bodies, comments and forms' texts show only their own styles.** Of
+  the style names (`class`) in a saved or pasted text, a page now uses only
+  the ones datum writes: tables, lists, images side by side, files and
+  mentions. Any other is left out when the text is shown; its words stay, and
+  nothing stored is changed. A text pasted from another program may look
+  plainer than before.
 
 ## 0.6.0 (2026-12-29)
 
