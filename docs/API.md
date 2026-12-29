@@ -1662,8 +1662,11 @@ from `next_after`.
 
 Event ids only grow and are never used twice. When an install is restored
 from a backup they go on from a much higher number, so a poll goes on from
-its `after` as before; what the restore itself took back is not an event, so
-after a restore read again the tables the agent keeps a copy of.
+its `after` as before. An `after` past every id the install has given out
+(it was restored without the data that gave that id) is read as `0`: the
+answer's `after` is `0` and it starts at the oldest event kept. What the
+restore itself took back is not an event, so after a restore read again the
+tables the agent keeps a copy of.
 
 Each event is `{ id, kind, page_id, table_id, actor, payload, created_at, url }`.
 `page_id` is the page, row or table the event is about; `actor` is who did

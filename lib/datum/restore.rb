@@ -28,6 +28,9 @@ module Datum
     STAGING = "restore-staging".freeze
     LOST_AND_FOUND = "lost+found".freeze # a disk's own folder, not ours to move
     NEVER_REUSED = %w[sessions events].freeze # tables whose ids are kept outside the database
+    # Wide enough that two restores' ids do not meet, and small enough for
+    # hundreds of restores before an id is past what JSON's numbers hold (2**53).
+    ID_STEP = 2**44
     PAUSED_REASON = "Paused on restore. Switch it back on if this install should send to it.".freeze
     USAGE = "Usage: bin/datum restore <backup folder, or - for a tar archive on standard input> [--replace] [--keep-connections] " \
             "(--replace deletes the data already in DATUM_DATA first; --keep-connections leaves active webhooks on)".freeze
@@ -123,8 +126,7 @@ module Datum
         if holds_data? && !replace
           return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first")
         end
-        ids = next_ids(database_in(@data))
-        put_in_place(source, manifest, replace, ids)
+        ids = put_in_place(source, manifest, replace)
         migrated = @migrate.call
         move_ids_on(database_in(@data), ids)
         return fail("the files are back, but the migrations did not run. Run bin/rails db:prepare to see why") unless migrated
@@ -147,13 +149,13 @@ module Datum
       # give them out again: a cookie would open whoever's session got its
       # number next, and a feed read from the old place would skip new events.
       # So each table goes on past the highest id the backup or the data it
-      # replaces gave out, and past the time in microseconds, for when that
-      # data is gone (a lost disk), and by a random step, for a clock that
-      # was set back.
-      def next_ids(replaced)
+      # replaces gave out, past the time in microseconds, for when that data
+      # is gone (a lost disk), and then by a random step. The step is added
+      # last, so two restores of one backup part whatever the clock says.
+      def next_ids(*databases)
         clock = (Time.now.to_r * 1_000_000).to_i
-        used = highest_ids(replaced)
-        NEVER_REUSED.to_h { |table| [ table, [ clock, used.fetch(table, 0) ].max + SecureRandom.random_number(1..1_000_000) ] }
+        used = databases.map { highest_ids(it) }
+        NEVER_REUSED.to_h { |table| [ table, [ clock, *used.filter_map { it[table] } ].max + SecureRandom.random_number(1..ID_STEP) ] }
       end
 
       # The highest id each table has given out, or {} when the database is
@@ -280,16 +282,19 @@ module Datum
 
       # Copies the backup in beside the data, then swaps them. The data it
       # replaces goes only once the backup is in its place.
-      def put_in_place(source, manifest, replace, ids)
+      # Answers the ids the tables go on from.
+      def put_in_place(source, manifest, replace)
         existed = @data.exist?
         staging = @data.join(STAGING)
         FileUtils.mkdir_p(staging, mode: 0o700)
         incoming = Pathname.new(Dir.mktmpdir("incoming", staging))
         replaced = Pathname.new(Dir.mktmpdir("replaced", staging))
         copy(source, manifest, incoming)
+        ids = next_ids(database_in(@data), database_in(incoming))
         move_ids_on(database_in(incoming), ids, end_sessions: true)
         swap(incoming, replaced, replace)
         FileUtils.rm_rf(replaced)
+        ids
       ensure
         FileUtils.rm_rf(incoming) if incoming
         remove_empty_dir(replaced) # with data in it (a swap that could not be undone), it stays

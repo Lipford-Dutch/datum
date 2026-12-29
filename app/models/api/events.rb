@@ -12,6 +12,7 @@ class Api::Events < Api::Base
   def list(params)
     params = input(params).only!(%w[after limit kind table_id])
     after = params.integer("after", range: 0..10**18) || 0
+    after = 0 if after > highest_given_out
     limit = params.integer("limit", range: 1..MAXIMUM_LIMIT) || DEFAULT_LIMIT
     kinds = parse_kinds(params)
     table = params.key?("table_id") ? find_table(:view, params["table_id"]) : nil
@@ -72,6 +73,13 @@ class Api::Events < Api::Base
   end
 
   private
+    # The highest id any event has had, kept or removed. A place past it is
+    # from data a restore replaced (Datum::Restore): the feed starts over
+    # rather than stay silent until the ids reach it.
+    def highest_given_out
+      Event.connection.select_value("SELECT seq FROM sqlite_sequence WHERE name = 'events'").to_i
+    end
+
     def parse_kinds(params)
       return nil unless params.key?("kind")
 

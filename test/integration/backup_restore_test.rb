@@ -169,6 +169,21 @@ class BackupRestoreTest < ActiveSupport::TestCase
     %w[sessions events].each { |table| assert_equal 3, firsts.map { it[table] }.uniq.size, table }
   end
 
+  test "two restores of a backup whose ids are ahead of the clock never give out the same ids" do
+    make_ids(sessions: 1, events: 1)
+    assert_equal 0, backup(@scratch.join("backup")).first
+    assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+    make_ids(sessions: 8, events: 8)
+    assert_equal 0, backup(@scratch.join("again")).first
+    travel(-1.hour) # a clock set back
+    firsts = %w[one two].map do |folder|
+      assert_equal 0, restore(@scratch.join("again"), data: @scratch.join(folder)).first
+      travel(3.seconds)
+      make_ids(folder, sessions: 1, events: 1)
+    end
+    %w[sessions events].each { |table| assert_operator (firsts[0][table] - firsts[1][table]).abs, :>, 8, table }
+  end
+
   test "ids are moved on and sessions ended before the data is in place, whatever the migrations do" do
     make_ids(sessions: 1)
     assert_equal 0, backup(@scratch.join("backup")).first
