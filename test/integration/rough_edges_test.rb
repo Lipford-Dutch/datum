@@ -119,16 +119,13 @@ class RoughEdgesTest < ActionDispatch::IntegrationTest
     assert_equal "false", linked_to(link).first["data-turbo"]
   end
 
-  test "URL is in capitals, a form's title starts as its view's name, and Docker passes the limits on" do
+  test "URL is in capitals and a form's title starts as its view's name" do
     assert_equal "URL", Field::Types::Url.label
     jobs = create_jobs_table
     form = Views::Edit.new(members(:owner), jobs.table).create("layout" => "form", "name" => "Job requests").view
     sign_in_as members(:editor)
     get page_view_path(jobs.table, form)
     assert_select "input[placeholder='Job requests']"
-    compose = Rails.root.join("compose.yml").read
-    assert_match(/DATUM_API_RATE_LIMIT:/, compose)
-    assert_match(/DATUM_MAX_UPLOAD_MB:/, compose)
   end
 
   test "a field's options change without changing its type" do

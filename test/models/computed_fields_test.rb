@@ -120,7 +120,7 @@ class ComputedFieldsTest < ActiveSupport::TestCase
     assert_equal [ "These formulas read each other in a loop: Amount reads Double and Double reads Amount. Change one of them to break the loop." ],
       result.problems
     assert_equal "{Price} * {Qty}", @shop.fields["Amount"].reload.value_type.display
-    assert double.persisted?
+    assert_equal 100, Page.find(@shop.deck.id).values[double.key]
   end
 
   test "a loop through a lookup and a rollup across two tables is refused" do
@@ -131,7 +131,7 @@ class ComputedFieldsTest < ActiveSupport::TestCase
     assert_match "in a loop", result.problems.first
     assert_match "Customer total", result.problems.first
     assert_match "Total (in Customers)", result.problems.first
-    assert look.persisted?
+    assert_equal [ 150 ], Page.find(@shop.deck.id).values[look.key]
   end
 
   test "a formula that does not compile is refused with the engine's sentence" do
@@ -172,7 +172,6 @@ class ComputedFieldsTest < ActiveSupport::TestCase
       RecalculateTodayJob.perform_now
       assert_equal Date.current.iso8601, Page.find(@shop.fence.id).values[due.key]
     end
-    assert due.persisted?
   end
 
   # A lookup through a link to this same table shows one of this table's
