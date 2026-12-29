@@ -48,6 +48,7 @@ export class RowList {
     this.restoreTop = this.savedPlace()
     this.source.load(Math.floor((this.restoreTop || 0) / CARD_HEIGHT / BLOCK))
     this.listening = listen(this.tableId, this)
+    this.updateExport()
   }
 
   // Where the list is scrolled, kept per history entry for this tab, so
@@ -69,6 +70,9 @@ export class RowList {
   }
 
   destroy() {
+    this.closed = true
+    this.source.close()
+    this.resizing.disconnect()
     closePopup()
     clearTimeout(this.soonTimer)
     this.listening?.then(subscription => subscription.unsubscribe())
@@ -98,7 +102,8 @@ export class RowList {
         if (this.restoreTop === null) this.savePlace()
       })
     })
-    new ResizeObserver(() => this.render()).observe(this.list)
+    this.resizing = new ResizeObserver(() => this.render())
+    this.resizing.observe(this.list)
   }
 
   loadError(errors, status) {
@@ -106,6 +111,7 @@ export class RowList {
     if (status === 422 && this.privateView.active) {
       this.privateView.reset()
       this.view = this.privateView.effective
+      this.updateExport()
       this.toolbar.render()
       this.reload()
       this.say(`${errors.join(" ")} Private filters and sorts were reset.`)
@@ -123,6 +129,7 @@ export class RowList {
       this.fields = this.source.fields
       this.privateView.sync(this.privateView.saved, this.fields)
       this.view = this.privateView.effective
+      this.updateExport()
       this.toolbar.render()
     }
     this.display = new Display(this.source.total, this.source.groups, new Set())
@@ -245,9 +252,21 @@ export class RowList {
 
   // --- The view's settings, through the grid's Toolbar ---
 
+  // The view's "Export this view to CSV" link exports it as this member has
+  // it, as the grid's does.
+  updateExport() {
+    if (this.element.classList.contains("grid--embedded")) return
+    const link = document.querySelector(`.view-export a[href*="/views/${this.view.id}/export"]`)
+    if (!link) return
+    link.dataset.saved ||= link.getAttribute("href")
+    const params = this.privateView.appendParams(new URLSearchParams())
+    link.setAttribute("href", params.size ? `${link.dataset.saved}?${params}` : link.dataset.saved)
+  }
+
   applyPrivate(patch) {
     const changed = this.privateView.apply(patch, this.fields)
     this.view = this.privateView.effective
+    this.updateExport()
     this.toolbar.render()
     if (changed) this.reload()
   }
@@ -256,6 +275,7 @@ export class RowList {
     if (!this.privateView.active) return
     this.privateView.reset()
     this.view = this.privateView.effective
+    this.updateExport()
     this.say("Reset to the shared view.")
     this.toolbar.render()
     this.reload()
@@ -274,6 +294,7 @@ export class RowList {
     this.privateView.reset()
     this.privateView.sync(answer.data.view, this.fields)
     this.view = this.privateView.effective
+    this.updateExport()
     this.say("Saved for everyone.")
     this.toolbar.render()
     this.reload()
@@ -313,6 +334,7 @@ export class RowList {
     this.fields = answer.data.fields
     this.privateView.sync(answer.data.view, this.fields)
     this.view = this.privateView.effective
+    this.updateExport()
     this.toolbar.render()
     this.reload()
   }

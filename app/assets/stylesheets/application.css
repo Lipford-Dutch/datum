@@ -332,7 +332,7 @@ a { color: var(--brand); }
 .help-sheet__group { break-inside: avoid; margin-bottom: var(--space-4); }
 .help-sheet__title { margin: 0 0 var(--space-2); font: var(--type-label); font-weight: 600; color: var(--ink); }
 .help-sheet__list { display: grid; gap: var(--space-1); margin: 0; }
-.help-sheet__item { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: var(--space-3); align-items: baseline; }
+.help-sheet__item { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: var(--space-4); align-items: baseline; }
 .help-sheet__keys { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
 .help-sheet__does { margin: 0; color: var(--ink-muted); }
 .help-sheet__combo { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
@@ -354,7 +354,7 @@ a { color: var(--brand); }
 }
 
 /* A workspace setting saved as it changes (issue 100): its line says how it went. */
-.setting { margin: 0 0 var(--space-3); }
+.setting { margin: 0 0 var(--space-4); }
 .setting .save-status { margin-top: var(--space-1); }
 .setting .button[hidden] { display: none; }
 .workspace-sample .hint { margin-bottom: var(--space-2); }
@@ -539,9 +539,9 @@ select.input { width: auto; }
 .link-box__label { margin: 0 0 var(--space-2); }
 .link-box__row { display: flex; gap: var(--space-2); }
 .link-box__row .input { flex: 1; min-width: 0; font: var(--type-formula); }
-.link-box__snippets { margin-top: var(--space-3); }
+.link-box__snippets { margin-top: var(--space-4); }
 .link-box__snippets summary { cursor: pointer; font-weight: 500; }
-.link-box__snippet { margin-top: var(--space-3); }
+.link-box__snippet { margin-top: var(--space-4); }
 .link-box__snippet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); }
 .link-box__snippet .input { width: 100%; font: var(--type-formula); resize: vertical; }
 

@@ -38,6 +38,11 @@ export class Board extends LayoutHost {
     this.load()
   }
 
+  destroy() {
+    this.observer?.disconnect()
+    super.destroy()
+  }
+
   // On a phone (M14) the board shows one column at a time; these step
   // between them, and say which one is shown. Hidden above a phone's width.
   buildSteps() {

@@ -34,6 +34,13 @@ export class RowSource {
     this.index = new Map() // row id => place
   }
 
+  // The view is left: nothing is asked for from now on, and a late answer
+  // finds nothing to fill.
+  close() {
+    this.closed = true
+    this.clear()
+  }
+
   // Every block is dropped (the view's rows changed): nothing loaded stays.
   clear() {
     this.blocks.forEach(entry => clearTimeout(entry.timer))
@@ -64,6 +71,7 @@ export class RowSource {
   // Asks for a block (again). Answers a promise: true once this request has
   // filled it, false when it failed or was overtaken.
   load(block) {
+    if (this.closed) return Promise.resolve(false)
     const before = this.blocks.get(block)
     clearTimeout(before?.timer)
     const request = ++this.requests

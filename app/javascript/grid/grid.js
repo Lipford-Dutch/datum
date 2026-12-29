@@ -89,7 +89,15 @@ export class Grid {
     document.addEventListener("keydown", this.findKey)
   }
 
+  // Left for another page or layout: no timer, observer or late answer of
+  // this grid's does anything more.
   destroy() {
+    this.closed = true
+    this.source.close()
+    this.task = null
+    this.resizing.disconnect()
+    clearTimeout(this.taskTimer)
+    clearTimeout(this.soonTimer)
     clearTimeout(this.summaryTimer)
     clearTimeout(this.findTimer)
     clearTimeout(this.findRefresh)
@@ -158,7 +166,8 @@ export class Grid {
     vp.addEventListener("paste", event => this.paste(event))
     vp.addEventListener("focusin", event => this.focusIn(event))
     ;[ "beforeinput", "input", "compositionend", "cut", "drop" ].forEach(type => vp.addEventListener(type, event => this.textIn(event)))
-    new ResizeObserver(() => this.render()).observe(vp)
+    this.resizing = new ResizeObserver(() => this.render())
+    this.resizing.observe(vp)
   }
 
   // Fields or view settings changed: lay the columns out again.

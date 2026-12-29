@@ -57,7 +57,11 @@ export class LayoutHost {
     this.media.addEventListener("change", this.resized)
   }
 
+  // Left for another page: no timer, listener or late answer of this
+  // layout's does anything more (Board and Calendar drop their own too).
   destroy() {
+    this.closed = true
+    this.readToken = null
     this.media.removeEventListener("change", this.resized)
     document.documentElement.classList.remove("has-layout")
     closePopup()

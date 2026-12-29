@@ -32,10 +32,17 @@ export class Calendar extends LayoutHost {
     this.toolbar = new LayoutToolbar(this.el.toolbar, this)
     this.toolbar.render()
     this.narrow = phone() // a phone: a list by day, under the month as a small strip
-    this.narrow.addEventListener("change", () => this.load())
+    this.narrowed = () => this.load()
+    this.narrow.addEventListener("change", this.narrowed)
     this.el.body.addEventListener("keydown", event => this.key(event))
     this.el.body.addEventListener("dblclick", event => this.doubleClick(event))
     this.load()
+  }
+
+  destroy() {
+    this.narrow.removeEventListener("change", this.narrowed)
+    this.laterObserver?.disconnect()
+    super.destroy()
   }
 
   // --- The range ---
@@ -147,6 +154,7 @@ export class Calendar extends LayoutHost {
   async load({ focus = false } = {}) {
     if (this.closed) return
     if (!this.fields.length) await this.readFields()
+    if (this.closed) return
     const range = this.days
     const from = startOf(range[0]), to = startOf(addDays(range[range.length - 1], 1))
     const query = this.privateView.appendParams(new URLSearchParams({ from, to }))

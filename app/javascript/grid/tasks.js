@@ -44,6 +44,7 @@ export default {
 
   // Shows where a task is, ignoring news older than what is shown.
   showTask(task) {
+    if (this.closed) return
     const shown = this.task?.id === task.id ? this.task : null
     if (shown && FINAL.includes(shown.state) && !FINAL.includes(task.state) && !this.resuming) return
     if (shown && !FINAL.includes(task.state) && task.done < shown.done) return
