@@ -62,7 +62,8 @@ Old backups are not deleted for you. Move or delete them now and then.
 
 A restore checks every file against the backup's checksums first, and
 changes nothing if one is missing or damaged. A backup from an older version
-of datum is brought up to date as it is restored.
+of datum is brought up to date as it is restored. Everyone is signed out,
+and signs in again with the password they had when the backup was made.
 
 Stop datum, restore, and start it again:
 

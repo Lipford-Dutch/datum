@@ -18,7 +18,7 @@ class SessionTest < ActiveSupport::TestCase
   end
 
   test "a session and an event with the ids a restore goes on from work as any other (Datum::Restore)" do
-    high = (Time.current.to_f * 1000).to_i
+    high = (Time.current.to_r * 1_000_000).to_i
     assert_equal high, Session.resume(members(:editor).sessions.create!(id: high).id).id
     event = Event.record!(kind: "page.body_updated", page: pages(:handbook), member: members(:editor))
     Event.where(id: event.id).update_all(id: high)
