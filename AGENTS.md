@@ -71,6 +71,9 @@ view of a grid (`QueryParams#private_view`), Find as a find (`Rows::Matches`), r
 Version 0.4.0 (2026-12-24): agents read a background task (`Api::Tasks`, `GET /api/v1/tasks/:id`, MCP `read_task`, #120),
 a task stops when access ends while it runs and stays stopped (`BulkTask`), and a restricted table's link partner
 is named "Linked rows" (`Access.as_open_as?`, #144).
+Version 0.5.0 (2026-12-29): a session's cookie carries a secret (`Session.resume`), a restore ends every session and
+changes the events feed's `generation` (`Datum::Restore`, `Api::Events`, #151), rules are read only by whoever may edit
+the table (#150), and desktop packaging waits for acceptance (#155).
 Skeptical review round 2 (2026-12-21, main at `1bf1d99`, Linux, macOS and the desktop app): #124 to #137.
 The shape, stack, feature
 matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are

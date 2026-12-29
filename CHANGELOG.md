@@ -4,20 +4,54 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
-## Unreleased
+## 0.5.0 (2026-12-29)
+
+A release of fixes. **Updating signs everyone out once**, a restore does so
+every time, agents that only view a table no longer read its rules, and the
+events feed says when a workspace was restored.
+
+### Changed: read before updating
 
 - **Updating to this version signs everyone out once.** Sign in again with
   the same password. Each session now has a secret of its own, which sessions
   from before do not have. Agents keep their tokens (#151).
 - **Restoring a backup signs everyone out**, and a browser signed in before
-  the restore can no longer land on someone else's session (#151).
+  the restore can no longer land on someone else's session. Agents keep their
+  tokens (#151).
 - **The events feed says when a workspace was restored.** The answers of
   `GET /api/v1/events` and the MCP tool `list_events` have two new fields:
   `generation`, which every restore changes, and `started_over`. Send
-  `generation` back with `after` (it is optional); when it is from before a
-  restore, the feed starts from the beginning and `started_over` is `true`:
-  read again the tables you keep a copy of (#151).
+  `generation` back with `after` (it is optional; `bin/datum events` takes
+  `--generation`); when it is from before a restore, the feed starts from the
+  beginning and `started_over` is `true`: read again the tables you keep a
+  copy of. Without `generation`, only an `after` past every id the workspace
+  has given out starts over. After a restore, event ids go on from the
+  highest one in the backup or the data it replaced (#151).
+- **Rules are read through the API and MCP only by agents that may edit the
+  table**, as in the app. To an agent that may only view it,
+  `GET /api/v1/tables/:id/rules`, `GET /api/v1/rules/:id` and the MCP tool
+  `list_rules` now answer 404 (#150).
+- **Webhooks refuse the known cloud metadata addresses, whatever is
+  allowed**, in a webhook or a rule. Allowing private addresses, or a range in
+  `DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS`, no longer opens them, and one already
+  saved with such an address is no longer sent (#152).
+
+### Fixed
+
+- The handbook agents read through MCP gives this install's own address:
+  `DATUM_URL`, or without it the address the agent connected to. It used to
+  say `https://datum.example.com` (#152).
+- On a phone, exporting a view to CSV uses your own filters and sorts (#153).
+- Exporting a view no longer applies a filter that datum has reset (#173).
+- "Save for everyone?" no longer opens on another page after you leave a
+  view, and a field's menu opens nothing on the page you went to (#153, #173).
+- A table, board, calendar or editor you have left stops asking the server
+  for updates (#153, #173).
+- The shortcuts sheet, the workspace settings and the box that shows a new
+  link or token have their spacing back (#153).
 - Sessions unused for 30 days are deleted (#151).
+- Libraries datum is built with are updated, which clears the published
+  security advisories against them (#155).
 
 ## 0.4.0 (2026-12-24)
 
