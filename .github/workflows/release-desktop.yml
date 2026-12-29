@@ -21,13 +21,28 @@ env:
   PORTABLE_RUBY_SHA256_MACOS_ARM64: "62fe925f284cc38aac68b9a42b02cd90de753f8832e8866be3fd60558dd70f67"
   PORTABLE_RUBY_SHA256_LINUX_X86_64: "40932a3950ccc8bf9d13d98e692e5518427cc66b4f9520956cec349629d25259"
   WINDOWS_RUBY_VERSION: "3.4.13-1"
+  WINDOWS_RUBY_SHA256: "228d698c2311dee6207017634faac64a07b7208cdc7a6a50972c4b19d9153a42"
+  TAURI_CLI_VERSION: "2.13.1"
 
 jobs:
+  acceptance:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      linux_only: true
+
+  desktop:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop.yml
+
   build-macos:
+    needs: [acceptance, desktop]
     runs-on: macos-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # A release never ships an unsigned or unnotarized macOS installer. Dry
       # runs (no tag) still build one, unsigned, as an artifact.
@@ -52,10 +67,12 @@ jobs:
           fi
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.100.1
 
       - name: Cache Cargo build artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
@@ -63,10 +80,10 @@ jobs:
             desktop/src-tauri/target
             !desktop/src-tauri/target/release/resources
             !desktop/src-tauri/target/release/bundle
-          key: datum-tauri-macos-v2-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
+          key: datum-tauri-macos-v2-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
 
       - name: Install tauri-cli (prebuilt)
-        run: npm install -g @tauri-apps/cli@2
+        run: npm install -g @tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}
 
       - name: Stage portable Ruby 3.4 & Datum Rails app
         run: |
@@ -141,7 +158,7 @@ jobs:
         run: |
           chmod -R u+w src-tauri/resources src-tauri/target 2>/dev/null || true
           rm -rf src-tauri/target/release/bundle src-tauri/target/release/resources
-          tauri build --bundles app
+          tauri build --bundles app -- --locked
 
       - name: Sign, Apple-notarize, staple DMG & upload
         env:
@@ -287,12 +304,13 @@ jobs:
           fi
 
       - name: Upload macOS artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: datum-macos
           path: dist/*
 
   build-windows:
+    needs: [acceptance, desktop]
     runs-on: windows-latest
     env:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -300,7 +318,7 @@ jobs:
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # A release never ships an unsigned Windows installer. Dry runs (no tag)
       # still build one, unsigned, as an artifact.
@@ -315,16 +333,18 @@ jobs:
           }
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.100.1
 
       - name: Setup MSYS2 Ruby DevKit toolchain for native gems
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
-          ruby-version: "3.4"
+          ruby-version: "3.4.13"
           bundler-cache: false
 
       - name: Cache Cargo build artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
@@ -332,11 +352,11 @@ jobs:
             desktop/src-tauri/target
             !desktop/src-tauri/target/release/resources
             !desktop/src-tauri/target/release/bundle
-          key: datum-tauri-windows-v2-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
+          key: datum-tauri-windows-v2-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
 
       - name: Install tauri-cli (prebuilt)
         shell: pwsh
-        run: npm install -g @tauri-apps/cli@2
+        run: npm install -g @tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}
 
       - name: Stage portable Ruby 3.4 & Datum Rails app
         shell: pwsh
@@ -352,6 +372,9 @@ jobs:
           $extract = Join-Path $env:RUNNER_TEMP "ruby-extract"
           $url = "https://github.com/oneclick/rubyinstaller2/releases/download/RubyInstaller-$env:WINDOWS_RUBY_VERSION/rubyinstaller-$env:WINDOWS_RUBY_VERSION-x64.7z"
           Invoke-WebRequest -Uri $url -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $env:WINDOWS_RUBY_SHA256) {
+            throw "RubyInstaller SHA-256 mismatch"
+          }
           & "C:\Program Files\7-Zip\7z.exe" x $archive "-o$extract" -y | Out-Null
           $inner = Get-ChildItem -Directory $extract | Select-Object -First 1
           Copy-Item -Path (Join-Path $inner.FullName "*") -Destination $rubyDir -Recurse -Force
@@ -403,7 +426,7 @@ jobs:
           Get-ChildItem -Path "src-tauri\resources" -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer } | ForEach-Object {
             $_.IsReadOnly = $false
           }
-          tauri build --bundles nsis
+          tauri build --bundles nsis -- --locked
 
       - name: Check Azure Artifact Signing secrets & authenticate
         id: check-azure
@@ -426,7 +449,7 @@ jobs:
 
       - name: Sign Windows installer with Azure Artifact Signing
         if: steps.check-azure.outputs.enabled == 'true'
-        uses: azure/artifact-signing-action@v2
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
         with:
           endpoint: "${{ secrets.AZURE_SIGNING_ENDPOINT || 'https://eus.codesigning.azure.net/' }}"
           trusted-signing-account-name: "${{ secrets.AZURE_SIGNING_ACCOUNT || 'kodade-signing' }}"
@@ -464,16 +487,17 @@ jobs:
           }
 
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: datum-windows
           path: dist/*
 
   build-linux:
+    needs: [acceptance, desktop]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install Linux Tauri dependencies
         run: |
@@ -481,10 +505,12 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.100.1
 
       - name: Cache Cargo build artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
@@ -492,10 +518,10 @@ jobs:
             desktop/src-tauri/target
             !desktop/src-tauri/target/release/resources
             !desktop/src-tauri/target/release/bundle
-          key: datum-tauri-linux-v2-${{ hashFiles('desktop/src-tauri/Cargo.toml') }}
+          key: datum-tauri-linux-v2-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
 
       - name: Install tauri-cli (prebuilt)
-        run: npm install -g @tauri-apps/cli@2
+        run: npm install -g @tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}
 
       - name: Stage portable Ruby 3.4 & Datum Rails app
         run: |
@@ -553,7 +579,7 @@ jobs:
         run: |
           chmod -R u+w src-tauri/resources src-tauri/target 2>/dev/null || true
           rm -rf src-tauri/target/release/bundle src-tauri/target/release/resources
-          tauri build --bundles deb,appimage
+          tauri build --bundles deb,appimage -- --locked
 
       - name: Package & upload Linux builds
         env:
@@ -579,7 +605,7 @@ jobs:
           fi
 
       - name: Upload Linux artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: datum-linux
           path: dist/*
