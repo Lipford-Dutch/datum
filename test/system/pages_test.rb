@@ -83,7 +83,7 @@ class PagesTest < ApplicationSystemTestCase
     send_keys :right
     assert_selector "[role=treeitem]", text: "Plans"
     send_keys :down, :enter
-    assert_selector "h1", text: "Plans"
+    assert_heading :h1, "Plans"
     assert_selector "[role=treeitem][aria-current=page]", text: "Plans"
 
     # Expanded branches are remembered across a full reload: Projects open, Plans closed.
