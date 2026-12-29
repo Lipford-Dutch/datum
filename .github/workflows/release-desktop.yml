@@ -66,67 +66,14 @@ jobs:
             exit 1
           fi
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Install the build tools and stage portable Ruby 3.4 & Datum Rails app
+        uses: ./.github/actions/stage-desktop
         with:
-          toolchain: 1.100.1
-
-      - name: Cache Cargo build artifacts
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            desktop/src-tauri/target
-            !desktop/src-tauri/target/release/resources
-            !desktop/src-tauri/target/release/bundle
-          key: datum-tauri-macos-v2-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
-
-      - name: Install tauri-cli (prebuilt)
-        run: npm install -g @tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}
-
-      - name: Stage portable Ruby 3.4 & Datum Rails app
-        run: |
-          set -euo pipefail
-          RES_DIR="desktop/src-tauri/resources"
-          rm -rf "$RES_DIR/ruby" "$RES_DIR/app"
-          mkdir -p "$RES_DIR/ruby" "$RES_DIR/app" /tmp/portable-ruby
-
-          curl -fSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/portable-ruby/ruby.tar.gz \
-            "https://github.com/Homebrew/homebrew-portable-ruby/releases/download/${PORTABLE_RUBY_VERSION}/portable-ruby-${PORTABLE_RUBY_VERSION}.arm64_big_sur.bottle.tar.gz"
-          echo "${PORTABLE_RUBY_SHA256_MACOS_ARM64}  /tmp/portable-ruby/ruby.tar.gz" | shasum -a 256 -c -
-          tar -xzf /tmp/portable-ruby/ruby.tar.gz -C /tmp/portable-ruby
-          cp -R "/tmp/portable-ruby/portable-ruby/${PORTABLE_RUBY_VERSION}/." "$RES_DIR/ruby/"
-
-          rsync -a \
-            --exclude='.git' \
-            --exclude='desktop' \
-            --exclude='docs' \
-            --exclude='test' \
-            --exclude='tmp' \
-            --exclude='log' \
-            --exclude='storage' \
-            --exclude='.github' \
-            --exclude='.venv*' \
-            --exclude='site' \
-            --exclude='backups' \
-            ./ "$RES_DIR/app/"
-          mkdir -p "$RES_DIR/app/tmp" "$RES_DIR/app/log" "$RES_DIR/app/storage"
-
-          RUBY_BIN="$(pwd)/$RES_DIR/ruby/bin"
-          export PATH="$RUBY_BIN:$PATH"
-          unset GEM_HOME GEM_PATH RUBYOPT
-
-          cd "$RES_DIR/app"
-          "$RUBY_BIN/ruby" --version
-          "$RUBY_BIN/bundle" config set --local deployment 'true'
-          "$RUBY_BIN/bundle" config set --local path 'vendor/bundle'
-          "$RUBY_BIN/bundle" config set --local without 'development test'
-          # The app serves plain HTTP on loopback: Puma is built without
-          # OpenSSL, so it links no library the user's computer may lack (#131).
-          PUMA_DISABLE_SSL=1 "$RUBY_BIN/bundle" install --jobs 4 --retry 3
-          SECRET_KEY_BASE_DUMMY=1 RAILS_ENV=production "$RUBY_BIN/ruby" bin/rails assets:precompile
-          rm -rf tmp/cache log/* storage/*.sqlite3*
+          platform: macos
+          ruby-version: ${{ env.PORTABLE_RUBY_VERSION }}
+          ruby-bottle: arm64_big_sur
+          ruby-sha256: ${{ env.PORTABLE_RUBY_SHA256_MACOS_ARM64 }}
+          tauri-cli-version: ${{ env.TAURI_CLI_VERSION }}
 
       # The staged app links nothing outside the bundle and the system, and its
       # server starts and runs a job with Homebrew unreadable, as on a Mac that
@@ -504,67 +451,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Install the build tools and stage portable Ruby 3.4 & Datum Rails app
+        uses: ./.github/actions/stage-desktop
         with:
-          toolchain: 1.100.1
-
-      - name: Cache Cargo build artifacts
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            desktop/src-tauri/target
-            !desktop/src-tauri/target/release/resources
-            !desktop/src-tauri/target/release/bundle
-          key: datum-tauri-linux-v2-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
-
-      - name: Install tauri-cli (prebuilt)
-        run: npm install -g @tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}
-
-      - name: Stage portable Ruby 3.4 & Datum Rails app
-        run: |
-          set -euo pipefail
-          RES_DIR="desktop/src-tauri/resources"
-          rm -rf "$RES_DIR/ruby" "$RES_DIR/app"
-          mkdir -p "$RES_DIR/ruby" "$RES_DIR/app" /tmp/portable-ruby
-
-          curl -fSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/portable-ruby/ruby.tar.gz \
-            "https://github.com/Homebrew/homebrew-portable-ruby/releases/download/${PORTABLE_RUBY_VERSION}/portable-ruby-${PORTABLE_RUBY_VERSION}.x86_64_linux.bottle.tar.gz"
-          echo "${PORTABLE_RUBY_SHA256_LINUX_X86_64}  /tmp/portable-ruby/ruby.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/portable-ruby/ruby.tar.gz -C /tmp/portable-ruby
-          cp -R "/tmp/portable-ruby/portable-ruby/${PORTABLE_RUBY_VERSION}/." "$RES_DIR/ruby/"
-
-          rsync -a \
-            --exclude='.git' \
-            --exclude='desktop' \
-            --exclude='docs' \
-            --exclude='test' \
-            --exclude='tmp' \
-            --exclude='log' \
-            --exclude='storage' \
-            --exclude='.github' \
-            --exclude='.venv*' \
-            --exclude='site' \
-            --exclude='backups' \
-            ./ "$RES_DIR/app/"
-          mkdir -p "$RES_DIR/app/tmp" "$RES_DIR/app/log" "$RES_DIR/app/storage"
-
-          RUBY_BIN="$(pwd)/$RES_DIR/ruby/bin"
-          export PATH="$RUBY_BIN:$PATH"
-          unset GEM_HOME GEM_PATH RUBYOPT
-
-          cd "$RES_DIR/app"
-          "$RUBY_BIN/ruby" --version
-          "$RUBY_BIN/bundle" config set --local deployment 'true'
-          "$RUBY_BIN/bundle" config set --local path 'vendor/bundle'
-          "$RUBY_BIN/bundle" config set --local without 'development test'
-          # The app serves plain HTTP on loopback: Puma is built without
-          # OpenSSL, so it links no library the user's computer may lack (#131).
-          PUMA_DISABLE_SSL=1 "$RUBY_BIN/bundle" install --jobs 4 --retry 3
-          SECRET_KEY_BASE_DUMMY=1 RAILS_ENV=production "$RUBY_BIN/ruby" bin/rails assets:precompile
-          rm -rf tmp/cache log/* storage/*.sqlite3*
+          platform: linux
+          ruby-version: ${{ env.PORTABLE_RUBY_VERSION }}
+          ruby-bottle: x86_64_linux
+          ruby-sha256: ${{ env.PORTABLE_RUBY_SHA256_LINUX_X86_64 }}
+          tauri-cli-version: ${{ env.TAURI_CLI_VERSION }}
 
       - name: Check the bundle's links, then start its server and run one job
         timeout-minutes: 10
