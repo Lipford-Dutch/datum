@@ -89,7 +89,15 @@ export class Grid {
     document.addEventListener("keydown", this.findKey)
   }
 
+  // Left for another page or layout: no timer, observer or late answer of
+  // this grid's does anything more.
   destroy() {
+    this.closed = true
+    this.source.close()
+    this.task = null
+    this.resizing.disconnect()
+    clearTimeout(this.taskTimer)
+    clearTimeout(this.soonTimer)
     clearTimeout(this.summaryTimer)
     clearTimeout(this.findTimer)
     clearTimeout(this.findRefresh)
@@ -98,6 +106,11 @@ export class Grid {
     this.history = null
     closePopup()
     this.listening?.then(subscription => subscription.unsubscribe())
+  }
+
+  // Reads JSON for as long as this view is open (grid/api).
+  read(url) {
+    return get(url, { left: () => this.closed })
   }
 
   get hasPrivateChanges() {
@@ -158,7 +171,8 @@ export class Grid {
     vp.addEventListener("paste", event => this.paste(event))
     vp.addEventListener("focusin", event => this.focusIn(event))
     ;[ "beforeinput", "input", "compositionend", "cut", "drop" ].forEach(type => vp.addEventListener(type, event => this.textIn(event)))
-    new ResizeObserver(() => this.render()).observe(vp)
+    this.resizing = new ResizeObserver(() => this.render())
+    this.resizing.observe(vp)
   }
 
   // Fields or view settings changed: lay the columns out again.
@@ -384,6 +398,7 @@ export class Grid {
         !await confirm("Save for everyone? This view has a public link: anyone with it will see this change.", { action: "Save for everyone", danger: false })) return
     this.say("Saving for everyone…")
     const answer = await patchView(this.tableId, this.view.id, patch, { confirmed })
+    if (this.closed) return answer
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
@@ -408,8 +423,8 @@ export class Grid {
 
   // The fields or this view changed elsewhere: read both again.
   async reloadShape() {
-    const answer = await get(`/pages/${this.tableId}/views/${this.view.id}.json`)
-    if (!answer.ok) return
+    const answer = await this.read(`/pages/${this.tableId}/views/${this.view.id}.json`)
+    if (!answer.ok || this.closed) return
     const before = this.view
     this.fields = answer.data.fields
     const dropped = this.privateView.sync(answer.data.view, this.fields)

@@ -1,7 +1,7 @@
 import { LayoutHost } from "layouts/host"
 import { LayoutToolbar } from "layouts/toolbar"
 import { startDrag } from "layouts/drag"
-import { get, send } from "grid/api"
+import { send } from "grid/api"
 import { openMenu, element } from "grid/menu"
 import { choiceChip } from "grid/cells/select"
 
@@ -36,6 +36,11 @@ export class Board extends LayoutHost {
     this.el.columns.addEventListener("pointerdown", event => this.pan(event))
     this.buildSteps()
     this.load()
+  }
+
+  destroy() {
+    this.observer?.disconnect()
+    super.destroy()
   }
 
   // On a phone (M14) the board shows one column at a time; these step
@@ -179,7 +184,7 @@ export class Board extends LayoutHost {
     if (this.closed) return
     const token = this.readStarted()
     const loaded = new Map(this.columns.map(column => [ column.id, column.rows?.length || 0 ]))
-    const answer = await get(this.boardUrl())
+    const answer = await this.read(this.boardUrl())
     if (!this.readCurrent(token)) return
     if (!answer.ok) {
       if (answer.status === 404) return this.lost()
@@ -196,7 +201,9 @@ export class Board extends LayoutHost {
     for (const column of columns) {
       const wanted = Math.min(loaded.get(column.id) || 0, 500)
       while (column.rows && column.rows.length < wanted && column.rows.length < column.count) {
-        if (!await this.loadMore(column, { draw: false, limit: Math.min(PAGE, wanted - column.rows.length) })) break
+        const more = await this.loadMore(column, { draw: false, limit: Math.min(PAGE, wanted - column.rows.length) })
+        if (!this.readCurrent(token)) return // left, or overtaken by a write or a newer read
+        if (!more) break
       }
     }
     if (!this.readCurrent(token)) return
@@ -231,8 +238,9 @@ export class Board extends LayoutHost {
   async loadMore(column, { draw = true, limit = PAGE } = {}) {
     if (column.loading) return false
     column.loading = true
-    const answer = await get(this.boardUrl({ column: column.id, offset: column.rows?.length || 0, limit }))
+    const answer = await this.read(this.boardUrl({ column: column.id, offset: column.rows?.length || 0, limit }))
     column.loading = false
+    if (this.closed) return false
     if (!answer.ok) {
       this.say(`Could not load more cards: ${answer.errors.join(" ")}`)
       return false

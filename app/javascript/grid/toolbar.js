@@ -1,6 +1,5 @@
 import { openPanel, element, select } from "grid/menu"
 import { sortChanges, filterChanges, conditionsOf, filterShape, filtersFor } from "grid/view_settings"
-import { get } from "grid/api"
 import { findBar } from "grid/find"
 
 // The controls above the grid: which fields show, filters (each from its
@@ -325,7 +324,7 @@ export class Toolbar {
     }
     const ask = async query => {
       const mine = ++asked
-      const answer = await get(`${url}?${query}`)
+      const answer = await this.grid.read(`${url}?${query}`)
       if (mine !== asked) return null
       if (!answer.ok) note.textContent = "You cannot see the rows of the linked table."
       return answer.ok ? answer.data.rows : null
@@ -348,7 +347,7 @@ export class Toolbar {
     })
     ;(async () => {
       if (chosen.size) {
-        const rows = await get(`${url}?ids=${[ ...chosen.keys() ].join(",")}`)
+        const rows = await this.grid.read(`${url}?ids=${[ ...chosen.keys() ].join(",")}`)
         if (rows.ok) rows.data.rows.forEach(row => chosen.set(row.id, row.title || "Untitled"))
         ;[ ...chosen ].forEach(([ rowId, title ]) => title === null && chosen.set(rowId, "A row that was deleted"))
       }

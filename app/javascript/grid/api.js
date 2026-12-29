@@ -4,14 +4,17 @@
 const token = () => document.querySelector('meta[name="csrf-token"]')?.content
 
 // A busy workspace (503: another write is holding the database) is asked
-// again after a second, then two, before its sentence is shown.
+// again after a second, then two, before its sentence is shown. A read whose
+// asker has gone (left answers true) is not asked, or asked again; a write is.
 const BUSY_WAITS = [ 1000, 2000 ]
 
-export async function send(method, url, body) {
+export async function send(method, url, body, { left } = {}) {
+  if (left?.()) return { ok: false, status: 0, data: {}, errors: [] }
   for (const wait of BUSY_WAITS) {
     const answer = await sendOnce(method, url, body)
     if (answer.status !== 503) return answer
     await new Promise(resolve => setTimeout(resolve, wait))
+    if (left?.()) return answer
   }
   return sendOnce(method, url, body)
 }
@@ -38,7 +41,7 @@ async function sendOnce(method, url, body) {
   return { ok: response.ok, status: response.status, data, errors }
 }
 
-export const get = url => send("GET", url)
+export const get = (url, options) => send("GET", url, undefined, options)
 
 function messageFor(status) {
   if (status === 401) return "You are signed out. Sign in again in another tab, then try again."

@@ -1,0 +1,222 @@
+require "application_system_test_case"
+
+# A grid, a list, a board or a calendar the member has left does nothing
+# more: Turbo keeps the window, so a timer or listener left behind would go
+# on asking the server for a page nobody is looking at.
+class LeavingAViewTest < ApplicationSystemTestCase
+  PHONE = [ 390, 844 ].freeze
+
+  setup do
+    @jobs = create_jobs_table
+    sign_in_as members(:editor)
+  end
+
+  test "a grid left while its background task runs stops asking after it" do
+    task = BulkTask.create!(kind: "clear", table: @jobs.table, member: members(:editor), items: [ @jobs.roof.id ], total: 1, options: { "keys" => [] }, state: "running")
+    open_view page_path(@jobs.table), ".grid-row[data-row]"
+    page.execute_script(<<~JS, task.id)
+      window.Stimulus.controllers.find(c => c.identifier === "grid").grid.watchTask({ id: arguments[0], kind: "clear", state: "running", done: 0, total: 1 })
+    JS
+    settled { asked("/tasks/") > 1 }
+    assert_operator asked("/tasks/"), :>, 1, "the open grid asks where the task is"
+    leave
+    assert_nothing_asked
+  end
+
+  test "a grid, and a phone's list, left while their rows cannot be read stop trying" do
+    [ ApplicationSystemTestCase::DESKTOP, PHONE ].each do |size|
+      viewport(*size)
+      open_view page_path(@jobs.table), size == PHONE ? ".row-card" : ".grid-row[data-row]"
+      page.execute_script(<<~JS)
+        window.failRows = true
+        window.Stimulus.controllers.find(c => c.identifier === "grid").grid.reload()
+      JS
+      assert_text "Could not load these rows. Trying again…"
+      settled { asked("/rows.json") > 1 }
+      leave
+      assert_nothing_asked
+    end
+  end
+
+  test "a calendar left behind does not load when the window crosses a phone's width" do
+    due = add_field(@jobs.table, "Due", "date")
+    calendar = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "calendar", "date_field" => due.key).view
+    open_view page_view_path(@jobs.table, calendar), ".calendar-grid"
+    leave
+    viewport(*PHONE)
+    assert_nothing_asked
+  end
+
+  test "on a phone, the export link exports the list as this member has it" do
+    path = page_view_export_path(@jobs.table, @jobs.table.default_view)
+    visit page_path(@jobs.table)
+    click_on "Filter"
+    within("[role=dialog][aria-label=Filters]") do
+      click_on "Add a filter"
+      select "Status", from: "Field"
+      select "is", from: "Operator"
+      select "Done", from: "Value"
+      assert_text "Only for you."
+    end
+    viewport(*PHONE)
+    visit page_path(@jobs.table)
+    assert_selector ".row-card", count: 1
+    assert_includes export_link, "filters"
+    click_on "Reset"
+    assert_selector ".row-card", minimum: 2
+    assert_equal path, export_link
+  end
+
+  test "the fields' answer to a list that a wider window replaced does not change the grid's export link" do
+    viewport(*PHONE)
+    open_view page_path(@jobs.table), ".row-card"
+    hold "/views/"
+    page.execute_script("#{controller("grid")}.grid.reloadShape()")
+    settled { held == 1 }
+    viewport(*ApplicationSystemTestCase::DESKTOP)
+    assert_selector ".grid-row[data-row]"
+    page.execute_script("#{controller("grid")}.grid.applyPrivate({ filters: [ { field: arguments[0], op: 'is', value: 'Done' } ] })", @jobs.status.key)
+    assert_text "1 row"
+    assert_includes export_link, "filters"
+    release
+    assert_includes export_link, "filters"
+  end
+
+  test "a board left between two pages of a column asks for no more pages, of that column or the next" do
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 320.times.map { { @jobs.name.key => "Job #{it}", @jobs.status.key => it.even? ? "Open" : "Done" } })
+    board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "By status").view
+    open_view page_view_path(@jobs.table, board), ".board-column .card"
+    loaded = page.evaluate_async_script(<<~JS)
+      const done = arguments[0], board = #{controller("board")}.layout, long = board.columns.filter(column => column.count > 100);
+      (async () => {
+        for (const column of long) while (column.rows.length < 150 && await board.loadMore(column)) {}
+        done(long.map(column => column.rows.length))
+      })()
+    JS
+    assert_equal [ 150, 150 ], loaded
+    hold "offset=50"
+    page.execute_script("#{controller("board")}.layout.load()")
+    settled { held == 1 }
+    assert_equal 1, held
+    leave
+    release
+    assert_nothing_asked
+  end
+
+  test "a filter by linked rows asks for no rows to pick from once its view is left" do
+    clients = create_jobs_table(members(:owner), title: "Clients")
+    client = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id })
+    view = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "grid", "name" => "Roof's", "filters" => [ { "field" => client.key, "op" => "has_any_of", "value" => [ clients.roof.id ] } ]).view
+    open_view page_view_path(@jobs.table, view), ".grid-viewport"
+    hold "link_rows.json?ids="
+    click_on "Filter"
+    settled { held == 1 }
+    assert_equal 1, held
+    leave
+    release
+    assert_nothing_asked
+  end
+
+  test "a view that was left reads nothing, even for the first time" do
+    board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "By status").view
+    { page_path(@jobs.table) => [ ".grid-row[data-row]", "#{controller("grid")}.grid" ],
+      page_view_path(@jobs.table, board) => [ ".board-column .card", "#{controller("board")}.layout" ] }.each do |path, (ready, view)|
+      open_view path, ready
+      page.execute_script("window.leftView = #{view}")
+      leave
+      page.execute_script("window.leftView.read(arguments[0])", "#{page_path(@jobs.table)}/rows.json")
+      assert_nothing_asked
+    end
+  end
+
+  test "what a field's menu read opens nothing on the page the member went to" do
+    menu = { "deleteField(field)" => "Delete Price", "editFieldPanel(field, grid.viewport)" => "Edit Price", "formulaPanel(field, grid.viewport)" => "Formula of Price" }
+    open_it = ->(call) { page.execute_script("const grid = #{controller("grid")}.grid, field = grid.fields.find(field => field.name === 'Price'); grid.#{call}") }
+    menu.each do |call, title|
+      open_view page_path(@jobs.table), ".grid-row[data-row]"
+      hold "/edit.json"
+      open_it.(call)
+      settled { held == 1 }
+      assert_equal 1, held, call
+      leave
+      release
+      assert_no_selector "[role=dialog], dialog[open]", text: title
+      assert_no_text title
+    end
+
+    open_view page_path(@jobs.table), ".grid-row[data-row]" # and a read given up while the workspace is busy
+    page.execute_script("window.busy = '/edit.json'; window.waits = []")
+    open_it.("deleteField(field)")
+    settled { page.evaluate_script("window.waits.length") == 1 }
+    leave
+    page.execute_script("window.waits.splice(0).forEach(action => action())")
+    sleep 0.5
+    assert_no_selector "dialog[open]"
+    assert_nothing_asked
+  end
+
+  test "a view left while a busy workspace is waited for does not ask again" do
+    board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "By status").view
+    { page_path(@jobs.table) => [ ".grid-row[data-row]", "/rows.json", "#{controller("grid")}.grid.reload()" ],
+      page_view_path(@jobs.table, board) => [ ".board-column .card", "/board.json", "#{controller("board")}.layout.load()" ] }.each do |path, (ready, part, read)|
+      open_view path, ready
+      page.execute_script("window.busy = arguments[0]; window.waits = []; #{read}", part)
+      settled { page.evaluate_script("window.waits.length") == 1 }
+      assert_equal 1, page.evaluate_script("window.waits.length"), "#{part} waits to ask again"
+      leave
+      page.execute_script("window.waits.splice(0).forEach(action => action())")
+      assert_nothing_asked
+      page.execute_script("window.busy = null; window.waits = null")
+    end
+  end
+
+  private
+    def controller(name) = "window.Stimulus.controllers.find(c => c.identifier === '#{name}')"
+
+    # Answers whose URL holds part wait until release.
+    def hold(part) = page.execute_script("window.holding = arguments[0]; window.held = []", part)
+    def held = page.evaluate_script("window.held.length")
+
+    def release
+      page.execute_script("window.holding = null; window.held.splice(0).forEach(go => go())")
+      sleep 0.5 # the answer, and what it would set off
+    end
+
+    def export_link = URI(find_link("Export this view to CSV")[:href]).request_uri
+
+    # Opens a view, recording what the page asks for from then on, its waits
+    # of a second and more cut short.
+    def open_view(path, ready)
+      visit path
+      assert_selector ready
+      page.execute_script(<<~JS)
+        const wait = window.setTimeout, ask = window.fetch
+        window.asked = []
+        window.failRows = false
+        window.busy = window.holding = window.waits = null
+        window.setTimeout = (action, delay, ...rest) => window.waits && delay >= 1000 ? window.waits.push(action) : wait(action, delay >= 1000 ? 100 : delay, ...rest)
+        window.fetch = (input, options) => {
+          const url = String(input.url || input)
+          window.asked.push(url)
+          if (window.busy && url.includes(window.busy)) return Promise.resolve(new Response("{}", { status: 503 }))
+          if (window.holding && url.includes(window.holding)) return ask(input, options).then(answer => new Promise(go => window.held.push(() => go(answer))))
+          return window.failRows && url.includes("/rows.json") ? Promise.reject(new TypeError("offline")) : ask(input, options)
+        }
+      JS
+    end
+
+    def asked(part) = page.evaluate_script("window.asked.filter(url => url.includes(#{part.to_json})).length")
+
+    def leave
+      page.execute_script("window.Turbo.visit(arguments[0])", page_path(pages(:handbook)))
+      assert_selector ".body-head"
+      assert_no_selector "[data-controller~=grid], [data-controller~=calendar], [data-controller~=board]"
+      page.execute_script("window.asked = []")
+    end
+
+    # Longer than several of the shortened waits.
+    def assert_nothing_asked
+      sleep 1
+      assert_empty page.evaluate_script("window.asked").grep(%r{/pages/#{@jobs.table.id}/}), "asked for after leaving"
+    end
+end

@@ -57,7 +57,11 @@ export class LayoutHost {
     this.media.addEventListener("change", this.resized)
   }
 
+  // Left for another page: no timer, listener or late answer of this
+  // layout's does anything more (Board and Calendar drop their own too).
   destroy() {
+    this.closed = true
+    this.readToken = null
     this.media.removeEventListener("change", this.resized)
     document.documentElement.classList.remove("has-layout")
     closePopup()
@@ -78,6 +82,11 @@ export class LayoutHost {
   }
 
   // --- The view's settings ---
+
+  // Reads JSON for as long as this view is open (grid/api).
+  read(url) {
+    return get(url, { left: () => this.closed })
+  }
 
   get hasPrivateChanges() {
     return this.privateView.active
@@ -126,6 +135,7 @@ export class LayoutHost {
     if (Object.keys(patch).length === 0) return this.resetPrivate()
     this.say("Saving for everyone…")
     const answer = await patchView(this.tableId, this.view.id, patch)
+    if (this.closed) return answer
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
@@ -146,6 +156,7 @@ export class LayoutHost {
     this.syncSavedView(withListChanges(applySettings(savedBefore, patch, this.fields), patch), this.fields)
     this.toolbar.render()
     const answer = await patchView(this.tableId, this.view.id, patch)
+    if (this.closed) return answer
     if (!answer.ok) {
       this.syncSavedView(savedBefore, this.fields)
       this.toolbar.render()
@@ -160,8 +171,8 @@ export class LayoutHost {
 
   // The fields or this view changed elsewhere: read both again.
   async reloadShape() {
-    const answer = await get(`/pages/${this.tableId}/views/${this.view.id}.json`)
-    if (!answer.ok) return
+    const answer = await this.read(`/pages/${this.tableId}/views/${this.view.id}.json`)
+    if (!answer.ok || this.closed) return
     this.fields = answer.data.fields
     this.syncSavedView(answer.data.view, this.fields)
     this.toolbar.render()
