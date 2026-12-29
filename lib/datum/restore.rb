@@ -18,9 +18,11 @@ module Datum
   # made, or hold only a secret key: a new Docker volume), unless --replace
   # is given, which puts the backup in its place: the backup is copied in
   # beside the data first and the two are swapped once it is whole, so a
-  # restore that fails leaves the data as it was. A backup inside the data
-  # folder is refused. Then it runs the migrations (bin/rails db:prepare), so a backup from an older
-  # version of datum is brought up to this one. Everyone is signed out, and
+  # restore that fails before then leaves the data as it was. A backup inside
+  # the data folder is refused. Then it runs the migrations (bin/rails
+  # db:prepare), so a backup from an older version of datum is brought up to
+  # this one; when they fail, the backup is already in place with its webhooks
+  # paused, and the message says what to run. Everyone is signed out, and
   # the events feed gets a new generation (Api::Events). Stop the app before restoring.
   # Returns the exit status.
   class Restore

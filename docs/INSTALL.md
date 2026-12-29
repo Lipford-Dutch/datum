@@ -210,8 +210,9 @@ that backs up at 2 in the morning, with the path to your `datum` folder:
 
 **To restore** a backup, stop datum, restore, and start it again. The
 restore checks every file against the backup's checksums first and changes
-nothing if one is missing or damaged; `--replace` deletes the data that is
-there now, so be sure. A backup from an older version of datum is brought up
+nothing if one is missing or damaged. `--replace` deletes the data that is
+there now, so back that up first, with the command above, while datum still
+runs. A backup from an older version of datum is brought up
 to date as it is restored. By default, restoring pauses any active webhooks
 so a staging or test restore does not send deliveries to live endpoints; pass
 `--keep-connections` if you are restoring the live install and want webhooks
@@ -221,6 +222,13 @@ left on. Give it the backup's file:
 docker compose stop datum
 docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
 docker compose start datum
+```
+
+If the restore says that the databases could not be brought up to date, keep
+datum stopped and see why with this command. Start datum once it succeeds:
+
+```sh
+docker compose run --rm datum bin/rails db:prepare
 ```
 
 **On a new computer**, or after deleting the volume, the restore needs no

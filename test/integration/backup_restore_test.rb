@@ -137,14 +137,14 @@ class BackupRestoreTest < ActiveSupport::TestCase
       err = StringIO.new
       restore = Datum::Restore.new([ @scratch.join("backup").to_s ], data: @scratch.join(how), stdout: StringIO.new, stderr: err, environment: "production", migrate: migrate)
       how == "killed" ? assert_raises(Interrupt) { restore.run } : assert_equal(1, restore.run)
-      assert_equal [ Datum::Restore::PAUSED_REASON, "stopped" ], webhook_in(how), how
+      assert_equal [ Datum::Restore::PAUSED_REASON, "stopped", "stopped" ], webhook_in(how), how
       assert_match "datum: the backup is in place with its webhooks paused, but its databases could not be brought up to date. " \
         "Keep datum stopped, run bin/rails db:prepare to see why, and start datum once that succeeds.\n", err.string unless how == "killed"
     end
 
     err = StringIO.new
     assert_equal 1, Datum::Restore.new([ @scratch.join("backup").to_s, "--keep-connections" ], data: @scratch.join("kept"), stdout: StringIO.new, stderr: err, environment: "production", migrate: -> { false }).run
-    assert_equal [ nil, "pending" ], webhook_in("kept")
+    assert_equal [ nil, "pending", "sending" ], webhook_in("kept")
     assert_match "the backup is in place with its webhooks as they were, but", err.string
   end
 
@@ -458,20 +458,20 @@ class BackupRestoreTest < ActiveSupport::TestCase
   ].freeze
 
   private
-    # One active webhook with one delivery waiting.
+    # One active webhook with a delivery waiting and one being sent.
     def make_webhook
       SQLite3::Database.new(@data.join("production.sqlite3").to_s) do |db|
         db.execute("CREATE TABLE webhooks (id INTEGER PRIMARY KEY, disabled_at TEXT, disabled_reason TEXT, updated_at TEXT)")
         db.execute("CREATE TABLE deliveries (id INTEGER PRIMARY KEY, webhook_id INTEGER, state TEXT, next_attempt_at TEXT, updated_at TEXT)")
         db.execute("INSERT INTO webhooks (id) VALUES (1)")
-        db.execute("INSERT INTO deliveries (id, webhook_id, state) VALUES (10, 1, 'pending')")
+        db.execute("INSERT INTO deliveries (id, webhook_id, state) VALUES (10, 1, 'pending'), (11, 1, 'sending')")
       end
     end
 
-    # Why it is off (nil while on), and its delivery's state.
+    # Why it is off (nil while on), and its deliveries' states.
     def webhook_in(folder)
       SQLite3::Database.new(@scratch.join(folder, "production.sqlite3").to_s) do |db|
-        return db.get_first_row("SELECT disabled_reason, state FROM webhooks JOIN deliveries ON webhook_id = webhooks.id")
+        return [ db.get_first_value("SELECT disabled_reason FROM webhooks"), *db.execute("SELECT state FROM deliveries ORDER BY id").flatten ]
       end
     end
 
