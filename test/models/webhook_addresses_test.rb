@@ -50,6 +50,23 @@ class WebhookAddressesTest < ActiveSupport::TestCase
     before.nil? ? ENV.delete("DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS") : ENV["DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS"] = before
   end
 
+  # RFC 6052 §2.3: where the IPv4 address sits depends on the prefix's length,
+  # and 64:ff9b:1::/48 (RFC 8215) may be used with any from /48 to /96.
+  test "a metadata address is found in every layout a local translation prefix may use" do
+    layouts = { "169.254.169.254" => %w[64:ff9b:1:a9fe:a9:fe00:: 64:ff9b:1:7a9:fe:a9fe:: 64:ff9b:1:7:a9:fea9:fe00:0 64:ff9b:1:7::a9fe:a9fe],
+      "100.100.100.200" => %w[64:ff9b:1:6464:64:c800:: 64:ff9b:1:764:64:64c8:: 64:ff9b:1:7:64:6464:c800:0 64:ff9b:1:7::6464:64c8] }
+    layouts.each do |inner, forms|
+      forms.each do |address|
+        resolving("nat.example" => [ address ]) do
+          assert_raises(Webhooks::Address::Refused, "#{inner} as #{address}") { Webhooks::Address.check("http://nat.example/hook", allow_private: true) }
+        end
+      end
+    end
+    %w[64:ff9b:1:a00:0:100:: 64:ff9b:1:70a:0:1:: 64:ff9b:1:7:a:0:100:0 64:ff9b:1:7::a00:1].each do |address| # 10.0.0.1
+      resolving("nat.example" => [ address ]) { assert Webhooks::Address.check("http://nat.example/hook", allow_private: true), address }
+    end
+  end
+
   test "a host is refused when any of its addresses is private" do
     resolving("hooks.example" => [ "93.184.216.34", "10.0.0.7" ], "public.example" => [ "93.184.216.34" ]) do
       assert_not Webhook.new(created_by: members(:owner), url: "https://hooks.example/x", events: Webhook::EVENTS).valid?

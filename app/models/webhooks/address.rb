@@ -27,7 +27,9 @@ class Webhooks::Address
   # host (a public address), Oracle (IPv4 and IPv6) and Scaleway on IPv6.
   METADATA = %w[169.254.0.0/16 fd00:ec2::/32 fd20:ce::254 100.100.100.200 168.63.129.16 192.0.0.192 fd00:c1::a9fe:a9fe fd00:42::42].map { IPAddr.new(it) }.freeze
   ALWAYS_REFUSED = (METADATA + %w[0.0.0.0/8 224.0.0.0/4 240.0.0.0/4 255.255.255.255/32 :: fe80::/10 ff00::/8].map { IPAddr.new(it) }).freeze
-  NAT64 = %w[64:ff9b::/96 64:ff9b:1::/48].map { IPAddr.new(it) }.freeze
+  # NAT64 ranges, and the prefix lengths each may be used with (RFC 6052,
+  # RFC 8215): the length says where in the address the IPv4 one is.
+  NAT64 = { IPAddr.new("64:ff9b::/96") => [ 96 ], IPAddr.new("64:ff9b:1::/48") => [ 48, 56, 64, 96 ] }.freeze
   SIX_TO_FOUR = IPAddr.new("2002::/16")
   PRIVATE = %w[127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 198.18.0.0/15 ::1 fc00::/7
     64:ff9b::/96 64:ff9b:1::/48 2002::/16 2001::/32].map { IPAddr.new(it) }.freeze
@@ -91,8 +93,7 @@ class Webhooks::Address
   def self.refuse!(host, address, allow_private)
     ip = IPAddr.new(address.to_s.sub(/%.*\z/, ""))
     ip = ip.native if ip.ipv4_mapped? || ip.ipv4_compat?
-    inner = translated(ip)
-    if ALWAYS_REFUSED.any? { it.include?(ip) } || (inner && METADATA.any? { it.include?(inner) })
+    if ALWAYS_REFUSED.any? { it.include?(ip) } || translated(ip).any? { |inner| METADATA.any? { it.include?(inner) } }
       raise Refused, "#{host} is at #{ip}, a link-local or reserved address, which webhooks may not reach."
     end
     if !allow_private && PRIVATE.any? { it.include?(ip) } && allowed_private_cidrs.none? { it.include?(ip) }
@@ -102,11 +103,23 @@ class Webhooks::Address
     raise Refused, "#{host} has an address datum cannot read."
   end
 
-  # The IPv4 address an IPv6 one reaches through translation, or nil.
+  # The IPv4 addresses an IPv6 one may reach through translation: every
+  # reading, as only the network knows the length of its own NAT64 prefix.
   def self.translated(ip)
-    return unless ip.ipv6?
-    return IPAddr.new(ip.to_i & 0xffff_ffff, Socket::AF_INET) if NAT64.any? { it.include?(ip) }
+    return [] unless ip.ipv6?
 
-    IPAddr.new((ip.to_i >> 80) & 0xffff_ffff, Socket::AF_INET) if SIX_TO_FOUR.include?(ip)
+    bits = ip.to_i
+    found = NAT64.filter_map { |range, lengths| lengths if range.include?(ip) }.flatten.map { nat64_inner(bits, it) }
+    found << (bits >> 80) if SIX_TO_FOUR.include?(ip)
+    found.map { IPAddr.new(it & 0xffff_ffff, Socket::AF_INET) }
   end
+
+  # RFC 6052 §2.3: the 32 bits after the prefix, leaving out bits 64 to 71.
+  def self.nat64_inner(bits, length)
+    return bits if length == 96
+
+    without_gap = ((bits >> 64) << 56) | (bits & (2**56 - 1))
+    without_gap >> (120 - length - 32)
+  end
+  private_class_method :nat64_inner
 end
