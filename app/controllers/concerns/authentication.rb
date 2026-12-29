@@ -2,10 +2,8 @@
 module Authentication
   extend ActiveSupport::Concern
 
-  # A name no earlier version reads. Its names before open nothing now:
-  # datum's own goes when it is next seen, and both go on signing out.
   SESSION_COOKIE = :datum_sign_in
-  PREVIOUS_SESSION_COOKIE = :datum_session_id
+  PREVIOUS_SESSION_COOKIE = :datum_session_id # removed when next seen
   LEGACY_SESSION_COOKIE = :session_id # other apps on the same host may use this name
 
   included do

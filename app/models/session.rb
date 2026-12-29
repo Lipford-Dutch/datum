@@ -12,7 +12,7 @@ class Session < ApplicationRecord
 
   before_validation(on: :create) do
     self.last_active_at ||= Time.current
-    @secret = "s#{SecureRandom.base58(32)}" # always starts with a letter
+    @secret = "s#{SecureRandom.base58(32)}"
     self.secret_digest = self.class.digest(@secret)
   end
 

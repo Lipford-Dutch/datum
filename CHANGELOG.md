@@ -12,7 +12,7 @@ change what an earlier one did.
   install and update guides: stop datum, restore the backup from before the
   update, then start the earlier version. Never start an older version on
   updated data. Do not go back further than 0.5.0 unless you must; the guides
-  have one more step for that.
+  have steps of their own for that.
 
 ## 0.5.0 (2026-12-29)
 
@@ -65,10 +65,11 @@ events feed says when a workspace was restored.
 
 ### Going back
 
-- To go back to 0.4.0, stop datum and restore the backup from before the
-  update, then run the command for 0.4.0 and earlier in the
-  [install guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/INSTALL.md#updating-to-a-new-version)
-  before you start 0.4.0. Never start an older version on updated data.
+- Never start an older version on updated data. Do not go back to 0.4.0 unless
+  you must. If you must, follow the steps under "Going back to 0.4.0 or
+  earlier" in the
+  [install guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/INSTALL.md#going-back-to-040-or-earlier),
+  in that order.
 
 ## 0.4.0 (2026-12-24)
 
@@ -222,8 +223,9 @@ from a whole-app review (#94 to #106).
 
 ### Upgrading
 
-- To go back to 0.2, stop datum and restore the backup from before the update
-  before you start 0.2. Never start an older version on updated data.
+- To go back to 0.2, follow the steps for 0.4.0 or earlier in the
+  [install guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/INSTALL.md#going-back-to-040-or-earlier).
+  Never start an older version on updated data.
 
 ## 0.2.1 (2026-12-21)
 

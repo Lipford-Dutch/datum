@@ -242,6 +242,9 @@ docker compose up -d --build
 
 Your data stays in the volume, untouched by the rebuild.
 
+Going back to 0.4.0 or earlier has [steps of its own](#going-back-to-040-or-earlier).
+Do not use the ones here for it.
+
 To go back to an earlier version, stop datum and restore the backup from
 before the update **before** you start the earlier version. Never start an
 older version on updated data. In this order, with the version you had and
@@ -258,13 +261,24 @@ docker compose up -d
 This puts the data back as it was before the update. As after any restore,
 webhooks start paused.
 
-Do not go back further than 0.5.0 unless you must. If you must go back to
-0.4.0 or earlier, run this after the restore and before
-`docker compose up -d`. It signs everyone out:
+### Going back to 0.4.0 or earlier
+
+Do not go back further than 0.5.0 unless you must. If you must, use these
+steps instead, with one more command before datum starts, so that nobody stays
+signed in from before:
 
 ```sh
+docker compose stop datum
+git checkout v0.4.0
+docker compose build
+docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
 docker compose run --rm -T datum bin/rails runner 'Session.delete_all; Member.people.first.sessions.create!(id: 2**40 + rand(2**40)).destroy'
+docker compose up -d
 ```
+
+Everyone signs in again, agents keep their tokens, and webhooks start paused.
+If you already started it without the `bin/rails runner` command, run that
+command now, then `docker compose restart datum`.
 
 ## When the disk is full
 
