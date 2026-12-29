@@ -3,7 +3,7 @@ module Authentication
   extend ActiveSupport::Concern
 
   SESSION_COOKIE = :datum_session_id
-  LEGACY_SESSION_COOKIE = :session_id
+  LEGACY_SESSION_COOKIE = :session_id # its name before; opens nothing now, and goes on signing out
 
   included do
     before_action :require_authentication
@@ -35,13 +35,9 @@ module Authentication
     end
 
     def find_session_by_cookie
-      if (session = Session.resume(cookies.signed[SESSION_COOKIE]))
-        set_session_cookie(session) if session.mark_active
-        session
-      elsif (session = Session.resume(cookies.signed[LEGACY_SESSION_COOKIE]))
-        session.mark_active
-        set_session_cookie(session)
-        cookies.delete(LEGACY_SESSION_COOKIE)
+      secret = cookies.signed[SESSION_COOKIE]
+      if (session = Session.resume(secret))
+        set_session_cookie(secret) if session.mark_active
         session
       end
     end
@@ -61,14 +57,14 @@ module Authentication
     def start_new_session_for(member)
       member.sessions.create!(user_agent: request.user_agent, ip_address: request.remote_ip).tap do |session|
         Current.session = session
-        set_session_cookie(session)
+        set_session_cookie(session.secret)
       end
     end
 
     # HttpOnly and SameSite=Lax; it lasts as long as the session may sit idle.
-    def set_session_cookie(session)
+    def set_session_cookie(secret)
       cookies.signed[SESSION_COOKIE] = {
-        value: session.id, httponly: true, same_site: :lax, secure: request.ssl?,
+        value: secret, httponly: true, same_site: :lax, secure: request.ssl?,
         expires: Session::IDLE_LIMIT.from_now
       }
     end

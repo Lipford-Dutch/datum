@@ -200,7 +200,8 @@ module Mcp::Tools
       { "after" => { "type" => "integer", "minimum" => 0, "description" => "Return events with id > after. Default 0." },
         "limit" => PAGING["limit"],
         "kind" => { "type" => "string", "description" => "Event kind or comma-separated kinds." },
-        "table_id" => ID }, [], read_only: true, idempotent: true) { |member, args| Api::Events.new(member).list(args) },
+        "table_id" => ID,
+        "generation" => { "type" => "string", "description" => "The generation the last answer gave, sent back with its next_after. When started_over is true, the workspace was restored from a backup and the feed starts from the beginning: read again the tables you keep a copy of." } }, [], read_only: true, idempotent: true) { |member, args| Api::Events.new(member).list(args) },
 
     Tool.define("list_members", "Lists active workspace members (id, name, kind, role; never email addresses).",
       PAGING, [], read_only: true, idempotent: true) { |member, args| Api::Members.new(member).list(args) },

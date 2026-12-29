@@ -2,7 +2,6 @@ require "digest"
 require "fileutils"
 require "json"
 require "optparse"
-require "securerandom"
 require "sqlite3"
 require "time"
 require "tmpdir"
@@ -21,16 +20,12 @@ module Datum
   # beside the data first and the two are swapped once it is whole, so a
   # restore that fails leaves the data as it was. A backup inside the data
   # folder is refused. Then it runs the migrations (bin/rails db:prepare), so a backup from an older
-  # version of datum is brought up to this one. Everyone is signed out, and no
-  # session or event id is given out twice (next_ids). Stop the app before restoring.
+  # version of datum is brought up to this one. Everyone is signed out, and
+  # the events feed gets a new generation (Api::Events). Stop the app before restoring.
   # Returns the exit status.
   class Restore
     STAGING = "restore-staging".freeze
     LOST_AND_FOUND = "lost+found".freeze # a disk's own folder, not ours to move
-    NEVER_REUSED = %w[sessions events].freeze # tables whose ids are kept outside the database
-    # Wide enough that two restores' ids do not meet, and small enough for
-    # hundreds of restores before an id is past what JSON's numbers hold (2**53).
-    ID_STEP = 2**44
     PAUSED_REASON = "Paused on restore. Switch it back on if this install should send to it.".freeze
     USAGE = "Usage: bin/datum restore <backup folder, or - for a tar archive on standard input> [--replace] [--keep-connections] " \
             "(--replace deletes the data already in DATUM_DATA first; --keep-connections leaves active webhooks on)".freeze
@@ -126,9 +121,9 @@ module Datum
         if holds_data? && !replace
           return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first")
         end
-        ids = put_in_place(source, manifest, replace)
+        last_event = put_in_place(source, manifest, replace)
         migrated = @migrate.call
-        move_ids_on(database_in(@data), ids)
+        go_on_from(database_in(@data), last_event)
         return fail("the files are back, but the migrations did not run. Run bin/rails db:prepare to see why") unless migrated
 
         paused = keep_connections ? 0 : pause_webhooks
@@ -144,61 +139,59 @@ module Datum
 
       def database_in(folder) = folder.join("#{@environment}.sqlite3")
 
-      # The ids given out since the backup was made are in browsers' session
-      # cookies and in agents' places in the events feed, and the backup would
-      # give them out again: a cookie would open whoever's session got its
-      # number next, and a feed read from the old place would skip new events.
-      # So each table goes on past the highest id the backup or the data it
-      # replaces gave out, past the time in microseconds, for when that data
-      # is gone (a lost disk), and then by a random step. The step is added
-      # last, so two restores of one backup part whatever the clock says.
-      def next_ids(*databases)
-        clock = (Time.now.to_r * 1_000_000).to_i
-        used = databases.map { highest_ids(it) }
-        NEVER_REUSED.to_h { |table| [ table, [ clock, *used.filter_map { it[table] } ].max + SecureRandom.random_number(1..ID_STEP) ] }
-      end
-
-      # The highest id each table has given out, or {} when the database is
-      # missing or cannot be read (what a restore may be there to repair).
-      def highest_ids(path)
-        return {} unless path.file?
+      # Events go on from the highest id known: the backup's or that of the
+      # data it replaces, so an agent's place in the feed is not given out
+      # again. When that data is gone or cannot be read (what a restore may be
+      # there to repair), the feed's new generation tells the agent instead.
+      def last_event_in(path)
+        return 0 unless path.file?
 
         database = SQLite3::Database.new(path.to_s, readonly: true)
         database.busy_timeout = 5_000
-        NEVER_REUSED.select { table?(database, it) }.to_h { [ it, highest_id(database, it) ] }
+        last_event(database)
       rescue SQLite3::Exception
-        {}
+        0
       ensure
         database&.close
       end
 
-      def highest_id(database, table)
-        given_out = database.get_first_value("SELECT max(seq) FROM sqlite_sequence WHERE name = ?", [ table ]) if table?(database, "sqlite_sequence")
-        [ given_out.to_i, database.get_first_value("SELECT max(id) FROM #{table}").to_i ].max
+      def last_event(database)
+        given_out = database.get_first_value("SELECT max(seq) FROM sqlite_sequence WHERE name = 'events'") if has?(database, "sqlite_sequence")
+        kept = database.get_first_value("SELECT max(id) FROM events") if has?(database, "events")
+        [ given_out.to_i, kept.to_i ].max
       end
 
-      def table?(database, name)
-        !database.get_first_value("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [ name ]).nil?
+      def has?(database, table, column = nil)
+        columns = database.execute("SELECT name FROM pragma_table_info(?)", [ table ]).flatten
+        column ? columns.include?(column) : columns.any?
       end
 
       # Done to the copy before it takes the data's place, so nothing that
-      # fails afterwards leaves the old numbering, and again once the
-      # migrations ran, which may have made a table anew. The backup's
-      # sessions end: one signed out since it was made must not come back.
-      def move_ids_on(path, ids, end_sessions: false)
+      # fails afterwards leaves it undone. The backup's sessions end (one
+      # signed out since it was made must not come back), and the events feed
+      # gets a new generation; a backup from before there were generations
+      # gets one from the migration that adds them.
+      def renew(path, last_event)
+        go_on_from(path, last_event) do |database|
+          database.execute("DELETE FROM sessions") if has?(database, "sessions")
+          database.execute("UPDATE workspaces SET feed_generation = lower(hex(randomblob(16)))") if has?(database, "workspaces", "feed_generation")
+        end
+      end
+
+      # The next event's id is past last_event. Again once the migrations
+      # ran: they may have made the table, or made it anew.
+      def go_on_from(path, last_event)
         return unless path.file?
 
         database = SQLite3::Database.new(path.to_s)
         database.busy_timeout = 5_000
-        return unless table?(database, "sqlite_sequence")
-
         database.transaction do
-          database.execute("DELETE FROM sessions") if end_sessions && table?(database, "sessions")
-          ids.each do |table, id| # a table the migrations are still to make takes its number from here too
-            id = [ id, highest_id(database, table) ].max if table?(database, table)
-            database.execute("DELETE FROM sqlite_sequence WHERE name = ?", [ table ])
-            database.execute("INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", [ table, id ])
-          end
+          yield database if block_given?
+          next unless has?(database, "sqlite_sequence")
+
+          last = [ last_event, last_event(database) ].max
+          database.execute("DELETE FROM sqlite_sequence WHERE name = 'events'")
+          database.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('events', ?)", [ last ])
         end
       ensure
         database&.close
@@ -282,7 +275,7 @@ module Datum
 
       # Copies the backup in beside the data, then swaps them. The data it
       # replaces goes only once the backup is in its place.
-      # Answers the ids the tables go on from.
+      # Answers the id the events go on from.
       def put_in_place(source, manifest, replace)
         existed = @data.exist?
         staging = @data.join(STAGING)
@@ -290,11 +283,11 @@ module Datum
         incoming = Pathname.new(Dir.mktmpdir("incoming", staging))
         replaced = Pathname.new(Dir.mktmpdir("replaced", staging))
         copy(source, manifest, incoming)
-        ids = next_ids(database_in(@data), database_in(incoming))
-        move_ids_on(database_in(incoming), ids, end_sessions: true)
+        last_event = last_event_in(database_in(@data))
+        renew(database_in(incoming), last_event)
         swap(incoming, replaced, replace)
         FileUtils.rm_rf(replaced)
-        ids
+        last_event
       ensure
         FileUtils.rm_rf(incoming) if incoming
         remove_empty_dir(replaced) # with data in it (a swap that could not be undone), it stays

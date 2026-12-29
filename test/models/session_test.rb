@@ -5,9 +5,9 @@ class SessionTest < ActiveSupport::TestCase
 
   test "a session resumes until it has sat 30 days without use" do
     travel 29.days
-    assert Session.resume(@session.id).mark_active
+    assert Session.resume(@session.secret).mark_active
     travel 29.days
-    assert_equal @session, Session.resume(@session.id), "using it moved the 30 days on"
+    assert_equal @session, Session.resume(@session.secret), "using it moved the 30 days on"
     travel 31.days
     assert_nil Session.resume(@session.id)
   end
@@ -17,14 +17,12 @@ class SessionTest < ActiveSupport::TestCase
     assert_nil Session.resume(@session.id)
   end
 
-  test "a session and an event with the ids a restore goes on from work as any other (Datum::Restore)" do
-    high = (Time.current.to_r * 1_000_000).to_i
-    assert_equal high, Session.resume(members(:editor).sessions.create!(id: high).id).id
-    event = Event.record!(kind: "page.body_updated", page: pages(:handbook), member: members(:editor))
-    Event.where(id: event.id).update_all(id: high)
-    agent = Member.add_agent(owner: members(:owner), name: "Reader", role: "editor")
-    feed = Api::Events.new(agent).list("after" => high - 1)
-    assert_equal [ [ high ], high ], [ feed["data"].map { it["id"] }, feed["next_after"] ]
+  test "only the secret resumes a session, and only its digest is kept" do
+    assert_nil Session.resume(@session.id), "a cookie from before sessions had secrets"
+    assert_nil Session.resume(@session.id.to_s)
+    assert_nil Session.resume(@session.secret_digest)
+    assert_not_includes @session.reload.attributes.values, @session.secret
+    assert_nil Session.find(@session.id).secret
   end
 
   test "sessions that can no longer resume are removed each day, and no other" do

@@ -108,7 +108,7 @@ and `update_row`. Fields are named by key (`f12`) or by name (`Price`).
 | `read_calendar` | Reads a calendar view's rows dated between from (inclusive) and to (exclusive). | `view_id`, `from`, `to` | `offset`, `limit` | reads |
 | `list_comments` | Lists comments on a page, table, or row, oldest first. | `page_id` | `offset`, `limit` | reads |
 | `add_comment` | Adds a comment, in plain text, to a page, table or row by its id. | `page_id`, `text` | — | changes |
-| `list_events` | Polls workspace events after a cursor id (Access-filtered and redacted). | nothing | `after`, `limit`, `kind`, `table_id` | reads |
+| `list_events` | Polls workspace events after a cursor id (Access-filtered and redacted). | nothing | `after`, `limit`, `kind`, `table_id`, `generation` | reads |
 | `list_members` | Lists active workspace members (id, name, kind, role; never email addresses). | nothing | `offset`, `limit` | reads |
 | `read_me` | Says who you are in datum: your member id, name, kind and role, and the person you work for (owner), whom "me" in a filter means. | nothing | — | reads |
 | `list_attachments` | Lists files attached to a page body or row attachment fields (metadata only). | `page_id` | — | reads |

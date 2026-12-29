@@ -1502,7 +1502,7 @@ the two differ:
 | `read_calendar` | Reads a calendar view's rows dated between from (inclusive) and to (exclusive). | `view_id`, `from`, `to` | `offset`, `limit` | reads |
 | `list_comments` | Lists comments on a page, table, or row, oldest first. | `page_id` | `offset`, `limit` | reads |
 | `add_comment` | Adds a comment, in plain text, to a page, table or row by its id. | `page_id`, `text` | — | changes |
-| `list_events` | Polls workspace events after a cursor id (Access-filtered and redacted). | nothing | `after`, `limit`, `kind`, `table_id` | reads |
+| `list_events` | Polls workspace events after a cursor id (Access-filtered and redacted). | nothing | `after`, `limit`, `kind`, `table_id`, `generation` | reads |
 | `list_members` | Lists active workspace members (id, name, kind, role; never email addresses). | nothing | `offset`, `limit` | reads |
 | `read_me` | Says who you are in datum: your member id, name, kind and role, and the person you work for (owner), whom "me" in a filter means. | nothing | — | reads |
 | `list_attachments` | Lists files attached to a page body or row attachment fields (metadata only). | `page_id` | — | reads |
@@ -1633,7 +1633,7 @@ curl -s "$DATUM/api/v1/openapi.json" -H "Authorization: Bearer $TOKEN"
 
 ### GET /api/v1/events
 
-Pull event feed for NAT-bound agents and poll triggers (`after`, `limit`, `kind`, `table_id`). Events are Access-filtered and redacted at read time; retained for 30 days.
+Pull event feed for NAT-bound agents and poll triggers (`after`, `limit`, `kind`, `table_id`, `generation`). Events are Access-filtered and redacted at read time; retained for 30 days.
 
 ```sh
 curl -s "$DATUM/api/v1/events?after=0&limit=50" -H "Authorization: Bearer $TOKEN"
@@ -1647,7 +1647,9 @@ curl -s "$DATUM/api/v1/events?after=0&limit=50" -H "Authorization: Bearer $TOKEN
   "next_after": 0,
   "has_more": false,
   "limit": 50,
-  "oldest_available": null
+  "oldest_available": null,
+  "generation": "8f14e45fceea167a5a36dedd4bea2543",
+  "started_over": false
 }
 ```
 
@@ -1660,13 +1662,16 @@ none). If `after` is below `oldest_available - 1`, events the agent never
 read were removed: read the tables it keeps a copy of again, then go on
 from `next_after`.
 
-Event ids only grow and are never used twice. When an install is restored
-from a backup they go on from a much higher number, so a poll goes on from
-its `after` as before. An `after` past every id the install has given out
-(it was restored without the data that gave that id) is read as `0`: the
-answer's `after` is `0` and it starts at the oldest event kept. What the
-restore itself took back is not an event, so after a restore read again the
-tables the agent keeps a copy of.
+Event ids only grow while an install runs. A restore from a backup takes the
+workspace back, and may give out again ids an agent has already seen, so keep
+`generation` beside `next_after` and send both on the next poll. Every restore
+changes it. When the `generation` sent is not the install's, `after` is
+ignored: the answer starts from the oldest event kept (`after` is `0`) and
+`started_over` is `true`. Read again the tables the agent keeps a copy of
+(what the restore took back is not an event), then go on from `next_after`
+with the new `generation`; the next answer has `started_over` `false`.
+`generation` is optional. Without it only an `after` past every id the install
+has given out starts over.
 
 Each event is `{ id, kind, page_id, table_id, actor, payload, created_at, url }`.
 `page_id` is the page, row or table the event is about; `actor` is who did

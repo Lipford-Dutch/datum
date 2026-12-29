@@ -18,6 +18,7 @@ class Workspace < ApplicationRecord
   validate :time_zone_known
 
   before_validation(on: :create) { self.instance_id ||= SecureRandom.uuid }
+  before_create { self.feed_generation ||= SecureRandom.hex(16) } # changed by a restore (Datum::Restore)
   before_create { self.time_zone ||= Datum.default_time_zone.tzinfo.name }
 
   after_save { Current.time_zone = nil }

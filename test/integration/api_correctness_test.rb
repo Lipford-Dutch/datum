@@ -125,12 +125,12 @@ class ApiCorrectnessTest < ActionDispatch::IntegrationTest
     newest = Event.maximum(:id)
     lost = api(:get, "/api/v1/events", token: @token, params: { after: newest + 1_000, limit: 500 })
     assert_response :success
-    assert_equal [ 0, newest ], lost.values_at("after", "next_after")
+    assert_equal [ 0, newest, true ], lost.values_at("after", "next_after", "started_over")
     assert_includes lost["data"].pluck("id"), newest
 
     Event.delete_all # removed for their age: the place is still the last one given out
     kept = api(:get, "/api/v1/events", token: @token, params: { after: newest })
-    assert_equal [ newest, newest ], kept.values_at("after", "next_after")
+    assert_equal [ newest, newest, false ], kept.values_at("after", "next_after", "started_over")
   end
 
   test "the token screen's command line snippet keeps the token out of the command" do

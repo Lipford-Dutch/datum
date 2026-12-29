@@ -130,91 +130,80 @@ class BackupRestoreTest < ActiveSupport::TestCase
     kept_db.close
   end
 
-  # M15: Docker's backup is an archive on standard output, written by the
-  # shell that runs the command, so it belongs to whoever ran it.
-  # Session and event ids are given out in order, and a backup remembers where
-  # they were: without moving them on, the ids given out after the backup are
-  # given out again, to other people's sessions and to other events.
-  test "session and event ids given out after the backup are never given out again, and its sessions end" do
-    make_ids(sessions: 1)
-    assert_equal 0, backup(@scratch.join("backup")).first # taken before any event
-    given_out = make_ids(sessions: 3, events: 5)
+  # A browser's cookie and an agent's place in the events feed outlive the
+  # data a restore replaces. A session is known by its own secret and the
+  # backup's sessions end; the feed's ids go on from the highest known, and
+  # its generation changes, for when that is not the highest given out.
+  test "a restore ends every session, moves events on past the highest known id, and changes the feed's generation" do
+    make_ids(sessions: 1, events: 2)
+    assert_equal 0, backup(@scratch.join("backup")).first
+    given_out = make_ids(sessions: 3, events: 5)["events"]
+    before = generation_in("data")
 
-    { "fresh" => [], "data" => [ "--replace" ] }.each do |folder, flags|
+    { "one" => [], "two" => [], "data" => [ "--replace" ] }.each do |folder, flags|
       status, out, err = restore(@scratch.join("backup"), *flags, data: @scratch.join(folder))
       assert_equal 0, status, err
       assert_match "Everyone is signed out", out
-      assert_equal 0, ids_in(folder)["sessions"], "a session ended since the backup does not come back"
-      assert_past given_out, folder
+      assert_equal 0, ids_in(folder)["sessions"]
     end
+    assert_equal 4, [ before, *%w[one two data].map { generation_in(it) } ].uniq.size, "each restore has a generation of its own"
+    assert_equal [ 3, 3, given_out + 1 ], %w[one two data].map { make_ids(it, events: 1)["events"] }
   end
 
-  test "ids stay apart across restores at one moment, and across a clock that moved less than the ids did" do
-    freeze_time do
-      make_ids(sessions: 1, events: 1)
-      assert_equal 0, backup(@scratch.join("backup")).first
-      assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
-      given_out = make_ids(sessions: 2, events: 2_000)
-      assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
-      assert_past given_out, "data"
-      travel(-1.day) # a clock set back
-      given_out = make_ids(sessions: 2, events: 2)
-      assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
-      assert_past given_out, "data"
-    end
-    firsts = %w[one two three].map do |folder| # the replaced data is gone: only the clock and chance tell them apart
-      freeze_time { assert_equal 0, restore(@scratch.join("backup"), data: @scratch.join(folder)).first }
-      make_ids(folder, sessions: 1, events: 1)
-    end
-    %w[sessions events].each { |table| assert_equal 3, firsts.map { it[table] }.uniq.size, table }
-  end
-
-  test "two restores of a backup whose ids are ahead of the clock never give out the same ids" do
+  test "restores of a backup made after a restore, with the clock set back, stay apart by their generation" do
     make_ids(sessions: 1, events: 1)
     assert_equal 0, backup(@scratch.join("backup")).first
     assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
     make_ids(sessions: 8, events: 8)
     assert_equal 0, backup(@scratch.join("again")).first
-    travel(-1.hour) # a clock set back
-    firsts = %w[one two].map do |folder|
+    travel(-1.hour)
+    generations = %w[one two].map do |folder|
       assert_equal 0, restore(@scratch.join("again"), data: @scratch.join(folder)).first
       travel(3.seconds)
-      make_ids(folder, sessions: 1, events: 1)
+      assert_equal 0, ids_in(folder)["sessions"]
+      generation_in(folder)
     end
-    %w[sessions events].each { |table| assert_operator (firsts[0][table] - firsts[1][table]).abs, :>, 8, table }
+    assert_equal 3, [ generation_in("data"), *generations ].uniq.size
   end
 
-  test "ids are moved on and sessions ended before the data is in place, whatever the migrations do" do
-    make_ids(sessions: 1)
+  test "a thousand restores leave the event ids as small as the events there were" do
+    make_ids(events: 1)
     assert_equal 0, backup(@scratch.join("backup")).first
-    given_out = make_ids(sessions: 3, events: 3)
-    { "false" => -> { false }, "raised" => -> { raise Errno::ENOSPC }, "killed" => -> { raise Interrupt } }.each do |folder, migrate|
-      out, err = StringIO.new, StringIO.new
-      restore = Datum::Restore.new([ @scratch.join("backup").to_s ], data: @scratch.join(folder), stdout: out, stderr: err, environment: "production", migrate: migrate)
-      folder == "killed" ? assert_raises(Interrupt) { restore.run } : assert_equal(1, restore.run)
-      assert_equal 0, ids_in(folder)["sessions"], folder
-      assert_past given_out, folder
+    seen = 1_000.times.map do
+      assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+      make_ids(events: 1)["events"]
+    end
+    assert_equal (2..1_001).to_a, seen, "each is new, and far below 2**53, past which JSON's numbers are not exact"
+  end
+
+  test "sessions end, events move on and the generation changes before the data is in place, whatever the migrations do" do
+    make_ids(sessions: 1, events: 1)
+    assert_equal 0, backup(@scratch.join("backup")).first
+    before = generation_in("data")
+    { "false" => -> { false }, "raised" => -> { raise Errno::ENOSPC }, "killed" => -> { raise Interrupt } }.each do |how, migrate|
+      given_out = make_ids(sessions: 3, events: 3)["events"]
+      restore = Datum::Restore.new([ @scratch.join("backup").to_s, "--replace" ], data: @data, stdout: StringIO.new, stderr: StringIO.new, environment: "production", migrate: migrate)
+      how == "killed" ? assert_raises(Interrupt) { restore.run } : assert_equal(1, restore.run)
+      assert_equal 0, ids_in("data")["sessions"], how
+      assert_not_equal before, before = generation_in("data"), how
+      assert_equal given_out + 1, make_ids(events: 1)["events"], how
     end
   end
 
-  test "a table the migrations make, or make anew, goes on from the moved ids too" do
-    make_ids(sessions: 1)
+  test "an events table the migrations make, or make anew, goes on from the highest known id too" do
+    make_ids(events: 1)
     assert_equal 0, backup(@scratch.join("backup")).first
-    given_out = make_ids(sessions: 3, events: 3)
-    SQLite3::Database.new(@scratch.join("backup/production.sqlite3").to_s) { it.execute("DROP TABLE events") } # from before there were events
-    manifest = JSON.parse(@scratch.join("backup/manifest.json").read)
-    manifest["files"].each { it["sha256"] = Digest::SHA256.file(@scratch.join("backup", it["path"])).hexdigest }
-    @scratch.join("backup/manifest.json").write(JSON.generate(manifest))
+    given_out = make_ids(events: 3)["events"]
     migrate = lambda do
       SQLite3::Database.new(@data.join("production.sqlite3").to_s) do |db|
-        db.execute("DROP TABLE sessions")
-        ID_TABLES.each { |sql| db.execute(sql) }
+        db.execute("DROP TABLE events")
+        RESTORED_TABLES.each { |sql| db.execute(sql) }
       end
       true
     end
-    out, err = StringIO.new, StringIO.new
-    assert_equal 0, Datum::Restore.new([ @scratch.join("backup").to_s, "--replace" ], data: @data, stdout: out, stderr: err, environment: "production", migrate: migrate).run, err.string
-    assert_past given_out, "data"
+    err = StringIO.new
+    assert_equal 0, Datum::Restore.new([ @scratch.join("backup").to_s, "--replace" ], data: @data, stdout: StringIO.new, stderr: err, environment: "production", migrate: migrate).run, err.string
+    assert_equal given_out + 1, make_ids(events: 1)["events"]
   end
 
   test "a restore replaces a database that cannot be read" do
@@ -223,7 +212,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
     @data.join("production.sqlite3").write("not a database at all" * 100)
     status, _, err = restore(@scratch.join("backup"), "--replace", data: @data)
     assert_equal 0, status, err
-    assert_past({ "sessions" => 1, "events" => 0 }, "data")
+    assert_not_equal "first", generation_in("data")
   end
 
   test "a backup sent as a tar archive on standard output restores from standard input; its files stay private inside it" do
@@ -408,13 +397,17 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_equal [ "old file", false, false ], [ @data.join("files/ab/abcd").read, @data.join("left over.txt").exist?, @data.join("restore-staging").exist? ]
   end
 
-  ID_TABLES = %w[sessions events].map { "CREATE TABLE IF NOT EXISTS #{it} (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)" }.freeze
+  RESTORED_TABLES = [
+    *%w[sessions events].map { "CREATE TABLE IF NOT EXISTS #{it} (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)" },
+    "CREATE TABLE IF NOT EXISTS workspaces (id INTEGER PRIMARY KEY, feed_generation TEXT)",
+    "INSERT OR IGNORE INTO workspaces VALUES (1, 'first')"
+  ].freeze
 
   private
     # Adds that many sessions and events; answers the highest id of each.
     def make_ids(folder = "data", sessions: 0, events: 0)
       SQLite3::Database.new(@scratch.join(folder, "production.sqlite3").to_s) do |db|
-        ID_TABLES.each { |sql| db.execute(sql) }
+        RESTORED_TABLES.each { |sql| db.execute(sql) }
         db.transaction do
           { "sessions" => sessions, "events" => events }.each { |table, count| count.times { db.execute("INSERT INTO #{table} DEFAULT VALUES") } }
         end
@@ -428,10 +421,8 @@ class BackupRestoreTest < ActiveSupport::TestCase
       end
     end
 
-    # The next session and event in folder have ids past those given out.
-    def assert_past(given_out, folder)
-      made = make_ids(folder, sessions: 1, events: 1)
-      given_out.each { |table, last| assert_operator made[table], :>, last, "#{table} in #{folder}" }
+    def generation_in(folder)
+      SQLite3::Database.new(@scratch.join(folder, "production.sqlite3").to_s) { |db| return db.get_first_value("SELECT feed_generation FROM workspaces") }
     end
 
     def contents(dir) = dir.glob("**/*").select(&:file?).to_h { [ it.relative_path_from(dir).to_s, it.binread ] }
