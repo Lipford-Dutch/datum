@@ -3,29 +3,22 @@
 <%= render "public/pages/breadcrumb", page: @page %>
 <h1 class="page-title"><%= @page.name %></h1>
 <% reading = reading_for(@page.parent, [ @page ]) %>
-<dl class="row-values">
-  <% @fields.reject(&:primary?).each do |field| %>
-    <% type = field.value_type %>
-    <% value = type.read(@page) %>
-    <div class="row-value<%= " row-value--computed" if field.computed? %>">
-      <dt class="row-value__label label muted"><%= field_type_icon(field) %><span><%= field.name %></span></dt>
-      <dd class="row-value__control">
-        <% if (field.link? || field.computed?) && !reading.sources.allowed?(field) %>
-          <span class="muted">Not shared by this link</span>
-        <% elsif field.link? || field.computed? %>
-          <% shown = public_value(field, @page, reading) %>
-          <span class="<%= class_names("row-value__computed": field.computed?, "row-value__number": public_number?(field), "row-value__computed--empty": field.computed? && shown.blank?, muted: shown.blank?) %>"><%= shown.presence || "Empty" %></span>
-        <% elsif value.nil? || value == [] %>
-          <span class="muted">Empty</span>
-        <% elsif type.is_a?(Field::Types::Choices) %>
-          <span class="row-value__chips"><%= choice_chips(field, value) %></span>
-        <% else %>
-          <span class="<%= "row-value__number" if public_number?(field) %>"><%= public_plain(field, value) %></span>
-        <% end %>
-      </dd>
-    </div>
+<%= render layout: "public/pages/values", locals: { fields: @fields } do |field| %>
+  <% type = field.value_type %>
+  <% value = type.read(@page) %>
+  <% if (field.link? || field.computed?) && !reading.sources.allowed?(field) %>
+    <span class="muted">Not shared by this link</span>
+  <% elsif field.link? || field.computed? %>
+    <% shown = public_value(field, @page, reading) %>
+    <span class="<%= class_names("row-value__computed": field.computed?, "row-value__number": public_number?(field), "row-value__computed--empty": field.computed? && shown.blank?, muted: shown.blank?) %>"><%= shown.presence || "Empty" %></span>
+  <% elsif value.nil? || value == [] %>
+    <span class="muted">Empty</span>
+  <% elsif type.is_a?(Field::Types::Choices) %>
+    <span class="row-value__chips"><%= choice_chips(field, value) %></span>
+  <% else %>
+    <span class="<%= "row-value__number" if public_number?(field) %>"><%= public_plain(field, value) %></span>
   <% end %>
-</dl>
+<% end %>
 
 <h2 class="section__title section">Notes</h2>
 <%= render "public/pages/body", page: @page, empty: "This row has no notes." %>

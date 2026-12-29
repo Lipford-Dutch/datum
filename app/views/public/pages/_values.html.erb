@@ -1,0 +1,9 @@
+<%# A row's values through a public link: each field's label, and the block draws its value. %>
+<dl class="row-values">
+  <% fields.reject(&:primary?).each do |field| %>
+    <div class="row-value<%= " row-value--computed" if field.computed? %>">
+      <dt class="row-value__label label muted"><%= field_type_icon(field) %><span><%= field.name %></span></dt>
+      <dd class="row-value__control"><%= yield field %></dd>
+    </div>
+  <% end %>
+</dl>

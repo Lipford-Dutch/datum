@@ -17,7 +17,7 @@ const STALE = "These rows have changed. Refresh and select again."
 // selection on the server (Rows::Clear), asking first above ASK_CLEAR cells;
 // it and the bulk actions name the selected rows as selection() sends them.
 const ASK_OVER = 20
-const MAXIMUM_ROWS = 500
+export const MAXIMUM_ROWS = 500 // as Rows::Batch
 const COPY_ROWS = 10_000
 const ASK_CLEAR = 1_000
 

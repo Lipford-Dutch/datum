@@ -1,5 +1,6 @@
 import { openMenu, element } from "grid/menu"
 import { send } from "grid/api"
+import { BLOCK } from "grid/rows"
 import { toast } from "toast"
 import { leaveRow } from "row_forms"
 import { addressOf, VERB } from "web_address"
@@ -73,7 +74,7 @@ export default {
     await this.refreshVisible()
     if (this.lineOfRow(id) !== null) return
     const last = Math.max(0, this.source.total - 1)
-    await this.source.refresh(Math.max(0, last - 199), last)
+    await this.source.refresh(Math.max(0, last - (BLOCK - 1)), last)
     this.loaded()
   },
 
