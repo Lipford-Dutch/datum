@@ -246,7 +246,7 @@ class GridSelectionTest < ApplicationSystemTestCase
     end
 
     def cell_selector(title, field_name)
-      col = find("[role=columnheader]", text: field_name)["aria-colindex"]
+      col = find(:grid_header, field_name)["aria-colindex"]
       row = find("[role=row][data-row]", text: title)["data-row"]
       "[role=row][data-row='#{row}'] [role=gridcell][aria-colindex='#{col}']"
     end

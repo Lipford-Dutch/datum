@@ -13,7 +13,7 @@ class TablesTest < ApplicationSystemTestCase
       select "Currency", from: "Type"
       click_on "Add field"
     end
-    assert_selector "[role=columnheader]", text: "Price"
+    assert_selector :grid_header, "Price"
 
     click_on "Add a row"
     find(".grid-editor input").send_keys("Roof", :tab)

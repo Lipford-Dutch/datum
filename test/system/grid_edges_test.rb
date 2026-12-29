@@ -104,8 +104,8 @@ class GridEdgesTest < ApplicationSystemTestCase
     start_editing @jobs.roof, @jobs.status, "Do"
 
     Views::Edit.new(members(:owner), @jobs.table).update(@jobs.table.default_view, "move_field" => { "field" => @jobs.status.key, "before" => @jobs.price.key })
-    assert_selector "[role=columnheader][aria-colindex='2']", text: "Status"
-    header = find("[role=columnheader]", text: "Status")
+    assert_selector :grid_header, "Status", column: 2
+    header = find(:grid_header, "Status")
     editor = find(".grid-editor")
     assert_in_delta header.native.rect.x, editor.native.rect.x, 3
     assert_equal "Do", find(".grid-editor input").value
@@ -358,7 +358,7 @@ class GridEdgesTest < ApplicationSystemTestCase
     Views::Edit.new(members(:owner), @jobs.table).update(view, "add_sorts" => [ { "field" => @jobs.name.key, "direction" => "asc" } ],
       "add_filters" => [ { "field" => @jobs.status.key, "op" => "is_not_empty" } ])
 
-    find("[role=columnheader]", text: "Price").click
+    find(:grid_header, "Price").click
     within("[role=menu]") { click_on "Sort descending" }
     click_on "Save for everyone"
     wait_for { view.reload.sorts.size == 2 }
@@ -388,7 +388,7 @@ class GridEdgesTest < ApplicationSystemTestCase
       assert_selector "[role=grid] :focus"
     end
 
-    def column_of(field) = find("[role=columnheader][aria-colindex]", text: field.name)["aria-colindex"]
+    def column_of(field) = find(:grid_header, field.name)["aria-colindex"]
 
     # Moves the keyboard to row's cell in field and types into it, leaving the editor open.
     def start_editing(row, field, text)

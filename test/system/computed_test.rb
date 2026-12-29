@@ -50,7 +50,7 @@ class ComputedTest < ApplicationSystemTestCase
     assert_selector ".formula-editor__help", text: Computed::Help.for("ROUND")
     click_on "Add field"
 
-    assert_selector "[role=columnheader]", text: "Margin"
+    assert_selector :grid_header, "Margin"
     assert_selector cell_selector(@shop.jobs, "Deck", "Margin"), text: "50"
   end
 
@@ -76,7 +76,7 @@ class ComputedTest < ApplicationSystemTestCase
     end
 
     def column_of(name)
-      find("[role=columnheader][aria-colindex]", exact_text: name)["aria-colindex"] # retries if the header is drawn anew
+      find(:grid_header, name)["aria-colindex"] # retries if the header is drawn anew
     end
 
     def cell_selector(table, title, field_name)

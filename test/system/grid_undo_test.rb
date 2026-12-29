@@ -121,7 +121,7 @@ class GridUndoTest < ApplicationSystemTestCase
     end
 
     def column_of(name)
-      find("[role=columnheader][aria-colindex]", exact_text: name)["aria-colindex"]
+      find(:grid_header, name)["aria-colindex"]
     end
 
     # Moves the active cell with the arrow keys to a row and field.
