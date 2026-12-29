@@ -191,6 +191,7 @@ export class Board extends LayoutHost {
       if (answer.status === 422 && this.privateView.active) {
         this.privateView.reset()
         this.view = this.privateView.effective
+        this.updateExport()
         this.toolbar.render()
         this.say(`${answer.errors.join(" ")} Private filters and sorts were reset.`)
         return this.load()

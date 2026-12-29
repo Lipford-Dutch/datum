@@ -134,7 +134,7 @@ export class LayoutHost {
     const patch = this.privateView.savePatch()
     if (Object.keys(patch).length === 0) return this.resetPrivate()
     this.say("Saving for everyone…")
-    const answer = await patchView(this.tableId, this.view.id, patch)
+    const answer = await patchView(this.tableId, this.view.id, patch, { left: () => this.closed })
     if (this.closed) return answer
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
@@ -155,7 +155,7 @@ export class LayoutHost {
     const savedBefore = this.privateView.saved
     this.syncSavedView(withListChanges(applySettings(savedBefore, patch, this.fields), patch), this.fields)
     this.toolbar.render()
-    const answer = await patchView(this.tableId, this.view.id, patch)
+    const answer = await patchView(this.tableId, this.view.id, patch, { left: () => this.closed })
     if (this.closed) return answer
     if (!answer.ok) {
       this.syncSavedView(savedBefore, this.fields)

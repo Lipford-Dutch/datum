@@ -19,7 +19,7 @@ export default class extends Controller {
       let timer, asked = 0
       const find = async () => {
         const ask = ++asked
-        const answer = await get(`${this.urlValue}?q=${encodeURIComponent(search.value)}`)
+        const answer = await get(`${this.urlValue}?q=${encodeURIComponent(search.value)}`, { left: () => !this.element.isConnected })
         if (ask !== asked) return
         if (!answer.ok) return results.replaceChildren(element("li", { className: "muted", text: answer.errors.join(" ") }))
         const rows = answer.data.rows
