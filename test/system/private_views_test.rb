@@ -224,7 +224,7 @@ class PrivateViewsTest < ApplicationSystemTestCase
     assert_titles %w[Fence Gate Roof]
 
     # Clicking Sort ascending on Price moves it ahead of Name (same fields & directions, new order).
-    find("[role=columnheader]", text: "Price").click
+    find(:grid_header, "Price").click
     within("[role=menu]") { click_on "Sort ascending" }
     assert_titles %w[Gate Fence Roof]
     assert_button "Save for everyone"
@@ -316,21 +316,21 @@ class PrivateViewsTest < ApplicationSystemTestCase
     send_keys :escape
 
     assert_selector ".grid.grid--height-tall"
-    assert_no_selector "[role=columnheader]", text: "Price"
+    assert_no_selector :grid_header, "Price"
     assert_selector ".grid-row--group", count: 2
     assert_selector ".grid-toolbar__private-label", exact_text: "Group: Status · Fields: 1 hidden · Row height: Tall · Only for you"
     assert_equal [ "compact", [], nil ], view_settings
 
     using_session(:owner) do
       assert_selector ".grid.grid--height-compact"
-      assert_selector "[role=columnheader]", text: "Price"
+      assert_selector :grid_header, "Price"
       assert_no_selector ".grid-row--group"
     end
 
     # They survive a reload in the tab, and the export link exports the view as this member has it.
     visit page_path(@jobs.table)
     assert_selector ".grid.grid--height-tall"
-    assert_no_selector "[role=columnheader]", text: "Price"
+    assert_no_selector :grid_header, "Price"
     assert_includes find_link("Export this view to CSV")[:href], "hidden_fields"
     assert_includes find_link("Export this view to CSV")[:href], "group_by"
 
@@ -341,7 +341,7 @@ class PrivateViewsTest < ApplicationSystemTestCase
     assert_not_includes find_link("Export this view to CSV")[:href], "?"
     using_session(:owner) do
       assert_selector ".grid.grid--height-tall"
-      assert_no_selector "[role=columnheader]", text: "Price"
+      assert_no_selector :grid_header, "Price"
       assert_selector ".grid-row--group", count: 2
     end
 
@@ -352,12 +352,12 @@ class PrivateViewsTest < ApplicationSystemTestCase
     click_on "Row height: Tall"
     within("[role=dialog]") { choose "Compact (1 line)" }
     send_keys :escape
-    assert_selector "[role=columnheader]", text: "Price"
+    assert_selector :grid_header, "Price"
     assert_selector ".grid-toolbar__private-label", exact_text: "Fields: none hidden · Row height: Compact · Only for you"
     click_on "Reset"
     assert_text "Reset to the shared view."
     assert_selector ".grid.grid--height-tall"
-    assert_no_selector "[role=columnheader]", text: "Price"
+    assert_no_selector :grid_header, "Price"
     assert_no_button "Reset"
   end
 
@@ -381,7 +381,7 @@ class PrivateViewsTest < ApplicationSystemTestCase
     visit page_path(@jobs.table)
     assert_selector ".grid.grid--height-medium"
     assert_selector ".grid-row--group", count: 2
-    assert_no_selector "[role=columnheader]", text: "Price"
+    assert_no_selector :grid_header, "Price"
     assert_button "Reset"
     assert_equal [ "compact", [], nil ], view_settings
   end

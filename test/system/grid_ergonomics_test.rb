@@ -138,7 +138,7 @@ class GridErgonomicsTest < ApplicationSystemTestCase
     end
     assert_field "Title", with: "Jobs Structure Only"
     assert_text "No rows yet."
-    assert_selector "[role=columnheader]", text: "Total"
+    assert_selector :grid_header, "Total"
 
     # Duplicate with rows
     visit page_path(@jobs.table)

@@ -52,7 +52,7 @@ class GridGroupsTest < ApplicationSystemTestCase
       assert_selector "[role=treegrid] :focus"
     end
 
-    def column_of(name) = find("[role=columnheader][aria-colindex]", exact_text: name)["aria-colindex"]
+    def column_of(name) = find(:grid_header, name)["aria-colindex"]
 
     # The focused element is the active cell, in row's line and that column.
     def assert_focus_on(row, column)

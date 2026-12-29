@@ -21,11 +21,13 @@ Capybara::Selenium::Driver::ChromeDriver.prepend(ClearStorageForTestServer)
 # Icon buttons are named by aria-label; let click_on and assert_button find them.
 Capybara.enable_aria_label = true
 
-# Match the field name in the browser. Reading each header's text separately
-# can catch a header that the grid has just replaced.
+# Match the field name in the browser. Reading each header's text, or asking
+# whether each is visible, can catch a header that the grid has just replaced.
 Capybara.add_selector(:grid_header) do
+  visible :all
   xpath { |name| XPath.descendant(:div)[XPath.attr(:role) == "columnheader"][XPath.child(:span) == name] }
   expression_filter(:column) { |path, index| path[XPath.attr(:"aria-colindex") == index.to_s] }
+  expression_filter(:sort) { |path, direction| path[XPath.attr(:"aria-sort") == direction] }
 end
 
 # Saves, uploads and live updates wait on the server; a busy machine (several
@@ -52,6 +54,11 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # Match in the browser so Selenium never reads the outgoing page's heading.
   def assert_heading(tag, text)
     assert_selector :xpath, XPath.descendant(tag)[XPath.string.n == text]
+  end
+
+  # The grid's first columns, in order.
+  def assert_columns(names)
+    names.each.with_index(1) { |name, column| assert_selector :grid_header, name, column: column }
   end
 
   # The window is shared by every system test, so one that changed the

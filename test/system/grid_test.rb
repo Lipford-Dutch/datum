@@ -241,7 +241,7 @@ class GridTest < ApplicationSystemTestCase
     assert_equal "4", grid["aria-colcount"] # three fields and "Add a field"
     assert_equal "true", grid["aria-multiselectable"]
     assert_selector "[role=grid] > [role=rowgroup] > [role=row][aria-rowindex='1'] > [role=columnheader]", count: 4
-    assert_equal %w[Name Price Status], all("[role=columnheader][aria-colindex]").first(3).map(&:text)
+    assert_columns %w[Name Price Status]
     assert_selector "[role=columnheader][aria-label='Add a field']"
     assert_equal %w[2 3], all("[role=rowgroup] [role=row][data-row]").map { it["aria-rowindex"] }
     assert_selector "[role=row][data-row] > [role=gridcell][aria-colindex]", count: 6
@@ -364,11 +364,11 @@ class GridTest < ApplicationSystemTestCase
     enter_grid
     send_keys :up, :right, :right, :enter
     within("[role=menu]") { click_on "Sort descending" }
-    assert_selector "[role=columnheader][aria-sort=descending]", text: "Status"
+    assert_selector :grid_header, "Status", sort: "descending"
     assert_titles %w[Fence Roof]
     send_keys :left, :enter
     within("[role=menu]") { click_on "Hide" }
-    assert_no_selector "[role=columnheader]", text: "Price"
+    assert_no_selector :grid_header, "Price"
     assert_empty @jobs.table.default_view.reload.hidden_fields # #102: only for them until saved
     click_on "Save for everyone"
     wait_for { @jobs.table.default_view.reload.hidden_fields == [ @jobs.price.key ] }
@@ -376,12 +376,12 @@ class GridTest < ApplicationSystemTestCase
     find(".view-tabs__add > summary").click
     click_on "Add a view"
     assert_selector ".view-tabs [aria-current=page]", text: "Grid 2"
-    assert_selector "[role=columnheader]", text: "Price"
+    assert_selector :grid_header, "Price"
     assert_titles %w[Roof Fence]
 
     click_on "All rows"
-    assert_selector "[role=columnheader][aria-sort=descending]", text: "Status"
-    assert_no_selector "[role=columnheader]", text: "Price"
+    assert_selector :grid_header, "Status", sort: "descending"
+    assert_no_selector :grid_header, "Price"
     assert_titles %w[Fence Roof]
   end
 
@@ -447,19 +447,29 @@ class GridTest < ApplicationSystemTestCase
     viewport(1280, 800)
   end
 
+  test "a header is matched while the grid keeps drawing it anew" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_columns %w[Name Price Status]
+    page.execute_script(<<~JS)
+      setInterval(() => document.querySelectorAll("[role=columnheader]").forEach(cell => cell.replaceWith(cell.cloneNode(true))), 1)
+    JS
+    20.times { assert_columns %w[Name Price Status] }
+  end
+
   test "with the pointer: resize and reorder fields, saved to the view for everyone, and drag a row to a new place" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
     assert_selector "[role=row][data-row]", count: 2
     mouse = page.driver.browser.action
 
-    edge = find("[role=columnheader]", text: "Price").find(".grid-head__edge")
+    edge = find(:grid_header, "Price").find(".grid-head__edge")
     mouse.click_and_hold(edge.native).move_by(60, 0).release.perform
     assert_button "Save for everyone"
 
-    status = find("[role=columnheader]", text: "Status")
+    status = find(:grid_header, "Status")
     mouse.click_and_hold(status.native).move_by(-150, 0).move_by(-200, 0).release.perform
-    assert_equal %w[Name Status Price], all("[role=columnheader][aria-colindex]").first(3).map(&:text)
+    assert_columns %w[Name Status Price]
     assert_empty @jobs.table.default_view.reload.field_order # #102: only for them until saved
     click_on "Save for everyone"
     wait_for { @jobs.table.default_view.reload.field_widths[@jobs.price.key] == 240 }
@@ -521,8 +531,8 @@ class GridTest < ApplicationSystemTestCase
     assert_operator all("[role=columnheader]").size, :<, 20
     assert_operator find("[role=row][data-row='#{@jobs.roof.id}']").all("[role=gridcell]").size, :<, 20
     page.execute_script("document.querySelector('[role=grid]').scrollLeft = 1e6")
-    assert_selector "[role=columnheader][aria-colindex='63']", text: "Extra 59"
-    assert_selector "[role=columnheader][aria-colindex='1']", text: "Name"
+    assert_selector :grid_header, "Extra 59", column: 63
+    assert_selector :grid_header, "Name", column: 1
     assert_operator all("[role=columnheader]").size, :<, 20
   end
 
@@ -569,7 +579,7 @@ class GridTest < ApplicationSystemTestCase
     # find, not all(...).find: it tries again when the header is drawn anew
     # under it (after a retype), where a list read once goes stale.
     def column_of(name)
-      find("[role=columnheader][aria-colindex]", exact_text: name)["aria-colindex"]
+      find(:grid_header, name)["aria-colindex"]
     end
 
     def cell_selector(title, field_name)
