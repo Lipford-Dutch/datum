@@ -90,6 +90,10 @@ them left on, add `--keep-connections`.
 3. Run the `restore` line above **without** `--replace`.
 4. Start it: `docker compose up -d`.
 
+If you still have the `datum` folder but deleted its volume
+(`docker compose down --volumes`), do steps 3 and 4 there, without starting
+datum first.
+
 ## Backup or export?
 
 These are different things:
