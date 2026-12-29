@@ -26,6 +26,7 @@
 }
 .view-tabs__tab:hover { color: var(--ink); }
 .view-tabs__tab[aria-current="page"] { border-bottom-color: var(--brand); color: var(--ink); }
+.view-tabs__form { margin: 0; }
 .view-tabs__trigger { gap: var(--space-1); padding: var(--space-1) var(--space-2); }
 .view-tabs__add-panel { min-width: 240px; }
 .view-tabs__sub-trigger { justify-content: space-between; }
@@ -61,6 +62,7 @@
 
 /* The grid's frame: toolbar + bulk bar, viewport (with the row panel beside it), footer */
 .grid { --grid-row-height: 32px; display: grid; gap: var(--space-2); margin-top: var(--space-2); min-width: 0; }
+.grid--height-compact { --grid-row-height: 32px; }
 .grid--height-medium { --grid-row-height: 56px; }
 .grid--height-tall { --grid-row-height: 88px; }
 .grid-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 36px; }
