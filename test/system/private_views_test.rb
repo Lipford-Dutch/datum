@@ -432,13 +432,17 @@ class PrivateViewsTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
     assert_text "3 rows"
-    find("[role=columnheader]", text: "Status").click
+    find(:grid_header, "Status").click
     within("[role=menu]") { click_on "Move left" }
-    assert_equal %w[Name Status Price], all("[role=columnheader][aria-colindex]").first(3).map(&:text)
-    find("[role=columnheader]", text: "Status").click
+    %w[Name Status Price].each_with_index do |name, index|
+      assert_selector :grid_header, name, column: index + 1
+    end
+    find(:grid_header, "Status").click
     within("[role=menu]") { click_on "Wider" }
-    find("[role=columnheader]", text: "Status").click
+    assert_selector ".grid-toolbar__private-label", text: "Field widths"
+    find(:grid_header, "Status").click
     within("[role=menu]") { click_on "Freeze up to here" }
+    assert_selector ".grid-toolbar__private-label", text: "Frozen fields: 2"
     find(".grid-summary [data-summary-field='#{@jobs.price.key}']").click
     find("[role=menuitem]", text: "Average").click
     assert_selector ".grid-summary [data-summary-field='#{@jobs.price.key}']", text: /Avg/

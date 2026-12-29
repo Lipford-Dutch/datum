@@ -10,7 +10,7 @@ class GridPolishTest < ApplicationSystemTestCase
     12.times { add_field(@jobs.table, "Extra #{it}", "text") }
     open_table
     page.execute_script("document.querySelector('.grid-viewport').scrollLeft = 700")
-    assert_selector "[role=columnheader]", text: "Extra 6"
+    assert_selector :grid_header, "Extra 6"
     left = page.evaluate_script("document.querySelector('.grid-viewport').getBoundingClientRect().left")
     [ "[role=columnheader][aria-colindex='1']", "[role=row][data-row] [aria-colindex='1']" ].each do |cell|
       assert_in_delta left, page.evaluate_script("document.querySelector(arguments[0]).getBoundingClientRect().left", cell), 2, cell
@@ -73,7 +73,7 @@ class GridPolishTest < ApplicationSystemTestCase
       fill_in "Decimal places", with: "0"
       click_on "Save field"
     end
-    assert_selector "[role=columnheader]", text: "Cost"
+    assert_selector :grid_header, "Cost"
     assert_selector "[role=gridcell]", text: "€1,200"
 
     edit_field "Status"
@@ -96,7 +96,7 @@ class GridPolishTest < ApplicationSystemTestCase
       fill_in "Choices, one per line", with: "Bid\nWon"
       click_on "Add field"
     end
-    assert_selector "[role=columnheader]", text: "Stage"
+    assert_selector :grid_header, "Stage"
     assert_equal %w[Bid Won], @jobs.table.fields.find_by!(name: "Stage").value_type.choices.map { it["name"] }
   end
 
@@ -185,9 +185,13 @@ class GridPolishTest < ApplicationSystemTestCase
   test "a member is named in a page's body with @" do
     sign_in_as members(:editor)
     visit page_path(pages(:handbook))
-    find(".page-form lexxy-editor [contenteditable]").click
-    find(".page-form lexxy-editor [contenteditable]").send_keys("Ask @Ver")
-    find(".lexxy-prompt-menu__item", text: members(:viewer).name).click
+    editor = rich_text_editor(".page-form")
+    editor.click
+    editor.send_keys("Ask @")
+    option = ".page-form .lexxy-prompt-menu--visible [role=option][aria-selected]"
+    assert_selector option, text: "Eddie Editor"
+    editor.send_keys("Ver")
+    find("#{option}:only-child", text: members(:viewer).name).click
     assert_selector ".page-form lexxy-editor .mention", text: members(:viewer).name
     assert_selector ".save-status", text: /\ASaved\z/
     wait_for { Mentions.in(pages(:handbook).reload.body) == [ members(:viewer) ] }
@@ -216,7 +220,7 @@ class GridPolishTest < ApplicationSystemTestCase
     end
 
     def edit_field(name)
-      find("[role=columnheader]", text: name).click
+      find(:grid_header, name).click
       within("[role=menu]") { click_on "Edit field…" }
     end
 

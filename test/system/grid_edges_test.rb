@@ -328,7 +328,7 @@ class GridEdgesTest < ApplicationSystemTestCase
 
     within(".row-panel") do
       assert_selector "#activity"
-      editor = find(".comment-form lexxy-editor [contenteditable]")
+      editor = rich_text_editor(".comment-form")
       editor.click
       editor.send_keys("Check the flashing")
       click_on "Comment"

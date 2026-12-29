@@ -12,8 +12,7 @@ class ActivityTest < ApplicationSystemTestCase
     using_session(:editor) do
       sign_in_as members(:editor)
       visit page_path(handbook)
-      assert_selector ".comment-form lexxy-prompt[connected]", visible: :all
-      editor = find(".comment-form lexxy-editor [contenteditable]")
+      editor = rich_text_editor(".comment-form")
       editor.click
       # Lexxy loads the initial menu and the filtered results separately.
       editor.send_keys("Over to @")

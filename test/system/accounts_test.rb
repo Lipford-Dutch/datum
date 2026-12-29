@@ -23,8 +23,6 @@ class AccountsTest < ApplicationSystemTestCase
     assert_text "You are the owner"
     assert_no_sideways_scroll
     sign_out
-
-    assert_selector "h1", text: "Sign in"
     assert_no_sideways_scroll
     sign_in_as Member.sole
   ensure
@@ -38,7 +36,6 @@ class AccountsTest < ApplicationSystemTestCase
     visit page_path(pages(:projects))
     assert_field "Title", with: "Projects"
     sign_out
-    assert_selector "h1", text: "Sign in"
 
     page.go_back
     assert_selector "h1", text: "Sign in"
@@ -60,7 +57,6 @@ class AccountsTest < ApplicationSystemTestCase
     click_on "Copy link"
     assert_selector "button", text: /Copied|Ctrl\+C/
     sign_out
-    assert_button "Sign in" # signed out before the link is opened, not while it opens (M15: the macOS run)
 
     visit link
     assert_text "You are invited as viewer"

@@ -21,6 +21,13 @@ Capybara::Selenium::Driver::ChromeDriver.prepend(ClearStorageForTestServer)
 # Icon buttons are named by aria-label; let click_on and assert_button find them.
 Capybara.enable_aria_label = true
 
+# Match the field name in the browser. Reading each header's text separately
+# can catch a header that the grid has just replaced.
+Capybara.add_selector(:grid_header) do
+  xpath { |name| XPath.descendant(:div)[XPath.attr(:role) == "columnheader"][XPath.child(:span) == name] }
+  expression_filter(:column) { |path, index| path[XPath.attr(:"aria-colindex") == index.to_s] }
+end
+
 # Saves, uploads and live updates wait on the server; a busy machine (several
 # worktrees testing at once) can take longer than Capybara's 2 seconds.
 Capybara.default_max_wait_time = 10
@@ -36,6 +43,11 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
 
   # The sign-in rate limits count in the cache; start every test from zero.
   setup { Rails.cache.clear }
+
+  # Lexxy creates the editable element a frame before Lexical attaches to it.
+  def rich_text_editor(form, **options)
+    find("#{form} lexxy-editor [contenteditable][data-lexical-editor]", **options)
+  end
 
   # The window is shared by every system test, so one that changed the
   # screen's size puts it back whatever happened in it: a phone-sized window
@@ -85,6 +97,8 @@ module SystemSignIn
   def sign_out
     open_account_menu
     click_on "Sign out"
+    # The previous page can still have an h1 while the new document loads.
+    assert_button "Sign in"
   end
 
   # The one way a system test changes the screen's size, so the page is laid

@@ -26,8 +26,8 @@ class PublicViewLinksTest < ApplicationSystemTestCase
         assert_text "Anyone with the link can see these rows and fields" if view == @grid
         click_on "Create a public link"
       end
-      # Turbo replaces the whole share page. The previous view's label
-      # still matches until this view gets its own Public mark.
+      # Wait for this view's Public mark before reading the label, so
+      # Selenium never reads the previous label as Turbo replaces it.
       assert_selector "#view-link-#{view.id} .view-tabs__mark"
       assert_selector ".link-box__label", text: "The public link to the view #{view.name} is on."
       find(".link-box input").value
@@ -38,7 +38,6 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     assert_selector ".view-tabs__mark", text: "Public", count: 3
     assert_text "This view has a public link. Changing its fields or filter changes what anyone with the link sees."
     sign_out
-    assert_selector "h1", text: "Sign in" # the sign-out has landed before the next visit
 
     visit links[0]
     assert_selector "h1", text: "All rows"
@@ -62,7 +61,6 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     within("#view-link-#{@grid.id}") { click_on "Switch off" }
     assert_text "The public link to the view All rows is off."
     sign_out
-    assert_selector "h1", text: "Sign in" # the sign-out has landed before the next visit
     visit links[0]
     assert_selector "h1", text: "This link is no longer available."
     visit links[1]
