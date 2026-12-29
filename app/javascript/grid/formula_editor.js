@@ -1,4 +1,5 @@
 import { get } from "grid/api"
+import { element } from "grid/menu"
 
 // The formula editor, in the grid's panels and in the field form: the
 // formula in the formula type style, the table's fields and the functions
@@ -13,18 +14,6 @@ import { get } from "grid/api"
 // The editor checks the text on the server (Pages::FormulasController);
 // nothing here parses formulas.
 let editors = 0
-
-function element(tag, attributes = {}, ...children) {
-  const el = document.createElement(tag)
-  Object.entries(attributes).forEach(([ key, value ]) => {
-    if (value === null || value === undefined || value === false) return
-    if (key === "className") el.className = value
-    else if (key === "text") el.textContent = value
-    else el.setAttribute(key, value === true ? "" : value)
-  })
-  el.append(...children)
-  return el
-}
 
 // A field name as written in braces.
 const braced = name => `{${name.replace(/[{}\\]/g, char => `\\${char}`)}}`

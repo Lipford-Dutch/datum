@@ -1,4 +1,5 @@
 import { cellFor } from "grid/cells"
+import { MAXIMUM_ROWS } from "grid/clipboard"
 
 function writable(field) {
   return field && !field.system && field.type !== "attachment" && cellFor(field).editor
@@ -72,7 +73,7 @@ export default {
   async fillCells(source, target) {
     const from = this.selectedRows(source), into = this.selectedRows(target)
     if (!from.length || !into.length) return
-    if (into.length > 500) return this.say("Fill at most 500 rows at a time.")
+    if (into.length > MAXIMUM_ROWS) return this.say(`Fill at most ${MAXIMUM_ROWS} rows at a time.`)
     const history = this.history
     await this.source.ensure(Math.min(from[0], into[0]), Math.max(from.at(-1), into.at(-1)))
     if (!this.editable || history !== this.history) return
