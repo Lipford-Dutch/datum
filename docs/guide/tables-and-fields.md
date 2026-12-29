@@ -227,5 +227,5 @@ own.
       per table (or the page above it).
     - A table is built to stay quick up to 10,000 rows. It does not stop
       you adding more, but past that it may slow down.
-    - Formula functions that take a date and time apart (`DAY`, `HOUR` and
-      the like) read it in UTC, not in the workspace's time zone.
+    - Formula functions that take a date and time apart (`YEAR`, `MONTH`,
+      `DAY` and `WEEKDAY`) read it in UTC, not in the workspace's time zone.

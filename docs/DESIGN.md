@@ -1,9 +1,8 @@
 # datum: Design
 
-How datum looks and talks. Status: **starter**, written 2026-11-29. The
-values (colors, type styles, space steps, radii) live in
-`app/assets/stylesheets/tokens.css`, the source of truth; this doc keeps the
-rules. Terms are defined in `../CONTEXT.md`.
+How datum looks and talks. The values (colors, type styles, space steps,
+radii) live in `app/assets/stylesheets/tokens.css`, the source of truth; this
+doc keeps the rules. Terms are defined in `../CONTEXT.md`.
 
 ## 1. Principles
 

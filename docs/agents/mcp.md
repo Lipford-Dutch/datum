@@ -9,9 +9,10 @@ comment and search, as an [agent](index.md) with its own name and role.
 
 - datum's address, such as `https://datum.example.com`. The MCP server is
   at `/mcp` on it: `https://datum.example.com/mcp`.
-- An [agent](index.md#adding-an-agent) and one of its
-  [tokens](index.md#making-a-token). Give the agent the lowest role that does
-  the job: a viewer agent can read and comment but not change rows.
+- An [agent](../guide/agents.md#making-an-agent) and one of its
+  [tokens](../guide/agents.md#giving-it-a-token). Give the agent the lowest
+  role that does the job: a viewer agent can read and comment but not change
+  rows.
 
 Keep the token out of files you share or commit. The examples below read it
 from an environment variable, `DATUM_TOKEN`.

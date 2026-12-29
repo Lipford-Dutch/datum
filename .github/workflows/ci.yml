@@ -36,6 +36,9 @@ jobs:
           bundler-cache: true
       - name: Check locked gems against current advisories
         run: bin/bundler-audit check --update
+      # Every agent session loads AGENTS.md: history belongs in CHANGELOG.md.
+      - name: AGENTS.md stays short
+        run: test "$(wc -l < AGENTS.md)" -le 120
       - name: Acceptance
         run: bash scripts/accept.sh
 

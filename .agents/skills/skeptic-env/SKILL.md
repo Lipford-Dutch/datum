@@ -101,7 +101,6 @@ scratch folders and remove only what you made, never by glob.
 - Viewers may comment but have no agents. Any editor may rotate, switch or
   delete any webhook; private addresses are owner-only.
 - `DATUM_TRUSTED_PROXIES` takes explicit addresses only.
-- Open issues #45 to #53 are known; do not report them again.
 
 ## Earlier rounds
 

@@ -12,20 +12,9 @@ Editing needs an editor or owner.
 
 ## Moving around
 
-Click a cell to make it the **active cell** (outlined in green). Every
-shortcut is also listed in [Keyboard shortcuts](shortcuts.md).
-
-| Key | Does |
-|---|---|
-| ++up++ ++down++ ++left++ ++right++ | Move one cell |
-| ++tab++ / ++shift+tab++ | Move right / left, wrapping to the next or previous row |
-| ++page-up++ / ++page-down++ | Move a screen up / down |
-| ++home++ / ++end++ | First / last field of the row |
-| ++ctrl+home++ / ++ctrl+end++ | First cell of the first row / last cell of the last row |
-| ++ctrl+enter++ | Open the row (on a Mac, ++cmd+enter++ too) |
-| ++ctrl+f++ | Find in this table (on a Mac, ++cmd+f++ too) |
-| ++shift+f10++ or the context-menu key | The row's menu |
-| ++escape++ | Shrink the selection back to the active cell |
+Click a cell to make it the **active cell** (outlined in green). The arrow
+keys move it; every other key is in
+[Keyboard shortcuts](shortcuts.md#grid-moving-around).
 
 The first field stays in place as you scroll sideways. To keep more fields
 in place, open a field's header menu and choose **Freeze up to here**
