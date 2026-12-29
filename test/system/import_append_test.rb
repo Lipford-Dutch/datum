@@ -32,7 +32,8 @@ class ImportAppendSystemTest < ApplicationSystemTestCase
     visit page_path(jobs.table)
     find("summary[aria-label='Page actions']").click
     click_on "Import rows"
-    attach_file "File", uploaded("Name,Status,Due\nGate,Lost,2027-01-05\nDeck,Done,soon\n").path
+    file = uploaded("Name,Status,Due\nGate,Lost,2027-01-05\nDeck,Done,soon\n")
+    attach_file "File", file.path
     perform_enqueued_jobs(only: ImportReadJob) do
       click_on "Preview"
       assert_field "Status", with: jobs.status.key
