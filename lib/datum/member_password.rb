@@ -1,4 +1,5 @@
 require "optparse"
+require_relative "password_input"
 
 module Datum
   # `bin/datum member password --email E` (M15): sets a member's password,
@@ -15,7 +16,7 @@ module Datum
 
     def run
       email = parse or return 2
-      password = read_password
+      password = PasswordInput.read(@stdin, "New password: ")
       require File.expand_path("../../config/environment", __dir__)
 
       member = ::Member.people.find_by(email: email.strip.downcase)
@@ -37,15 +38,6 @@ module Datum
       rescue OptionParser::ParseError => e
         @stderr.puts "datum: #{e.message}", USAGE
         nil
-      end
-
-      def read_password
-        if @stdin.tty?
-          require "io/console"
-          @stdin.getpass("New password: ")
-        else
-          @stdin.gets.to_s.chomp
-        end
       end
 
       def save(member, password)

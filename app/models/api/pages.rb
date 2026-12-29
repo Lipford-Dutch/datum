@@ -36,7 +36,7 @@ class Api::Pages < Api::Base
     title = params.string("title", maximum: Page::TITLE_MAXIMUM) || ""
     kind = params.string("kind") || "page"
     refuse!([ { "message" => "kind must be page or table.", "field" => "kind" } ]) unless kind.in?(KINDS)
-    parent = parent_from(params)
+    parent = find_parent(params["parent_id"])
     page = kind == "table" ? Page.add_table(created_by: member, parent: parent, title: title) : Page.add(created_by: member, parent: parent, title: title)
     { "data" => json.page_with_body(page) }
   rescue Page::Tree::InvalidMove => error
@@ -85,7 +85,7 @@ class Api::Pages < Api::Base
       else
         Page::Body::Markdown.sanitize_html(params.string("html", required: true))
       end
-    expected = params.key?("body_version") ? params.integer("body_version", range: 0..10_000_000, required: true) : (version || page.body_version)
+    expected = body_version_from(params, page, version)
     write_body(page, html, version: expected)
     read(page.id)
   end
@@ -126,12 +126,6 @@ class Api::Pages < Api::Base
   end
 
   private
-    def parent_from(params)
-      return find_parent(nil) unless params.key?("parent_id") && !params["parent_id"].nil?
-
-      find_parent(params["parent_id"])
-    end
-
     # A page to add under or move into, which the member may edit; nil is the top level.
     def find_parent(id)
       return find_page(:edit, id) unless id.nil?
@@ -179,8 +173,8 @@ class Api::Pages < Api::Base
       ids.empty? ? Set.new : access.visible.where(id: ids).pluck(:id).to_set
     end
 
-    def body_version_from(params, page)
-      params.key?("body_version") ? params.integer("body_version", range: 0..10_000_000, required: true) : page.body_version
+    def body_version_from(params, page, version = nil)
+      params.key?("body_version") ? params.integer("body_version", range: 0..10_000_000, required: true) : (version || page.body_version)
     end
 
     def body_html_from_value(value)

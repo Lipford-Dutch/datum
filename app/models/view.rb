@@ -313,10 +313,9 @@ class View < ApplicationRecord
 
     def link_breaks(before, names)
       name = ->(key) { table.fields.find { it.key == key.to_s }&.name || names[key.to_s] || "a deleted field" }
-      keys = ->(list) { list.flat_map { it.is_a?(Hash) ? Array(it["any"] || it[:any] || [ it ]) : [] }.filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]) : nil } }
       breaks = []
       gone = before[:filters] - Array(filters)
-      breaks << "its filter on #{keys.(gone).map(&name).uniq.to_sentence} no longer applies" if gone.any?
+      breaks << "its filter on #{filter_keys(gone).map(&name).uniq.to_sentence} no longer applies" if gone.any?
       if before[:group_by] != group_by && before[:group_by].is_a?(Hash)
         grouped = name.(before[:group_by]["field"] || before[:group_by][:field])
         breaks << (board? ? "its columns by #{grouped} no longer apply" : "its grouping by #{grouped} no longer applies")
@@ -348,7 +347,7 @@ class View < ApplicationRecord
     # Whether a deciding filter is a relative date, or a deciding formula
     # reads the clock: then the week's first day and the zone decide rows.
     def reads_clock?(deciding)
-      relative = Array(filters).flat_map { it.is_a?(Hash) ? Array(it["any"] || it[:any] || [ it ]) : [] }.any? { it.is_a?(Hash) && (it["op"] || it[:op]).to_s == "within" }
+      relative = conditions(filters).any? { (it["op"] || it[:op]).to_s == "within" }
       relative || deciding.any? { |field, _| field.type == "formula" && field.options["formula"].to_s.match?(/\b(TODAY|NOW|WEEKDAY)\s*\(/i) }
     end
 
@@ -366,22 +365,28 @@ class View < ApplicationRecord
       end
     end
 
+    def conditions(list)
+      Array(list).grep(Hash).flat_map { Array(it["any"] || it[:any] || [ it ]) }.grep(Hash)
+    end
+
+    def filter_keys(list) = conditions(list).filter_map { it["field"] || it[:field] }
+
+    def sort_keys = Array(sorts).grep(Hash).map { (it["field"] || it[:field]).to_s }
+
     # The fields the view filters by, groups of filters included.
     def filter_fields
-      keys = Array(filters).flat_map { it.is_a?(Hash) ? Array(it["any"] || it[:any] || [ it ]) : [] }.filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]).to_s : nil }
+      keys = filter_keys(filters).map(&:to_s)
       table.fields.select { it.key.in?(keys) }
     end
 
     # The fields the view sorts by.
     def sort_fields
-      keys = Array(sorts).filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]).to_s : nil }
-      keys.filter_map { |key| table.fields.find { it.key == key } }
+      sort_keys.filter_map { |key| table.fields.find { it.key == key } }
     end
 
     # The fields the view's filters and sorts name.
     def condition_fields
-      keys = Array(filters).flat_map { it.is_a?(Hash) ? Array(it["any"] || it[:any] || [ it ]) : [] }.filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]).to_s : nil }
-      keys += Array(sorts).filter_map { it.is_a?(Hash) ? (it["field"] || it[:field]).to_s : nil }
+      keys = filter_keys(filters).map(&:to_s) + sort_keys
       table.fields.select { it.key.in?(keys) }
     end
 

@@ -22,8 +22,7 @@ class Api::Rows < Api::Base
     paging = Api::Paging.new(params)
     view = (view_of(table, params["view"]) if params.key?("view"))
     filters = Array(view&.filters) + refs.query_list(listed(params["filter"], "filter") || [])
-    sorts = refs.query_list(sorts_from(params["sort"])) || view&.sorts || []
-    sorts = view.sorts if sorts.empty? && view
+    sorts = refs.query_list(sorts_from(params["sort"])).presence || view&.sorts || []
     summaries = (view&.summaries || {} if params.boolean("summaries"))
     result = Rows::Query.new(table, member: member, access: access, filters: filters, sorts: sorts, group_by: view&.group_by,
       offset: paging.offset, limit: paging.limit, summaries: summaries).result
