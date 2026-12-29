@@ -21,20 +21,23 @@ your data lives.
 
 ## Going back
 
-To go back to the version you had:
+To go back to the version you had, stop datum and
+[restore](backup.md#restoring) the backup from before the update **before**
+you start the earlier version. Never start an older version on updated data.
+In this order, with the version you had and your own backup's file:
 
-1. Check out the earlier version with `git checkout <its tag or commit>`.
-2. Build and start it: `docker compose up -d --build`.
-3. [Restore](backup.md#restoring) the backup you took before updating. It puts
-   the data back as it was before the update.
+```sh
+docker compose stop datum
+git checkout v0.5.0
+docker compose build
+docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
+docker compose up -d
+```
 
-!!! warning "Going back from 0.3 to 0.2"
-    To go back to a 0.2 version with the data you have now, rather than
-    by restoring the backup from before the update, first run
-    `bin/rails db:rollback` while 0.3 is still installed (with Docker:
-    `docker compose exec datum bin/rails db:rollback`). It switches every
-    view's public link off. Without it, 0.2 would treat those links as
-    whole-table links.
+This puts the data back as it was before the update. As after any restore,
+webhooks start paused. From source: stop datum, `git checkout` the earlier
+version, run `bundle install`, then `bin/datum restore <folder> --replace`,
+and only then `bin/setup --skip-server` and `bin/dev`.
 
 ## From source
 

@@ -165,7 +165,7 @@ apps:
   install, or set `DATUM_PORT=3002` (`DATUM_PORT=127.0.0.1:3002` behind a
   reverse proxy, or `PORT=3002` when running without Docker) so it does not
   clash with another app on port `3000`. datum uses its own session cookie
-  name (`datum_session_id`), so signing in on `localhost` does not sign you
+  name (`datum_sign_in`), so signing in on `localhost` does not sign you
   out of other apps on the same host.
 - **Give each app its own subdomain and scope HSTS carefully.** Serve datum
   at its own subdomain (such as `datum.example.com`) rather than sharing a
@@ -240,16 +240,23 @@ git pull
 docker compose up -d --build
 ```
 
-Your data stays in the volume, untouched by the rebuild. To go back, check
-out the earlier version, build it, and restore the backup you took.
+Your data stays in the volume, untouched by the rebuild.
 
-!!! warning "Going back from 0.3 to 0.2"
-    To go back to a 0.2 version with the data you have now, rather than
-    by restoring the backup from before the update, first run
-    `bin/rails db:rollback` while 0.3 is still installed (with Docker:
-    `docker compose exec datum bin/rails db:rollback`). It switches every
-    view's public link off. Without it, 0.2 would treat those links as
-    whole-table links.
+To go back to an earlier version, stop datum and restore the backup from
+before the update **before** you start the earlier version. Never start an
+older version on updated data. In this order, with the version you had and
+your own backup's file:
+
+```sh
+docker compose stop datum
+git checkout v0.5.0
+docker compose build
+docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
+docker compose up -d
+```
+
+This puts the data back as it was before the update. As after any restore,
+webhooks start paused.
 
 ## When the disk is full
 

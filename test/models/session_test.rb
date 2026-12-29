@@ -25,6 +25,10 @@ class SessionTest < ActiveSupport::TestCase
     assert_nil Session.find(@session.id).secret
   end
 
+  test "a secret starts with a letter" do
+    200.times { assert_match(/\A[a-z]\w{32}\z/, members(:editor).sessions.new.tap(&:valid?).secret) }
+  end
+
   test "sessions that can no longer resume are removed each day, and no other" do
     unused = members(:viewer).sessions.create!(last_active_at: 31.days.ago)
     nearly = members(:viewer).sessions.create!(last_active_at: 29.days.ago)

@@ -71,7 +71,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   test "the session cookie is HttpOnly, SameSite=Lax and lasts 30 days" do
     sign_in_as members(:editor)
 
-    cookie = response.headers["Set-Cookie"].then { Array(it).join("\n") }.lines.find { it.start_with?("datum_session_id=") }
+    cookie = response.headers["Set-Cookie"].then { Array(it).join("\n") }.lines.find { it.start_with?("datum_sign_in=") }
     assert_match(/httponly/i, cookie)
     assert_match(/samesite=lax/i, cookie)
     expires = Time.httpdate(cookie[/expires=([^;]+)/i, 1])
@@ -80,13 +80,31 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
   test "a cookie holding a session's id, as before sessions had secrets, signs nobody in" do
     session = members(:editor).sessions.create!
-    %w[session_id datum_session_id].each do |name|
+    %w[session_id datum_session_id datum_sign_in].each do |name|
       jar = ActionDispatch::Cookies::CookieJar.build(ActionDispatch::TestRequest.create, {})
       jar.signed[name] = session.id
       cookies[name] = jar[name]
       get root_path
       assert_redirected_to new_session_path, name
     end
+  end
+
+  test "a browser with the cookie from before an update signs in once, and only its new cookie is kept" do
+    secret = members(:editor).sessions.create!.secret
+    jar = ActionDispatch::Cookies::CookieJar.build(ActionDispatch::TestRequest.create, {})
+    jar.signed[:datum_session_id] = secret
+    cookies[:datum_session_id] = jar[:datum_session_id]
+
+    get root_path
+    assert_redirected_to new_session_path
+    assert cookies[:datum_session_id].blank?
+    follow_redirect!
+    assert_response :success
+
+    sign_in_as members(:editor)
+    assert cookies[:datum_sign_in].present?
+    get root_path
+    assert_response :success
   end
 
   # What a restore can do (Datum::Restore): another install, the same signing
@@ -109,7 +127,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
       travel 2.hours
       get root_path
       assert_response :success
-      assert_match(/datum_session_id=/, Array(response.headers["Set-Cookie"]).join)
+      assert_match(/datum_sign_in=/, Array(response.headers["Set-Cookie"]).join)
     end
   end
 
@@ -137,15 +155,17 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
   end
 
-  test "sign out ends the session and clears both current and legacy session cookies" do
+  test "sign out ends the session and clears the session cookie under each of its names" do
     sign_in_as members(:editor)
     cookies[:session_id] = "legacy-value"
+    cookies[:datum_session_id] = "previous-value"
     session_id = members(:editor).sessions.sole.id
 
     delete session_path
     assert_redirected_to new_session_path
     assert_not Session.exists?(session_id)
     set_cookies = Array(response.headers["Set-Cookie"]).join("\n")
+    assert_match(/^datum_sign_in=;/, set_cookies)
     assert_match(/^datum_session_id=;/, set_cookies)
     assert_match(/^session_id=;/, set_cookies)
     get root_path

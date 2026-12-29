@@ -2,8 +2,11 @@
 module Authentication
   extend ActiveSupport::Concern
 
-  SESSION_COOKIE = :datum_session_id
-  LEGACY_SESSION_COOKIE = :session_id # its name before; opens nothing now, and goes on signing out
+  # A name no earlier version reads. Its names before open nothing now:
+  # datum's own goes when it is next seen, and both go on signing out.
+  SESSION_COOKIE = :datum_sign_in
+  PREVIOUS_SESSION_COOKIE = :datum_session_id
+  LEGACY_SESSION_COOKIE = :session_id # other apps on the same host may use this name
 
   included do
     before_action :require_authentication
@@ -35,6 +38,7 @@ module Authentication
     end
 
     def find_session_by_cookie
+      cookies.delete(PREVIOUS_SESSION_COOKIE) if cookies.key?(PREVIOUS_SESSION_COOKIE)
       secret = cookies.signed[SESSION_COOKIE]
       if (session = Session.resume(secret))
         set_session_cookie(secret) if session.mark_active
@@ -75,6 +79,7 @@ module Authentication
         ended.member.disconnect # live updates stop with it
       end
       cookies.delete(SESSION_COOKIE)
+      cookies.delete(PREVIOUS_SESSION_COOKIE)
       cookies.delete(LEGACY_SESSION_COOKIE)
     end
 end
