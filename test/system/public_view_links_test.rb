@@ -44,7 +44,7 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     assert_selector "table.rows-table th[scope=row]", text: "Roof"
     assert_selector ".chip--option", text: "Open"
     click_on "Roof"
-    assert_selector "h1", text: "Roof"
+    assert_heading :h1, "Roof"
     click_on "Back to All rows"
     assert_selector "table.rows-table"
 
@@ -54,7 +54,7 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     visit links[2]
     assert_selector ".public-calendar__day[data-day='#{Clock.today.iso8601}']", text: "Roof"
     click_on "Next month"
-    assert_selector "h2", text: Clock.today.next_month.strftime("%B %Y")
+    assert_heading :h2, Clock.today.next_month.strftime("%B %Y")
 
     sign_in_as members(:editor)
     visit page_sharing_path(@jobs.table)

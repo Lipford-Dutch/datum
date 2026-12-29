@@ -49,6 +49,11 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     find("#{form} lexxy-editor [contenteditable][data-lexical-editor]", **options)
   end
 
+  # Match in the browser so Selenium never reads the outgoing page's heading.
+  def assert_heading(tag, text)
+    assert_selector :xpath, XPath.descendant(tag)[XPath.string.n == text]
+  end
+
   # The window is shared by every system test, so one that changed the
   # screen's size puts it back whatever happened in it: a phone-sized window
   # left behind fails whichever tests run next.
