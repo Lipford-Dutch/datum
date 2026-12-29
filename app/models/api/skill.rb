@@ -3,9 +3,10 @@
 # Only includes pages, tables, fields and views this agent may view, and
 # redacts hidden-table fields via Api::Json / Computed::Shown.
 class Api::Skill < Api::Base
+  # Its address is DATUM_URL, else base_url: the one this request came to.
   def initialize(member, base_url: nil)
     super(member)
-    @base_url = base_url.presence || "https://datum.example.com"
+    @base_url = Datum::Deployment.new.base_url || base_url.presence || "https://datum.example.com"
   end
 
   def render

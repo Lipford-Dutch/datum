@@ -38,10 +38,10 @@ module Mcp::Resources
 
   def self.templates = TEMPLATES
 
-  def self.read(member, uri)
+  def self.read(member, uri, base_url: nil)
     case uri.to_s
     when "datum://workspace/skill"
-      text_content(uri, "text/markdown", Api::Skill.new(member).render)
+      text_content(uri, "text/markdown", Api::Skill.new(member, base_url: base_url).render)
     when %r{\Adatum://pages/(\d+)\z}
       data = Api::Pages.new(member).read(Regexp.last_match(1).to_i)
       text_content(uri, "application/json", JSON.generate(data))

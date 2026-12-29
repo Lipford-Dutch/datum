@@ -100,7 +100,30 @@ class CanonicalUrlTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the workspace handbook names this install's address, by REST, MCP resource and MCP prompt" do
+    { "https://team.example/" => "https://team.example", nil => "http://www.example.com" }.each do |configured, shown|
+      with_datum_url(configured) do
+        get "/api/v1/skill.md", headers: @auth
+        handbooks = { "skill.md" => response.body,
+          "resource" => mcp("resources/read", "uri" => "datum://workspace/skill").dig("contents", 0, "text"),
+          "prompt" => mcp("prompts/get", "name" => "explore_workspace").dig("messages", 0, "content", "text") }
+        handbooks.each do |from, text|
+          assert_includes text, "**Base URL:** `#{shown}`", from
+          assert_includes text, "**MCP Endpoint:** `#{shown}/mcp`", from
+          assert_no_match "datum.example.com", text, from
+        end
+      end
+    end
+  end
+
   private
+    def mcp(method, params)
+      post "/mcp", params: JSON.generate({ "jsonrpc" => "2.0", "id" => 1, "method" => method, "params" => params }),
+        headers: @auth.merge("Content-Type" => "application/json", "Accept" => "application/json")
+      assert_response :success
+      response.parsed_body["result"]
+    end
+
     def with_datum_url(value)
       previous = ENV["DATUM_URL"]
       value.nil? ? ENV.delete("DATUM_URL") : ENV["DATUM_URL"] = value
