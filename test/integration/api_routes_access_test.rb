@@ -113,6 +113,45 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
     assert_equal "Roof", @jobs.roof.reload.title
   end
 
+  # A rule's settings hold a webhook's URL, so rules are read by whoever may
+  # change them, as on the Rules screen. The routes and tools are read from
+  # the app: one added for rules is covered here.
+  test "every rule route and MCP tool answers an agent that may only view the table as not found" do
+    secret_url = "https://hooks.example/services/T0/B1/private-token"
+    rule = resolving("hooks.example" => [ "93.184.216.34" ]) { create_rule(@jobs.table, trigger: "created", action: "webhook", url: secret_url) }
+    @rule = rule
+    routes = @api_routes.select { it.last.match?(%r{/rules(/|\z)}) }
+    tools = Mcp::Tools::LIST.select { it.name.match?(/rules?\z/) }
+    assert_operator routes.size, :>=, 6
+    assert_operator tools.size, :>=, 5
+    Sharing.new(members(:owner), @private).add(@agent, "view") # an editor, this table to view only
+    viewer, viewer_token = create_agent(members(:owner), role: "viewer", name: "Reader")
+    Sharing.new(members(:owner), @private).add(viewer, "edit") # a viewer never edits, whatever the share says
+
+    [ @token, viewer_token ].each do |token|
+      @token = token
+      api(:get, "/api/v1/tables/#{@jobs.table.id}", token: @token)
+      assert_response :success, "the table itself may be viewed"
+      routes.each do |verb, path|
+        request_route(verb, path)
+        assert_response :not_found, "#{verb} #{path}"
+        assert_no_match "private-token", response.body, "#{verb} #{path}"
+      end
+      tools.each do |tool|
+        given = { "table_id" => @jobs.table.id, "id" => rule.id, "enabled" => false, "trigger" => "created", "action" => "set_field" }
+        result = mcp_call(tool.name, given.slice(*tool.required))
+        assert result["isError"], tool.name
+        assert_equal 404, result.dig("structuredContent", "error", "status"), tool.name
+        assert_no_match "private-token", result.to_json
+      end
+    end
+    assert rule.reload.enabled?
+
+    Sharing.new(members(:owner), @private).add(@agent, "edit")
+    @token = Token.issue(@agent, name: "Again").token
+    assert_equal secret_url, request_route("GET", "/api/v1/rules/:id").dig("data", "action_settings", "url"), "an editor reads it, as on the Rules screen"
+  end
+
   private
     # Ids of the restricted page's things in place of each segment.
     def request_route(verb, path)
