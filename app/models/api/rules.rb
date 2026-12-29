@@ -1,12 +1,13 @@
 # Table automation rules through the API (v0.2.0), wired to Rules::Edit.
 # Fields can be named by key or name; hidden-table field values are redacted
-# through Computed::Sources.
+# through Computed::Sources. Reading a rule needs what changing it does (edit
+# on its table), as on the Rules screen: its settings hold a webhook's URL.
 class Api::Rules < Api::Base
   SETTINGS = %w[name trigger action runs_per_hour watch_field op value date_field offset_days offset_side offset set_field set_value notify message url allow_private signing_format version].freeze
 
   def list(table_id, params)
     params = input(params).only!(%w[offset limit])
-    table = find_table(:view, table_id)
+    table = find_table(:edit, table_id)
     paging = Api::Paging.new(params)
     scope = Rule.where(table_id: table.id).order(:id)
     rules = paging.page(scope).to_a
@@ -14,7 +15,7 @@ class Api::Rules < Api::Base
   end
 
   def read(id)
-    { "data" => serialize(find_rule(:view, id)) }
+    { "data" => serialize(find_rule(id)) }
   end
 
   def create(table_id, params)
@@ -29,7 +30,7 @@ class Api::Rules < Api::Base
   end
 
   def update(id, params)
-    rule = find_rule(:edit, id)
+    rule = find_rule(id)
     given = resolve_settings(rule.table, params)
     result = Rules::Edit.new(member, rule.table).update(rule, given)
     raise Api::Error.invalid(result.problems, status: 409) if result.conflict
@@ -41,7 +42,7 @@ class Api::Rules < Api::Base
   end
 
   def switch(id, params)
-    rule = find_rule(:edit, id)
+    rule = find_rule(id)
     params = input(params).only!(%w[enabled])
     enabled = params.boolean("enabled", required: true)
     edit = Rules::Edit.new(member, rule.table)
@@ -52,7 +53,7 @@ class Api::Rules < Api::Base
   end
 
   def delete(id)
-    rule = find_rule(:edit, id)
+    rule = find_rule(id)
     result = Rules::Edit.new(member, rule.table).destroy(rule)
     refuse!(result.problems) unless result.ok?
 
@@ -60,13 +61,13 @@ class Api::Rules < Api::Base
   end
 
   private
-    def find_rule(level, id)
+    def find_rule(id)
       rule = Rule.find_by(id: id) if id.is_a?(Integer) || id.to_s.match?(/\A\d{1,18}\z/)
       message = "There is no such rule, or you do not have access to it."
       raise Api::Error.not_found(message) unless rule
 
       table = Page.find_by(id: rule.table_id)
-      raise Api::Error.not_found(message) unless table&.table? && access.allow?(level, table)
+      raise Api::Error.not_found(message) unless table&.table? && access.allow?(:edit, table)
 
       rule.table = table
       rule
