@@ -31,7 +31,6 @@
 /* The honeypot: off screen for people, still in the form for robots. */
 .form-card__honeypot { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
-.form-settings__fields { counter-reset: none; }
 .form-settings__field details { flex: 1 1 320px; }
 .form-settings__field summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; }
 .form-settings__field .form { margin-top: var(--space-2); }
@@ -79,5 +78,4 @@ p.embed__placeholder { margin: var(--space-4) 0; background: var(--surface-100);
   background: var(--surface-200);
   font: var(--type-label);
 }
-.body-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0 0; }
 .embed-picker__list { max-height: 40vh; overflow-y: auto; }

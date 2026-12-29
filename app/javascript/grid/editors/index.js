@@ -17,10 +17,6 @@ const editors = {
   link: LinkEditor
 }
 
-export function registerEditor(name, editor) {
-  editors[name] = editor
-}
-
 export function editorFor(name) {
   return editors[name]
 }

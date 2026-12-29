@@ -62,11 +62,6 @@ export class FormulaEditor {
     return this.input.value
   }
 
-  // True when the last check found nothing wrong.
-  get valid() {
-    return this.ok === true
-  }
-
   soon() {
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.check(false), 250)
@@ -81,7 +76,6 @@ export class FormulaEditor {
     if (asked !== this.asked || !answer.ok) return
     const data = answer.data
     if (catalog) this.fillLists(data)
-    this.ok = data.ok
     this.showStatus(data)
     this.showPreview(data.preview || [])
   }

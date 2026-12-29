@@ -33,6 +33,6 @@ export async function settleRow(frame) {
 export function panelStep(event) {
   if (event.ctrlKey || event.metaKey || event.shiftKey) return 0
   if (event.altKey) return { ArrowUp: -1, ArrowDown: 1 }[event.key] || 0
-  if (event.target?.closest?.("input, textarea, select, [contenteditable='true'], lexxy-editor, trix-editor")) return 0
+  if (event.target?.closest?.("input, textarea, select, [contenteditable='true'], lexxy-editor")) return 0
   return { k: -1, j: 1 }[event.key.toLowerCase()] || 0
 }

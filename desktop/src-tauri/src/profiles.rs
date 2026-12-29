@@ -444,7 +444,6 @@ impl ProfileStore {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuntimeSnapshot {
     pub local_port: Option<u16>,
-    pub active_origin: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -454,11 +453,7 @@ pub enum SwitchPlan {
     /// Start the bundled local datum server on loopback.
     StartLocal,
     /// Stop the local datum server (if running) and connect to the remote origin.
-    ConnectRemote {
-        stop_local: bool,
-        origin: String,
-        profile_name: String,
-    },
+    ConnectRemote { origin: String },
 }
 
 /// Computes the lifecycle transition for activating `target`.
@@ -485,11 +480,7 @@ pub fn plan_switch(
                 .as_deref()
                 .ok_or_else(|| "Remote profile is missing a server URL.".to_string())?;
             let origin = validate_and_normalize_origin(raw)?;
-            Ok(SwitchPlan::ConnectRemote {
-                stop_local: runtime.local_port.is_some(),
-                origin,
-                profile_name: target.name.clone(),
-            })
+            Ok(SwitchPlan::ConnectRemote { origin })
         }
     }
 }
@@ -751,27 +742,21 @@ mod tests {
             url: Some("https://datum.example.org".to_string()),
         };
 
-        // Initial launch to local: starts local server.
-        let empty = RuntimeSnapshot {
-            local_port: None,
-            active_origin: None,
-        };
+        // Initial launch to local, or remote -> local: starts local server.
+        let empty = RuntimeSnapshot { local_port: None };
         assert_eq!(
             plan_switch(&empty, &local, false).unwrap(),
             SwitchPlan::StartLocal
         );
 
-        // Local running -> Remote: stops local server and connects to remote.
+        // Local running -> Remote: connects to remote.
         let running_local = RuntimeSnapshot {
             local_port: Some(41234),
-            active_origin: Some("http://127.0.0.1:41234".to_string()),
         };
         assert_eq!(
             plan_switch(&running_local, &remote, true).unwrap(),
             SwitchPlan::ConnectRemote {
-                stop_local: true,
                 origin: "https://datum.example.org".to_string(),
-                profile_name: "Team workspace".to_string(),
             }
         );
 
@@ -782,16 +767,6 @@ mod tests {
                 port: 41234,
                 origin: "http://127.0.0.1:41234".to_string(),
             }
-        );
-
-        // Remote -> Local: starts local server.
-        let on_remote = RuntimeSnapshot {
-            local_port: None,
-            active_origin: Some("https://datum.example.org".to_string()),
-        };
-        assert_eq!(
-            plan_switch(&on_remote, &local, false).unwrap(),
-            SwitchPlan::StartLocal
         );
     }
 
@@ -856,23 +831,17 @@ mod tests {
             mode: ServerMode::Remote,
             url: Some("https://team.example.net:8443/".to_string()),
         };
-        let on_remote = RuntimeSnapshot {
-            local_port: None,
-            active_origin: Some("https://datum.example.org".to_string()),
-        };
+        let on_remote = RuntimeSnapshot { local_port: None };
         assert_eq!(
             plan_switch(&on_remote, &other, false).unwrap(),
             SwitchPlan::ConnectRemote {
-                stop_local: false,
                 origin: "https://team.example.net:8443".to_string(),
-                profile_name: "Other".to_string(),
             }
         );
 
         // Local port recorded but unhealthy: start a fresh local server.
         let stale_local = RuntimeSnapshot {
             local_port: Some(41234),
-            active_origin: None,
         };
         assert_eq!(
             plan_switch(&stale_local, &ServerProfile::local(), false).unwrap(),
