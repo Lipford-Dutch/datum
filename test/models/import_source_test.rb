@@ -90,7 +90,7 @@ class ImportSourceTest < ActiveSupport::TestCase
       "xl/worksheets/sheet1.xml" => "<worksheet><sheetData>#{rows}</sheetData></worksheet>" })
     assert_operator content.bytesize, :<, 30_000
     seen = 0
-    error = assert_raises(Import::Refused) { Import::Source.new(uploaded(content, "long.xlsx").path, "xlsx").each_row { seen += 1 } }
+    error = assert_raises(Import::Refused) { Import::Source.new(path_for(content, "long.xlsx"), "xlsx").each_row { seen += 1 } }
     assert_equal "The file holds more text than datum reads from one file. Split it into smaller files.", error.message
     assert_equal Import::Source::MAXIMUM_TEXT / (10 * long.length), seen
   end
