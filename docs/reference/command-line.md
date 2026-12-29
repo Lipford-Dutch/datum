@@ -106,7 +106,7 @@ Lists the commands.
 
 ## Remote commands
 
-These need no database: they call the [REST API](../API.md) as an
+Except for `mcp --local`, these need no database: they call the [REST API](../API.md) as an
 [agent](../agents/index.md), so they do what its token may. Save the address
 and the token once as a **profile**, or give `--url` and `--token`, or set
 `DATUM_URL` and `DATUM_TOKEN`:
@@ -119,7 +119,7 @@ bin/datum pages list
 | Command | Does |
 |---|---|
 | `auth login --url URL [--name NAME] [--verify]` | Saves a profile (`default` unless named); the token is asked for, or read from standard input. `--verify` tries it first |
-| `auth list`, `auth use NAME`, `auth remove NAME` | List the profiles, choose the default one, delete one |
+| `auth list`, `auth use NAME`, `auth remove NAME` | List the profiles (as JSON with `--json`), choose the default one, delete one |
 | `auth status` | Checks that the token works |
 | `pages list [--parent ID] [--limit N] [--offset N]` | Lists the pages the agent may see |
 | `pages read ID`, `pages trash ID` | Reads a page, or moves it to the trash |
@@ -135,11 +135,13 @@ bin/datum pages list
 | `views board ID`, `views calendar ID --from DATE --to DATE` | Reads a board's columns, or a calendar's rows |
 | `search QUERY [--group GROUP] [--limit N] [--offset N]` | Searches pages and rows |
 | `events [--after ID] [--kind KINDS] [--table ID] [--limit N]` | Reads the workspace's events |
-| `api METHOD PATH [--data JSON] [--query K=V]` | Makes any API request |
-| `mcp` | Runs an [MCP](../agents/mcp.md) server on standard input and output. `mcp --local --agent NAME`, on datum's own computer, acts as that agent with no token |
+| `api METHOD PATH [--data JSON] [--query K=V]` | Makes any API request. An answer that is not JSON, such as CSV, is printed as it came |
+| `mcp` | Runs an [MCP](../agents/mcp.md) server on standard input and output. `mcp --local --agent NAME` acts as that agent with no token: it loads Rails and opens the database, so run it where datum runs |
 
-`--profile NAME` uses a saved profile other than the default one. Answers are
-JSON, except a view's CSV.
+`--profile NAME` uses a saved profile other than the default one. What the API
+answers is printed as JSON, except a view's CSV and other answers that are not
+JSON. The `auth` commands print plain text, apart from `auth status` and
+`auth list --json`.
 
 ## Other commands
 
