@@ -179,7 +179,7 @@ class View < ApplicationRecord
   #   digest:  what its rows are chosen and placed by: layout, filters,
   #            sorts, grouping, a board's hidden columns, a calendar's dates,
   #            what each field it filters, groups or places rows by is
-  #            worked out from (Computed::Sources#lineage; a sort cannot
+  #            worked out from (Computed::Sources#walk; a sort cannot
   #            widen a link, so only its settings count), and the week's
   #            first day and the time zone when a relative date or a formula
   #            reading the clock decides its rows.

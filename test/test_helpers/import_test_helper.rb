@@ -76,7 +76,6 @@ module ImportTestHelper
       case value
       when nil then ""
       when Array then %(<c r="#{ref}"><f>#{value[1].encode(xml: :text)}</f><v>#{value[2]}</v></c>)
-      when :date then raise ArgumentError
       when Date then %(<c r="#{ref}" s="1"><v>#{(value - Date.new(1899, 12, 30)).to_i}</v></c>)
       when Numeric then %(<c r="#{ref}"><v>#{value}</v></c>)
       when true, false then %(<c r="#{ref}" t="b"><v>#{value ? 1 : 0}</v></c>)

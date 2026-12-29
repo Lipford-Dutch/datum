@@ -15,21 +15,21 @@ class ImportGuessTest < ActiveSupport::TestCase
       [ "Roof", "Fence", "Gate", "Deck" ] => "text",
       [ "", " " ] => "text"
     }.each do |values, type|
-      assert_equal type, Import::Guess.call(values)["type"], values.inspect
+      assert_equal type, result(values)["type"], values.inspect
     end
-    assert_equal({ "symbol" => "$", "decimals" => 2 }, Import::Guess.call(%w[$1 $2])["options"])
+    assert_equal({ "symbol" => "$", "decimals" => 2 }, result(%w[$1 $2])["options"])
   end
 
   test "codes with leading zeros, phone numbers and long digit strings stay text" do
     [ %w[02134 90210 10001], [ "+1 555 0100", "555-0199" ], %w[0044 12], %w[1234567890123456] ].each do |values|
-      assert_equal "text", Import::Guess.call(values)["type"], values.inspect
+      assert_equal "text", result(values)["type"], values.inspect
     end
   end
 
   test "a value that does not fit keeps the column text" do
-    assert_equal "text", Import::Guess.call(%w[12 13 lots])["type"]
-    assert_equal "text", Import::Guess.call(%w[$1 €2])["type"], "two currencies"
-    assert_equal "text", Import::Guess.call(%w[50% 60])["type"]
+    assert_equal "text", result(%w[12 13 lots])["type"]
+    assert_equal "text", result(%w[$1 €2])["type"], "two currencies"
+    assert_equal "text", result(%w[50% 60])["type"]
   end
 
   test "a date is guessed only when every value parses the same way, and an ambiguous one asks" do
@@ -39,7 +39,7 @@ class ImportGuessTest < ActiveSupport::TestCase
     assert_equal [ "date", nil ], guess(%w[03/04/2026 01/02/2026]), "either way: ask"
     assert_equal [ "text", nil ], guess(%w[2026-03-04 03/04/2026]), "two formats"
     assert_equal [ "text", nil ], guess(%w[2026-02-30]), "no such day"
-    assert_equal({ "include_time" => true }, Import::Guess.call([ "2026-03-04 14:02", "2026-03-05" ])["options"])
+    assert_equal({ "include_time" => true }, result([ "2026-03-04 14:02", "2026-03-05" ])["options"])
   end
 
   test "a date reads in the order chosen" do
@@ -50,5 +50,6 @@ class ImportGuessTest < ActiveSupport::TestCase
   end
 
   private
-    def guess(values) = Import::Guess.call(values).values_at("type", "date_format")
+    def result(values) = values.each_with_object(Import::Guess.new) { |value, guess| guess.add(value) }.result
+    def guess(values) = result(values).values_at("type", "date_format")
 end

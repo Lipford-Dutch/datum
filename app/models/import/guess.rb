@@ -36,9 +36,6 @@ class Import::Guess
   NAMES_KEPT = Field::Types::Choices::MAXIMUM + 1
   DAY_MONTH_FORMATS = %w[mdy dmy].freeze
 
-  # { "type", "options", "date_format" } for a list of values.
-  def self.call(values) = values.each_with_object(new) { |value, guess| guess.add(value) }.result
-
   def self.from_h(state) = new(state)
 
   def initialize(state = nil)

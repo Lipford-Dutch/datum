@@ -56,7 +56,6 @@ class Share < ApplicationRecord
 
   def link? = member_id.nil?
   def view_link? = link? && view_id.present?
-  def edit? = level == "edit"
 
   private
     def guard_list(name)

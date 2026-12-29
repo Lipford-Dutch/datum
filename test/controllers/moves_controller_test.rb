@@ -47,19 +47,19 @@ class MovesControllerTest < ActionDispatch::IntegrationTest
     patch page_move_path(pages(:drawings)), params: { parent_id: "", before_id: "first" }
 
     assert_redirected_to page_path(pages(:drawings))
-    assert_equal pages(:drawings), Page.roots.ordered.first
+    assert_equal pages(:drawings), Page.where(parent_id: nil).ordered.first
   end
 
   test "move up and move down reorder among siblings" do
     patch page_move_path(pages(:handbook)), params: { parent_id: "", before_id: pages(:projects).id }
-    assert_equal [ pages(:handbook), pages(:projects) ], Page.roots.untrashed.ordered.to_a
+    assert_equal [ pages(:handbook), pages(:projects) ], Page.where(parent_id: nil).untrashed.ordered.to_a
 
     get edit_page_move_path(pages(:handbook))
     assert_select "form[action='#{page_move_path(pages(:handbook))}'] button[disabled]", "Move up"
     assert_select "form[action='#{page_move_path(pages(:handbook))}'] input[name=before_id][value='']"
 
     patch page_move_path(pages(:handbook)), params: { parent_id: "", before_id: "" }
-    assert_equal [ pages(:projects), pages(:handbook) ], Page.roots.untrashed.ordered.to_a
+    assert_equal [ pages(:projects), pages(:handbook) ], Page.where(parent_id: nil).untrashed.ordered.to_a
   end
 
   test "moving under itself or a descendant is refused with a sentence" do

@@ -3,7 +3,7 @@ require_relative "../../../lib/formula"
 
 class FormulaRewriteTest < Minitest::Test
   def rewrite(text, renames, reading: "f3")
-    Formula::Rewrite.texts(text, renames, reading:)
+    Formula::Rewrite.choices(text, renames, reading:)&.text
   end
 
   def test_a_text_the_formula_compares_with_the_field_becomes_the_new_name

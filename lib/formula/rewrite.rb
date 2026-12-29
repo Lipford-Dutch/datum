@@ -37,9 +37,6 @@ module Formula
       Plan.new(text: changed.empty? ? nil : replace(text, tokens, changed), check: left || other)
     end
 
-    # The new formula text, or nil when nothing changes (see choices).
-    def self.texts(formula, renames, reading:) = choices(formula, renames, reading:)&.text
-
     # [positions of the field's references compared directly with a text,
     # the text literals they are compared with], over the whole tree.
     def self.compared(tree, field)

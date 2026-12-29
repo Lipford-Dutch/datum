@@ -4,7 +4,7 @@
 class WebhookListener
   Received = Data.define(:verb, :path, :headers, :body)
 
-  attr_reader :port, :received, :written
+  attr_reader :port, :written
   attr_accessor :status, :location, :pause, :body_bytes, :trickle
 
   def initialize

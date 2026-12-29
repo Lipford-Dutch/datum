@@ -32,7 +32,6 @@ class Page < ApplicationRecord
   validate :parent_fits_kind
 
   scope :ordered, -> { order(:position, :id) }
-  scope :roots, -> { where(parent_id: nil) }
   scope :recently_edited, -> { order(updated_at: :desc, id: :desc) }
 
   # What to call a page whose title is blank.

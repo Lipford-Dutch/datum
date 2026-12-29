@@ -11,7 +11,6 @@ class Pages::Views::ExportsController < ApplicationController
     headers["Content-Type"] = "text/csv; charset=utf-8"
     headers["Content-Disposition"] = ActionDispatch::Http::ContentDisposition.format(disposition: "attachment", filename: export.filename)
     headers["Cache-Control"] = "no-store"
-    headers["X-Content-Type-Options"] = "nosniff"
     self.response_body = Enumerator.new { |lines| export.each { lines << it } }
   rescue Rows::Query::Invalid => invalid
     render plain: invalid.problems.join(" "), status: :unprocessable_entity

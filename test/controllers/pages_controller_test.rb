@@ -38,7 +38,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   test "an editor adds a page at the top level and inside a page" do
     sign_in_as members(:editor)
 
-    assert_difference -> { Page.roots.count } do
+    assert_difference -> { Page.where(parent_id: nil).count } do
       post pages_path
     end
     assert_redirected_to page_path(Page.last)
