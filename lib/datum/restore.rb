@@ -18,9 +18,11 @@ module Datum
   # made, or hold only a secret key: a new Docker volume), unless --replace
   # is given, which puts the backup in its place: the backup is copied in
   # beside the data first and the two are swapped once it is whole, so a
-  # restore that fails leaves the data as it was. A backup inside the data
-  # folder is refused. Then it runs the migrations (bin/rails db:prepare), so a backup from an older
-  # version of datum is brought up to this one. Everyone is signed out, and
+  # restore that fails before then leaves the data as it was. A backup inside
+  # the data folder is refused. Then it runs the migrations (bin/rails
+  # db:prepare), so a backup from an older version of datum is brought up to
+  # this one; when they fail, the backup is already in place with its webhooks
+  # paused, and the message says what to run. Everyone is signed out, and
   # the events feed gets a new generation (Api::Events). Stop the app before restoring.
   # Returns the exit status.
   class Restore
@@ -121,12 +123,10 @@ module Datum
         if holds_data? && !replace
           return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first")
         end
-        last_event = put_in_place(source, manifest, replace)
-        migrated = @migrate.call
-        go_on_from(database_in(@data), last_event)
-        return fail("the files are back, but the migrations did not run. Run bin/rails db:prepare to see why") unless migrated
+        paused = 0
+        last_event = put_in_place(source, manifest, replace) { |database| paused = pause_webhooks(database) unless keep_connections }
+        return not_up_to_date(keep_connections) unless bring_up_to_date(last_event)
 
-        paused = keep_connections ? 0 : pause_webhooks
         @stdout.puts "Restored the backup made by datum #{manifest["datum"]} on #{manifest["made_at"]} into #{@data}."
         @stdout.puts "Everyone is signed out: sign in again with the password from when the backup was made."
         if paused.positive?
@@ -135,6 +135,21 @@ module Datum
         0
       rescue SystemCallError, SQLite3::Exception => error
         fail("the backup could not be restored: #{error.message}")
+      end
+
+      # Runs the migrations; false when they, or what follows them, fail.
+      def bring_up_to_date(last_event)
+        migrated = @migrate.call
+        go_on_from(database_in(@data), last_event)
+        migrated
+      rescue SystemCallError, SQLite3::Exception => error
+        @stderr.puts "datum: #{error.message}."
+        false
+      end
+
+      def not_up_to_date(keep_connections)
+        fail("the backup is in place with its webhooks #{keep_connections ? "as they were" : "paused"}, but its databases could not be brought up to date. " \
+             "Keep datum stopped, run bin/rails db:prepare to see why, and start datum once that succeeds")
       end
 
       def database_in(folder) = folder.join("#{@environment}.sqlite3")
@@ -168,13 +183,15 @@ module Datum
 
       # Done to the copy before it takes the data's place, so nothing that
       # fails afterwards leaves it undone. The backup's sessions end (one
-      # signed out since it was made must not come back), and the events feed
+      # signed out since it was made must not come back), its webhooks are
+      # paused (the block, given the open database), and the events feed
       # gets a new generation; a backup from before there were generations
       # gets one from the migration that adds them.
       def renew(path, last_event)
         go_on_from(path, last_event) do |database|
           database.execute("DELETE FROM sessions") if has?(database, "sessions")
           database.execute("UPDATE workspaces SET feed_generation = lower(hex(randomblob(16)))") if has?(database, "workspaces", "feed_generation")
+          yield database
         end
       end
 
@@ -199,37 +216,19 @@ module Datum
         database&.close
       end
 
-      def pause_webhooks
-        db_path = @data.join("#{@environment}.sqlite3")
-        return 0 unless db_path.file?
-
-        database = SQLite3::Database.new(db_path.to_s)
-        database.busy_timeout = 5_000
-        tables = database.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('webhooks', 'deliveries')").flatten
-        return 0 unless tables.include?("webhooks")
+      # Answers how many it paused. Runs inside renew's transaction.
+      def pause_webhooks(database)
+        return 0 unless has?(database, "webhooks")
 
         now = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S.%6N")
-        paused_ids = []
-        database.transaction do
-          paused_ids = database.execute("SELECT id FROM webhooks WHERE disabled_at IS NULL").flatten
-          if paused_ids.any?
-            database.execute(
-              "UPDATE webhooks SET disabled_at = ?, disabled_reason = ?, updated_at = ? WHERE disabled_at IS NULL",
-              [ now, PAUSED_REASON, now ]
-            )
-            if tables.include?("deliveries")
-              placeholders = Array.new(paused_ids.size, "?").join(", ")
-              database.execute(
-                "UPDATE deliveries SET state = 'stopped', next_attempt_at = NULL, updated_at = ? " \
-                "WHERE webhook_id IN (#{placeholders}) AND state IN ('pending', 'sending')",
-                [ now, *paused_ids ]
-              )
-            end
-          end
+        if has?(database, "deliveries")
+          database.execute(
+            "UPDATE deliveries SET state = 'stopped', next_attempt_at = NULL, updated_at = ? " \
+            "WHERE webhook_id IN (SELECT id FROM webhooks WHERE disabled_at IS NULL) AND state IN ('pending', 'sending')", [ now ]
+          )
         end
-        paused_ids.size
-      ensure
-        database&.close
+        database.execute("UPDATE webhooks SET disabled_at = ?, disabled_reason = ?, updated_at = ? WHERE disabled_at IS NULL", [ now, PAUSED_REASON, now ])
+        database.changes
       end
 
       # Anything but a secret key (a new Docker volume's) or our own staging folder is data.
@@ -277,15 +276,15 @@ module Datum
 
       # Copies the backup in beside the data, then swaps them. The data it
       # replaces goes only once the backup is in its place.
-      # Answers the id the events go on from.
-      def put_in_place(source, manifest, replace)
+      # Answers the id the events go on from. The block pauses the webhooks.
+      def put_in_place(source, manifest, replace, &pause)
         existed = @data.exist?
         staging = @data.join(STAGING)
         FileUtils.mkdir_p(staging, mode: 0o700)
         incoming = Pathname.new(Dir.mktmpdir("incoming", staging))
         replaced = Pathname.new(Dir.mktmpdir("replaced", staging))
         copy(source, manifest, incoming)
-        last_event = renew(database_in(incoming), last_event_in(database_in(@data)))
+        last_event = renew(database_in(incoming), last_event_in(database_in(@data)), &pause)
         swap(incoming, replaced, replace)
         FileUtils.rm_rf(replaced)
         last_event

@@ -13,6 +13,10 @@ change what an earlier one did.
   update, then start the earlier version. Never start an older version on
   updated data. Do not go back further than 0.5.0 unless you must; the guides
   have steps of their own for that.
+- **A restore pauses the webhooks before the backup takes the data's place**,
+  so they stay paused when bringing the databases up to date fails. The
+  message then says what to do: keep datum stopped, run
+  `bin/rails db:prepare` to see why, and start datum once that succeeds.
 
 ## 0.5.0 (2026-12-29)
 
