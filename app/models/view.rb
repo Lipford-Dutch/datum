@@ -215,7 +215,7 @@ class View < ApplicationRecord
   # filters by, and groups, stacks or places rows by.
   def deciding_fields = ((calendar? ? [ start_field, end_field ] : [ group_field ]).compact + filter_fields).uniq
 
-  # The board's field (a single select), or nil while it has none.  # The board's field (a single select), or nil while it has none.
+  # The board's field (a single select), or nil while it has none.
   def group_field = (table.fields.find { it.key == group_by["field"].to_s } if group_by.is_a?(Hash))
 
   def start_field = (table.fields.find { it.key == date_field } if date_field)

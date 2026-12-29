@@ -1,4 +1,1 @@
-# one:
-#   record: name_of_fixture (ClassOfFixture)
-#   name: content
-#   body: <p>In a <i>million</i> stars!</p>
+# Keep this fixture empty so Rails clears leftover page bodies when reusing a test database.

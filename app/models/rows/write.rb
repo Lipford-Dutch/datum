@@ -1,6 +1,6 @@
 # The one write path for rows: the only code that creates, updates, trashes,
 # restores or reorders a row, or changes a row's vals. The web UI, the grid's
-# JSON, and later the API, MCP, forms, rules and import all call it. The
+# JSON, the API, MCP, forms, rules and imports all call it. The
 # objects in rows/write/ are its parts and are called only from here.
 #
 # Each write, in one transaction (SQLite begins it IMMEDIATE, and it reads
@@ -51,10 +51,7 @@ class Rows::Write
 
   attr_reader :member, :form, :import, :rule, :copy
 
-  # import (M13): the Import these writes belong to. Their changes carry its
-  # id, so the log shows the import as one event; M11's webhooks and M12's
-  # rules can tell an import's rows by it in after_write (and batch or rate
-  # limit them there).
+  # Changes carry the import id so the log shows an import as one event.
   # copy (#96): a bulk copy (Tables::Duplicate's rows, the sample workspace).
   # It notifies nobody; the rows it adds are logged, fire webhooks and events
   # and set off rules as an import's do, and its later changes to those rows
