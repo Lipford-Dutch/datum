@@ -32,18 +32,16 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "an append observes the workspace upload limit before keeping the file" do
-    previous = ENV["DATUM_MAX_UPLOAD_MB"]
-    ENV["DATUM_MAX_UPLOAD_MB"] = "1"
-    table = create_jobs_table.table
-    sign_in_as members(:editor)
-    get new_import_path(table_id: table.id)
-    assert_includes response.body, "Up to 1 MB"
-    assert_no_difference "Import.count" do
-      post imports_path, params: { table_id: table.id, file: uploaded("Name\n" + "x" * 1.megabyte) }
-      assert_response :content_too_large
+    with_env("DATUM_MAX_UPLOAD_MB" => "1") do
+      table = create_jobs_table.table
+      sign_in_as members(:editor)
+      get new_import_path(table_id: table.id)
+      assert_includes response.body, "Up to 1 MB"
+      assert_no_difference "Import.count" do
+        post imports_path, params: { table_id: table.id, file: uploaded("Name\n" + "x" * 1.megabyte) }
+        assert_response :content_too_large
+      end
     end
-  ensure
-    ENV["DATUM_MAX_UPLOAD_MB"] = previous
   end
 
   test "viewers cannot open or submit the table import and restricted tables stay private" do

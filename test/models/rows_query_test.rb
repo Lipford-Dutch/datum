@@ -151,14 +151,4 @@ class RowsQueryTest < ActiveSupport::TestCase
     end
 
     def titles_for(**options) = query(**options).rows.map(&:title)
-
-    def stub_const(owner, name, value)
-      before = owner.const_get(name)
-      owner.send(:remove_const, name)
-      owner.const_set(name, value)
-      yield
-    ensure
-      owner.send(:remove_const, name)
-      owner.const_set(name, before)
-    end
 end

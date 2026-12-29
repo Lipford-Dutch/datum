@@ -64,8 +64,13 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     [ "GET", "/api/v1/tasks/:id" ] => %w[extra]
   }.freeze
 
+  def run
+    with_env("DATUM_API_RATE_LIMIT" => "1000000") do # thousands of requests in a few seconds
+      with_resolver(->(_) { [ "93.184.216.34" ] }) { super }
+    end
+  end
+
   setup do
-    ENV["DATUM_API_RATE_LIMIT"] = "1000000" # thousands of requests in a few seconds
     @jobs = create_jobs_table
     _, @token = create_agent(members(:owner), role: "owner")
     add_field(@jobs.table, "Due", "date")
@@ -73,14 +78,7 @@ class ApiFuzzTest < ActionDispatch::IntegrationTest
     @views = %w[grid board calendar form].to_h { [ it, edit.create("layout" => it).view ] }
     @rule = Rules::Edit.new(members(:owner), @jobs.table).create("trigger" => "created", "action" => "set_field", "set_field" => @jobs.status.key, "set_value" => "Done").rule
     @task = BulkTask.create!(kind: "clear", table: @jobs.table, member: members(:owner), items: [ @jobs.roof.id ], total: 1, options: { "keys" => [] })
-    @old_resolver = Webhooks::Address.resolver
-    Webhooks::Address.resolver = ->(_host) { [ "93.184.216.34" ] }
     @webhook = Webhook.create!(created_by: members(:owner), url: "https://example.com/hook")
-  end
-
-  teardown do
-    Webhooks::Address.resolver = @old_resolver
-    ENV.delete("DATUM_API_RATE_LIMIT")
   end
 
   test "every API route is fuzzed here" do

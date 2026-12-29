@@ -4,6 +4,8 @@ require "test_helper"
 # through any API route or MCP tool (M11). The route list is read from the
 # app, so a new API route is covered here (or fails) without editing this.
 class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
+  include McpTestHelper
+
   SECRET = "Private plans".freeze
 
   setup do
@@ -181,9 +183,5 @@ class ApiRoutesAccessTest < ActionDispatch::IntegrationTest
           end
         end
       api(verb.downcase.to_sym, path, token: @token, params: params)
-    end
-
-    def mcp_call(name, arguments)
-      api(:post, "/mcp", token: @token, params: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: name, arguments: arguments } })["result"]
     end
 end

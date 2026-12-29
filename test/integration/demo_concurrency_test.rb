@@ -4,6 +4,8 @@ require "test_helper"
 # request on its own thread and connection, committing for real: one sample
 # workspace is built, and it can be removed.
 class DemoConcurrencyTest < ActionDispatch::IntegrationTest
+  include ConcurrencyTestHelper
+
   self.use_transactional_tests = false
 
   # Holds a build inside its long transaction, its rows not yet made, until
@@ -28,8 +30,7 @@ class DemoConcurrencyTest < ActionDispatch::IntegrationTest
     Page.update_all(parent_id: nil)
     [ Notification, RuleRun, Rule, Change, Link, BulkTask, Session, Field, View, Page, Workspace ].each(&:delete_all)
     ActiveRecord::Base.connection.execute("DELETE FROM search_index")
-    ActiveRecord::FixtureSet.reset_cache
-    ActiveRecord::FixtureSet.create_fixtures(self.class.fixture_paths.first, %w[members pages])
+    restore_fixtures
   end
 
   test "two builds at once make one sample workspace, which is then removed whole" do
@@ -73,17 +74,4 @@ class DemoConcurrencyTest < ActionDispatch::IntegrationTest
     Held.inside = nil
     Held.go&.<< :go
   end
-
-  private
-    def at_once(count)
-      gate = Queue.new
-      threads = count.times.map do |i|
-        Thread.new do
-          gate.pop
-          Rails.application.executor.wrap { yield i }
-        end
-      end
-      count.times { gate << :go }
-      threads.map(&:value)
-    end
 end

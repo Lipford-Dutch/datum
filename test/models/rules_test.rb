@@ -141,17 +141,15 @@ class RulesTest < ActiveSupport::TestCase
 
   test "a webhook's host is looked up before the write begins, and only for a member who may change the rules" do
     open = []
-    previous = Webhooks::Address.resolver
-    Webhooks::Address.resolver = ->(_) { open << Rule.connection.open_transactions; [ "93.184.216.34" ] }
-    outside = Rule.connection.open_transactions # the test's own
-    given = { trigger: "created", action: "webhook", url: "https://hooks.example/a" }
-    rule = create_rule(@table, given)
-    assert Rules::Edit.new(members(:owner), @table).update(rule, given.merge(url: "https://hooks.example/b").stringify_keys).ok?
-    assert_equal [ outside, outside ], open
+    with_resolver(->(_) { open << Rule.connection.open_transactions; [ "93.184.216.34" ] }) do
+      outside = Rule.connection.open_transactions # the test's own
+      given = { trigger: "created", action: "webhook", url: "https://hooks.example/a" }
+      rule = create_rule(@table, given)
+      assert Rules::Edit.new(members(:owner), @table).update(rule, given.merge(url: "https://hooks.example/b").stringify_keys).ok?
+      assert_equal [ outside, outside ], open
 
-    assert_raises(Access::Denied) { Rules::Edit.new(members(:viewer), @table).create(given.stringify_keys) }
-    assert_equal 2, open.size
-  ensure
-    Webhooks::Address.resolver = previous
+      assert_raises(Access::Denied) { Rules::Edit.new(members(:viewer), @table).create(given.stringify_keys) }
+      assert_equal 2, open.size
+    end
   end
 end

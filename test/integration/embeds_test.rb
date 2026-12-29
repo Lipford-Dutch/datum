@@ -237,12 +237,6 @@ class EmbedsTest < ActionDispatch::IntegrationTest
       patch page_body_path(@page), params: { page: { body: html, body_version: version } }, as: :json
     end
 
-    def seconds
-      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
-      yield
-      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
-    end
-
     # How many rows were read from the database while the block ran.
     def count_rows
       rows = 0

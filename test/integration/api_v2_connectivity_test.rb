@@ -102,13 +102,12 @@ class ApiV2ConnectivityTest < ActionDispatch::IntegrationTest
     assert_includes meta.dig("endpoints", "openapi"), "/api/v1/openapi.json"
     assert_no_match secret_page.title, response.body
 
-    ENV["DATUM_DISCOVERY"] = "0"
-    get "/llms.txt"
-    assert_response :not_found
-    get "/.well-known/datum.json"
-    assert_response :not_found
-  ensure
-    ENV.delete("DATUM_DISCOVERY")
+    with_env("DATUM_DISCOVERY" => "0") do
+      get "/llms.txt"
+      assert_response :not_found
+      get "/.well-known/datum.json"
+      assert_response :not_found
+    end
   end
 
   test "authenticated skill.md is Access-scoped and openapi.json covers 100% of /api/v1 routes" do
@@ -215,53 +214,43 @@ class ApiV2ConnectivityTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     # Webhooks + DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS
-    old_resolver = Webhooks::Address.resolver
-    begin
-      Webhooks::Address.resolver = ->(_host) { [ "100.64.1.25" ] }
-      # Default strict SSRF block rejects 100.64.1.25
+    resolving("tailscale.internal" => [ "100.64.1.25" ], "metadata.internal" => [ "169.254.169.254" ]) do
       assert_raises(Webhooks::Address::Refused) { Webhooks::Address.check("https://tailscale.internal/hook") }
 
-      # Explicit CIDR allowlist permits 100.64.0.0/10
-      ENV["DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS"] = "100.64.0.0/10"
-      uri, addr = Webhooks::Address.check("https://tailscale.internal/hook")
-      assert_equal "100.64.1.25", addr
-      assert_equal "tailscale.internal", uri.hostname
+      with_env("DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS" => "100.64.0.0/10") do
+        uri, addr = Webhooks::Address.check("https://tailscale.internal/hook")
+        assert_equal "100.64.1.25", addr
+        assert_equal "tailscale.internal", uri.hostname
+      end
 
-      # Link-local metadata IP is ALWAYS refused even if listed in allowlist!
-      ENV["DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS"] = "100.64.0.0/10,169.254.0.0/16"
-      Webhooks::Address.resolver = ->(_host) { [ "169.254.169.254" ] }
-      assert_raises(Webhooks::Address::Refused) { Webhooks::Address.check("http://metadata.internal/latest") }
-    ensure
-      ENV.delete("DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS")
-      Webhooks::Address.resolver = old_resolver
+      with_env("DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS" => "100.64.0.0/10,169.254.0.0/16") do
+        assert_raises(Webhooks::Address::Refused) { Webhooks::Address.check("http://metadata.internal/latest") }
+      end
     end
   end
 
   test "an editor cannot repoint an owner's webhook, and whoever changes a webhook's settings becomes its maker" do
-    old_resolver = Webhooks::Address.resolver
-    Webhooks::Address.resolver = ->(_host) { [ "93.184.216.34" ] }
-    owners = Webhook.create!(created_by: members(:owner), url: "https://example.com/owner")
-    api(:patch, "/api/v1/webhooks/#{owners.id}", token: @token, params: { url: "https://attacker.example/steal" })
-    assert_response :unprocessable_entity
-    api(:patch, "/api/v1/webhooks/#{owners.id}", token: @token, params: { events: [ "row.created" ] })
-    assert_response :unprocessable_entity
-    assert_equal [ "https://example.com/owner", members(:owner) ], owners.reload.then { [ it.url, it.created_by ] }
-    # Switching on or off stays an editor's, as in the app.
-    api(:patch, "/api/v1/webhooks/#{owners.id}", token: @token, params: { enabled: false })
-    assert_response :success
+    public_ip = [ "93.184.216.34" ]
+    resolving("example.com" => public_ip, "attacker.example" => public_ip, "lan.internal" => [ "10.0.0.5" ]) do
+      owners = Webhook.create!(created_by: members(:owner), url: "https://example.com/owner")
+      api(:patch, "/api/v1/webhooks/#{owners.id}", token: @token, params: { url: "https://attacker.example/steal" })
+      assert_response :unprocessable_entity
+      api(:patch, "/api/v1/webhooks/#{owners.id}", token: @token, params: { events: [ "row.created" ] })
+      assert_response :unprocessable_entity
+      assert_equal [ "https://example.com/owner", members(:owner) ], owners.reload.then { [ it.url, it.created_by ] }
+      # Switching on or off stays an editor's, as in the app.
+      api(:patch, "/api/v1/webhooks/#{owners.id}", token: @token, params: { enabled: false })
+      assert_response :success
 
-    editors = Webhook.create!(created_by: members(:editor), url: "https://example.com/editor")
-    Webhooks::Address.resolver = ->(_host) { [ "10.0.0.5" ] }
-    api(:patch, "/api/v1/webhooks/#{editors.id}", token: @owner_token, params: { url: "https://lan.internal/hook", allow_private: true })
-    assert_response :success
-    assert_equal [ true, @owner_agent ], editors.reload.then { [ it.allow_private?, it.created_by ] }
+      editors = Webhook.create!(created_by: members(:editor), url: "https://example.com/editor")
+      api(:patch, "/api/v1/webhooks/#{editors.id}", token: @owner_token, params: { url: "https://lan.internal/hook", allow_private: true })
+      assert_response :success
+      assert_equal [ true, @owner_agent ], editors.reload.then { [ it.allow_private?, it.created_by ] }
 
-    Webhooks::Address.resolver = ->(_host) { [ "93.184.216.34" ] }
-    mine = Webhook.create!(created_by: members(:editor), url: "https://example.com/mine")
-    api(:patch, "/api/v1/webhooks/#{mine.id}", token: @token, params: { url: "https://example.com/moved" })
-    assert_response :success
-    assert_equal @agent, mine.reload.created_by
-  ensure
-    Webhooks::Address.resolver = old_resolver
+      mine = Webhook.create!(created_by: members(:editor), url: "https://example.com/mine")
+      api(:patch, "/api/v1/webhooks/#{mine.id}", token: @token, params: { url: "https://example.com/moved" })
+      assert_response :success
+      assert_equal @agent, mine.reload.created_by
+    end
   end
 end

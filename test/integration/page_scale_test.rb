@@ -35,11 +35,4 @@ class PageScaleTest < ActionDispatch::IntegrationTest
     assert_select "main .list__item", 10
     assert_operator elapsed, :<, BOUND, "home took #{elapsed.round(2)} s"
   end
-
-  private
-    def seconds
-      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
-      yield
-      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
-    end
 end

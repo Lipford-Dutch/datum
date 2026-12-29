@@ -147,14 +147,4 @@ class FormsSubmissionTest < ActiveSupport::TestCase
     def upload(content, name, type)
       Rack::Test::UploadedFile.new(StringIO.new(content.b), type, true, original_filename: name)
     end
-
-    def stub_const(owner, name, value)
-      old = owner.const_get(name)
-      owner.send(:remove_const, name)
-      owner.const_set(name, value)
-      yield
-    ensure
-      owner.send(:remove_const, name)
-      owner.const_set(name, old)
-    end
 end

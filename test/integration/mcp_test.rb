@@ -3,6 +3,8 @@ require "test_helper"
 # The MCP server at /mcp (M11): initialize, tools/list and a call of each
 # tool, through the same objects as the API; refused without a token.
 class McpTest < ActionDispatch::IntegrationTest
+  include McpTestHelper
+
   setup do
     @jobs = create_jobs_table
     @agent, @token = create_agent(members(:editor))
@@ -138,11 +140,4 @@ class McpTest < ActionDispatch::IntegrationTest
     api(:post, "/mcp", token: @token, params: { jsonrpc: "2.0", id: 1, method: "ping" }, headers: { "Origin" => "https://evil.example" })
     assert_response :forbidden
   end
-
-  private
-    def rpc(method, params = nil)
-      api(:post, "/mcp", token: @token, params: { jsonrpc: "2.0", id: 1, method: method, params: params }.compact)
-    end
-
-    def call(name, arguments = {}) = rpc("tools/call", { name: name, arguments: arguments })["result"]
 end

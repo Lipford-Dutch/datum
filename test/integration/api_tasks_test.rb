@@ -4,6 +4,8 @@ require "test_helper"
 # of the issue, by number (24, a retention limit, was decided against), then
 # picking up a lost task and what a read costs.
 class ApiTasksTest < ActionDispatch::IntegrationTest
+  include McpTestHelper
+
   include ActiveJob::TestHelper
 
   KEYS = %w[id kind state done total count message by].freeze
@@ -375,8 +377,4 @@ class ApiTasksTest < ActionDispatch::IntegrationTest
     end
 
     def mcp(id, token: @token) = mcp_call("read_task", { "id" => id }, token: token)
-
-    def mcp_call(tool, arguments, token: @token)
-      api(:post, "/mcp", token: token, params: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: arguments } })["result"]
-    end
 end
