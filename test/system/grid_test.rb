@@ -490,21 +490,25 @@ class GridTest < ApplicationSystemTestCase
       fill_in "Field name", with: "Cost"
       click_on "Rename"
     end
-    assert_selector "[role=columnheader]", text: "Cost"
-
-    find("[role=columnheader]", text: "Cost").click
+    assert_selector :grid_header, "Cost"
+    cost_cell = cell_selector("Roof", "Cost")
+    find(:grid_header, "Cost").click
     within("[role=menu]") { click_on "Change type…" }
     within("[role=dialog]") do
       select "Text", from: "New type"
       assert_text "All 2 values will convert."
       click_on "Change type"
     end
-    wait_for { @jobs.price.reload.type == "text" }
-    assert_selector cell_selector("Roof", "Cost"), text: "1200.00"
+    # The database changes before the grid fetches its new fields. Wait
+    # for the unformatted cell before asking for the new header.
+    assert_selector cost_cell, exact_text: "1200.00"
+    assert_equal "text", @jobs.price.reload.type
 
-    find("[role=columnheader]", text: "Cost").click
+    find(:grid_header, "Cost").click
     answer_confirm(with: "Delete field") { within("[role=menu]") { click_on "Delete field…" } }
-    assert_no_selector "[role=columnheader]", text: "Cost"
+    # A negative assertion would read the old header for its failure message.
+    assert_selector :grid_header, "Status", column: 2
+    assert_no_selector :grid_header, "Cost"
     assert_not Field.exists?(@jobs.price.id)
   end
 

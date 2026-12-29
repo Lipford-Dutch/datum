@@ -140,7 +140,7 @@ class PhoneTest < ApplicationSystemTestCase
     assert_equal @jobs.done, @jobs.roof.values[@jobs.status.key]
     assert_equal 1, Change.where(page: @jobs.roof, member: members(:editor), field_key: @jobs.price.key).count
 
-    comment = find(".comment-form lexxy-editor [contenteditable]")
+    comment = rich_text_editor(".comment-form")
     comment.click
     comment.send_keys("Price agreed")
     click_on "Comment"

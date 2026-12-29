@@ -12,8 +12,9 @@ class FormsAndEmbedsTest < ApplicationSystemTestCase
   test "an editor puts a grid in a page body with the picker; shown, it is live, and a form beside it sends in place" do
     sign_in_as members(:editor)
     visit page_path(pages(:handbook))
-    find(".page-form lexxy-editor [contenteditable]").click
-    find(".page-form lexxy-editor [contenteditable]").send_keys("Our jobs")
+    editor = rich_text_editor(".page-form")
+    editor.click
+    editor.send_keys("Our jobs")
     assert_selector ".save-status", text: "Saved"
 
     click_on "Insert a view"

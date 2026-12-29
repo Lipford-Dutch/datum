@@ -10,8 +10,7 @@ class PagesTest < ApplicationSystemTestCase
     assert_selector ".save-status", text: "Saved"
     within("#sidebar") { assert_selector "[role=treeitem]", text: "Site visits" }
 
-    find(".page-form lexxy-editor [contenteditable]").click
-    find(".page-form lexxy-editor [contenteditable]").send_keys("Bring the plans")
+    write "Bring the plans"
     assert_selector ".save-status", text: "Saved"
     assert_equal "Bring the plans", Page.find_by!(title: "Site visits").body.to_plain_text
 
@@ -20,7 +19,7 @@ class PagesTest < ApplicationSystemTestCase
     assert_selector ".page-body", text: "Bring the plans"
     assert_no_selector ".page-form lexxy-editor"
     click_on "Edit the page"
-    find(".page-form lexxy-editor [contenteditable]", text: "Bring the plans").send_keys(" and the keys")
+    rich_text_editor(".page-form", text: "Bring the plans").send_keys(" and the keys")
     click_on "Done editing the page"
     assert_selector ".page-body", text: /Bring the plans/
     assert_no_selector ".page-form lexxy-editor"
@@ -32,7 +31,7 @@ class PagesTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
     visit page_path(pages(:handbook))
 
-    find(".page-form lexxy-editor [contenteditable]").click
+    rich_text_editor(".page-form").click
     attach_file Rails.root.join("public/icon.png"), make_visible: true do
       find("lexxy-toolbar [name=image], lexxy-toolbar [data-command=uploadImage]", match: :first).click
     end
@@ -84,7 +83,7 @@ class PagesTest < ApplicationSystemTestCase
     send_keys :right
     assert_selector "[role=treeitem]", text: "Plans"
     send_keys :down, :enter
-    assert_selector "h1", text: "Plans"
+    assert_heading :h1, "Plans"
     assert_selector "[role=treeitem][aria-current=page]", text: "Plans"
 
     # Expanded branches are remembered across a full reload: Projects open, Plans closed.
@@ -129,7 +128,7 @@ class PagesTest < ApplicationSystemTestCase
   test "two members writing in one page: the later save is told, and chooses whose text to keep" do
     sign_in_as members(:editor)
     visit page_path(pages(:handbook))
-    assert_selector ".page-form lexxy-editor [contenteditable]"
+    rich_text_editor(".page-form")
 
     using_session(:owner) do
       sign_in_as members(:owner)
@@ -210,7 +209,7 @@ class PagesTest < ApplicationSystemTestCase
 
   private
     def write(text)
-      editor = find(".page-form lexxy-editor [contenteditable]")
+      editor = rich_text_editor(".page-form")
       editor.click
       editor.send_keys(text)
     end
