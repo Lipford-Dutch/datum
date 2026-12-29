@@ -507,7 +507,7 @@ class GridTest < ApplicationSystemTestCase
     assert_selector cost_cell, exact_text: "1200.00"
     assert_equal "text", @jobs.price.reload.type
 
-    find("[role=columnheader]", text: "Cost").click
+    find(:xpath, cost).click
     answer_confirm(with: "Delete field") { within("[role=menu]") { click_on "Delete field…" } }
     assert_no_selector :xpath, cost
     assert_not Field.exists?(@jobs.price.id)

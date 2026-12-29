@@ -12,11 +12,12 @@ class ActivityTest < ApplicationSystemTestCase
     using_session(:editor) do
       sign_in_as members(:editor)
       visit page_path(handbook)
+      assert_selector ".comment-form lexxy-prompt[connected]", visible: :all
       editor = find(".comment-form lexxy-editor [contenteditable]")
       editor.click
       # Lexxy loads the initial menu and the filtered results separately.
       editor.send_keys("Over to @")
-      option = ".lexxy-prompt-menu--visible [role=option]"
+      option = ".comment-form .lexxy-prompt-menu--visible [role=option][aria-selected]"
       assert_selector option, text: "Eddie Editor"
       editor.send_keys("Oli")
       assert_selector "#{option}:only-child", text: "Olive Owner"
