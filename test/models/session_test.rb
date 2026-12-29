@@ -9,12 +9,12 @@ class SessionTest < ActiveSupport::TestCase
     travel 29.days
     assert_equal @session, Session.resume(@session.secret), "using it moved the 30 days on"
     travel 31.days
-    assert_nil Session.resume(@session.id)
+    assert_nil Session.resume(@session.secret)
   end
 
   test "a deactivated member's session does not resume" do
     members(:editor).update_columns(deactivated_at: Time.current)
-    assert_nil Session.resume(@session.id)
+    assert_nil Session.resume(@session.secret)
   end
 
   test "only the secret resumes a session, and only its digest is kept" do

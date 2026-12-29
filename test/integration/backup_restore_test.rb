@@ -206,6 +206,26 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_equal given_out + 1, make_ids(events: 1)["events"]
   end
 
+  test "events removed for their age before the backup still count when the migrations rebuild their table" do
+    make_ids(events: 12)
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s) { |db| db.execute("DELETE FROM events WHERE id > 2") }
+    assert_equal 0, backup(@scratch.join("backup")).first
+    { "none" => 0, "two" => 2 }.each do |folder, kept|
+      migrate = lambda do
+        SQLite3::Database.new(@scratch.join(folder, "production.sqlite3").to_s) do |db|
+          db.execute("ALTER TABLE events RENAME TO old_events")
+          RESTORED_TABLES.each { |sql| db.execute(sql) }
+          db.execute("INSERT INTO events SELECT * FROM old_events WHERE id <= ?", [ kept ])
+          db.execute("DROP TABLE old_events")
+        end
+        true
+      end
+      err = StringIO.new
+      assert_equal 0, Datum::Restore.new([ @scratch.join("backup").to_s ], data: @scratch.join(folder), stdout: StringIO.new, stderr: err, environment: "production", migrate: migrate).run, err.string
+      assert_equal 13, make_ids(folder, events: 1)["events"], "#{kept} kept"
+    end
+  end
+
   test "a restore replaces a database that cannot be read" do
     make_ids(sessions: 1)
     assert_equal 0, backup(@scratch.join("backup")).first

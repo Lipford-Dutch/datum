@@ -178,10 +178,11 @@ module Datum
         end
       end
 
-      # The next event's id is past last_event. Again once the migrations
-      # ran: they may have made the table, or made it anew.
+      # The next event's id is past last_event and every one the database has
+      # given out; answers the last of them. Again once the migrations ran:
+      # they may have made the table, or made it anew.
       def go_on_from(path, last_event)
-        return unless path.file?
+        return last_event unless path.file?
 
         database = SQLite3::Database.new(path.to_s)
         database.busy_timeout = 5_000
@@ -189,10 +190,11 @@ module Datum
           yield database if block_given?
           next unless has?(database, "sqlite_sequence")
 
-          last = [ last_event, last_event(database) ].max
+          last_event = [ last_event, last_event(database) ].max
           database.execute("DELETE FROM sqlite_sequence WHERE name = 'events'")
-          database.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('events', ?)", [ last ])
+          database.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('events', ?)", [ last_event ])
         end
+        last_event
       ensure
         database&.close
       end
@@ -283,8 +285,7 @@ module Datum
         incoming = Pathname.new(Dir.mktmpdir("incoming", staging))
         replaced = Pathname.new(Dir.mktmpdir("replaced", staging))
         copy(source, manifest, incoming)
-        last_event = last_event_in(database_in(@data))
-        renew(database_in(incoming), last_event)
+        last_event = renew(database_in(incoming), last_event_in(database_in(@data)))
         swap(incoming, replaced, replace)
         FileUtils.rm_rf(replaced)
         last_event

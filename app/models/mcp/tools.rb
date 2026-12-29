@@ -196,7 +196,7 @@ module Mcp::Tools
     Tool.define("add_comment", "Adds a comment, in plain text, to a page, table or row by its id.",
       { "page_id" => ID, "text" => { "type" => "string", "minLength" => 1, "maxLength" => Api::Comments::MAXIMUM_TEXT } }, %w[page_id text]) { |member, args| Api::Comments.new(member).create(args["page_id"], args.slice("text")) },
 
-    Tool.define("list_events", "Polls workspace events after a cursor id (Access-filtered and redacted).",
+    Tool.define("list_events", "Polls workspace events after a cursor id (Access-filtered and redacted). Send back generation with next_after; started_over is true when a restore made the feed start from the beginning.",
       { "after" => { "type" => "integer", "minimum" => 0, "description" => "Return events with id > after. Default 0." },
         "limit" => PAGING["limit"],
         "kind" => { "type" => "string", "description" => "Event kind or comma-separated kinds." },
