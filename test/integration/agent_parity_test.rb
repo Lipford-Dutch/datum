@@ -205,7 +205,7 @@ class AgentParityTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal 2, listed.dig("summaries", shop.key("Job name"), "value")
     assert_not listed["summaries"].key?(shop.key("Customer phone"))
-    assert_no_match "555", response.body
+    assert_equal [ { "hidden" => 1 } ] * 2, listed.fetch("data").map { it.dig("values", shop.key("Customer phone")) }
   end
 
   # --- trash in a batch ---
