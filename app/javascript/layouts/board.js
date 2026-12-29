@@ -201,8 +201,9 @@ export class Board extends LayoutHost {
     for (const column of columns) {
       const wanted = Math.min(loaded.get(column.id) || 0, 500)
       while (column.rows && column.rows.length < wanted && column.rows.length < column.count) {
-        if (!await this.loadMore(column, { draw: false, limit: Math.min(PAGE, wanted - column.rows.length) })) break
+        const more = await this.loadMore(column, { draw: false, limit: Math.min(PAGE, wanted - column.rows.length) })
         if (!this.readCurrent(token)) return // left, or overtaken by a write or a newer read
+        if (!more) break
       }
     }
     if (!this.readCurrent(token)) return

@@ -82,18 +82,76 @@ class LeavingAViewTest < ApplicationSystemTestCase
     assert_includes export_link, "filters"
   end
 
-  test "a board left between two pages of a column asks for no more pages" do
-    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 160.times.map { { @jobs.name.key => "Job #{it}", @jobs.status.key => "Open" } })
+  test "a board left between two pages of a column asks for no more pages, of that column or the next" do
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 320.times.map { { @jobs.name.key => "Job #{it}", @jobs.status.key => it.even? ? "Open" : "Done" } })
     board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "By status").view
     open_view page_view_path(@jobs.table, board), ".board-column .card"
-    more = "const board = #{controller("board")}.layout, open = board.columns.find(column => column.count > 100);"
-    2.times { |n| page.evaluate_async_script("#{more} board.loadMore(open).then(arguments[0])") if page.evaluate_script("(() => { #{more} return open.rows.length })()") < 100 + n * 50 }
+    loaded = page.evaluate_async_script(<<~JS)
+      const done = arguments[0], board = #{controller("board")}.layout, long = board.columns.filter(column => column.count > 100);
+      (async () => {
+        for (const column of long) while (column.rows.length < 150 && await board.loadMore(column)) {}
+        done(long.map(column => column.rows.length))
+      })()
+    JS
+    assert_equal [ 150, 150 ], loaded
     hold "offset=50"
     page.execute_script("#{controller("board")}.layout.load()")
     settled { held == 1 }
     assert_equal 1, held
     leave
     release
+    assert_nothing_asked
+  end
+
+  test "a filter by linked rows asks for no rows to pick from once its view is left" do
+    clients = create_jobs_table(members(:owner), title: "Clients")
+    client = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id })
+    view = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "grid", "name" => "Roof's", "filters" => [ { "field" => client.key, "op" => "has_any_of", "value" => [ clients.roof.id ] } ]).view
+    open_view page_view_path(@jobs.table, view), ".grid-viewport"
+    hold "link_rows.json?ids="
+    click_on "Filter"
+    settled { held == 1 }
+    assert_equal 1, held
+    leave
+    release
+    assert_nothing_asked
+  end
+
+  test "a view that was left reads nothing, even for the first time" do
+    board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "By status").view
+    { page_path(@jobs.table) => [ ".grid-row[data-row]", "#{controller("grid")}.grid" ],
+      page_view_path(@jobs.table, board) => [ ".board-column .card", "#{controller("board")}.layout" ] }.each do |path, (ready, view)|
+      open_view path, ready
+      page.execute_script("window.leftView = #{view}")
+      leave
+      page.execute_script("window.leftView.read(arguments[0])", "#{page_path(@jobs.table)}/rows.json")
+      assert_nothing_asked
+    end
+  end
+
+  test "what a field's menu read opens nothing on the page the member went to" do
+    menu = { "deleteField(field)" => "Delete Price", "editFieldPanel(field, grid.viewport)" => "Edit Price", "formulaPanel(field, grid.viewport)" => "Formula of Price" }
+    open_it = ->(call) { page.execute_script("const grid = #{controller("grid")}.grid, field = grid.fields.find(field => field.name === 'Price'); grid.#{call}") }
+    menu.each do |call, title|
+      open_view page_path(@jobs.table), ".grid-row[data-row]"
+      hold "/edit.json"
+      open_it.(call)
+      settled { held == 1 }
+      assert_equal 1, held, call
+      leave
+      release
+      assert_no_selector "[role=dialog], dialog[open]", text: title
+      assert_no_text title
+    end
+
+    open_view page_path(@jobs.table), ".grid-row[data-row]" # and a read given up while the workspace is busy
+    page.execute_script("window.busy = '/edit.json'; window.waits = []")
+    open_it.("deleteField(field)")
+    settled { page.evaluate_script("window.waits.length") == 1 }
+    leave
+    page.execute_script("window.waits.splice(0).forEach(action => action())")
+    sleep 0.5
+    assert_no_selector "dialog[open]"
     assert_nothing_asked
   end
 
