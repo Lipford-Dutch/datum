@@ -165,3 +165,8 @@ it over the old one, as you first installed it. Your data folder is not
 touched by installing, and Local Workspace brings its databases up to date
 when it next starts. [Back up](#backing-up-local-workspace) first, so you
 can go back.
+
+To go back to an earlier version, quit Datum, put the data folder from before
+the update back in its place, install the earlier version, and only then open
+it. Never open an older version on updated data. Do not go back further than
+0.5.0.

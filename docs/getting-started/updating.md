@@ -21,20 +21,58 @@ your data lives.
 
 ## Going back
 
-To go back to the version you had:
+Going back to 0.4.0 or earlier has [steps of its own](#going-back-to-040-or-earlier).
+Do not use the ones here for it.
 
-1. Check out the earlier version with `git checkout <its tag or commit>`.
-2. Build and start it: `docker compose up -d --build`.
-3. [Restore](backup.md#restoring) the backup you took before updating. It puts
-   the data back as it was before the update.
+To go back to the version you had, stop datum and
+[restore](backup.md#restoring) the backup from before the update **before**
+you start the earlier version. Never start an older version on updated data.
+In this order, with the version you had and your own backup's file:
 
-!!! warning "Going back from 0.3 to 0.2"
-    To go back to a 0.2 version with the data you have now, rather than
-    by restoring the backup from before the update, first run
-    `bin/rails db:rollback` while 0.3 is still installed (with Docker:
-    `docker compose exec datum bin/rails db:rollback`). It switches every
-    view's public link off. Without it, 0.2 would treat those links as
-    whole-table links.
+```sh
+docker compose stop datum
+git checkout v0.5.0
+docker compose build
+docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
+docker compose up -d
+```
+
+This puts the data back as it was before the update. As after any restore,
+webhooks start paused.
+
+From source: stop datum, `git checkout` the earlier version, run
+`bundle install`, then `bin/datum restore <folder> --replace`, and only then
+`bin/setup --skip-server` and `bin/dev`.
+
+### Going back to 0.4.0 or earlier
+
+Do not go back further than 0.5.0 unless you must. If you must, use these
+steps instead, with one more command before datum starts, so that nobody stays
+signed in from before:
+
+```sh
+docker compose stop datum
+git checkout v0.4.0
+docker compose build
+docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
+docker compose run --rm -T datum bin/rails runner 'Session.delete_all; Member.people.first.sessions.create!(id: 2**40 + rand(2**40)).destroy'
+docker compose up -d
+```
+
+Everyone signs in again, agents keep their tokens, and webhooks start paused.
+If you already started it without the `bin/rails runner` command, run that
+command now, then `docker compose restart datum`.
+
+From source, stop datum first, then:
+
+```sh
+git checkout v0.4.0
+bundle install
+bin/datum restore <folder> --replace
+bin/rails runner 'Session.delete_all; Member.people.first.sessions.create!(id: 2**40 + rand(2**40)).destroy'
+bin/setup --skip-server
+bin/dev
+```
 
 ## From source
 

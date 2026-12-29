@@ -4,6 +4,16 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
+## Unreleased
+
+- **Updating signs everyone out once.** Sign in again with the same password.
+  Agents and API tokens go on working.
+- **How to go back to an earlier version** is now written step by step in the
+  install and update guides: stop datum, restore the backup from before the
+  update, then start the earlier version. Never start an older version on
+  updated data. Do not go back further than 0.5.0 unless you must; the guides
+  have steps of their own for that.
+
 ## 0.5.0 (2026-12-29)
 
 A release of fixes. **Updating signs everyone out once**, a restore does so
@@ -52,6 +62,14 @@ events feed says when a workspace was restored.
 - Sessions unused for 30 days are deleted (#151).
 - Libraries datum is built with are updated, which clears the published
   security advisories against them (#155).
+
+### Going back
+
+- Never start an older version on updated data. Do not go back to 0.4.0 unless
+  you must. If you must, follow the steps under "Going back to 0.4.0 or
+  earlier" in the
+  [install guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/INSTALL.md#going-back-to-040-or-earlier),
+  in that order.
 
 ## 0.4.0 (2026-12-24)
 
@@ -205,9 +223,9 @@ from a whole-app review (#94 to #106).
 
 ### Upgrading
 
-- To go back to 0.2 with your current data, run `bin/rails db:rollback`
-  first: it switches every view's public link off. Without it, 0.2 would
-  treat those links as whole-table links.
+- To go back to 0.2, follow the steps for 0.4.0 or earlier in the
+  [install guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/INSTALL.md#going-back-to-040-or-earlier).
+  Never start an older version on updated data.
 
 ## 0.2.1 (2026-12-21)
 
