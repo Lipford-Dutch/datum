@@ -208,6 +208,24 @@ class LeavingAViewTest < ApplicationSystemTestCase
     end
   end
 
+  test "a filter refused while a calendar is open leaves the export link, on a wide window and a phone" do
+    due = add_field(@jobs.table, "Due", "date")
+    calendar = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "calendar", "date_field" => due.key).view
+    [ ApplicationSystemTestCase::DESKTOP, PHONE ].each do |size|
+      viewport(*size)
+      notes = add_field(@jobs.table, "Notes #{size.first}", "text")
+      visit page_view_path(@jobs.table, calendar)
+      assert_selector "[data-reads]"
+      page.execute_script("#{controller("calendar")}.layout.applyPrivate({ filters: [ { field: arguments[0], op: 'contains', value: 'x' } ] })", notes.key)
+      assert_includes export_link, "contains"
+      Fields::Shape.new(members(:owner), @jobs.table).retype(notes, type: "number")
+      find("[data-calendar-target=next]").click
+      assert_text "Private filters and sorts were reset."
+      assert_equal page_view_export_path(@jobs.table, calendar), export_link
+      assert_equal 200, page.evaluate_async_script("fetch(arguments[0]).then(answer => arguments[1](answer.status))", export_link)
+    end
+  end
+
   test "a field's panel, the formula editor and the link editor left while the workspace is busy do not ask again" do
     clients = create_jobs_table(members(:owner), title: "Clients")
     client = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id })
