@@ -67,7 +67,63 @@ class LeavingAViewTest < ApplicationSystemTestCase
     assert_equal path, export_link
   end
 
+  test "the fields' answer to a list that a wider window replaced does not change the grid's export link" do
+    viewport(*PHONE)
+    open_view page_path(@jobs.table), ".row-card"
+    hold "/views/"
+    page.execute_script("#{controller("grid")}.grid.reloadShape()")
+    settled { held == 1 }
+    viewport(*ApplicationSystemTestCase::DESKTOP)
+    assert_selector ".grid-row[data-row]"
+    page.execute_script("#{controller("grid")}.grid.applyPrivate({ filters: [ { field: arguments[0], op: 'is', value: 'Done' } ] })", @jobs.status.key)
+    assert_text "1 row"
+    assert_includes export_link, "filters"
+    release
+    assert_includes export_link, "filters"
+  end
+
+  test "a board left between two pages of a column asks for no more pages" do
+    Rows::Write.new(members(:owner)).create_rows(@jobs.table, 160.times.map { { @jobs.name.key => "Job #{it}", @jobs.status.key => "Open" } })
+    board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "By status").view
+    open_view page_view_path(@jobs.table, board), ".board-column .card"
+    more = "const board = #{controller("board")}.layout, open = board.columns.find(column => column.count > 100);"
+    2.times { |n| page.evaluate_async_script("#{more} board.loadMore(open).then(arguments[0])") if page.evaluate_script("(() => { #{more} return open.rows.length })()") < 100 + n * 50 }
+    hold "offset=50"
+    page.execute_script("#{controller("board")}.layout.load()")
+    settled { held == 1 }
+    assert_equal 1, held
+    leave
+    release
+    assert_nothing_asked
+  end
+
+  test "a view left while a busy workspace is waited for does not ask again" do
+    board = Views::Edit.new(members(:owner), @jobs.table).create("layout" => "board", "name" => "By status").view
+    { page_path(@jobs.table) => [ ".grid-row[data-row]", "/rows.json", "#{controller("grid")}.grid.reload()" ],
+      page_view_path(@jobs.table, board) => [ ".board-column .card", "/board.json", "#{controller("board")}.layout.load()" ] }.each do |path, (ready, part, read)|
+      open_view path, ready
+      page.execute_script("window.busy = arguments[0]; window.waits = []; #{read}", part)
+      settled { page.evaluate_script("window.waits.length") == 1 }
+      assert_equal 1, page.evaluate_script("window.waits.length"), "#{part} waits to ask again"
+      leave
+      page.execute_script("window.waits.splice(0).forEach(action => action())")
+      assert_nothing_asked
+      page.execute_script("window.busy = null; window.waits = null")
+    end
+  end
+
   private
+    def controller(name) = "window.Stimulus.controllers.find(c => c.identifier === '#{name}')"
+
+    # Answers whose URL holds part wait until release.
+    def hold(part) = page.execute_script("window.holding = arguments[0]; window.held = []", part)
+    def held = page.evaluate_script("window.held.length")
+
+    def release
+      page.execute_script("window.holding = null; window.held.splice(0).forEach(go => go())")
+      sleep 0.5 # the answer, and what it would set off
+    end
+
     def export_link = URI(find_link("Export this view to CSV")[:href]).request_uri
 
     # Opens a view, recording what the page asks for from then on, its waits
@@ -79,10 +135,13 @@ class LeavingAViewTest < ApplicationSystemTestCase
         const wait = window.setTimeout, ask = window.fetch
         window.asked = []
         window.failRows = false
-        window.setTimeout = (action, delay, ...rest) => wait(action, delay >= 1000 ? 100 : delay, ...rest)
+        window.busy = window.holding = window.waits = null
+        window.setTimeout = (action, delay, ...rest) => window.waits && delay >= 1000 ? window.waits.push(action) : wait(action, delay >= 1000 ? 100 : delay, ...rest)
         window.fetch = (input, options) => {
           const url = String(input.url || input)
           window.asked.push(url)
+          if (window.busy && url.includes(window.busy)) return Promise.resolve(new Response("{}", { status: 503 }))
+          if (window.holding && url.includes(window.holding)) return ask(input, options).then(answer => new Promise(go => window.held.push(() => go(answer))))
           return window.failRows && url.includes("/rows.json") ? Promise.reject(new TypeError("offline")) : ask(input, options)
         }
       JS
@@ -93,7 +152,7 @@ class LeavingAViewTest < ApplicationSystemTestCase
     def leave
       page.execute_script("window.Turbo.visit(arguments[0])", page_path(pages(:handbook)))
       assert_selector ".body-head"
-      assert_no_selector "[data-controller~=grid], [data-controller~=calendar]"
+      assert_no_selector "[data-controller~=grid], [data-controller~=calendar], [data-controller~=board]"
       page.execute_script("window.asked = []")
     end
 

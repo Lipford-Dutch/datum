@@ -108,6 +108,11 @@ export class Grid {
     this.listening?.then(subscription => subscription.unsubscribe())
   }
 
+  // Reads JSON for as long as this view is open (grid/api).
+  read(url) {
+    return get(url, { left: () => this.closed })
+  }
+
   get hasPrivateChanges() {
     return this.privateView.active
   }
@@ -393,6 +398,7 @@ export class Grid {
         !await confirm("Save for everyone? This view has a public link: anyone with it will see this change.", { action: "Save for everyone", danger: false })) return
     this.say("Saving for everyone…")
     const answer = await patchView(this.tableId, this.view.id, patch, { confirmed })
+    if (this.closed) return answer
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
@@ -417,8 +423,8 @@ export class Grid {
 
   // The fields or this view changed elsewhere: read both again.
   async reloadShape() {
-    const answer = await get(`/pages/${this.tableId}/views/${this.view.id}.json`)
-    if (!answer.ok) return
+    const answer = await this.read(`/pages/${this.tableId}/views/${this.view.id}.json`)
+    if (!answer.ok || this.closed) return
     const before = this.view
     this.fields = answer.data.fields
     const dropped = this.privateView.sync(answer.data.view, this.fields)

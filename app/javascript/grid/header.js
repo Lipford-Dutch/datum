@@ -1,7 +1,7 @@
 import { cellFor } from "grid/cells"
 import { MIN_WIDTH, MAX_WIDTH } from "grid/columns"
 import { openMenu, openPanel, element, select, reposition } from "grid/menu"
-import { send, get } from "grid/api"
+import { send } from "grid/api"
 import { confirm } from "confirm"
 import { fieldOptions, formulaOptions } from "grid/field_options"
 
@@ -203,7 +203,7 @@ export default {
       const check = async () => {
         confirm.disabled = true
         status.textContent = "Checking…"
-        const answer = await get(`/pages/${this.tableId}/fields/${field.id}/retype/edit.json?type=${encodeURIComponent(choose.value)}`)
+        const answer = await this.read(`/pages/${this.tableId}/fields/${field.id}/retype/edit.json?type=${encodeURIComponent(choose.value)}`)
         if (!answer.ok) return (status.textContent = answer.errors.join(" "))
         const { with_value: withValue, will_not_convert: lost, readers = [], rules = [] } = answer.data
         status.textContent = (withValue === 0 ? "No row has a value yet, so nothing is lost."
@@ -228,7 +228,7 @@ export default {
   // Says first what goes with it: a link's partner, and the fields that
   // read it, which will show an error naming it (M6).
   async deleteField(field) {
-    const about = await get(`/pages/${this.tableId}/fields/${field.id}/edit.json`)
+    const about = await this.read(`/pages/${this.tableId}/fields/${field.id}/edit.json`)
     const notes = []
     if (about.ok && about.data.partner) notes.push(`This also deletes ${about.data.partner.name}, its partner in ${about.data.partner.table}.`)
     if (about.ok && about.data.readers?.length) notes.push(`${about.data.readers.join(", ")} ${about.data.readers.length === 1 ? "reads" : "read"} it and will show an error.`)
@@ -270,7 +270,7 @@ export default {
 
   // A field's name and everything its type can be set to, in one panel.
   async editFieldPanel(field, anchor) {
-    const about = await get(`/pages/${this.tableId}/fields/${field.id}/edit.json`)
+    const about = await this.read(`/pages/${this.tableId}/fields/${field.id}/edit.json`)
     if (!about.ok) return this.say(about.errors.join(" "))
     const now = about.data.field
     const more = element("div", { className: "popup__more" })
@@ -300,7 +300,7 @@ export default {
   // A formula field's formula, in the formula editor (M6). Saving it works
   // the table out again; a big table does it in a task the footer shows.
   async formulaPanel(field, anchor) {
-    const about = await get(`/pages/${this.tableId}/fields/${field.id}/edit.json`)
+    const about = await this.read(`/pages/${this.tableId}/fields/${field.id}/edit.json`)
     if (!about.ok) return this.say(about.errors.join(" "))
     openPanel({ anchor, title: `Formula of ${field.name}`, returnTo: anchor, build: (body, popup) => {
       const more = element("div", { className: "popup__more" })

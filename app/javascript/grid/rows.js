@@ -75,7 +75,7 @@ export class RowSource {
     const before = this.blocks.get(block)
     clearTimeout(before?.timer)
     const request = ++this.requests
-    const promise = get(this.blockUrl(block)).then(answer => this.settle(block, request, answer))
+    const promise = get(this.blockUrl(block), { left: () => this.closed }).then(answer => this.settle(block, request, answer))
     this.blocks.set(block, { state: "loading", request, promise, rows: before?.rows, tries: before?.tries || 0 })
     return promise
   }

@@ -1,7 +1,6 @@
 import { LayoutHost } from "layouts/host"
 import { LayoutToolbar } from "layouts/toolbar"
 import { startDrag } from "layouts/drag"
-import { get } from "grid/api"
 import { openPanel, closePopup, element } from "grid/menu"
 import { phone } from "phone"
 import {
@@ -167,7 +166,7 @@ export class Calendar extends LayoutHost {
     const onePage = this.narrow.matches
     do {
       query.set("offset", rows.length)
-      const answer = await get(`${this.calendarUrl}?${query}`)
+      const answer = await this.read(`${this.calendarUrl}?${query}`)
       if (!this.readCurrent(token)) return
       if (!answer.ok) {
         if (answer.status === 404) return this.lost()
@@ -190,7 +189,7 @@ export class Calendar extends LayoutHost {
       if (answer.data.rows.length === 0) break
     } while (rows.length < total && !onePage)
     const undatedQuery = this.privateView.appendParams(new URLSearchParams({ undated: 1, offset: 0 }))
-    const undated = this.startField ? await get(`${this.calendarUrl}?${undatedQuery}`) : null
+    const undated = this.startField ? await this.read(`${this.calendarUrl}?${undatedQuery}`) : null
     if (!this.readCurrent(token)) return
     this.problem = null
     this.rows = rows
@@ -220,7 +219,7 @@ export class Calendar extends LayoutHost {
     this.loadingLater = true
     const token = this.readStarted()
     const query = this.privateView.appendParams(new URLSearchParams({ ...this.range, offset: this.rows.length }))
-    const answer = await get(`${this.calendarUrl}?${query}`)
+    const answer = await this.read(`${this.calendarUrl}?${query}`)
     this.loadingLater = false
     if (!this.readCurrent(token) || !answer.ok) return
     const known = new Set(this.rows.map(row => row.id))
@@ -233,8 +232,8 @@ export class Calendar extends LayoutHost {
   }
 
   async readFields() {
-    const answer = await get(`/pages/${this.tableId}/views/${this.view.id}.json`)
-    if (!answer.ok) return
+    const answer = await this.read(`/pages/${this.tableId}/views/${this.view.id}.json`)
+    if (!answer.ok || this.closed) return
     this.fields = answer.data.fields
     this.syncSavedView(answer.data.view, this.fields)
     this.toolbar.render()
@@ -244,8 +243,8 @@ export class Calendar extends LayoutHost {
   async loadUndated() {
     const known = new Set(this.undated.map(row => row.id))
     const query = this.privateView.appendParams(new URLSearchParams({ undated: 1, offset: this.undated.length }))
-    const answer = await get(`${this.calendarUrl}?${query}`)
-    if (!answer.ok) return
+    const answer = await this.read(`${this.calendarUrl}?${query}`)
+    if (!answer.ok || this.closed) return
     this.undated = [ ...this.undated, ...answer.data.rows.filter(row => !known.has(row.id)) ]
     this.undatedTotal = answer.data.total
     this.drawUndated()
@@ -503,7 +502,7 @@ export class Calendar extends LayoutHost {
         if (loading || !more.parentElement) return
         loading = true
         query.set("offset", shown)
-        const answer = await get(`${this.calendarUrl}?${query}`)
+        const answer = await this.read(`${this.calendarUrl}?${query}`)
         loading = false
         if (!answer.ok) return (more.textContent = "Could not load this day's rows. Try again")
         answer.data.rows.forEach(row => list.insertBefore(this.dayLine(row, day, popup), more.parentElement))

@@ -78,6 +78,11 @@ export class RowList {
     this.listening?.then(subscription => subscription.unsubscribe())
   }
 
+  // Reads JSON for as long as this view is open (grid/api).
+  read(url) {
+    return get(url, { left: () => this.closed })
+  }
+
   get hasPrivateChanges() {
     return this.privateView.active
   }
@@ -287,6 +292,7 @@ export class RowList {
     if (Object.keys(patch).length === 0) return this.resetPrivate()
     this.say("Saving for everyone…")
     const answer = await patchView(this.tableId, this.view.id, patch)
+    if (this.closed) return answer
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
@@ -329,8 +335,8 @@ export class RowList {
   }
 
   async reloadShape() {
-    const answer = await get(`/pages/${this.tableId}/views/${this.view.id}.json`)
-    if (!answer.ok) return
+    const answer = await this.read(`/pages/${this.tableId}/views/${this.view.id}.json`)
+    if (!answer.ok || this.closed) return
     this.fields = answer.data.fields
     this.privateView.sync(answer.data.view, this.fields)
     this.view = this.privateView.effective

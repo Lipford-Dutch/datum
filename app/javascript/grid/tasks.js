@@ -1,4 +1,4 @@
-import { get, send } from "grid/api"
+import { send } from "grid/api"
 
 // Background tasks this grid started (a large clear: BulkTask), mixed into
 // Grid. Their progress arrives on the table's stream; the grid also asks the
@@ -69,7 +69,7 @@ export default {
   async checkTask() {
     const task = this.task
     if (!task || FINAL.includes(task.state)) return
-    const answer = await get(`/pages/${this.tableId}/tasks/${task.id}.json`)
+    const answer = await this.read(`/pages/${this.tableId}/tasks/${task.id}.json`)
     if (this.task?.id !== task.id) return
     if (answer.ok) this.showTask(answer.data.task)
     else this.taskTimer = setTimeout(() => this.checkTask(), QUIET)

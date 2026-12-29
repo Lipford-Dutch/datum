@@ -1,6 +1,5 @@
 import { cellFor } from "grid/cells"
 import { openMenu, element } from "grid/menu"
-import { get } from "grid/api"
 
 // Column summary totals in the sticky grid footer (and group footers when
 // grouped), mixed into Grid. Aggregations are computed on the server across
@@ -171,7 +170,7 @@ export default {
   async refreshSummaries() {
     if (this.closed || !this.source) return
     const sep = this.rowsUrl().includes("?") ? "&" : "?"
-    const answer = await get(`${this.rowsUrl()}${sep}summaries_only=1`)
+    const answer = await this.read(`${this.rowsUrl()}${sep}summaries_only=1`)
     if (!answer.ok || this.closed) return
     if (answer.data.summaries) this.source.summaries = answer.data.summaries
     if (answer.data.groups && this.source.groups) {

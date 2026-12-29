@@ -1,5 +1,4 @@
 import { element } from "grid/menu"
-import { get } from "grid/api"
 import { groupKey } from "grid/display"
 
 // Find in this table (#101): a find, not a filter. The rows stay as the
@@ -62,8 +61,8 @@ export default {
     this.findKeys = this.columns.list.map(column => column.field.key).join()
     const params = this.privateView.appendParams(new URLSearchParams({ view: this.view.id, q: this.findQuery }))
     params.set("fields", JSON.stringify(this.columns.list.map(column => column.field.key)))
-    this.findLoading = get(`/pages/${this.tableId}/rows/matches.json?${params}`).then(answer => {
-      if (request !== this.findRequests) return
+    this.findLoading = this.read(`/pages/${this.tableId}/rows/matches.json?${params}`).then(answer => {
+      if (request !== this.findRequests || this.closed) return
       const before = this.findMatches?.list[this.findCurrent]
       if (!answer.ok) {
         this.findMatches = { list: [], total: 0, more: false, cells: new Map(), error: answer.errors.join(" ") }
