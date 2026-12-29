@@ -576,7 +576,7 @@ impl Stoppable for ServerProcess {
 pub enum ExitVerdict {
     /// The app asked it to stop (quit, a switch, a retry): nothing to say.
     Asked,
-    /// It was still starting, or was the setup: the start reports it.
+    /// It was still starting: the start reports it.
     Starting,
     /// The server the window was using went away: say so.
     Unexpected,
@@ -585,10 +585,10 @@ pub enum ExitVerdict {
 /// `current`: it is still the process the app holds (a stop the app asks
 /// for takes it away first). `ready`: it had answered and the window was
 /// using it. `quitting`: the app is on its way out.
-pub fn judge_exit(current: bool, is_server: bool, ready: bool, quitting: bool) -> ExitVerdict {
+pub fn judge_exit(current: bool, ready: bool, quitting: bool) -> ExitVerdict {
     if quitting || !current {
         ExitVerdict::Asked
-    } else if !is_server || !ready {
+    } else if !ready {
         ExitVerdict::Starting
     } else {
         ExitVerdict::Unexpected
@@ -1127,22 +1127,17 @@ mod tests {
     #[test]
     fn only_an_exit_nobody_asked_for_while_in_use_is_reported() {
         use ExitVerdict::*;
-        // (current, is_server, ready, quitting)
+        // (current, ready, quitting)
         for (args, expected) in [
-            ((true, true, true, false), Unexpected),
+            ((true, true, false), Unexpected),
             // Quit, a switch to a remote server, a retry: the app took it away first.
-            ((false, true, true, false), Asked),
-            ((true, true, true, true), Asked),
-            ((false, true, false, true), Asked),
-            // Still starting, or the setup: start_local reports it.
-            ((true, true, false, false), Starting),
-            ((true, false, true, false), Starting),
+            ((false, true, false), Asked),
+            ((true, true, true), Asked),
+            ((false, false, true), Asked),
+            // Still starting: start_local reports it.
+            ((true, false, false), Starting),
         ] {
-            assert_eq!(
-                judge_exit(args.0, args.1, args.2, args.3),
-                expected,
-                "{args:?}"
-            );
+            assert_eq!(judge_exit(args.0, args.1, args.2), expected, "{args:?}");
         }
     }
 

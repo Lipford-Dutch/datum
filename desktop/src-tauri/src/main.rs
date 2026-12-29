@@ -353,8 +353,8 @@ fn activate_profile(handle: AppHandle, state: AppState, target: ServerProfile) {
         rt.cancel_pending();
         let snapshot = RuntimeSnapshot {
             local_port: rt.local_port,
-            active_origin: rt.active_origin.take(),
         };
+        rt.active_origin = None;
         if target.mode == ServerMode::Remote {
             rt.stop_local();
         }
@@ -375,7 +375,7 @@ fn activate_profile(handle: AppHandle, state: AppState, target: ServerProfile) {
             SwitchPlan::ReuseLocal { port, origin } => Ok((Some(port), origin)),
             SwitchPlan::StartLocal => start_local(&handle, &state, generation)
                 .map(|port| (Some(port), format!("http://127.0.0.1:{port}"))),
-            SwitchPlan::ConnectRemote { origin, .. } => {
+            SwitchPlan::ConnectRemote { origin } => {
                 probe_remote_origin(&origin)?;
                 Ok((None, origin))
             }
@@ -603,7 +603,6 @@ fn server_exited(
     let current = rt.child.as_ref().is_some_and(|child| child.is(watch));
     let verdict = judge_exit(
         current,
-        true,
         rt.local_port.is_some(),
         state.quitting.load(Ordering::SeqCst),
     );

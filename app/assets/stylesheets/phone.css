@@ -35,8 +35,6 @@
   }
 }
 
-/* A screen with no hover (touch): what a pointer would reveal by hovering
-   is always shown, so nothing depends on hover. */
 /* The sidebar over the page in a narrow window (application.css): below the header, and scrolling. */
 @media (max-width: 960px) {
   .app-sidebar {
@@ -48,6 +46,8 @@
   }
 }
 
+/* A screen with no hover (touch): what a pointer would reveal by hovering
+   is always shown, so nothing depends on hover. */
 @media (hover: none) {
   .grid-open, .grid-grip, .tree__add.icon-button, .card__menu { opacity: 1; }
 }

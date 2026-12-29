@@ -28,10 +28,6 @@ const cells = {
 }
 cells.lookup = lookupCell(field => cellFor(field))
 
-export function registerCell(name, cell) {
-  cells[name] = cell
-}
-
 export function cellFor(field) {
   return cells[field.cell] || cells[field.type] || cells.text
 }

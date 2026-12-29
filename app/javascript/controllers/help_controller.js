@@ -6,7 +6,7 @@ import { Controller } from "@hotwired/stimulus"
 // as a Mac's (ShortcutsHelper marks them), and focus goes back afterwards
 // to what opened it: the account menu's button when the menu was closed.
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
-const TYPING = "input, textarea, select, [contenteditable]:not([contenteditable='false']), lexxy-editor, trix-editor"
+const TYPING = "input, textarea, select, [contenteditable]:not([contenteditable='false']), lexxy-editor"
 
 export default class extends Controller {
   static targets = [ "sheet" ]

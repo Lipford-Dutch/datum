@@ -232,9 +232,9 @@
 .grid-cell__title { flex: 1; font-weight: 500; }
 .grid-cell--frozen { position: sticky; z-index: 1; }
 .grid-cell--frozen-last { border-right-color: var(--line-strong); }
-.grid-cell--selected { background: var(--selection); }
 /* The selected range has one brand outline: each edge cell draws its part. */
 .grid-cell--selected {
+  background: var(--selection);
   --edge-top: 0px; --edge-bottom: 0px; --edge-left: 0px; --edge-right: 0px;
   box-shadow: inset var(--edge-left) var(--edge-top) 0 var(--brand), inset var(--edge-right) var(--edge-bottom) 0 var(--brand);
 }

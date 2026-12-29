@@ -13,7 +13,7 @@ module WebhooksHelper
     reader = Access.new(Current.member)
     shown, hidden = webhook.tables.partition { reader.allow?(:view, it) }
     names = shown.map(&:name)
-    names << pluralize(hidden.size, hidden.size == shown.size + hidden.size ? "table" : "other table") if hidden.any?
+    names << pluralize(hidden.size, shown.empty? ? "table" : "other table") if hidden.any?
     names.to_sentence.presence || "no table"
   end
 
