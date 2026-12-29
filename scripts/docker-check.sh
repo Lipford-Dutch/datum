@@ -166,7 +166,7 @@ compose run --rm -T datum bin/datum restore - < "$second" >/dev/null || fail "a 
 compose up -d 2>&1 | tail -n 1
 wait_healthy
 expect "$(api GET "/api/v1/rows/$row")" "200" "restored from the archive into a brand-new volume without --replace, the deleted row is back"
-expect "$(request GET /)" "200 " "and the owner's session works: the backup brought the secret key"
+expect "$(request GET /)" "302 $base/session/new" "and the owner is signed out: a restore ends the backup's sessions"
 
 expect "$(api DELETE "/api/v1/rows/$row")" "200" "the row is deleted again"
 compose stop datum >/dev/null 2>&1

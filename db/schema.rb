@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_100100) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.string "name", null: false
     t.text "body"
@@ -346,7 +346,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
     t.datetime "last_active_at", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "secret_digest", null: false
     t.index ["member_id"], name: "index_sessions_on_member_id"
+    t.index ["secret_digest"], name: "index_sessions_on_secret_digest", unique: true
   end
 
   create_table "shares", force: :cascade do |t|
@@ -451,6 +453,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
     t.date "today_on"
     t.text "demo", default: "{}", null: false
     t.string "instance_id", null: false
+    t.string "feed_generation", null: false
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"

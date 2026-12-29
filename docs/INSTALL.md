@@ -226,8 +226,9 @@ docker compose start datum
 **On a new computer**, or after deleting the volume, the restore needs no
 `--replace`: fetch datum and build it with `docker compose build` but do not
 start it yet, copy the `backups` folder over, run the `restore` line
-without `--replace`, and then `docker compose up -d`. Everyone stays signed
-in: the backup brings the secret key with it.
+without `--replace`, and then `docker compose up -d`. Everyone signs
+in again after any restore, with the password from when the backup was made.
+Agents keep their tokens: the backup brings the secret key with it.
 
 ## Updating to a new version
 

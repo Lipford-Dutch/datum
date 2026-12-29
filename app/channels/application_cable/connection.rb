@@ -8,8 +8,7 @@ module ApplicationCable
 
     private
       def set_current_member
-        session = Session.resume(cookies.signed[Authentication::SESSION_COOKIE]) ||
-                  Session.resume(cookies.signed[Authentication::LEGACY_SESSION_COOKIE])
+        session = Session.resume(cookies.signed[Authentication::SESSION_COOKIE])
         self.current_member = session.member if session
       end
   end

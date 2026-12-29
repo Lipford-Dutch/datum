@@ -3,6 +3,8 @@
 # learns of restricted pages, tables, or hidden linked fields. next_after is
 # the last event looked at, so a poll never scans the same events twice;
 # oldest_available is the oldest event still kept (Event::RETENTION).
+# generation is changed by every restore: a place kept with another one is from
+# other data, so the feed starts over, and says so (started_over).
 class Api::Events < Api::Base
   BATCH = 200
   DEFAULT_LIMIT = 100
@@ -10,8 +12,12 @@ class Api::Events < Api::Base
   MAXIMUM_SCAN = 5_000 # events looked at in one request, give or take a BATCH
 
   def list(params)
-    params = input(params).only!(%w[after limit kind table_id])
+    params = input(params).only!(%w[after limit kind table_id generation])
     after = params.integer("after", range: 0..10**18) || 0
+    generation = Workspace.current.feed_generation
+    kept_with = params.string("generation")
+    started_over = (kept_with.present? && kept_with != generation) || after > highest_given_out
+    after = 0 if started_over
     limit = params.integer("limit", range: 1..MAXIMUM_LIMIT) || DEFAULT_LIMIT
     kinds = parse_kinds(params)
     table = params.key?("table_id") ? find_table(:view, params["table_id"]) : nil
@@ -67,11 +73,20 @@ class Api::Events < Api::Base
       "next_after" => scanned,
       "has_more" => has_more,
       "limit" => limit,
-      "oldest_available" => Event.minimum(:id)
+      "oldest_available" => Event.minimum(:id),
+      "generation" => generation,
+      "started_over" => started_over
     }
   end
 
   private
+    # The highest id any event has had, kept or removed. next_after is never
+    # past it, so a place that is comes from data a restore lost, and the feed
+    # starts over for a client that sent no generation too.
+    def highest_given_out
+      Event.connection.select_value("SELECT seq FROM sqlite_sequence WHERE name = 'events'").to_i
+    end
+
     def parse_kinds(params)
       return nil unless params.key?("kind")
 

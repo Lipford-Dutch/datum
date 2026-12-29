@@ -93,6 +93,7 @@ class Api::Skill < Api::Base
       lines << "```"
       lines << ""
       lines << "### Poll events (curl)"
+      lines << "Keep `next_after` and `generation` from each answer and send them back as `after` and `generation`. `started_over: true` means the workspace was restored from a backup and the feed starts from the beginning: read again the tables you keep a copy of. MCP: `list_events`."
       lines << "```sh"
       lines << %(curl -s "#{@base_url}/api/v1/events?after=0&limit=50" -H "Authorization: Bearer $TOKEN")
       lines << "```"

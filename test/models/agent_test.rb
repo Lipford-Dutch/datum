@@ -12,7 +12,7 @@ class AgentTest < ActiveSupport::TestCase
     assert_nil Member.sign_in(email: "", password: "")
 
     session = agent.sessions.create!(ip_address: "1.2.3.4")
-    assert_nil Session.resume(session.id), "a session for an agent never resumes"
+    assert_nil Session.resume(session.secret), "a session for an agent never resumes"
   end
 
   test "an agent's role is at most its owner's" do

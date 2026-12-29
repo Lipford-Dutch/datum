@@ -334,6 +334,7 @@ module Datum
             o.on("--kind KINDS") { query["kind"] = it }
             o.on("--table ID", Integer) { query["table_id"] = it }
             o.on("--limit N", Integer) { query["limit"] = it }
+            o.on("--generation TEXT") { query["generation"] = it }
           end.parse!(args)
           print_json(client.call!("GET", "/api/v1/events", query: query).json)
           0

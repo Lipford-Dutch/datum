@@ -120,6 +120,19 @@ class ApiCorrectnessTest < ActionDispatch::IntegrationTest
     assert_equal [ 5, nil ], empty.values_at("next_after", "oldest_available")
   end
 
+  test "a place in the feed past every id given out, from data a restore replaced, starts the feed over" do
+    Rows::Write.new(members(:owner)).update(@jobs.roof.reload, { @jobs.price.key => "7" })
+    newest = Event.maximum(:id)
+    lost = api(:get, "/api/v1/events", token: @token, params: { after: newest + 1_000, limit: 500 })
+    assert_response :success
+    assert_equal [ 0, newest, true ], lost.values_at("after", "next_after", "started_over")
+    assert_includes lost["data"].pluck("id"), newest
+
+    Event.delete_all # removed for their age: the place is still the last one given out
+    kept = api(:get, "/api/v1/events", token: @token, params: { after: newest })
+    assert_equal [ newest, newest, false ], kept.values_at("after", "next_after", "started_over")
+  end
+
   test "the token screen's command line snippet keeps the token out of the command" do
     sign_in_as members(:editor)
     post account_agent_tokens_path(@agent), params: { token: { name: "Laptop" } }

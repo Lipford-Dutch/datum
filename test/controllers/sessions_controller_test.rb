@@ -78,20 +78,39 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_in_delta 30.days.from_now, expires, 1.minute
   end
 
-  test "a legacy session_id cookie migrates seamlessly to datum_session_id without forced logout" do
-    session = members(:editor).sessions.create!(user_agent: "Test", ip_address: "127.0.0.1")
-    jar = ActionDispatch::Cookies::CookieJar.build(ActionDispatch::TestRequest.create, {})
-    jar.signed[:session_id] = session.id
-    cookies[:session_id] = jar[:session_id]
+  test "a cookie holding a session's id, as before sessions had secrets, signs nobody in" do
+    session = members(:editor).sessions.create!
+    %w[session_id datum_session_id].each do |name|
+      jar = ActionDispatch::Cookies::CookieJar.build(ActionDispatch::TestRequest.create, {})
+      jar.signed[name] = session.id
+      cookies[name] = jar[name]
+      get root_path
+      assert_redirected_to new_session_path, name
+    end
+  end
 
+  # What a restore can do (Datum::Restore): another install, the same signing
+  # key, and the old cookie's session id given to someone else.
+  test "a cookie from other data whose session id is now someone else's signs nobody in" do
+    sign_in_as members(:editor)
     get root_path
     assert_response :success
-    set_cookies = Array(response.headers["Set-Cookie"]).join("\n")
-    assert_match(/^datum_session_id=/, set_cookies, "migrates to datum_session_id")
-    assert_match(/^session_id=;/, set_cookies, "clears legacy session_id")
+    old = members(:editor).sessions.sole
+    old.destroy
+    members(:owner).sessions.create!(id: old.id)
 
     get root_path
-    assert_response :success
+    assert_redirected_to new_session_path
+  end
+
+  test "using a session again after an hour keeps its cookie's secret" do
+    sign_in_as members(:editor)
+    2.times do
+      travel 2.hours
+      get root_path
+      assert_response :success
+      assert_match(/datum_session_id=/, Array(response.headers["Set-Cookie"]).join)
+    end
   end
 
   test "a session ends after 30 days without use" do
