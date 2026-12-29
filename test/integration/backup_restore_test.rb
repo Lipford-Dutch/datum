@@ -130,6 +130,40 @@ class BackupRestoreTest < ActiveSupport::TestCase
     kept_db.close
   end
 
+  test "a restore whose migrations fail has paused the webhooks already, and says what to do" do
+    make_webhook
+    assert_equal 0, backup(@scratch.join("backup")).first
+    { "false" => -> { false }, "raised" => -> { raise Errno::ENOSPC }, "killed" => -> { raise Interrupt } }.each do |how, migrate|
+      err = StringIO.new
+      restore = Datum::Restore.new([ @scratch.join("backup").to_s ], data: @scratch.join(how), stdout: StringIO.new, stderr: err, environment: "production", migrate: migrate)
+      how == "killed" ? assert_raises(Interrupt) { restore.run } : assert_equal(1, restore.run)
+      assert_equal [ Datum::Restore::PAUSED_REASON, "stopped" ], webhook_in(how), how
+      assert_match "datum: the backup is in place with its webhooks paused, but its databases could not be brought up to date. " \
+        "Keep datum stopped, run bin/rails db:prepare to see why, and start datum once that succeeds.\n", err.string unless how == "killed"
+    end
+
+    err = StringIO.new
+    assert_equal 1, Datum::Restore.new([ @scratch.join("backup").to_s, "--keep-connections" ], data: @scratch.join("kept"), stdout: StringIO.new, stderr: err, environment: "production", migrate: -> { false }).run
+    assert_equal [ nil, "pending" ], webhook_in("kept")
+    assert_match "the backup is in place with its webhooks as they were, but", err.string
+  end
+
+  test "a restore that cannot pause the webhooks leaves the data as it was" do
+    make_webhook
+    assert_equal 0, backup(@scratch.join("backup")).first
+    @data.join("left over.txt").write("x")
+    SQLite3::Database.new(@scratch.join("backup/production.sqlite3").to_s) do |db|
+      db.execute("CREATE TRIGGER stay BEFORE UPDATE ON webhooks BEGIN SELECT RAISE(ABORT, 'no'); END")
+    end
+    manifest = JSON.parse(@scratch.join("backup/manifest.json").read)
+    manifest["files"].each { it["sha256"] = Digest::SHA256.file(@scratch.join("backup", it["path"])).hexdigest }
+    @scratch.join("backup/manifest.json").write(JSON.generate(manifest))
+    before = contents(@data)
+
+    assert_failed_restore
+    assert before == contents(@data), "a file changed"
+  end
+
   # A browser's cookie and an agent's place in the events feed outlive the
   # data a restore replaces. A session is known by its own secret and the
   # backup's sessions end; the feed's ids go on from the highest known, and
@@ -424,6 +458,23 @@ class BackupRestoreTest < ActiveSupport::TestCase
   ].freeze
 
   private
+    # One active webhook with one delivery waiting.
+    def make_webhook
+      SQLite3::Database.new(@data.join("production.sqlite3").to_s) do |db|
+        db.execute("CREATE TABLE webhooks (id INTEGER PRIMARY KEY, disabled_at TEXT, disabled_reason TEXT, updated_at TEXT)")
+        db.execute("CREATE TABLE deliveries (id INTEGER PRIMARY KEY, webhook_id INTEGER, state TEXT, next_attempt_at TEXT, updated_at TEXT)")
+        db.execute("INSERT INTO webhooks (id) VALUES (1)")
+        db.execute("INSERT INTO deliveries (id, webhook_id, state) VALUES (10, 1, 'pending')")
+      end
+    end
+
+    # Why it is off (nil while on), and its delivery's state.
+    def webhook_in(folder)
+      SQLite3::Database.new(@scratch.join(folder, "production.sqlite3").to_s) do |db|
+        return db.get_first_row("SELECT disabled_reason, state FROM webhooks JOIN deliveries ON webhook_id = webhooks.id")
+      end
+    end
+
     # Adds that many sessions and events; answers the highest id of each.
     def make_ids(folder = "data", sessions: 0, events: 0)
       SQLite3::Database.new(@scratch.join(folder, "production.sqlite3").to_s) do |db|
