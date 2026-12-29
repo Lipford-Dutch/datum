@@ -258,6 +258,14 @@ docker compose up -d
 This puts the data back as it was before the update. As after any restore,
 webhooks start paused.
 
+Do not go back further than 0.5.0 unless you must. If you must go back to
+0.4.0 or earlier, run this after the restore and before
+`docker compose up -d`. It signs everyone out:
+
+```sh
+docker compose run --rm -T datum bin/rails runner 'Session.delete_all; Member.people.first.sessions.create!(id: 2**40 + rand(2**40)).destroy'
+```
+
 ## When the disk is full
 
 datum keeps working for reading, but cannot save a change: it says "The disk

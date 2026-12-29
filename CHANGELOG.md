@@ -11,7 +11,8 @@ change what an earlier one did.
 - **How to go back to an earlier version** is now written step by step in the
   install and update guides: stop datum, restore the backup from before the
   update, then start the earlier version. Never start an older version on
-  updated data.
+  updated data. Do not go back further than 0.5.0 unless you must; the guides
+  have one more step for that.
 
 ## 0.5.0 (2026-12-29)
 
@@ -65,7 +66,9 @@ events feed says when a workspace was restored.
 ### Going back
 
 - To go back to 0.4.0, stop datum and restore the backup from before the
-  update before you start 0.4.0. Never start an older version on updated data.
+  update, then run the command for 0.4.0 and earlier in the
+  [install guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/INSTALL.md#updating-to-a-new-version)
+  before you start 0.4.0. Never start an older version on updated data.
 
 ## 0.4.0 (2026-12-24)
 

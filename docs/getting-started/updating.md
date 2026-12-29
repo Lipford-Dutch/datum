@@ -35,9 +35,20 @@ docker compose up -d
 ```
 
 This puts the data back as it was before the update. As after any restore,
-webhooks start paused. From source: stop datum, `git checkout` the earlier
-version, run `bundle install`, then `bin/datum restore <folder> --replace`,
-and only then `bin/setup --skip-server` and `bin/dev`.
+webhooks start paused.
+
+Do not go back further than 0.5.0 unless you must. If you must go back to
+0.4.0 or earlier, run this after the restore and before
+`docker compose up -d`. It signs everyone out:
+
+```sh
+docker compose run --rm -T datum bin/rails runner 'Session.delete_all; Member.people.first.sessions.create!(id: 2**40 + rand(2**40)).destroy'
+```
+
+From source: stop datum, `git checkout` the earlier version, run
+`bundle install`, then `bin/datum restore <folder> --replace`, then for 0.4.0
+or earlier the same `bin/rails runner '…'` command, and only then
+`bin/setup --skip-server` and `bin/dev`.
 
 ## From source
 

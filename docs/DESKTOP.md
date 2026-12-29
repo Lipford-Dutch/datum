@@ -168,4 +168,5 @@ can go back.
 
 To go back to an earlier version, quit Datum, put the data folder from before
 the update back in its place, install the earlier version, and only then open
-it. Never open an older version on updated data.
+it. Never open an older version on updated data. Do not go back further than
+0.5.0.
