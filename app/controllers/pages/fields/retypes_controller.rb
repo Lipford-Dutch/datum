@@ -2,6 +2,7 @@
 # shown before anything changes; then the change itself.
 class Pages::Fields::RetypesController < ApplicationController
   include PageAccess
+  include FieldOptions
 
   before_action :set_field
 
@@ -44,12 +45,5 @@ class Pages::Fields::RetypesController < ApplicationController
 
     def shape = Fields::Shape.new(Current.member, @table)
 
-    # Options as sent (Fields::Shape refuses any that are not an object); a
-    # form's choices arrive as text, one per line, with a color by name.
-    def target_options
-      options = plain(params[:options])
-      return options unless params[:choices_text].present? && (options.nil? || options.is_a?(Hash))
-
-      (options || {}).merge("choices" => Field::Types::Choices.from_lines(params[:choices_text], plain(params[:choice_colors])))
-    end
+    def target_options = options_from(params, choices: params[:choices_text].present?)
 end

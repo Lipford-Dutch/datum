@@ -77,7 +77,6 @@ module Datum
         end
 
         def client
-          require_relative "client"
           url, token = @profiles.resolve(url: @global[:url], token: @global[:token], profile: @global[:profile])
           Client.new(base_url: url, token: token)
         end
@@ -118,7 +117,6 @@ module Datum
             raise ArgumentError, "Paste the token when asked, or send it on standard input: datum auth login --url URL < token-file" if token.nil? || token.empty?
 
             if verify
-              require_relative "client"
               Client.new(base_url: url, token: token).call!("GET", "/api/v1/pages", query: { limit: 1 })
             end
             entry = @profiles.set(name: name, url: url, token: token)

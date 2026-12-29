@@ -50,27 +50,12 @@ class Computed::Reading
 
   # A value as this reader may read it, as text (the row page, the public page).
   def text(field, row)
-    value = json(field, row)
-    return value["trashed"] if value.is_a?(Hash) && value["trashed"]
-    return hidden_rows(value["hidden"], field.link? ? "row" : "value") if value.is_a?(Hash) && value["hidden"].to_i.positive?
-
-    case field.type
-    when "link" then link_text(value)
-    else field.value_type.format(field.value_type.read(row))
-    end
+    readable_text(field, row) { |type, value| type.format(value) }
   end
 
-  # A value as an export writes it (M13): plain text by its type, as a copy
-  # from the grid reads (numbers in plain digits, dates as YYYY-MM-DD,
-  # choices and people by name), a link by its rows' titles, and for a value
-  # this reader may not see only how many there are.
+  # An export uses plain digits and ISO dates, as a copy from the grid does.
   def export_text(field, row)
-    value = json(field, row)
-    return value["trashed"] if value.is_a?(Hash) && value["trashed"]
-    return hidden_rows(value["hidden"], field.link? ? "row" : "value") if value.is_a?(Hash) && value["hidden"].to_i.positive?
-    return link_text(value) if field.link?
-
-    field.value_type.text(field.value_type.read(row))
+    readable_text(field, row) { |type, value| type.text(value) }
   end
 
   def link_text(value)
@@ -84,6 +69,16 @@ class Computed::Reading
   def hidden_rows(count, noun = "row") = "#{ActionController::Base.helpers.pluralize(count, noun)} you cannot see"
 
   private
+    def readable_text(field, row)
+      value = json(field, row)
+      return value["trashed"] if value.is_a?(Hash) && value["trashed"]
+      return hidden_rows(value["hidden"], field.link? ? "row" : "value") if value.is_a?(Hash) && value["hidden"].to_i.positive?
+      return link_text(value) if field.link?
+
+      type = field.value_type
+      yield type, type.read(row)
+    end
+
     def link(value)
       ids = Array(value)
       return nil if ids.empty?

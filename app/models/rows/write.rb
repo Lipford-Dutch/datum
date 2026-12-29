@@ -73,7 +73,8 @@ class Rows::Write
   end
 
   # The Action Cable stream a table's changes go out on (TableChannel).
-  def self.stream(table) = "table:#{table.id}"
+  def self.stream(table) = stream_for_id(table.id)
+  def self.stream_for_id(id) = "table:#{id}"
 
   # Rows a create_rows or clear writes in one transaction.
   CHUNK = 200
@@ -282,12 +283,12 @@ class Rows::Write
       next refused(row, problems).with(refused: @refused) if problems.any? && !partial
 
       if expected
-        cast = cast.reject { |key, value| same?(expected[key], value) }
-        clashes = cast.keys.reject { same?(expected[it], current[it]) || same?(cast[it], current[it]) }
+        cast = cast.reject { |key, value| expected[key] == value }
+        clashes = cast.keys.reject { expected[it] == current[it] || cast[it] == current[it] }
         next conflicted(row, fields, clashes) if clashes.any?
       end
 
-      changed = cast.reject { |key, value| same?(current[key], value) }
+      changed = cast.reject { |key, value| current[key] == value }
       changed, later = LinkChanges.split(fields, changed, current)
       tasks = later.map { |key, ops| link_task(row, key, ops) }
       if changed.any?
@@ -391,7 +392,7 @@ class Rows::Write
   def replace_field(table, field, new_values, old:, files: false)
     only_adds!
     allow! :edit, table
-    Bulk.new(table, log: log).replace(field, new_values.reject { |id, value| same?(old[id], value) }, old: old, files: files)
+    Bulk.new(table, log: log).replace(field, new_values.reject { |id, value| old[id] == value }, old: old, files: files)
   end
 
   # Fields::Shape's table, whose field event already says its values may
@@ -690,8 +691,6 @@ class Rows::Write
       vals = Page.where(id: row.id).pick(:vals)
       vals.present? ? JSON.parse(vals) : {}
     end
-
-    def same?(old, new) = old == new
 
     # The merge: only the changed keys, into vals as it is in the database now.
     # A blank value removes its key (json_patch drops a key patched to null).

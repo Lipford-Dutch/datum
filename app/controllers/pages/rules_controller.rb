@@ -14,7 +14,7 @@ class Pages::RulesController < ApplicationController
   before_action :set_rule, only: %i[ show update destroy ]
 
   def index
-    @rules = Rule.where(table_id: @table.id).includes(:created_by).order(:id).limit(Rules::Edit::MAXIMUM).to_a
+    @rules = table_rules
     @given = {}
   end
 
@@ -25,7 +25,7 @@ class Pages::RulesController < ApplicationController
     if result.ok?
       redirect_to page_rule_path(@table, result.rule), notice: "The rule is on.", flash: secret_flash(result)
     else
-      @rules = Rule.where(table_id: @table.id).includes(:created_by).order(:id).limit(Rules::Edit::MAXIMUM).to_a
+      @rules = table_rules
       @given = given || {}
       @problems = result.problems
       render :index, status: :unprocessable_entity
@@ -33,7 +33,7 @@ class Pages::RulesController < ApplicationController
   end
 
   def show
-    @runs = @rule.runs.includes(:row, :delivery).order(id: :desc).limit(RuleRun::SHOWN).to_a
+    @runs = recent_runs
     @given = nil
   end
 
@@ -42,7 +42,7 @@ class Pages::RulesController < ApplicationController
     if result.ok?
       redirect_to page_rule_path(@table, @rule), notice: "The rule is saved and on.", flash: secret_flash(result)
     else
-      @runs = @rule.runs.includes(:row, :delivery).order(id: :desc).limit(RuleRun::SHOWN).to_a
+      @runs = recent_runs
       @given = (given || {}).merge("version" => @rule.reload.version) # saving again saves over theirs, knowingly
       @problems = result.problems
       render :show, status: result.conflict ? :conflict : :unprocessable_entity
@@ -62,6 +62,10 @@ class Pages::RulesController < ApplicationController
     def set_rule
       @rule = Rule.find_by!(id: params[:id], table_id: @table.id)
     end
+
+    def table_rules = Rule.where(table_id: @table.id).includes(:created_by).order(:id).limit(Rules::Edit::MAXIMUM).to_a
+
+    def recent_runs = @rule.runs.includes(:row, :delivery).order(id: :desc).limit(RuleRun::SHOWN).to_a
 
     def edit = Rules::Edit.new(Current.member, @table)
 

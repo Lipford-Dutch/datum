@@ -10,6 +10,7 @@
 # did to views' public links (#103: notices, in the flash or the JSON).
 class Pages::FieldsController < ApplicationController
   include PageAccess
+  include FieldOptions
 
   SHAPE = "A field is an object with a name, a type and options.".freeze
 
@@ -107,15 +108,6 @@ class Pages::FieldsController < ApplicationController
           end
         end
       end
-    end
-
-    # Options as sent (Fields::Shape refuses any that are not an object); a
-    # form's choices arrive as text, one per line, with a color by name.
-    def options_from(attributes)
-      options = plain(attributes[:options])
-      return options unless attributes.key?(:choices_text) && (options.nil? || options.is_a?(Hash))
-
-      (options || {}).merge("choices" => Field::Types::Choices.from_lines(attributes[:choices_text], attributes[:choice_colors]))
     end
 
     def choices_given?(attributes)

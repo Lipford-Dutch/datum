@@ -4,7 +4,7 @@
 # gets 404. Where the table goes is asked of Access when the file is uploaded
 # and again when the table is made (Import#start!). The rules live in Import;
 # this only passes the choices on.
-class ImportsController < ApplicationController
+class ImportsController < Imports::BaseController
   include PageAccess
   include TextParams
 
@@ -59,7 +59,6 @@ class ImportsController < ApplicationController
     end
 
     def set_import
-      @import = Import.find_by!(id: params[:id], member: Current.member)
-      @import.check_destination!
+      @import = find_import(params[:id])
     end
 end

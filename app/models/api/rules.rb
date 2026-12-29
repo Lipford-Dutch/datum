@@ -62,7 +62,7 @@ class Api::Rules < Api::Base
 
   private
     def find_rule(id)
-      rule = Rule.find_by(id: id) if id.is_a?(Integer) || id.to_s.match?(/\A\d{1,18}\z/)
+      rule = Rule.find_by(id: id) if record_id?(id)
       message = "There is no such rule, or you do not have access to it."
       raise Api::Error.not_found(message) unless rule
 

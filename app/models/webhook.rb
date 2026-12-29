@@ -10,7 +10,6 @@
 # is switched off, and says so, until an owner switches it on again.
 class Webhook < ApplicationRecord
   EVENTS = %w[row.created row.updated row.deleted].freeze
-  SIGNING_FORMATS = Webhooks::Secrets::FORMATS
   FAILING_FOR = 1.day
   SENDS_PER_MINUTE = 60 # deliveries sent to one webhook in a minute; the rest wait
   NO_TABLES = "Switched off: every table this webhook listened to was deleted. Add a new webhook.".freeze
@@ -25,7 +24,7 @@ class Webhook < ApplicationRecord
   attr_reader :secret
 
   validates :events, presence: { message: "needs at least one event" }
-  validates :signing_format, inclusion: { in: SIGNING_FORMATS, message: "must be datum or standard" }
+  validates :signing_format, inclusion: { in: Webhooks::Secrets::FORMATS, message: "must be datum or standard" }
   validate :events_known
   # Asked only of tables being chosen: one deleted since must not stop the
   # webhook from being switched off or failing.

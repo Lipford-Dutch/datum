@@ -109,7 +109,7 @@ class Api::Webhooks < Api::Base
     end
 
     def find_webhook(id, edit: false)
-      webhook = Webhook.find_by(id: id) if id.is_a?(Integer) || id.to_s.match?(/\A\d{1,18}\z/)
+      webhook = Webhook.find_by(id: id) if record_id?(id)
       raise Api::Error.not_found("There is no such webhook, or you do not have access to it.") unless webhook
       # One the member may read but not change is said so, not hidden.
       refuse!([ OWNERS_ONLY ]) if edit && !webhook.changeable_by?(member)

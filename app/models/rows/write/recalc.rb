@@ -122,7 +122,7 @@ class Rows::Write::Recalc
 
       payload = { event: "recalculated", values: values.first(SIGNAL_ROWS).to_h, reread: reread.first(SIGNAL_ROWS) }
       payload[:reread_all] = true if values.size > SIGNAL_ROWS || reread.size > SIGNAL_ROWS
-      stream = "table:#{table_id}"
+      stream = Rows::Write.stream_for_id(table_id)
       ActiveRecord.after_all_transactions_commit { ActionCable.server.broadcast(stream, payload) }
     end
   end

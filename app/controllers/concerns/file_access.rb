@@ -4,7 +4,7 @@
 # Active Storage's own controllers (config/initializers/file_access.rb), so a
 # direct URL to a file does not work signed out or for a page the member may
 # not see. Runs before Active Storage looks up or processes anything. Files
-# under a public link are served through the link (Shared::FilesController).
+# under a public link are served through the link (Public::FilesController).
 module FileAccess
   extend ActiveSupport::Concern
   include Authentication

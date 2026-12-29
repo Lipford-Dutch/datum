@@ -31,7 +31,7 @@ Rails.application.routes.draw do
       end
     end
   end
-  # M11: webhooks, owners only; each delivery can be sent again.
+  # Webhooks for editors and owners. Each delivery can be sent again.
   resources :webhooks, only: %i[ index create show update destroy ] do
     resources :deliveries, only: [] do
       resource :resend, only: :create, module: :webhooks
@@ -150,6 +150,7 @@ Rails.application.routes.draw do
       resources :tables, only: :show do
         post "duplicate" => "tables/duplicates#create", as: :duplicate # #96
         resources :fields, only: :create
+        resources :views, only: :create
         resources :rows, only: %i[ index create ] do
           collection do
             post :batch, to: "rows/batches#create"
@@ -157,6 +158,17 @@ Rails.application.routes.draw do
         end
         resources :rules, only: %i[ index create ]
       end
+      resources :views, only: %i[ show destroy ] do
+        scope module: :views do
+          resources :rows, only: :index # #98: a view's rows, and its totals when asked
+          resource :board, only: :show
+          resource :calendar, only: :show
+          resource :export, only: :show
+          resource :form_link, only: %i[ create destroy ]
+          resource :public_link, only: %i[ create destroy ] # #103
+        end
+      end
+      patch "views/:id" => "views#update", as: nil
       resources :fields, only: :destroy
       patch "fields/:id" => "fields#update", as: nil
       resources :rows, only: %i[ show destroy ]
@@ -202,29 +214,8 @@ Rails.application.routes.draw do
   get "exports/download" => "exports/downloads#show", as: :export_download
   resource :search, only: :show
 
-  # M15: the sample workspace (owners only), added and removed whole; and
-  # views through the API: adding one to a table, reading, changing and
-  # deleting it, a board's columns, a calendar's rows, a view as CSV and a
-  # form's public link.
+  # The sample workspace, for owners.
   resource :demo, only: %i[ show create destroy ]
-  namespace :api, defaults: { format: :json } do
-    namespace :v1 do
-      resources :tables, only: [] do
-        resources :views, only: :create
-      end
-      resources :views, only: %i[ show destroy ] do
-        scope module: :views do
-          resources :rows, only: :index # #98: a view's rows, and its totals when asked
-          resource :board, only: :show
-          resource :calendar, only: :show
-          resource :export, only: :show
-          resource :form_link, only: %i[ create destroy ]
-          resource :public_link, only: %i[ create destroy ] # #103
-        end
-      end
-      patch "views/:id" => "views#update", as: nil
-    end
-  end
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.

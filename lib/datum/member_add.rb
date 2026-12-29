@@ -1,4 +1,5 @@
 require "optparse"
+require_relative "password_input"
 
 module Datum
   # `bin/datum member add`: creates a member for headless setup. Parses its
@@ -14,7 +15,7 @@ module Datum
 
     def run
       options = parse or return 2
-      password = read_password
+      password = PasswordInput.read(@stdin, "Password: ")
       require File.expand_path("../../config/environment", __dir__)
 
       member = ::Member.new(**options, password: password, password_confirmation: password)
@@ -46,16 +47,6 @@ module Datum
       rescue OptionParser::ParseError => e
         @stderr.puts "datum: #{e.message}", USAGE
         nil
-      end
-
-      # A terminal gets a prompt that does not echo; a pipe gives its first line.
-      def read_password
-        if @stdin.tty?
-          require "io/console"
-          @stdin.getpass("Password: ")
-        else
-          @stdin.gets.to_s.chomp
-        end
       end
 
       def save(member)

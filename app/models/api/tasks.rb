@@ -5,7 +5,7 @@ class Api::Tasks < Api::Base
   NOT_FOUND = "There is no such task, or you do not have access to it.".freeze
 
   def read(id)
-    task = BulkTask.progress.find_by(id: id) if id.is_a?(Integer) || id.to_s.match?(/\A\d{1,18}\z/)
+    task = BulkTask.progress.find_by(id: id) if record_id?(id)
     raise Api::Error.not_found(NOT_FOUND) unless task&.table && access.allow?(:view, task.table)
 
     { "data" => json.task(task.picked_up) }

@@ -121,7 +121,7 @@ class Api::Views < Api::Base
     end
 
     def find_view(level, id, layout: nil)
-      view = View.find_by(id: id) if id.is_a?(Integer) || id.to_s.match?(/\A\d{1,18}\z/)
+      view = View.find_by(id: id) if record_id?(id)
       message = "There is no such view, or you do not have access to it."
       raise Api::Error.not_found(message) unless view && (layout.nil? || view.layout == layout)
 
