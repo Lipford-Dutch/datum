@@ -75,12 +75,20 @@ docker compose start datum
 ```
 
 `--replace` deletes the data that is there now before putting the backup
-in. Without it, the restore refuses to write over an install that already
+in, so back that up first, with the command above, while datum still runs.
+Without it, the restore refuses to write over an install that already
 has data.
 
 Restoring pauses any active webhooks, so a test restore does not send
 deliveries to live endpoints. If you are restoring the live install and want
 them left on, add `--keep-connections`.
+
+If the restore says that the databases could not be brought up to date, keep
+datum stopped and see why with this command. Start datum once it succeeds:
+
+```sh
+docker compose run --rm datum bin/rails db:prepare
+```
 
 ### On a new computer
 
