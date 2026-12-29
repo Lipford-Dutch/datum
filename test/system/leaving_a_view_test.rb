@@ -200,6 +200,7 @@ class LeavingAViewTest < ApplicationSystemTestCase
       assert_selector ".row-card, .grid-row[data-row]", minimum: 2
       page.execute_script("#{controller("grid")}.grid.applyPrivate({ filters: [ { field: arguments[0], op: 'contains', value: 'x' } ] })", notes.key)
       assert_includes export_link, "filters"
+      leave_table
       Fields::Shape.new(members(:owner), @jobs.table).retype(notes, type: "number")
       visit page_path(@jobs.table)
       assert_selector ".row-card, .grid-row[data-row]", minimum: 2

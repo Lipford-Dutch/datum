@@ -61,6 +61,14 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     names.each.with_index(1) { |name, column| assert_selector :grid_header, name, column: column }
   end
 
+  # Leaves the table's page, for a test that changes the table while nobody
+  # has it open: an open page takes the change up at once, and what it says
+  # about it is not said again on the next visit.
+  def leave_table
+    visit page_path(pages(:handbook))
+    assert_no_selector "[data-controller~=grid], [data-controller~=board], [data-controller~=calendar]"
+  end
+
   # The window is shared by every system test, so one that changed the
   # screen's size puts it back whatever happened in it: a phone-sized window
   # left behind fails whichever tests run next.

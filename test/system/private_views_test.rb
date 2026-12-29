@@ -269,7 +269,8 @@ class PrivateViewsTest < ApplicationSystemTestCase
     send_keys :escape
     assert_selector ".board-column .card", count: 0
 
-    # Retype Notes to number (so `contains` is no longer a valid operator) while away from the grid.
+    # Retype Notes to number (so `contains` is no longer a valid operator) while no view of the table is open.
+    leave_table
     Fields::Shape.new(members(:owner), @jobs.table).retype(notes, type: "number")
 
     # Grid recovers from the 422 on initial load, resets the stale private filter, and shows all rows.
@@ -468,6 +469,7 @@ class PrivateViewsTest < ApplicationSystemTestCase
     within("[role=dialog][aria-label=Group]") { select "Notes", from: "Group by" }
     send_keys :escape
     assert_selector ".grid-row--group"
+    leave_table
     Fields::Shape.new(members(:owner), @jobs.table).delete(notes)
 
     visit page_path(@jobs.table)
