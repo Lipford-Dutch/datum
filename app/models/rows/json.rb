@@ -1,4 +1,4 @@
-# A row as the grid (and later the API) reads it: its id, title, position and
+# A row as the grid and API read it: its id, title, position and
 # { field key => value } in each type's JSON form. When the table has
 # attachment fields, files describes the row's files by the signed id its
 # values hold: { name, type, url, thumbnail } (thumbnail for images only,

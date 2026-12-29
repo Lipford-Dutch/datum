@@ -12,8 +12,7 @@
 #
 # Ranked: title matches first, then by FTS5's bm25 with titles weighted
 # above bodies, then by id. Text reaches FTS5 only as quoted words
-# (Search::Terms). The API (/api/v1/search) and the MCP search tool are to
-# call find too.
+# (Search::Terms). The API and MCP search tool both call find through Api::Search.
 class Search
   GROUPS = %w[pages rows].freeze
   PER_GROUP = 10

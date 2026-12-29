@@ -160,7 +160,7 @@ module Field::Types::Choices
       choices.find { it["name"].casecmp?(text.strip) }&.fetch("id")
     end
 
-    # Retyping (and later import and paste) resolves names, never ids.
+    # Retyping resolves names, never ids.
     def ids_named(text, split:)
       parts = split && !choice_named(text) ? text.split(",") : [ text ]
       parts.filter_map { choice_named(it) unless it.strip.empty? }

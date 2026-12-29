@@ -1,6 +1,6 @@
 # The one access check for pages: may this member, or this public link, view
 # or edit this page? Every controller action for pages, the files, the live
-# updates, and later the API, MCP and forms ask here and nowhere else.
+# updates, the API, MCP and forms ask here and nowhere else.
 #
 # The role decides first: a viewer may view; an editor or owner may view and
 # edit; a deactivated member nothing. Then the nearest restricted page on the

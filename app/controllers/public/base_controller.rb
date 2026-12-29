@@ -35,7 +35,7 @@ class Public::BaseController < ApplicationController
     end
 
     # A link switched off, replaced or never made, or a page it does not
-    # reach: the public layout's own page (B17), never the app's.
+    # reach: the public layout's own page, never the app's.
     def render_not_found
       return head(:not_found) if request.format.json?
 

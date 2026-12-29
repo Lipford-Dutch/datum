@@ -15,7 +15,7 @@ class ApplicationController < ActionController::Base
 
   private
     # A member sees the app around it, with a way home; it says the same
-    # whether the page is gone or theirs to see no longer (B17). Anyone else
+    # whether the page is gone or theirs to see no longer. Anyone else
     # gets the static page.
     def render_not_found
       if request.format.json?
