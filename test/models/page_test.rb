@@ -39,13 +39,13 @@ class PageTest < ActiveSupport::TestCase
     assert_equal [ pages(:handbook), pages(:plans) ], pages(:projects).children.to_a
 
     pages(:drawings).move_to(parent: nil, before: pages(:projects))
-    assert_equal [ pages(:drawings), pages(:projects), pages(:old_notes) ], Page.roots.ordered.to_a
+    assert_equal [ pages(:drawings), pages(:projects), pages(:old_notes) ], Page.where(parent_id: nil).ordered.to_a
   end
 
   test "a sibling given as before that is not a child of the parent means last" do
     pages(:drawings).move_to(parent: nil, before: pages(:plans))
 
-    assert_equal pages(:drawings), Page.roots.untrashed.ordered.last
+    assert_equal pages(:drawings), Page.where(parent_id: nil).untrashed.ordered.last
   end
 
   test "equal positions keep one stable order, and a move renumbers them" do

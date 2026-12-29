@@ -105,9 +105,6 @@ class Computed::Sources
     [ field.key, field.table_id, field.type, field.options.slice(*deciding).sort.to_h ]
   end
 
-  # definition of field and of every field it is worked out from.
-  def lineage(field) = walk(field).map { definition(it.first) }
-
   DECIDING = %w[formula link field function table include_time broken result_type].freeze
   ROUNDED = %w[number currency percent].freeze # their places round the values stored
   READS = %w[formula link field function table broken].freeze

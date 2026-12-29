@@ -38,10 +38,10 @@ module DiskFull
     def cache = @cache ||= Cache.new
   end
 
-  # Rails.cache, with every write (and the read beside it) tolerating a full
+  # The cache operations used by rate limits tolerate a full
   # disk: a count that cannot be kept answers nil, which no limit refuses.
   class Cache
-    %i[increment decrement write read fetch delete].each do |name|
+    %i[increment write read].each do |name|
       define_method(name) { |*args, **options, &block| DiskFull.tolerate { Rails.cache.public_send(name, *args, **options, &block) } }
     end
   end

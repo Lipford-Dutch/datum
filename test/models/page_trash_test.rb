@@ -29,7 +29,7 @@ class PageTrashTest < ActiveSupport::TestCase
     pages(:plans).restore
 
     assert_nil pages(:plans).reload.parent_id
-    assert_equal pages(:plans), Page.roots.untrashed.ordered.last
+    assert_equal pages(:plans), Page.where(parent_id: nil).untrashed.ordered.last
     assert_includes Access.new(members(:owner)).visible, pages(:drawings)
   end
 
@@ -45,8 +45,8 @@ class PageTrashTest < ActiveSupport::TestCase
     stale.restore
 
     assert_nil later.reload.trashed_at
-    assert_equal later, Page.roots.untrashed.ordered.last
-    assert_equal [ 0, 1, 2, 3 ], Page.roots.order(:position).pluck(:position), "no two top-level pages share a position"
+    assert_equal later, Page.where(parent_id: nil).untrashed.ordered.last
+    assert_equal [ 0, 1, 2, 3 ], Page.where(parent_id: nil).order(:position).pluck(:position), "no two top-level pages share a position"
   end
 
   test "a restore whose parent was deleted for good lands at the top level" do

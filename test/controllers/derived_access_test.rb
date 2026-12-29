@@ -92,6 +92,4 @@ class DerivedAccessTest < ActionDispatch::IntegrationTest
         assert_equal [ sentence ], response.parsed_body["errors"], what
       end
     end
-
-    def sign_out = delete(session_path)
 end

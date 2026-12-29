@@ -11,7 +11,6 @@ class Comment < ApplicationRecord
   has_many :notifications, dependent: :delete_all
 
   scope :thread, -> { order(:created_at, :id) }
-  scope :live, -> { where(deleted_at: nil) }
 
   def deleted? = deleted_at.present?
   def edited? = edited_at.present?

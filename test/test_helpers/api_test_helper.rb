@@ -19,5 +19,4 @@ module ApiTestHelper
   end
 end
 
-ActiveSupport.on_load(:action_dispatch_integration_test) { include ApiTestHelper }
 ActiveSupport.on_load(:active_support_test_case) { include ApiTestHelper }

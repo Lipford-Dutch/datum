@@ -40,9 +40,6 @@ class Computed::Plan
 
   def computed? = @throughs.any? || @formulas.any?
 
-  # Every computed field (lookups, rollups, formulas) by key: what "all" means.
-  def computed_keys = @throughs.map(&:key) + @formulas.keys
-
   # The formulas that cannot be worked out, by key.
   def broken = @formulas.select { |_, formula| formula.is_a?(Broken) }
 

@@ -31,6 +31,7 @@ class ApiViewsTest < ActionDispatch::IntegrationTest
       params: { name: "Dear first", sorts: [ { field: "Price", direction: "desc" } ], hidden_fields: [ "Due" ] })
     assert_equal "grid", grid["data"]["layout"]
     get "/api/v1/views/#{grid["data"]["id"]}/export", headers: { "Authorization" => "Bearer #{@token}" }
+    assert_equal "1", response.headers["Datum-Api-Version"]
     assert_equal "text/csv", response.media_type
     assert_equal "\uFEFFName,Price,Status\nRoof,1200.00,Open\nFence,450.50,Done\n", response.body
 

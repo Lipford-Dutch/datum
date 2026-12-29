@@ -29,6 +29,7 @@ class ViewExportsTest < ActionDispatch::IntegrationTest
     sign_in_as members(:viewer)
     get page_view_export_path(@jobs, @view)
     assert_response :success
+    assert_equal "nosniff", response.headers["X-Content-Type-Options"]
     assert_equal "text/csv; charset=utf-8", response.headers["Content-Type"]
     assert_includes response.headers["Content-Disposition"], %(filename="Jobs - By price.csv")
     expected = <<~CSV

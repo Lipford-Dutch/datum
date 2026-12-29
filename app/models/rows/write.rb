@@ -108,15 +108,13 @@ class Rows::Write
 
   # Blanks the fields named by keys in the rows named by ids (rows of table
   # outside the trash; others are skipped), CHUNK rows per transaction, each
-  # value logged. Answers how many values it blanked; yields the rows done
-  # so far after each chunk. System fields are not cleared.
+  # value logged. Answers how many values it blanked. System fields are not cleared.
   def clear(table, ids, keys, undo: nil)
     raise ArgumentError, "not a table" unless table&.table?
     only_adds!
 
-    done_rows = 0
     ids.each_slice(CHUNK).sum do |chunk|
-      count = in_transaction(:edit, table) do
+      in_transaction(:edit, table) do
         fields = table.fields.reload.to_a
         clearable = fields.select { clearable?(it) }.map(&:key) & keys
         rows, cleared, olds = Bulk.new(table, log: log).clear(chunk, clearable, fields)
@@ -134,9 +132,6 @@ class Rows::Write
         undo&.merge!(olds.transform_values { |values| values.transform_values { [ it, nil ] } })
         cleared.values.sum(&:size)
       end
-      done_rows += chunk.size
-      yield done_rows if block_given?
-      count
     end
   end
 
@@ -195,7 +190,6 @@ class Rows::Write
       return BulkResult.new(changed: total_changed, problems: problems) if problems&.any?
 
       total_changed += count
-      yield total_changed if block_given?
     end
     BulkResult.new(changed: total_changed, problems: [])
   end
@@ -229,7 +223,6 @@ class Rows::Write
         @signal = Signal.new(table, :trashed, rows: rows, fields: fields, by: member)
         trashed_ids.concat(rows.map(&:id))
       end
-      yield trashed_ids.size if block_given?
     end
     trashed_ids
   end

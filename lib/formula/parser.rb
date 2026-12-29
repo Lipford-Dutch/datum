@@ -4,7 +4,6 @@ module Formula
   # brackets and function calls.
   class Parser
     LEVELS = [ %w[= != < <= > >=], %w[&], %w[+ -], %w[* /] ].freeze
-    STARTS_VALUE = %i[number text field name lparen].freeze
 
     def initialize(text, tokens)
       @text = text

@@ -12,8 +12,6 @@
 class Field::Types::Formula < Field::Type
   include Field::Types::Computed
 
-  RESULT_TYPES = %w[number text boolean date datetime list any].freeze
-
   def self.option_specs
     [ { name: "formula", label: "Formula", kind: :formula, default: nil },
       { name: "decimals", label: "Decimal places", kind: :integer, range: 0..10, default: nil },

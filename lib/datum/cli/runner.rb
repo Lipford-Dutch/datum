@@ -7,8 +7,6 @@ require_relative "client"
 module Datum
   module Cli
     class Runner
-      COMMANDS = %w[auth pages tables rows views search events api mcp].freeze
-
       def initialize(argv, stdout: $stdout, stderr: $stderr, stdin: $stdin, profiles: Profiles.new)
         @argv = argv.dup
         @stdout = stdout
