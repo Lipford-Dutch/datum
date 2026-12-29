@@ -37,5 +37,7 @@
 
 # Tauri desktop build outputs and staged runtime resources.
 /desktop/src-tauri/target/
+# Written by tauri-build on every build.
+/desktop/src-tauri/gen/schemas/
 /desktop/src-tauri/resources/ruby/
 /desktop/src-tauri/resources/app/
