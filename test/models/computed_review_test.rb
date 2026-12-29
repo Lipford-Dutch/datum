@@ -50,7 +50,7 @@ class ComputedReviewTest < ActiveSupport::TestCase
       123456789012345678901234567890 0.1234567890123456789 NaN Infinity -Infinity].map { BigDecimal(it) }
     numbers += [ 1e308, -1e308, Float::NAN, Float::INFINITY, 0.1 + 0.2, 10**20, -(10**20) ].map { it }
     numbers.each do |number|
-      stored = Computed::Values.stored(number.is_a?(BigDecimal) ? number : BigDecimal(number.to_s)) rescue Computed::Values.stored_number(number)
+      stored = Computed::Values.stored(number.is_a?(BigDecimal) ? number : BigDecimal(number.to_s))
       if stored.is_a?(Hash)
         assert_includes [ Computed::Values::TOO_LARGE, Computed::Values::NOT_A_NUMBER ], stored["error"], number.to_s
       else
@@ -62,7 +62,6 @@ class ComputedReviewTest < ActiveSupport::TestCase
   end
 
   test "one row that cannot be worked out does not stop the others or lose the edit" do
-    plan_class = Computed::Plan
     broken_row = @shop.deck.id
     Computed::Values.singleton_class.alias_method(:original_input, :input)
     Computed::Values.define_singleton_method(:input) do |field, row, titles: {}|
@@ -72,14 +71,13 @@ class ComputedReviewTest < ActiveSupport::TestCase
     Rows::Write.new(members(:owner)).recalculate(@shop.jobs, [ @shop.deck.id, @shop.fence.id ], :all)
     assert_equal Rows::Write::Recalc::UNWORKABLE, @shop.value(@shop.deck, "Amount")["error"]
     assert_equal 100, @shop.value(@shop.fence, "Amount")
-    assert plan_class
   ensure
     Computed::Values.singleton_class.alias_method(:input, :original_input)
   end
 
   test "an error matches only 'is an error' and 'is not empty', and sorts last after blanks either way" do
     ratio = add_field(@shop.jobs, "Ratio", "formula", { "formula" => "{Price} / ({Qty} - 4)" })
-    gate = Rows::Write.new(members(:owner)).create(@shop.jobs, { @shop.key("Job name") => "Gate" }).row
+    Rows::Write.new(members(:owner)).create(@shop.jobs, { @shop.key("Job name") => "Gate" })
     assert_equal "Error", ratio.value_type.format(value(@shop.deck, ratio))
     titles = ->(**query) { Rows::Query.new(@shop.jobs, member: members(:owner), **query).result.rows.map(&:title) }
     filter = ->(op, value = nil) { titles.call(filters: [ { "field" => ratio.key, "op" => op, "value" => value }.compact ]) }
@@ -91,7 +89,6 @@ class ComputedReviewTest < ActiveSupport::TestCase
     assert_equal %w[Deck Fence], filter.call("is_not_empty").sort
     assert_equal %w[Fence Gate Deck], titles.call(sorts: [ { "field" => ratio.key, "direction" => "asc" } ])
     assert_equal %w[Fence Gate Deck], titles.call(sorts: [ { "field" => ratio.key, "direction" => "desc" } ])
-    assert gate
   end
 
   test "a rollup's earliest and latest dates compare as dates" do

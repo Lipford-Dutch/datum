@@ -186,10 +186,9 @@ class ApiTasksTest < ActionDispatch::IntegrationTest
 
     clients = create_jobs_table(title: "Clients")
     Rows::Write.new(@owner).create_rows(clients.table, Array.new(599) { { clients.name.key => "Client #{it}" } })
-    client = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id, "many" => true })
+    add_field(@jobs.table, "Client", "link", { "table" => clients.table.id, "many" => true })
     partner = Field.find_by!(table_id: clients.table.id, type: "link")
     add_field(clients.table, "Worth", "rollup", { "link" => partner.key, "field" => @jobs.price.key, "function" => "sum" })
-    assert client
 
     both = api(:patch, "/api/v1/fields/#{@jobs.price.id}", token: @token, params: { type: "number" })
     assert_response :success
