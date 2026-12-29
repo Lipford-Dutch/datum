@@ -1,0 +1,4 @@
+<%# Links and computed fields from a table this link does not reach, said once; their cells stay empty. locals: fields %>
+<% if fields.any? %>
+  <p class="muted label public-rows__note"><%= fields.map(&:name).to_sentence %> <%= fields.one? ? "comes from a table" : "come from tables" %> this link does not show.</p>
+<% end %>
