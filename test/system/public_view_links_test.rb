@@ -19,13 +19,16 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     visit page_view_path(@jobs.table, @grid)
     find("summary", text: "View options").click
     click_on "Share this view…"
-    assert_selector "h2", text: "Public links"
+    assert_selector "#link-heading", text: "Public links"
     links = [ @grid, @board, @calendar ].map do |view|
       within("#view-link-#{view.id}") do
         assert_text "What a visitor sees" if view == @grid
         assert_text "Anyone with the link can see these rows and fields" if view == @grid
         click_on "Create a public link"
       end
+      # Turbo replaces the whole share page. The previous view's label
+      # still matches until this view gets its own Public mark.
+      assert_selector "#view-link-#{view.id} .view-tabs__mark"
       assert_selector ".link-box__label", text: "The public link to the view #{view.name} is on."
       find(".link-box input").value
     end

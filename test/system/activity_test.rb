@@ -14,8 +14,12 @@ class ActivityTest < ApplicationSystemTestCase
       visit page_path(handbook)
       editor = find(".comment-form lexxy-editor [contenteditable]")
       editor.click
-      editor.send_keys("Over to @Oli")
-      assert_selector ".lexxy-prompt-menu--visible [role=option]", text: "Olive Owner"
+      # Lexxy loads the initial menu and the filtered results separately.
+      editor.send_keys("Over to @")
+      option = ".lexxy-prompt-menu--visible [role=option]"
+      assert_selector option, text: "Eddie Editor"
+      editor.send_keys("Oli")
+      assert_selector "#{option}:only-child", text: "Olive Owner"
       editor.send_keys(:enter, " for the plans")
       assert_selector ".comment-form .mention", text: "@Olive Owner"
       click_on "Comment"
