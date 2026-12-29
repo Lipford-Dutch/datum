@@ -125,6 +125,8 @@ echo "ok: the container logs to standard output, and neither an API token nor a 
 curl -s -o /dev/null -H "X-Forwarded-For: 203.0.113.66" "$base/session/new?probe=direct"
 expect "$(seen_as direct)" "$gateway" "used directly, a forged X-Forwarded-For is ignored: datum logs the address the request came from"
 
+compose exec -T datum sh -c 'test -f /rails/docs/API.md && test ! -e /rails/desktop && test ! -e /rails/site' \
+  || fail "the image must include docs/API.md and exclude desktop and site"
 compose exec -T datum sh -c 'touch /rails/app/written' 2>/dev/null && fail "the app could change its own code"
 compose exec -T datum sh -c 'touch /rails/tmp/written && rm /rails/tmp/written' || fail "the app cannot write its tmp folder"
 echo "ok: the app cannot change its own code; it writes only tmp, log and the data volume"

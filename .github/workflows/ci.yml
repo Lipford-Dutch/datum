@@ -1,5 +1,5 @@
-# Runs the acceptance (scripts/accept.sh) on pull requests that are ready for
-# review. macOS runs by hand only (Actions → CI → Run workflow).
+# Linux acceptance runs on ready pull requests and before desktop packaging.
+# Dispatch CI by hand to include macOS and Docker.
 name: CI
 
 on:
@@ -8,9 +8,14 @@ on:
     # Nothing is skipped: tests read docs/API.md and docs/FORMULAS.md, and
     # main requires the linux job, so every pull request must get one.
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      linux_only:
+        type: boolean
+        default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,29 +23,31 @@ permissions:
 
 jobs:
   linux:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # Image previews (Active Storage variants) need libvips.
       - name: Install libvips
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           bundler-cache: true
+      - name: Check locked gems against current advisories
+        run: bin/bundler-audit check --update
       - name: Acceptance
         run: bash scripts/accept.sh
 
   macos:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.linux_only
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install libvips
         run: brew install vips
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           bundler-cache: true
       - name: Acceptance
@@ -48,7 +55,7 @@ jobs:
       # M15: what a failing system test saw, to look at without a Mac.
       - name: Screenshots of failing system tests
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: macos-screenshots
           path: tmp/screenshots
@@ -57,10 +64,10 @@ jobs:
   # M15: the Docker image and the install guide's commands, by hand only
   # (a few minutes): scripts/docker-check.sh.
   docker:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.linux_only
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Docker check
         run: bash scripts/docker-check.sh

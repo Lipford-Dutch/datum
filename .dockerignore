@@ -30,6 +30,10 @@
 /test
 /scripts
 
+# Desktop bundles and the built docs site are local build outputs. Keep docs/ for the app.
+/desktop/
+/site/
+
 # Ignore storage (uploaded files in development and any SQLite databases).
 /storage/*
 !/storage/.keep
