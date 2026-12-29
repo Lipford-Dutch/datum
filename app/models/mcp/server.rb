@@ -12,8 +12,10 @@ class Mcp::Server
   INVALID_PARAMS = -32_602
   RESOURCE_NOT_FOUND = -32_002
 
-  def initialize(member)
+  # base_url: the address the request came to, for the workspace handbook.
+  def initialize(member, base_url: nil)
     @member = member
+    @base_url = base_url
   end
 
   # The answer to message (a parsed JSON value), or nil for a notification.
@@ -86,7 +88,7 @@ class Mcp::Server
       uri = params["uri"]
       return error(id, INVALID_PARAMS, "uri is needed.") unless uri.is_a?(String) && uri.present?
 
-      result(id, Mcp::Resources.read(@member, uri))
+      result(id, Mcp::Resources.read(@member, uri, base_url: @base_url))
     rescue Api::Error => refusal
       code = refusal.status == 404 ? RESOURCE_NOT_FOUND : INVALID_PARAMS
       error(id, code, refusal.message)
@@ -101,7 +103,7 @@ class Mcp::Server
       args = params["arguments"] || {}
       return error(id, INVALID_PARAMS, "arguments must be an object.") unless args.is_a?(Hash)
 
-      result(id, Mcp::Prompts.get(@member, name, args))
+      result(id, Mcp::Prompts.get(@member, name, args, base_url: @base_url))
     rescue Api::Error => refusal
       error(id, INVALID_PARAMS, refusal.message)
     rescue Access::Denied, ActiveRecord::RecordNotFound

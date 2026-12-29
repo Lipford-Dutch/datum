@@ -6,8 +6,9 @@
 # 2002::/16, Teredo 2001::/32) are refused unless the webhook allows private addresses (an owner's
 # choice, off by default, for a self-hosted service on the same network or
 # machine). Link-local addresses (169.254/16, where cloud metadata lives,
-# and fe80::/10; on IPv6 also fd00:ec2::254), unspecified, multicast, broadcast and reserved ones are
-# always refused.
+# and fe80::/10), the other addresses clouds serve metadata at (METADATA),
+# unspecified, multicast, broadcast and reserved ones are always refused, a
+# metadata address written through an IPv6 translation range too.
 #
 # The host is resolved when the webhook is saved and again before every
 # send, and the request is made to the address that was checked (pinned),
@@ -21,7 +22,13 @@ class Webhooks::Address
   MAXIMUM = 2_000
   RESOLVE_TIMEOUT = 3 # seconds
 
-  ALWAYS_REFUSED = %w[0.0.0.0/8 169.254.0.0/16 224.0.0.0/4 240.0.0.0/4 255.255.255.255/32 :: fe80::/10 ff00::/8 fd00:ec2::254/128].map { IPAddr.new(it) }.freeze
+  # Where a cloud answers its machines' questions, credentials among them:
+  # link-local everywhere, and AWS on IPv6, Google on IPv6, Alibaba, Azure's
+  # host (a public address), Oracle (IPv4 and IPv6) and Scaleway on IPv6.
+  METADATA = %w[169.254.0.0/16 fd00:ec2::/32 fd20:ce::254 100.100.100.200 168.63.129.16 192.0.0.192 fd00:c1::a9fe:a9fe fd00:42::42].map { IPAddr.new(it) }.freeze
+  ALWAYS_REFUSED = (METADATA + %w[0.0.0.0/8 224.0.0.0/4 240.0.0.0/4 255.255.255.255/32 :: fe80::/10 ff00::/8].map { IPAddr.new(it) }).freeze
+  NAT64 = %w[64:ff9b::/96 64:ff9b:1::/48].map { IPAddr.new(it) }.freeze
+  SIX_TO_FOUR = IPAddr.new("2002::/16")
   PRIVATE = %w[127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 198.18.0.0/15 ::1 fc00::/7
     64:ff9b::/96 64:ff9b:1::/48 2002::/16 2001::/32].map { IPAddr.new(it) }.freeze
 
@@ -84,7 +91,8 @@ class Webhooks::Address
   def self.refuse!(host, address, allow_private)
     ip = IPAddr.new(address.to_s.sub(/%.*\z/, ""))
     ip = ip.native if ip.ipv4_mapped? || ip.ipv4_compat?
-    if ALWAYS_REFUSED.any? { it.include?(ip) }
+    inner = translated(ip)
+    if ALWAYS_REFUSED.any? { it.include?(ip) } || (inner && METADATA.any? { it.include?(inner) })
       raise Refused, "#{host} is at #{ip}, a link-local or reserved address, which webhooks may not reach."
     end
     if !allow_private && PRIVATE.any? { it.include?(ip) } && allowed_private_cidrs.none? { it.include?(ip) }
@@ -92,5 +100,13 @@ class Webhooks::Address
     end
   rescue IPAddr::InvalidAddressError
     raise Refused, "#{host} has an address datum cannot read."
+  end
+
+  # The IPv4 address an IPv6 one reaches through translation, or nil.
+  def self.translated(ip)
+    return unless ip.ipv6?
+    return IPAddr.new(ip.to_i & 0xffff_ffff, Socket::AF_INET) if NAT64.any? { it.include?(ip) }
+
+    IPAddr.new((ip.to_i >> 80) & 0xffff_ffff, Socket::AF_INET) if SIX_TO_FOUR.include?(ip)
   end
 end

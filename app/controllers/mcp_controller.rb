@@ -23,7 +23,7 @@ class McpController < ActionController::API
     return render(json: rpc_error(nil, -32_600, "Send one JSON-RPC message, not a batch."), status: :bad_request) if message.is_a?(Array)
     return render(json: rpc_error(nil, -32_600, "The message holds a null character, which datum does not take."), status: :bad_request) if request.raw_post.include?("\\u0000")
 
-    answer = Mcp::Server.new(current_agent).handle(message)
+    answer = Mcp::Server.new(current_agent, base_url: request.base_url).handle(message)
     answer ? render(json: answer) : head(:accepted)
   rescue JSON::ParserError
     render json: rpc_error(nil, -32_700, "The body is not valid JSON."), status: :bad_request

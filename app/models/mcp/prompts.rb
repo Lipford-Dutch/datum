@@ -29,7 +29,7 @@ module Mcp::Prompts
 
   def self.list = LIST
 
-  def self.get(member, name, args = {})
+  def self.get(member, name, args = {}, base_url: nil)
     prompt = BY_NAME[name]
     raise Api::Error.invalid([ "datum has no prompt #{name.to_s.truncate(60).inspect}." ]) unless prompt
 
@@ -37,7 +37,7 @@ module Mcp::Prompts
     text =
       case name
       when "explore_workspace"
-        skill = Api::Skill.new(member).render
+        skill = Api::Skill.new(member, base_url: base_url).render
         "Explore this datum workspace and summarize its structure, tables, and key views.\n\n#{skill}"
       when "query_table"
         table_id = args["table_id"].presence || raise(Api::Error.invalid([ "table_id is needed." ]))

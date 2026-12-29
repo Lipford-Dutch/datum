@@ -2158,7 +2158,8 @@ X-Datum-Signature: sha256=5d0f…
   for a service of their own on the same machine or network, or the operator
   explicitly allow-lists CIDRs via `DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS` (e.g.
   `100.64.0.0/10` for Tailscale). Link-local
-  (169.254/16, where cloud servers keep their metadata; fe80::/10),
+  (169.254/16, where cloud servers keep their metadata; fe80::/10), the
+  other addresses clouds serve metadata at (such as 100.100.100.200),
   unspecified, multicast and reserved addresses are always refused. At most
   64 KB of an answer is read.
 

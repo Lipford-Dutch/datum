@@ -105,7 +105,7 @@ when the webhook is saved and again before every send.
 
 If the program is yours and runs on that network, an owner ticks **Allow
 private addresses** for that webhook; an editor cannot. Some addresses are always refused, such as
-169.254.x (where cloud servers keep their secrets).
+169.254.x and the other addresses where cloud servers keep their secrets.
 
 The complete list of refused ranges is in the
 [REST API reference](../API.md#webhooks).
