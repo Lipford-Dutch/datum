@@ -4,6 +4,21 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
+## Unreleased
+
+- **Updating to this version signs everyone out once.** Sign in again with
+  the same password. Each session now has a secret of its own, which sessions
+  from before do not have. Agents keep their tokens (#151).
+- **Restoring a backup signs everyone out**, and a browser signed in before
+  the restore can no longer land on someone else's session (#151).
+- **The events feed says when a workspace was restored.** The answers of
+  `GET /api/v1/events` and the MCP tool `list_events` have two new fields:
+  `generation`, which every restore changes, and `started_over`. Send
+  `generation` back with `after` (it is optional); when it is from before a
+  restore, the feed starts from the beginning and `started_over` is `true`:
+  read again the tables you keep a copy of (#151).
+- Sessions unused for 30 days are deleted (#151).
+
 ## 0.4.0 (2026-12-24)
 
 Agents can follow background work, and three fixes to what a background task
