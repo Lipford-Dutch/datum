@@ -250,7 +250,7 @@ export class Board extends LayoutHost {
     column.rows = [ ...(column.rows || []), ...answer.data.column.rows.filter(row => !known.has(row.id)) ]
     column.count = answer.data.column.count
     if (column.rows.some(row => row.id === this.pinnedIn(column)?.id)) this.unpin() // its place is loaded
-    if (draw) this.drawColumn(column)
+    if (draw) this.draw()
     return answer.data.column.rows.length > 0
   }
 
@@ -297,10 +297,6 @@ export class Board extends LayoutHost {
     if (focused && !this.el.columns.contains(document.activeElement)) this.cardElement(Number(focused))?.focus()
     this.observe()
     this.drawSteps()
-  }
-
-  drawColumn() {
-    this.draw()
   }
 
   clearDrawn() {
@@ -835,7 +831,7 @@ export class Board extends LayoutHost {
       if (whole) column.rows = [ ...(column.rows || []), row ]
       else this.pinned = { row, column: column.id }
       column.count += 1
-      this.drawColumn(column)
+      this.draw()
       this.openRow(row)
       this.returnFocus = null
     }

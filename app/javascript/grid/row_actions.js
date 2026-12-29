@@ -2,6 +2,7 @@ import { openMenu, element } from "grid/menu"
 import { send } from "grid/api"
 import { toast } from "toast"
 import { leaveRow } from "row_forms"
+import { focusClose, showPlace } from "grid/row_panel"
 import { addressOf, VERB } from "web_address"
 
 // Rows from the grid, mixed into Grid: adding one at the end or below the
@@ -185,19 +186,7 @@ export default {
   },
 
   updatePanelNav() {
-    const { panel, panelPrev, panelNext, panelPos } = this.el
-    if (!panel || panel.hidden || !panelPrev || !panelNext) return
-    const index = this.source.indexOf(this.openRowId)
-    const total = this.source.total
-    if (index === undefined || total === 0) {
-      panelPrev.disabled = true
-      panelNext.disabled = true
-      if (panelPos) panelPos.textContent = ""
-      return
-    }
-    panelPrev.disabled = index <= 0
-    panelNext.disabled = index >= total - 1
-    if (panelPos) panelPos.textContent = `${index + 1} of ${total.toLocaleString()}`
+    showPlace(this.el, this.source.indexOf(this.openRowId), this.source.total)
   },
 
   async stepRow(delta) {
@@ -220,9 +209,7 @@ export default {
         this.render()
         this.paintSelection()
       }
-      if (document.activeElement?.disabled && this.el.panel.contains(document.activeElement)) {
-        this.el.panelClose.focus()
-      }
+      focusClose(this.el)
     } finally {
       this.steppingRow = false
     }

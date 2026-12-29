@@ -2,7 +2,8 @@ import { Controller } from "@hotwired/stimulus"
 import { Grid } from "grid/grid"
 import { RowList } from "grid/list"
 import { phone } from "phone"
-import { panelStep, settleRow } from "row_forms"
+import { settleRow } from "row_forms"
+import { panelKey, panelParts } from "grid/row_panel"
 
 // The grid of a table's view. The page gives it the view, the
 // members a person field can name, whether this member may edit, and the
@@ -80,13 +81,7 @@ export default class extends Controller {
         toolbar: this.toolbarTarget, bulk: this.hasBulkTarget ? this.bulkTarget : null, viewport: this.viewportTarget, count: this.countTarget, status: this.statusTarget,
         hint: this.hintTarget,
         // An embedded grid (M8) has no side panel; a row opens as its page.
-        ...(this.hasPanelTarget && {
-          panel: this.panelTarget, panelFrame: this.panelFrameTarget, panelLink: this.panelLinkTarget,
-          panelTitle: this.panelTitleTarget, panelClose: this.panelCloseTarget,
-          panelPrev: this.hasPanelPrevTarget ? this.panelPrevTarget : null,
-          panelNext: this.hasPanelNextTarget ? this.panelNextTarget : null,
-          panelPos: this.hasPanelPosTarget ? this.panelPosTarget : null
-        })
+        ...(this.hasPanelTarget && panelParts(this))
       }
     })
   }
@@ -111,13 +106,7 @@ export default class extends Controller {
     this.grid.stepRow?.(1)
   }
 
-  // Escape in the side panel closes it; J/K (when not typing in a field) or
-  // Alt+Up/Down steps to the previous or next row in view order (panelStep).
   panelKey(event) {
-    if (event.defaultPrevented) return
-    if (event.key === "Escape") return this.grid.closeRow?.()
-    const by = panelStep(event)
-    if (by) { event.preventDefault(); this.grid.stepRow?.(by) }
+    panelKey(event, this.grid)
   }
-
 }
