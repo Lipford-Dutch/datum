@@ -132,6 +132,51 @@ class BackupRestoreTest < ActiveSupport::TestCase
 
   # M15: Docker's backup is an archive on standard output, written by the
   # shell that runs the command, so it belongs to whoever ran it.
+  # Session and event ids are given out in order, and a backup remembers where
+  # they were: without moving them on, the ids given out after the backup are
+  # given out again, to other people's sessions and to other events.
+  test "session and event ids given out after the backup are never given out again" do
+    db = SQLite3::Database.new(@data.join("production.sqlite3").to_s)
+    db.execute("CREATE TABLE sessions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, member TEXT)")
+    db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, kind TEXT)")
+    db.execute("INSERT INTO sessions (member) VALUES ('Olive')")
+    assert_equal 0, backup(@scratch.join("backup")).first # taken before any event
+    3.times { db.execute("INSERT INTO sessions (member) VALUES ('Eddie')") }
+    5.times { db.execute("INSERT INTO events (kind) VALUES ('row.created')") }
+    given_out = { "sessions" => db.get_first_value("SELECT max(id) FROM sessions"), "events" => db.get_first_value("SELECT max(id) FROM events") }
+    db.close
+
+    { "fresh" => [], "data" => [ "--replace" ] }.each do |folder, flags|
+      status, _, err = restore(@scratch.join("backup"), *flags, data: @scratch.join(folder))
+      assert_equal 0, status, err
+      restored = SQLite3::Database.new(@scratch.join(folder, "production.sqlite3").to_s)
+      assert_equal [ [ 1, "Olive" ] ], restored.execute("SELECT id, member FROM sessions"), "who was signed in stays signed in"
+      restored.execute("INSERT INTO sessions (member) VALUES ('Vera')")
+      restored.execute("INSERT INTO events (kind) VALUES ('row.created')")
+      given_out.each do |table, last|
+        assert_operator restored.get_first_value("SELECT max(id) FROM #{table}"), :>, last, "#{table} in #{folder}"
+      end
+      restored.close
+    end
+
+    out, err = StringIO.new, StringIO.new
+    unmigrated = @scratch.join("unmigrated")
+    assert_equal 1, Datum::Restore.new([ @scratch.join("backup").to_s ], data: unmigrated, stdout: out, stderr: err, environment: "production", migrate: -> { false }).run
+    left = SQLite3::Database.new(unmigrated.join("production.sqlite3").to_s)
+    left.execute("INSERT INTO sessions (member) VALUES ('Vera')")
+    assert_operator left.get_first_value("SELECT max(id) FROM sessions"), :>, given_out["sessions"], "also when the migrations did not run"
+    left.close
+
+    # Restored again, from a backup of the restored data: on from there, never back.
+    before = SQLite3::Database.new(@data.join("production.sqlite3").to_s) { |last| break last.get_first_value("SELECT max(id) FROM sessions") }
+    assert_equal 0, backup(@scratch.join("second")).first
+    assert_equal 0, restore(@scratch.join("second"), "--replace", data: @data).first
+    again = SQLite3::Database.new(@data.join("production.sqlite3").to_s)
+    again.execute("INSERT INTO sessions (member) VALUES ('Vera')")
+    assert_operator again.get_first_value("SELECT max(id) FROM sessions"), :>, before
+    again.close
+  end
+
   test "a backup sent as a tar archive on standard output restores from standard input; its files stay private inside it" do
     SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
     SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("INSERT INTO rows VALUES ('kept')")

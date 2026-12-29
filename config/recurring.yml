@@ -23,6 +23,10 @@ production:
   remove_old_notifications:
     class: RemoveOldNotificationsJob
     schedule: every day at 3:30am
+  # Sessions unused for 30 days, which can no longer resume.
+  remove_old_sessions:
+    class: RemoveOldSessionsJob
+    schedule: every day at 3:15am
   prune_old_events:
     class: PruneOldEventsJob
     schedule: every day at 3:45am

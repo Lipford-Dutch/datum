@@ -9,6 +9,7 @@ class Session < ApplicationRecord
   before_validation(on: :create) { self.last_active_at ||= Time.current }
 
   scope :fresh, -> { where(last_active_at: IDLE_LIMIT.ago..) }
+  scope :expired, -> { where(last_active_at: ...IDLE_LIMIT.ago) } # removed daily (RemoveOldSessionsJob)
 
   # The session with this id if it is still in use and its member active.
   def self.resume(id)

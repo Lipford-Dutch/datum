@@ -20,11 +20,13 @@ module Datum
   # beside the data first and the two are swapped once it is whole, so a
   # restore that fails leaves the data as it was. A backup inside the data
   # folder is refused. Then it runs the migrations (bin/rails db:prepare), so a backup from an older
-  # version of datum is brought up to this one. Stop the app before restoring.
+  # version of datum is brought up to this one, and moves the ids of sessions
+  # and events on (move_ids_on). Stop the app before restoring.
   # Returns the exit status.
   class Restore
     STAGING = "restore-staging".freeze
     LOST_AND_FOUND = "lost+found".freeze # a disk's own folder, not ours to move
+    NEVER_REUSED = %w[sessions events].freeze # tables whose ids are kept outside the database
     PAUSED_REASON = "Paused on restore. Switch it back on if this install should send to it.".freeze
     USAGE = "Usage: bin/datum restore <backup folder, or - for a tar archive on standard input> [--replace] [--keep-connections] " \
             "(--replace deletes the data already in DATUM_DATA first; --keep-connections leaves active webhooks on)".freeze
@@ -121,7 +123,9 @@ module Datum
           return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first")
         end
         put_in_place(source, manifest, replace)
-        return fail("the files are back, but the migrations did not run. Run bin/rails db:prepare to see why") unless @migrate.call
+        migrated = @migrate.call
+        move_ids_on # whether or not the migrations ran: the data is in place
+        return fail("the files are back, but the migrations did not run. Run bin/rails db:prepare to see why") unless migrated
 
         paused = keep_connections ? 0 : pause_webhooks
         @stdout.puts "Restored the backup made by datum #{manifest["datum"]} on #{manifest["made_at"]} into #{@data}."
@@ -131,6 +135,32 @@ module Datum
         0
       rescue SystemCallError => error
         fail("the backup could not be restored: #{error.message}")
+      end
+
+      # The ids given out since the backup was made are in browsers' session
+      # cookies and in agents' places in the events feed, and the backup would
+      # give them out again: a cookie would open whoever's session got its
+      # number next, and a feed read from the old place would skip new events.
+      # So the next ids start from the time of the restore in milliseconds,
+      # past any given out before, also when that data is gone (a lost disk).
+      def move_ids_on
+        db_path = @data.join("#{@environment}.sqlite3")
+        return unless db_path.file?
+
+        database = SQLite3::Database.new(db_path.to_s)
+        database.busy_timeout = 5_000
+        now = (Time.now.to_f * 1000).to_i
+        database.transaction do
+          NEVER_REUSED.each do |table|
+            next unless database.get_first_value("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? AND sql LIKE '%AUTOINCREMENT%'", [ table ])
+
+            last = database.get_first_value("SELECT max(seq) FROM sqlite_sequence WHERE name = ?", [ table ]).to_i
+            database.execute("DELETE FROM sqlite_sequence WHERE name = ?", [ table ])
+            database.execute("INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", [ table, [ last, now ].max ])
+          end
+        end
+      ensure
+        database&.close
       end
 
       def pause_webhooks

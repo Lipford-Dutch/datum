@@ -1660,6 +1660,11 @@ none). If `after` is below `oldest_available - 1`, events the agent never
 read were removed: read the tables it keeps a copy of again, then go on
 from `next_after`.
 
+Event ids only grow and are never used twice. When an install is restored
+from a backup they go on from a much higher number, so a poll goes on from
+its `after` as before; what the restore itself took back is not an event, so
+after a restore read again the tables the agent keeps a copy of.
+
 Each event is `{ id, kind, page_id, table_id, actor, payload, created_at, url }`.
 `page_id` is the page, row or table the event is about; `actor` is who did
 it (`null` for datum itself). The kinds, with their `payload`:
