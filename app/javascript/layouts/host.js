@@ -4,9 +4,11 @@ import { applySettings } from "grid/view_settings"
 import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
 import { patchView } from "grid/view_patch"
+import ownView from "grid/own_view"
 import { closePopup, element } from "grid/menu"
 import { phone } from "phone"
 import { leaveRow, settleRow } from "row_forms"
+import { focusClose, showPlace } from "grid/row_panel"
 
 // The settings that add or take out one item of a list (View::LIST_CHANGES),
 // applied here as the server applies them, so the change shows at once.
@@ -92,60 +94,9 @@ export class LayoutHost {
     return this.privateView.active
   }
 
-  syncSavedView(savedView, fields = this.fields) {
-    this.privateView.sync(savedView, fields)
-    this.view = this.privateView.effective
-    this.updateExport()
-  }
-
-  // The view's "Export this view to CSV" link exports it as this member has
-  // it: their own filters and sorts, as the grid's does.
-  updateExport() {
-    const link = document.querySelector(`.view-export a[href*="/views/${this.view.id}/export"]`)
-    if (!link) return
-    link.dataset.saved ||= link.getAttribute("href")
-    const params = this.privateView.appendParams(new URLSearchParams())
-    link.setAttribute("href", params.size ? `${link.dataset.saved}?${params}` : link.dataset.saved)
-  }
-
-  applyPrivate(patch) {
-    this.unpin?.()
-    const changed = this.privateView.apply(patch, this.fields)
-    this.view = this.privateView.effective
-    this.updateExport()
-    this.toolbar.render()
-    if (changed) this.load()
-  }
-
-  resetPrivate() {
-    if (!this.privateView.active) return
-    this.unpin?.()
-    this.privateView.reset()
-    this.view = this.privateView.effective
-    this.updateExport()
-    this.say("Reset to the shared view.")
-    this.toolbar.render()
+  // What grid/own_view calls once the view changed.
+  readAgain() {
     this.load()
-  }
-
-  async savePrivate() {
-    if (!this.editable || !this.privateView.active) return
-    this.unpin?.()
-    const patch = this.privateView.savePatch()
-    if (Object.keys(patch).length === 0) return this.resetPrivate()
-    this.say("Saving for everyone…")
-    const answer = await patchView(this.tableId, this.view.id, patch, { left: () => this.closed })
-    if (this.closed) return answer
-    if (!answer.ok) {
-      this.say(`The view is not saved: ${answer.errors.join(" ")}`)
-      return answer
-    }
-    this.privateView.reset()
-    this.syncSavedView(answer.data.view, this.fields)
-    this.say("Saved for everyone.")
-    this.toolbar.render()
-    this.load()
-    return answer
   }
 
   // Saves settings (shown at once); the layout loads again when what it
@@ -167,16 +118,6 @@ export class LayoutHost {
     this.toolbar.render()
     this.load()
     return answer
-  }
-
-  // The fields or this view changed elsewhere: read both again.
-  async reloadShape() {
-    const answer = await this.read(`/pages/${this.tableId}/views/${this.view.id}.json`)
-    if (!answer.ok || this.closed) return
-    this.fields = answer.data.fields
-    this.syncSavedView(answer.data.view, this.fields)
-    this.toolbar.render()
-    this.load()
   }
 
   // --- Cards ---
@@ -251,19 +192,8 @@ export class LayoutHost {
   }
 
   updatePanelNav() {
-    const { panel, panelPrev, panelNext, panelPos } = this.el
-    if (!panel || panel.hidden || !panelPrev || !panelNext) return
     const list = this.rowOrder()
-    const index = list.findIndex(row => row.id === this.returnRow)
-    if (index < 0 || list.length === 0) {
-      panelPrev.disabled = true
-      panelNext.disabled = true
-      if (panelPos) panelPos.textContent = ""
-      return
-    }
-    panelPrev.disabled = index <= 0
-    panelNext.disabled = index >= list.length - 1
-    if (panelPos) panelPos.textContent = `${index + 1} of ${list.length.toLocaleString()}`
+    showPlace(this.el, list.findIndex(row => row.id === this.returnRow), list.length)
   }
 
   async stepRow(delta) {
@@ -275,9 +205,7 @@ export class LayoutHost {
     this.steppingRow = true
     try {
       await this.openRow(next, { keepFocus: true })
-      if (document.activeElement?.disabled && this.el.panel.contains(document.activeElement)) {
-        this.el.panelClose.focus()
-      }
+      focusClose(this.el)
     } finally {
       this.steppingRow = false
     }
@@ -400,3 +328,5 @@ export class LayoutHost {
     this.say("This table is no longer available to you. Reload the page to see what you can.")
   }
 }
+
+Object.assign(LayoutHost.prototype, ownView)

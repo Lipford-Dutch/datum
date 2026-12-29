@@ -36,8 +36,9 @@ const DROPPED = "Some of your own changes to this view no longer fit its fields 
 // the row source, the columns, and saving the view. The rest is in modules
 // mixed into it, each for one job: drawing (render), the active cell and
 // selection (selection), keys and the pointer (keys), group headings
-// (groups), the footer, editing, the clipboard, the header, row actions,
-// live changes and Find (find).
+// (groups), the footer and its summaries (summary), editing, the clipboard,
+// the fill handle, the header, row actions, changing many rows (bulk),
+// background tasks (tasks), live changes and Find (find).
 export class Grid {
   constructor(root, options) {
     this.element = root

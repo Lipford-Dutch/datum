@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { Board } from "layouts/board"
-import { panelStep } from "row_forms"
+import { panelKey, panelParts } from "grid/row_panel"
 
 // A board view (M7). The page gives it the view, the members a person
 // field can name and whether this member may edit; the columns and cards
@@ -13,11 +13,7 @@ export default class extends Controller {
     this.layout = new Board(this.element, {
       tableId: this.tableValue, view: this.viewValue, members: this.membersValue, editable: this.editableValue, memberId: this.memberValue,
       el: {
-        toolbar: this.toolbarTarget, columns: this.columnsTarget, status: this.statusTarget, panel: this.panelTarget,
-        panelFrame: this.panelFrameTarget, panelLink: this.panelLinkTarget, panelTitle: this.panelTitleTarget, panelClose: this.panelCloseTarget,
-        panelPrev: this.hasPanelPrevTarget ? this.panelPrevTarget : null,
-        panelNext: this.hasPanelNextTarget ? this.panelNextTarget : null,
-        panelPos: this.hasPanelPosTarget ? this.panelPosTarget : null
+        toolbar: this.toolbarTarget, columns: this.columnsTarget, status: this.statusTarget, ...panelParts(this)
       }
     })
   }
@@ -39,10 +35,6 @@ export default class extends Controller {
   }
 
   panelKey(event) {
-    if (event.defaultPrevented) return
-    if (event.key === "Escape") return this.layout.closeRow()
-    const by = panelStep(event)
-    if (by) { event.preventDefault(); this.layout.stepRow(by) }
+    panelKey(event, this.layout)
   }
-
 }

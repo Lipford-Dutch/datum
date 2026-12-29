@@ -5,10 +5,9 @@ import { cellFor } from "grid/cells"
 import { Toolbar } from "grid/toolbar"
 import { closePopup, element } from "grid/menu"
 import { listen } from "grid/live"
-import { applySettings } from "grid/view_settings"
 import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
-import { patchView } from "grid/view_patch"
+import ownView from "grid/own_view"
 
 // The grid on a phone (M14): the same view's rows, from the same JSON in the
 // same blocks of 200, as a list of cards. Each card is a row's title and the
@@ -257,72 +256,9 @@ export class RowList {
 
   // --- The view's settings, through the grid's Toolbar ---
 
-  // The view's "Export this view to CSV" link exports it as this member has
-  // it, as the grid's does.
-  updateExport() {
-    if (this.element.classList.contains("grid--embedded")) return
-    const link = document.querySelector(`.view-export a[href*="/views/${this.view.id}/export"]`)
-    if (!link) return
-    link.dataset.saved ||= link.getAttribute("href")
-    const params = this.privateView.appendParams(new URLSearchParams())
-    link.setAttribute("href", params.size ? `${link.dataset.saved}?${params}` : link.dataset.saved)
-  }
-
-  applyPrivate(patch) {
-    const changed = this.privateView.apply(patch, this.fields)
-    this.view = this.privateView.effective
-    this.updateExport()
-    this.toolbar.render()
-    if (changed) this.reload()
-  }
-
-  resetPrivate() {
-    if (!this.privateView.active) return
-    this.privateView.reset()
-    this.view = this.privateView.effective
-    this.updateExport()
-    this.say("Reset to the shared view.")
-    this.toolbar.render()
+  // What grid/own_view calls once the view changed.
+  readAgain() {
     this.reload()
-  }
-
-  async savePrivate() {
-    if (!this.editable || !this.privateView.active) return
-    const patch = this.privateView.savePatch()
-    if (Object.keys(patch).length === 0) return this.resetPrivate()
-    this.say("Saving for everyone…")
-    const answer = await patchView(this.tableId, this.view.id, patch, { left: () => this.closed })
-    if (this.closed) return answer
-    if (!answer.ok) {
-      this.say(`The view is not saved: ${answer.errors.join(" ")}`)
-      return answer
-    }
-    this.privateView.reset()
-    this.privateView.sync(answer.data.view, this.fields)
-    this.view = this.privateView.effective
-    this.updateExport()
-    this.say("Saved for everyone.")
-    this.toolbar.render()
-    this.reload()
-    return answer
-  }
-
-  async saveView(patch) {
-    const savedBefore = this.privateView.saved
-    this.privateView.sync(applySettings(savedBefore, patch, this.fields), this.fields)
-    this.view = this.privateView.effective
-    const answer = await patchView(this.tableId, this.view.id, patch, { left: () => this.closed })
-    if (this.closed) return answer
-    if (!answer.ok) {
-      this.privateView.sync(savedBefore, this.fields)
-      this.view = this.privateView.effective
-      this.say(`The view is not saved: ${answer.errors.join(" ")}`)
-      return answer
-    }
-    this.privateView.sync(answer.data.view, this.fields)
-    this.view = this.privateView.effective
-    this.reload()
-    return answer
   }
 
   reload() {
@@ -333,17 +269,6 @@ export class RowList {
     this.list.scrollTop = 0
     this.savePlace()
     this.source.load(0)
-  }
-
-  async reloadShape() {
-    const answer = await this.read(`/pages/${this.tableId}/views/${this.view.id}.json`)
-    if (!answer.ok || this.closed) return
-    this.fields = answer.data.fields
-    this.privateView.sync(answer.data.view, this.fields)
-    this.view = this.privateView.effective
-    this.updateExport()
-    this.toolbar.render()
-    this.reload()
   }
 
   // --- Live: any change reads the cards on screen again. ---
@@ -384,3 +309,5 @@ export class RowList {
     this.say("This table is no longer available to you. Reload the page to see what you can.")
   }
 }
+
+Object.assign(RowList.prototype, ownView)

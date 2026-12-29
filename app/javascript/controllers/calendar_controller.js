@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { Calendar } from "layouts/calendar"
-import { panelStep } from "row_forms"
+import { panelKey, panelParts } from "grid/row_panel"
 
 // A calendar view (M7). The page gives it the view, the members a person
 // field can name, whether this member may edit and the workspace's first
@@ -18,11 +18,7 @@ export default class extends Controller {
       el: {
         toolbar: this.toolbarTarget, title: this.titleTarget, previous: this.previousTarget, next: this.nextTarget,
         monthMode: this.monthModeTarget, weekMode: this.weekModeTarget, body: this.bodyTarget, undated: this.undatedTarget,
-        status: this.statusTarget, panel: this.panelTarget, panelFrame: this.panelFrameTarget, panelLink: this.panelLinkTarget,
-        panelTitle: this.panelTitleTarget, panelClose: this.panelCloseTarget,
-        panelPrev: this.hasPanelPrevTarget ? this.panelPrevTarget : null,
-        panelNext: this.hasPanelNextTarget ? this.panelNextTarget : null,
-        panelPos: this.hasPanelPosTarget ? this.panelPosTarget : null
+        status: this.statusTarget, ...panelParts(this)
       }
     })
   }
@@ -41,10 +37,6 @@ export default class extends Controller {
   nextRow() { this.layout.stepRow(1) }
 
   panelKey(event) {
-    if (event.defaultPrevented) return
-    if (event.key === "Escape") return this.layout.closeRow()
-    const by = panelStep(event)
-    if (by) { event.preventDefault(); this.layout.stepRow(by) }
+    panelKey(event, this.layout)
   }
-
 }
