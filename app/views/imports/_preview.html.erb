@@ -49,7 +49,7 @@
   </div>
 
   <% if import.appending? && (new_choices = import.new_choices).any? %>
-    <%# B19: the select values that are not choices yet; added unless unticked. %>
+    <%# The select values that are not choices yet; added unless unticked. %>
     <% fields = import.target_fields %>
     <fieldset class="import-preview__choices">
       <legend>Values that are not choices yet</legend>
@@ -99,7 +99,7 @@
                 <% end %>
               <% end %>
               <% unless index == import.primary %>
-                <%# B28: asked only when its dates read two ways (03/04/2026), or were set otherwise. %>
+                <%# Asked only when its dates read two ways (03/04/2026), or were set otherwise. %>
                 <% if column["type"] == "date" && (column["date_hint"].nil? || column["date_format"] != column["date_hint"]) %>
                   <div class="field">
                     <label for="<%= id %>_date_format">Dates are written</label>

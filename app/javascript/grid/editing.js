@@ -279,7 +279,6 @@ export default {
     })
   },
 
-  // The server's sentence beside a cell, with an action when there is one.
   // A value worked out to an error says its sentence beside the cell: the
   // tooltip's equivalent for a keyboard and a touch screen (M14). True when
   // the active cell holds an error.
@@ -291,6 +290,7 @@ export default {
     return true
   },
 
+  // The server's sentence beside a cell, with an action when there is one.
   showProblem(rowId, key, text, action = null) {
     this.closeProblem()
     const line = this.lineOfRow(rowId)
