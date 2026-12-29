@@ -186,107 +186,23 @@ backup, so keep backups somewhere private. Deleting the volume
 
 ## Backing up and restoring
 
-`bin/datum backup` copies every database and stored file while datum is
-running and being used, with a manifest of checksums, as one archive file.
-Make a folder for backups beside `compose.yml` and take one:
-
-```sh
-mkdir -p backups
-(umask 077 && docker compose exec -T datum bin/datum backup - > backups/datum-$(date +%Y-%m-%d-%H%M%S).tar)
-```
-
-Each backup is a file named for the day and time it was taken, so taking
-two on one day is fine. Your own shell writes it, so it belongs to you, and
-`umask 077` makes it yours alone: it holds the whole workspace and its
-secret key. Copy the `backups` folder to another disk or computer from time
-to time: a backup on the same disk does not survive the disk.
-
-**Nightly, with cron** (Linux and macOS): run `crontab -e` and add a line
-that backs up at 2 in the morning, with the path to your `datum` folder:
-
-```
-0 2 * * * cd /home/you/datum && umask 077 && docker compose exec -T datum bin/datum backup - > backups/datum-$(date +\%Y-\%m-\%d-\%H\%M\%S).tar
-```
-
-**To restore** a backup, stop datum, restore, and start it again. The
-restore checks every file against the backup's checksums first and changes
-nothing if one is missing or damaged. `--replace` deletes the data that is
-there now, so back that up first, with the command above, while datum still
-runs. A backup from an older version of datum is brought up
-to date as it is restored. By default, restoring pauses any active webhooks
-so a staging or test restore does not send deliveries to live endpoints; pass
-`--keep-connections` if you are restoring the live install and want webhooks
-left on. Give it the backup's file:
-
-```sh
-docker compose stop datum
-docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
-docker compose start datum
-```
-
-If the restore says that the databases could not be brought up to date, keep
-datum stopped and see why with this command. Start datum once it succeeds:
-
-```sh
-docker compose run --rm datum bin/rails db:prepare
-```
-
-**On a new computer**, or after deleting the volume, the restore needs no
-`--replace`: fetch datum and build it with `docker compose build` but do not
-start it yet, copy the `backups` folder over, run the `restore` line
-without `--replace`, and then `docker compose up -d`. Everyone signs
-in again after any restore, with the password from when the backup was made.
-Agents keep their tokens: the backup brings the secret key with it.
+`bin/datum backup` copies the whole workspace into one file while datum is
+running, and `bin/datum restore` puts it back.
+[Backup and restore](getting-started/backup.md) has the commands: taking a
+backup, taking one every night, restoring, and moving to a new computer.
 
 ## Updating to a new version
 
-Back up first (above), then fetch the new version, build it and start it.
-datum brings its databases up to date as it starts.
-
-```sh
-git pull
-docker compose up -d --build
-```
-
-Your data stays in the volume, untouched by the rebuild.
-
-Going back to 0.4.0 or earlier has [steps of its own](#going-back-to-040-or-earlier).
-Do not use the ones here for it.
-
-To go back to an earlier version, stop datum and restore the backup from
-before the update **before** you start the earlier version. Never start an
-older version on updated data. In this order, with the version you had and
-your own backup's file:
-
-```sh
-docker compose stop datum
-git checkout v0.5.0
-docker compose build
-docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
-docker compose up -d
-```
-
-This puts the data back as it was before the update. As after any restore,
-webhooks start paused.
+Take a backup, fetch the new version, build it and start it.
+[Updating](getting-started/updating.md) has the commands. Going back has its
+[own steps](getting-started/updating.md#going-back): never start an older
+version on updated data.
 
 ### Going back to 0.4.0 or earlier
 
-Do not go back further than 0.5.0 unless you must. If you must, use these
-steps instead, with one more command before datum starts, so that nobody stays
-signed in from before:
-
-```sh
-docker compose stop datum
-git checkout v0.4.0
-docker compose build
-docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
-docker compose run --rm -T datum bin/rails runner 'Session.delete_all; Member.people.first.sessions.create!(id: 2**40 + rand(2**40)).destroy'
-docker compose up -d
-```
-
-Everyone signs in again, agents keep their tokens, and webhooks start paused.
-If you already started it without the `bin/rails runner` command, run that
-command now, then `docker compose restart datum`.
+Do not go back further than 0.5.0 unless you must. If you must, follow
+[the steps for it](getting-started/updating.md#going-back-to-040-or-earlier),
+which have one more command before datum starts.
 
 ## When the disk is full
 

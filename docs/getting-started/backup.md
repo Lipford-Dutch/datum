@@ -2,8 +2,7 @@
 
 A backup is one file holding the whole workspace: every database, every
 uploaded file, and the secret key that keeps sign-ins and links working.
-Restoring it brings everything back as it was, with everyone still signed
-in.
+Restoring it brings everything back as it was; everyone signs in again.
 
 !!! warning "Keep backups private"
     A backup holds all your data and the install's secret key. Anyone with
@@ -38,8 +37,9 @@ mkdir -p backups
 (umask 077 && docker compose exec -T datum bin/datum backup - > backups/datum-$(date +%Y-%m-%d-%H%M%S).tar)
 ```
 
-Each backup is a file named for the day and time it was taken.
-`umask 077` makes the file readable by you alone.
+Each backup is a file named for the day and time it was taken, so taking
+two on one day is fine. Your own shell writes it, so it belongs to you, and
+`umask 077` makes it readable by you alone.
 
 From source, give it an empty or new folder instead:
 
@@ -64,6 +64,7 @@ A restore checks every file against the backup's checksums first, and
 changes nothing if one is missing or damaged. A backup from an older version
 of datum is brought up to date as it is restored. Everyone is signed out,
 and signs in again with the password they had when the backup was made.
+Agents keep their tokens: the backup brings the secret key with it.
 
 Stop datum, restore, and start it again:
 
@@ -76,6 +77,10 @@ docker compose start datum
 `--replace` deletes the data that is there now before putting the backup
 in. Without it, the restore refuses to write over an install that already
 has data.
+
+Restoring pauses any active webhooks, so a test restore does not send
+deliveries to live endpoints. If you are restoring the live install and want
+them left on, add `--keep-connections`.
 
 ### On a new computer
 
