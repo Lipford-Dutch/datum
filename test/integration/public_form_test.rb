@@ -8,8 +8,7 @@ class PublicFormTest < ActionDispatch::IntegrationTest
   MEMBER_NAMES = [ "Olive Owner", "Eddie Editor", "Vera Viewer", "Fran Former" ].freeze
 
   setup do
-    @log = Rails.root.join("log/test.log")
-    @log_start = File.size?(@log).to_i
+    start_log_capture
     @jobs = create_jobs_table
     @lead = add_field(@jobs.table, "Lead", "person")
     @photos = add_field(@jobs.table, "Photos", "attachment")
@@ -253,10 +252,5 @@ class PublicFormTest < ActionDispatch::IntegrationTest
 
     def fixture_png
       Rack::Test::UploadedFile.new(Rails.root.join("public/icon.png"), "image/png", true)
-    end
-
-    def log_since_setup
-      start = File.size(@log) < @log_start ? 0 : @log_start
-      File.binread(@log, nil, start)
     end
 end

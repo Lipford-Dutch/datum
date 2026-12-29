@@ -4,6 +4,8 @@ require "test_helper"
 # request on its own thread and connection, committing for real. The links
 # table and both sides' values end in step, whatever the order.
 class ConcurrentLinksTest < ActionDispatch::IntegrationTest
+  include ConcurrencyTestHelper
+
   self.use_transactional_tests = false
 
   teardown do
@@ -11,8 +13,7 @@ class ConcurrentLinksTest < ActionDispatch::IntegrationTest
     Link.delete_all
     Page.update_all(parent_id: nil)
     [ Session, Change, BulkTask, Field, View, Page, Member ].each(&:delete_all)
-    ActiveRecord::FixtureSet.reset_cache
-    ActiveRecord::FixtureSet.create_fixtures(self.class.fixture_paths.first, %w[members pages])
+    restore_fixtures
   end
 
   test "two members linking from either side at once keep both sides and the links table in step" do
@@ -50,17 +51,5 @@ class ConcurrentLinksTest < ActionDispatch::IntegrationTest
         assert_equal ids, Array(shop.value(row, name)), "#{row.title} #{name}"
       end
       [ shop.deck, shop.fence ].each { assert_operator Array(shop.value(it, "Customer")).size, :<=, 1 }
-    end
-
-    def at_once(count)
-      gate = Queue.new
-      threads = count.times.map do |i|
-        Thread.new do
-          gate.pop
-          Rails.application.executor.wrap { yield i }
-        end
-      end
-      count.times { gate << :go }
-      threads.map(&:value)
     end
 end

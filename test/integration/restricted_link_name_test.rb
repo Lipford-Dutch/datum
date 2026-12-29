@@ -5,6 +5,8 @@ require "test_helper"
 # linking one too. Clients is open; the linking table is restricted, and its
 # title is nowhere in what a member or an agent of the open table is sent.
 class RestrictedLinkNameTest < ActionDispatch::IntegrationTest
+  include McpTestHelper
+
   SECRET = "Zanzibar merger".freeze
   NEUTRAL = "Linked rows".freeze
 
@@ -111,9 +113,9 @@ class RestrictedLinkNameTest < ActionDispatch::IntegrationTest
         "the table's activity" => -> { get page_activity_path(@clients) },
         "GET /api/v1/tables/:id" => -> { api(:get, "/api/v1/tables/#{@clients.id}", token: token) },
         "GET /api/v1/tables/:id/rows" => -> { api(:get, "/api/v1/tables/#{@clients.id}/rows", token: token) },
-        "MCP read_table" => -> { mcp("read_table", { "id" => @clients.id }, token) },
+        "MCP read_table" => -> { mcp_request("read_table", { "id" => @clients.id }, token: token) },
         "GET /api/v1/events" => -> { api(:get, "/api/v1/events", token: token) },
-        "MCP list_events" => -> { mcp("list_events", {}, token) }
+        "MCP list_events" => -> { mcp_request("list_events", {}, token: token) }
       }
       sent["the row page"] = -> { get page_path(row) } if row
       naming = sent.filter_map do |what, request|
@@ -128,9 +130,5 @@ class RestrictedLinkNameTest < ActionDispatch::IntegrationTest
       assert_equal %w[field_key field_name field_type], created.last["payload"].keys.sort
       api(:get, "/api/v1/tables/#{@secret.id}", token: token)
       assert_response :not_found
-    end
-
-    def mcp(name, arguments, token)
-      api(:post, "/mcp", token: token, params: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: name, arguments: arguments } })
     end
 end

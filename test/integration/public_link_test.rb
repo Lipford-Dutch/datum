@@ -7,8 +7,7 @@ class PublicLinkTest < ActionDispatch::IntegrationTest
   MEMBER_NAMES = [ "Olive Owner", "Eddie Editor", "Vera Viewer", "Fran Former" ].freeze
 
   setup do
-    @log = Rails.root.join("log/test.log")
-    @log_start = File.size?(@log).to_i
+    start_log_capture
     @projects = pages(:projects)
     @image = ActiveStorage::Blob.create_and_upload!(io: Rails.root.join("public/icon.png").open, filename: "plan.png", content_type: "image/png")
     pages(:plans).update!(body: ActionText::Content.new("<p>The plans</p>").append_attachables([ @image ]))
@@ -210,12 +209,4 @@ class PublicLinkTest < ActionDispatch::IntegrationTest
       assert_response :success
     end
   end
-
-  private
-    # What the log gained during the test. The log rotates at 100 MB (Rails'
-    # default); when it did meanwhile, the new file holds all of it.
-    def log_since_setup
-      start = File.size(@log) < @log_start ? 0 : @log_start
-      File.binread(@log, nil, start)
-    end
 end

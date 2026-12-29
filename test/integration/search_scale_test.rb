@@ -39,11 +39,4 @@ class SearchScaleTest < ActiveSupport::TestCase
     end
     assert_equal 10_000, Search.new(members(:owner)).find("roof").rows.total, "the owner counts the restricted table too"
   end
-
-  private
-    def seconds
-      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
-      yield
-      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
-    end
 end

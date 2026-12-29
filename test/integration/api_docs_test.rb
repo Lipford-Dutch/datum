@@ -19,16 +19,14 @@ class ApiDocsTest < ActionDispatch::IntegrationTest
     edit = Views::Edit.new(members(:owner), @jobs.table)
     board, calendar, form = %w[board calendar form].map { edit.create("layout" => it).view }
     rule = Rules::Edit.new(members(:owner), @jobs.table).create("trigger" => "created", "action" => "set_field", "set_field" => @jobs.status.key, "set_value" => "Done").rule
-    @old_resolver = Webhooks::Address.resolver
-    Webhooks::Address.resolver = ->(_host) { [ "93.184.216.34" ] }
-    webhook = Webhook.create!(created_by: members(:editor), url: "https://example.com/hook")
+    webhook = resolving("example.com" => [ "93.184.216.34" ]) do
+      Webhook.create!(created_by: members(:editor), url: "https://example.com/hook")
+    end
     task = BulkTask.create!(kind: "clear", table: @jobs.table, member: members(:owner), items: [ @jobs.roof.id ], total: 1, options: { "keys" => [] })
     @vars = { "DATUM" => "", "TOKEN" => @token, "PAGE" => @page.id, "TABLE" => @jobs.table.id, "ROW" => @jobs.roof.id, "OTHER_ROW" => @jobs.fence.id,
               "FIELD" => @jobs.status.id, "VIEW" => @jobs.table.default_view.id, "BOARD" => board.id, "CALENDAR" => calendar.id,
               "FORM" => form.id, "RULE" => rule.id, "WEBHOOK" => webhook.id, "TASK" => task.id }
   end
-
-  teardown { Webhooks::Address.resolver = @old_resolver }
 
   test "every API route is documented, and every documented endpoint is a route" do
     routes = Rails.application.routes.routes.filter_map do |route|
@@ -46,9 +44,8 @@ class ApiDocsTest < ActionDispatch::IntegrationTest
       Page.transaction(requires_new: true) do
         verb, path, headers, body = parse(example.curl)
         assert_equal example.verb, verb, example.curl
-        Webhooks::Address.resolver = ->(_) { [] } if example.path.end_with?("/ping")
-        send(verb.downcase, path, params: body, headers: headers)
-        Webhooks::Address.resolver = ->(_) { [ "93.184.216.34" ] } if example.path.end_with?("/ping")
+        addresses = example.path.end_with?("/ping") ? [] : [ "93.184.216.34" ]
+        with_resolver(->(_) { addresses }) { send(verb.downcase, path, params: body, headers: headers) }
         assert_equal example.status, response.status, "#{example.verb} #{example.path}: #{response.body.truncate(300)}"
         if example.response.is_a?(Hash)
           assert_empty example.response.keys - response.parsed_body.keys, "#{example.verb} #{example.path} documents keys it does not send"

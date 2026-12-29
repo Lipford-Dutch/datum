@@ -117,10 +117,4 @@ class RowsScaleTest < ActionDispatch::IntegrationTest
       when "multi_select" then [ field.value_type.choices[i % 3]["id"] ]
       end
     end
-
-    def seconds
-      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
-      yield
-      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
-    end
 end

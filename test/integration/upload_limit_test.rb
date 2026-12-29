@@ -3,14 +3,15 @@ require "open3"
 
 # The largest file the workspace takes, and the files nothing holds (#53).
 class UploadLimitTest < ActionDispatch::IntegrationTest
+  def run
+    with_env("DATUM_MAX_UPLOAD_MB" => "1") { super }
+  end
+
   setup do
-    ENV["DATUM_MAX_UPLOAD_MB"] = "1"
     @jobs = create_jobs_table
     @photos = add_field(@jobs.table, "Photos", "attachment")
     sign_in_as members(:editor)
   end
-
-  teardown { ENV.delete("DATUM_MAX_UPLOAD_MB") }
 
   test "25 MB unless DATUM_MAX_UPLOAD_MB says otherwise, and the page tells the browser" do
     get root_path

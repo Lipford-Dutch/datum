@@ -94,10 +94,4 @@ class SharingScaleTest < ActionDispatch::IntegrationTest
       ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { yield }
       count
     end
-
-    def seconds
-      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
-      yield
-      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
-    end
 end

@@ -8,8 +8,7 @@ class LinkTokensTest < ActionDispatch::IntegrationTest
   NEW_PASSWORD = { password: "a brand new password", password_confirmation: "a brand new password" }.freeze
 
   setup do
-    @log = Rails.root.join("log/test.log")
-    @log_start = File.size?(@log).to_i
+    start_log_capture
   end
 
   test "invite and reset tokens never reach the log or the database" do
@@ -40,13 +39,6 @@ class LinkTokensTest < ActionDispatch::IntegrationTest
   end
 
   private
-    # What the log gained during the test. The log rotates at 100 MB (Rails'
-    # default); when it did meanwhile, the new file holds all of it.
-    def log_since_setup
-      start = File.size(@log) < @log_start ? 0 : @log_start
-      File.binread(@log, nil, start)
-    end
-
     def token_from(link)
       Rack::Utils.parse_query(URI(link).query).fetch("token")
     end

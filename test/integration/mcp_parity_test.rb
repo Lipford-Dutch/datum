@@ -2,6 +2,8 @@ require "test_helper"
 
 # MCP v0.2.0 parity: expanded tools, annotations, Resources, and Prompts.
 class McpParityTest < ActionDispatch::IntegrationTest
+  include McpTestHelper
+
   setup do
     @jobs = create_jobs_table(title: "Jobs")
     @due = add_field(@jobs.table, "Due", "date")
@@ -140,15 +142,4 @@ class McpParityTest < ActionDispatch::IntegrationTest
     assert_includes formula, "preview_formula"
     assert_includes formula, "Tax"
   end
-
-  private
-    def rpc(method, params = nil)
-      body = { jsonrpc: "2.0", id: 1, method: method }
-      body[:params] = params if params
-      api(:post, "/mcp", token: @token, params: body)
-    end
-
-    def call(name, arguments = {})
-      rpc("tools/call", { name: name, arguments: arguments })["result"]
-    end
 end

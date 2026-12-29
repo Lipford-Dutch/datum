@@ -152,24 +152,22 @@ class ApiCorrectnessTest < ActionDispatch::IntegrationTest
   end
 
   test "an editor's agent changing an owner's private webhook is told why, not that it does not exist" do
-    old_resolver = Webhooks::Address.resolver
-    Webhooks::Address.resolver = ->(_host) { [ "10.0.0.5" ] }
-    hook = Webhook.create!(created_by: members(:owner), url: "https://lan.internal/hook", allow_private: true)
+    resolving("lan.internal" => [ "10.0.0.5" ]) do
+      hook = Webhook.create!(created_by: members(:owner), url: "https://lan.internal/hook", allow_private: true)
 
-    api(:get, "/api/v1/webhooks/#{hook.id}", token: @token)
-    assert_response :success
-    [ [ :patch, "/api/v1/webhooks/#{hook.id}", { enabled: false } ], [ :delete, "/api/v1/webhooks/#{hook.id}", nil ],
-      [ :post, "/api/v1/webhooks/#{hook.id}/ping", nil ] ].each do |verb, path, params|
-      refused = api(verb, path, token: @token, params: params)
-      assert_response :unprocessable_entity, "#{verb} #{path}: #{refused}"
-      assert_equal "Only an owner can change a webhook an owner made.", refused.dig("error", "message")
+      api(:get, "/api/v1/webhooks/#{hook.id}", token: @token)
+      assert_response :success
+      [ [ :patch, "/api/v1/webhooks/#{hook.id}", { enabled: false } ], [ :delete, "/api/v1/webhooks/#{hook.id}", nil ],
+        [ :post, "/api/v1/webhooks/#{hook.id}/ping", nil ] ].each do |verb, path, params|
+        refused = api(verb, path, token: @token, params: params)
+        assert_response :unprocessable_entity, "#{verb} #{path}: #{refused}"
+        assert_equal "Only an owner can change a webhook an owner made.", refused.dig("error", "message")
+      end
+      assert Webhook.exists?(hook.id)
+      assert hook.reload.switched_on?
+
+      api(:patch, "/api/v1/webhooks/0", token: @token, params: { enabled: false })
+      assert_response :not_found
     end
-    assert Webhook.exists?(hook.id)
-    assert hook.reload.switched_on?
-
-    api(:patch, "/api/v1/webhooks/0", token: @token, params: { enabled: false })
-    assert_response :not_found
-  ensure
-    Webhooks::Address.resolver = old_resolver
   end
 end

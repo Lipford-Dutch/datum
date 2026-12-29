@@ -26,13 +26,4 @@ class HelpMenuTest < ActionDispatch::IntegrationTest
       assert_select "a[href='https://wiki.example.com/datum/']", text: /Docs/
     end
   end
-
-  private
-    def with_env(values)
-      saved = values.keys.to_h { [ it, ENV[it] ] }
-      values.each { |name, value| ENV[name] = value }
-      yield
-    ensure
-      saved.each { |name, value| ENV[name] = value }
-    end
 end

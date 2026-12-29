@@ -82,7 +82,12 @@ module WebhookTestHelper
   # Resolves host names as given ({ host => [addresses] }) for the block.
   def resolving(map)
     previous = Webhooks::Address.resolver
-    Webhooks::Address.resolver = ->(host) { map.fetch(host) { previous.call(host) } }
+    with_resolver(->(host) { map.fetch(host) { previous.call(host) } }) { yield }
+  end
+
+  def with_resolver(resolver)
+    previous = Webhooks::Address.resolver
+    Webhooks::Address.resolver = resolver
     yield
   ensure
     Webhooks::Address.resolver = previous

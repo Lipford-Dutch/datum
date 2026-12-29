@@ -4,6 +4,8 @@ require "test_helper"
 # each on its own thread and connection. Not inside a test transaction, so
 # each request really commits; teardown puts the fixtures back.
 class ConcurrentRequestsTest < ActionDispatch::IntegrationTest
+  include ConcurrencyTestHelper
+
   self.use_transactional_tests = false
 
   OWNER = { name: "Ann Owner", password: "correct horse battery", password_confirmation: "correct horse battery" }.freeze
@@ -12,8 +14,7 @@ class ConcurrentRequestsTest < ActionDispatch::IntegrationTest
     ActionText::RichText.delete_all
     Page.update_all(parent_id: nil)
     [ Session, Invite, PasswordReset, Change, Field, View, Page, Member ].each(&:delete_all)
-    ActiveRecord::FixtureSet.reset_cache
-    ActiveRecord::FixtureSet.create_fixtures(self.class.fixture_paths.first, %w[members pages])
+    restore_fixtures
   end
 
   test "four setups at once on a fresh install create one owner" do
@@ -90,17 +91,4 @@ class ConcurrentRequestsTest < ActionDispatch::IntegrationTest
     assert_equal 1, Change.where(page: jobs.roof, field_key: notes.key).count
     assert_equal 2, Change.where(page: jobs.roof, field_key: jobs.price.key).count, "added, then changed once"
   end
-
-  private
-    def at_once(count)
-      gate = Queue.new
-      threads = count.times.map do |i|
-        Thread.new do
-          gate.pop
-          Rails.application.executor.wrap { yield i }
-        end
-      end
-      count.times { gate << :go }
-      threads.map(&:value)
-    end
 end

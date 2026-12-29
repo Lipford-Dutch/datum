@@ -108,13 +108,4 @@ class ApiTokensTest < ActionDispatch::IntegrationTest
     api(:get, "/api/v1/pages", token: token)
     assert_response :unauthorized
   end
-
-  private
-    def with_env(values)
-      old = values.keys.to_h { [ it, ENV[it] ] }
-      values.each { ENV[_1] = _2 }
-      yield
-    ensure
-      old.each { ENV[_1] = _2 }
-    end
 end

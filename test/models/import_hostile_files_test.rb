@@ -178,10 +178,4 @@ class ImportHostileFilesTest < ActiveSupport::TestCase
     ensure
       Import::Xlsx::Buffered.singleton_class.remove_method(:new)
     end
-
-    def seconds
-      started = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
-      yield
-      Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - started
-    end
 end

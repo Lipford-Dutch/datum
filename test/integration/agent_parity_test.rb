@@ -6,6 +6,8 @@ require "test_helper"
 # without blanking rows, a view's row height, totals, frozen fields, widths
 # and board columns, a view's totals read, and several rows trashed at once.
 class AgentParityTest < ActionDispatch::IntegrationTest
+  include McpTestHelper
+
   setup do
     @jobs = create_jobs_table
     @person = add_field(@jobs.table, "Lead", "person")
@@ -243,9 +245,4 @@ class AgentParityTest < ActionDispatch::IntegrationTest
     assert_equal [ @jobs.fence.id ], done.dig("structuredContent", "data", "trashed")
     assert @jobs.fence.reload.trashed?
   end
-
-  private
-    def call(name, arguments = {})
-      api(:post, "/mcp", token: @token, params: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: name, arguments: arguments } })["result"]
-    end
 end
