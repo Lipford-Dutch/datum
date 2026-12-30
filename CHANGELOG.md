@@ -34,6 +34,10 @@ change what an earlier one did.
 - **A button that asks "are you sure?" is greyed out until it can ask.** On a
   slow connection that is the few seconds before the page's scripts are ready
   (#188).
+- **A list of saved servers the desktop app cannot read is kept.** The app
+  copies it as `server-profiles.json.bad`, beside the list, before it starts a
+  new one. Before, the next change to the list wrote over it. The copy is of
+  the last list it could not read.
 
 ## 0.6.0 (2026-12-29)
 
