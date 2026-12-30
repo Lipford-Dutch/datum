@@ -142,6 +142,7 @@ there: everything entered since the update is lost.
   new one. Before, the next change to the list wrote over it. The copy is of
   the last list it could not read.
 - **The Mac app no longer changes its own files when it starts.**
+- The desktop app's libraries are updated.
 
 ## 0.6.0 (2026-12-29)
 
