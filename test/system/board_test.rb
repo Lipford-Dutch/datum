@@ -60,7 +60,8 @@ class BoardTest < ApplicationSystemTestCase
     wait_for { find("[data-controller=board]")["data-reads"].to_i > reads }
     assert_column "Open", %w[Untitled Roof], count: 2
 
-    click_on "Columns"
+    # exact: drawn again before the click, it is looked up again, and without this "Columns by: Status" comes first.
+    click_on "Columns", exact: true
     within("[role=dialog]") { find("label", text: "No value").click }
     assert_no_selector ".board-column[data-column=none]"
     assert_unique_ids
