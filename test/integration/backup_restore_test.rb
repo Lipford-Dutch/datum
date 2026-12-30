@@ -1348,6 +1348,29 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_equal "since", @data.join("since.txt").read
   end
 
+  test "a restore that could not finish putting the old data back is still undone by --undo" do
+    make_ids
+    assert_equal 0, backup(@scratch.join("backup")).first
+    @data.join("since.txt").write("since")
+    sync = Datum::Restore::Swap.method(:sync)
+    begin
+      Datum::Restore::Swap.define_singleton_method(:sync) do |file|
+        data = Pathname.new(file.path)
+        raise Errno::EIO if data.join("restore-staging/swap.json").exist?
+
+        sync.call(file)
+      end
+      assert_equal 1, restore(@scratch.join("backup"), "--replace", data: @data).first
+    ensure
+      Datum::Restore::Swap.define_singleton_method(:sync, sync)
+    end
+    assert_empty @data.glob("restore-staging/replaced*").sole.children, "all of it was moved back"
+
+    status, _, err = restore_command("--undo")
+    assert_equal 0, status, err
+    assert_equal "since", @data.join("since.txt").read
+  end
+
   test "a backup with read-only files is restored, and they stay read-only" do
     make_ids
     @data.join("files/ab").mkpath
