@@ -1,5 +1,5 @@
 # The one place datum's version is set. Plain Ruby so bin/datum can read it
 # without loading Rails.
 module Datum
-  VERSION = "0.5.0"
+  VERSION = "0.6.0"
 end

@@ -4,22 +4,40 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
-## Unreleased
+## 0.6.0 (2026-12-29)
+
+**Updating signs everyone out once.** Tables embedded in public pages now show
+their values as the table's own public page does, and a restore pauses the
+webhooks sooner.
+
+### Changed: read before updating
 
 - **Updating signs everyone out once.** Sign in again with the same password.
-  Agents and API tokens go on working.
+  Agents and API tokens go on working (#179).
 - **How to go back to an earlier version** is now written step by step in the
-  install and update guides: stop datum, restore the backup from before the
-  update, then start the earlier version. Never start an older version on
-  updated data. Do not go back further than 0.5.0 unless you must; the guides
-  have steps of their own for that.
+  [update guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/getting-started/updating.md#going-back):
+  stop datum, restore the backup from before the update, then start the
+  earlier version. Never start an older version on updated data. Do not go
+  back further than 0.5.0 unless you must; the guide has steps of their own
+  for that (#179).
 - **A restore pauses the webhooks before the backup takes the data's place**,
-  so they stay paused when bringing the databases up to date fails. The
-  message then says what to do: keep datum stopped, run
-  `bin/rails db:prepare` to see why, and start datum once that succeeds.
-- **A table embedded in a public page reads like the table's own public page**:
-  dates as "Feb 8, 2027", choices as coloured chips, checkboxes as boxes, web
-  and email addresses as links, and files by name, to download.
+  so they stay paused when bringing the databases up to date fails. If the
+  restore says that happened, keep datum stopped, run
+  `bin/rails db:prepare` to see why (with Docker,
+  `docker compose run --rm datum bin/rails db:prepare`), and start datum once
+  that succeeds. `--replace` deletes the data that is there now, so back that
+  up before you restore (#181).
+- **A table embedded in a public page reads like the table's own public
+  page.** There is nothing to do; look over the pages you share (#183).
+  - Dates read as "Feb 8, 2027", and with a time as "Feb 8, 2027, 2:02 PM".
+  - Checkboxes are boxes, choices are coloured chips and linked rows are
+    plain chips. Numbers line up on the right.
+  - Web and email addresses are links. Files are listed by name, to download.
+  - Formulas, lookups and rollups follow: a formula giving true or false shows
+    a box, or nothing when it has no value, a date reads as "Dec 31, 1899",
+    and a lookup of a choice shows chips.
+  - A field from a table the public link does not reach has empty cells, and
+    one line above the table names such fields.
 
 ## 0.5.0 (2026-12-29)
 
