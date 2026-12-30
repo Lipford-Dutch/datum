@@ -85,3 +85,8 @@ these pages.
     backups. What changed in each release is in the
     [changelog](reference/changelog.md); the version you run is at the foot
     of the account menu.
+
+## For contributors
+
+How to work on datum, its plan, its design and the decisions behind it are
+[in the repository on GitHub](https://github.com/Lipford-Dutch/datum/tree/main/docs).

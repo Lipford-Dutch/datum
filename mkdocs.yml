@@ -50,6 +50,10 @@ extra_css:
 plugins:
   - search
 
+# Puts the released versions in CHANGELOG.md on the Changelog page.
+hooks:
+  - docs/_hooks/changelog.py
+
 markdown_extensions:
   - admonition
   - attr_list
@@ -74,16 +78,18 @@ validation:
   unrecognized_links: warn
   anchors: warn
 
-# Only for building the site, not a page of it.
+# Not pages of the site: files for building it, and documents for the people
+# building datum, which they read on GitHub.
 exclude_docs: |
   requirements.txt
-
-# The planning documents stay in the repo and are built, but are not in the
-# navigation: they are for the people building datum, not for its users.
-not_in_nav: |
+  /_hooks/
+  /DESIGN.md
+  /DEVELOPMENT.md
   /PLAN.md
   /RESEARCH.md
   /SPEC.md
+  /adr/
+  /project/decisions.md
 
 nav:
   - Home: index.md
@@ -124,10 +130,4 @@ nav:
       - Settings: reference/settings.md
       - Command line: reference/command-line.md
       - Changelog: reference/changelog.md
-  - Project:
-      - Development: DEVELOPMENT.md
-      - Design: DESIGN.md
-      - Decisions: project/decisions.md
-      - "ADR 0001: Rows are pages": adr/0001-rows-are-pages-with-json-values.md
-      - "ADR 0002: Own formula engine": adr/0002-own-formula-engine.md
       - License: project/license.md

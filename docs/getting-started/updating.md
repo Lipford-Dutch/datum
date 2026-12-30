@@ -90,7 +90,7 @@ bin/dev
 
 ## From source
 
-If you run datum from source (see [Development](../DEVELOPMENT.md)), stop
+If you run datum from source (see [Development](https://github.com/Lipford-Dutch/datum/blob/main/docs/DEVELOPMENT.md)), stop
 it, back up with `bin/datum backup <folder>`, then:
 
 ```sh

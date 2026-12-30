@@ -86,6 +86,7 @@ say how it is served behind a proxy or over HTTPS (M15, `docs/INSTALL.md`).
 - `docs/adr/` — decisions that are hard to reverse.
 
 ## Conventions & Gotchas
+- The public docs site is built from the latest published release, so a docs change shows there with the next release.
 - Nothing in the build or at runtime may need a paid service.
 - Stands alone: it must install and run without any other project. Other
   programs reach it through the API, webhooks and MCP, never the SQLite file.

@@ -138,7 +138,7 @@ When a team should share the workspace, move it to a datum on a server
 (see [Install](INSTALL.md)). The server must run the same version of datum
 as the app, or a newer one. You need datum's command line,
 `bin/datum`, on the computer the app is on: a copy of datum's source set up
-as in [Development](DEVELOPMENT.md).
+as in [Development](https://github.com/Lipford-Dutch/datum/blob/main/docs/DEVELOPMENT.md).
 
 1. Take a backup of the app's `data/` folder (this works with the app
    running), for example on Linux:
