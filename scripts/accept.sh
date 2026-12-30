@@ -125,6 +125,14 @@ with_limit() {
     exit 124' "$@"
 }
 
+# system_tests HALF: the system test files of that half (1 or 2). The largest
+# files are dealt out first, one to each half and back again, so the halves
+# take about as long; every file is in one of them.
+system_tests() {
+  find test/system -name '*_test.rb' -exec wc -c {} \; | sort -k1,1nr -k2 |
+    awk -v half="$1" 'half == (NR % 4 < 2 ? 1 : 2) { print $2 }'
+}
+
 # expect ACTUAL EXPECTED DESCRIPTION. Exactly three arguments and a
 # description, or it fails: arguments that a shell split or shifted (bash 3.2
 # once split a JSON body this way) must never print "ok:".
@@ -152,6 +160,11 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
+
+# SYSTEM_HALF=1 or 2 runs that half of the system tests and all the rest (CI's
+# two Mac jobs); unset, all of them.
+half="${SYSTEM_HALF:-}"
+case "$half" in "" | 1 | 2) ;; *) fail "SYSTEM_HALF is 1 or 2, not \"$half\"" ;; esac
 
 [ -x bin/rails ] || fail "no Rails app yet; M0 generates it"
 
@@ -185,7 +198,14 @@ mkdir -p "$system_data"
   export DATUM_DATA="$system_data"
   bin/rails db:test:prepare >/dev/null || exit
   from=$SECONDS status=0
-  with_limit "$SYSTEM_LIMIT" bin/rails test:system || status=$?
+  if [ -z "$half" ]; then
+    with_limit "$SYSTEM_LIMIT" bin/rails test:system || status=$?
+  else
+    files="$(system_tests "$half")"
+    [ -n "$files" ] || { echo "There are no system tests in half $half."; exit 1; }
+    # shellcheck disable=SC2086 # one argument for each file
+    with_limit "$SYSTEM_LIMIT" bin/rails test $files || status=$?
+  fi
   echo "$((SECONDS - from))" >"$scratch/system.seconds"
   exit "$status"
 ) >"$scratch/system.log" 2>&1 &
@@ -1143,5 +1163,5 @@ cat "$scratch/system.log"
 [ "$system_status" -ne 124 ] || fail "the system tests did not finish within $SYSTEM_LIMIT seconds"
 [ "$system_status" -eq 0 ] || fail "the system tests failed"
 
-echo "accept: PASS"
+echo "accept: PASS${half:+ (half $half of 2 of the system tests)}"
 finished=yes
