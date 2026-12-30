@@ -48,7 +48,7 @@ class BodyMarkupTest < ActionDispatch::IntegrationTest
 
   test "what the editor writes stays as it was" do
     html = %(<h2>One</h2><p><strong>b</strong> <a href="https://example.com/a?b=1" title="t">link</a> <mark style="color: var(--highlight-1); background-color: red">m</mark></p>) +
-      %(<ol start="3"><li value="3">x</li></ol><pre data-language="ruby">puts 1</pre><figure class="table"><table><tbody><tr><td colspan="2">c</td></tr></tbody></table></figure><hr>)
+      %(<ol start="3"><li value="3">x</li></ol><pre data-language="ruby" data-highlight-language="ruby">puts 1</pre><figure class="table"><table><tbody><tr><td colspan="2">c</td></tr></tbody></table></figure><hr>)
     save_in_app html
     assert_equal Nokogiri::HTML5.fragment(html).to_html, stored.to_html
   end

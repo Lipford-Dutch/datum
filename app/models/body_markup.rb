@@ -10,7 +10,7 @@
 module BodyMarkup
   ATTACHMENT = %w[ sgid content-type url filename filesize width height previewable presentation caption alt ].freeze
   LINK = %w[ href title class target rel ].freeze
-  OTHER = %w[ class title style dir lang start value colspan rowspan data-language ].freeze
+  OTHER = %w[ class title style dir lang start value colspan rowspan data-language data-highlight-language ].freeze
   NEVER = "img, picture, video, audio, source, track, embed, object, iframe, frame, svg, math, style, link, meta, base, script, input, template".freeze
   # The one kind of value that could name something to fetch: url(), image-set(), or one written with escapes.
   FETCHES = /url|image|\\/i
