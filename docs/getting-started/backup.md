@@ -192,8 +192,14 @@ docker compose run --rm datum rm -r /data/restore-staging
 
 ### On a new computer
 
-1. Fetch datum and build it, but do not start it yet:
-   `git clone https://github.com/Lipford-Dutch/datum.git && cd datum && docker compose build`.
+1. Fetch the latest release of datum and build it, but do not start it yet:
+
+    ```sh
+    git clone --branch "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed -n 's|^.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p')" https://github.com/Lipford-Dutch/datum.git
+    cd datum
+    docker compose build
+    ```
+
 2. Copy your `backups` folder over.
 3. Run the `restore` line above **without** `--replace`.
 4. Start it: `docker compose up -d`.

@@ -13,8 +13,8 @@ command, and edit a small text file. Every command here is run by
   workspace.
 - **Docker**, with Compose: [Docker Desktop](https://docs.docker.com/get-docker/)
   on a Mac or Windows PC, or Docker Engine on Linux.
-- **Git**, to fetch datum and later updates (or download it from GitHub as a
-  zip file).
+- **Git**, to fetch datum and later updates (or download each release as a
+  zip file, as below).
 - About 1 GB of memory and a few GB of disk to start with. Your data and
   files grow from there.
 
@@ -40,13 +40,24 @@ command, and edit a small text file. Every command here is run by
 
 ## Install and first run
 
-Fetch datum and start it:
+Fetch the latest release of datum and start it. The first command asks GitHub
+which release is the latest and fetches that one into a new folder named
+`datum`:
 
 ```sh
-git clone https://github.com/Lipford-Dutch/datum.git
+git clone --branch "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed -n 's|^.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p')" https://github.com/Lipford-Dutch/datum.git
 cd datum
 docker compose up -d --build
 ```
+
+Git says a few lines about a "detached HEAD". That is expected: the folder
+holds one release, not work in progress. On Windows, type these commands in
+**Git Bash**, which comes with Git.
+
+Without Git, download **Source code (zip)** from the
+[latest release](https://github.com/Lipford-Dutch/datum/releases/latest),
+unpack it, rename the folder to `datum`, and run the last command in it. Docker
+names your data after this folder, so keep the name the same when you update.
 
 The first build takes a few minutes. Then open <http://localhost:3000> on that
 computer, or `http://<its address>:3000` from another one on your network.

@@ -10,14 +10,50 @@ In the `datum` folder (the one with `compose.yml`):
 ```sh
 mkdir -p backups
 (umask 077 && docker compose exec -T datum bin/datum backup - > backups/datum-$(date +%Y-%m-%d-%H%M%S).tar)
-git pull
+```
+
+These lines take a [backup](backup.md). Then ask GitHub which release is the
+latest, and switch to that one.
+
+If you used to update with `git pull`, your copy may be newer than the latest
+release. Check before switching so you never start an older version on
+updated data.
+
+```sh
+git fetch --tags
+release=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed -n 's|^.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p') && printf '%s\n' "$release"
+git rev-list --count "refs/tags/$release..HEAD"
+```
+
+The second line prints the release name. If it prints nothing, check your
+connection and try again. Stop if any command reports an error.
+
+- **0**: go ahead with the update.
+- **Any higher number**: your copy has changes the release does not include,
+  so wait for the next release.
+
+Continue in the same terminal so Git uses the release you just checked.
+
+```sh
+git checkout "$release"
+```
+
+Last, build the new version and start it in place of the old one:
+
+```sh
 docker compose up -d --build
 ```
 
-The first line takes a [backup](backup.md). `git pull` fetches the new
-version, and `docker compose up -d --build` builds it and starts it in place
-of the old one. The rebuild does not touch the `datum-data` volume, where
-your data lives.
+The rebuild does not touch the `datum-data` volume, where your data lives.
+
+**If you downloaded a zip file**, take the backup, then download **Source code
+(zip)** from the
+[latest release](https://github.com/Lipford-Dutch/datum/releases/latest) and
+unpack it. Copy your `backups` folder into it, and your `.env` and
+`compose.override.yml` files if you made them. Rename the old folder, for
+example to `datum-old`, give the new one the old name and place, and run
+`docker compose up -d --build` in it. With another folder name, Docker starts
+with an empty workspace. Keep the old folder until the new one runs.
 
 ## Going back
 
@@ -93,11 +129,14 @@ bin/dev
 If you run datum from source (see [Development](https://github.com/Lipford-Dutch/datum/blob/main/docs/DEVELOPMENT.md)), stop
 it, back up with `bin/datum backup <folder>`, then:
 
-```sh
-git pull
-bin/setup --skip-server
-bin/dev
-```
+1. Check your copy and switch to the latest release with the `git` steps
+   [above](#with-docker).
+2. In the same folder, run:
+
+    ```sh
+    bin/setup --skip-server
+    bin/dev
+    ```
 
 `bin/setup` installs any new gems and brings the databases up to date.
 
