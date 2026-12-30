@@ -54,9 +54,10 @@ module Datum
 
       staging, mark = @data.join(Restore::STAGING), @data.join(Restore::Swap::MARK)
       closed = staging if closed? { staging.children.each(&:lstat) }
-      closed ||= mark if closed? { mark.read }
+      closed ||= mark if closed? { mark.read if mark.file? }
       return fail("#{closed} cannot be read, so a backup cannot tell whether a restore is running. Let the user datum runs as read it") if closed
 
+      Restore::Swap.refuse_no_mark(@data)
       @mark = Restore::Swap.mark(@data)
       return fail(Restore::Swap::UNFINISHED) if Restore::Swap.unfinished?(@data)
 
@@ -70,6 +71,8 @@ module Datum
       return fail("#{target} is inside #{@data}, the data it would copy. Back up into a folder outside it") if Datum.inside?(target, @data)
 
       write_to(target, report: @stdout)
+    rescue Restore::Swap::Broken => error
+      fail(error.message)
     end
 
     private
@@ -192,7 +195,9 @@ module Datum
 
       def write_to(target, report:)
         return fail("#{target} is not empty. Back up into a new or empty folder") if target.exist? && !target.empty?
-        return fail("there is no datum data in #{@data}") unless @data.directory? && databases.any?
+        unless @data.directory? && databases.any?
+          return fail(restored? ? Restored.new.message : "there is no datum data in #{@data}")
+        end
 
         FileUtils.mkdir_p(target, mode: 0o700)
         File.chmod(0o700, target)
@@ -200,6 +205,8 @@ module Datum
         entries += copy_files(target)
         entries += copy_files(target, skip: entries.map { it["path"] })
         entries << copy_plain(@data.join(SECRET), target) if @data.join(SECRET).file?
+        # This look, after the last copy, is what makes the backup safe: a
+        # restore that moves something only later touched nothing copied here.
         refuse_restored
         write_manifest(target, entries)
         report.puts "Backed up #{databases.size} databases and #{entries.count { it["path"].start_with?("#{FILES}/") }} files#{" to #{target}" unless report == @stderr}."

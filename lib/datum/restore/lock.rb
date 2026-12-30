@@ -16,9 +16,10 @@ module Datum
 
       TRIES = 100
 
-      # Runs the block with the lock held, making the data folder where there
-      # is none; that goes again if nothing was restored into it. Taken when
-      # another process holds it.
+      # Runs the block with the lock held, giving it the locked file, and makes
+      # the data folder where there is none; that goes again if nothing was
+      # restored into it, and the file goes from a folder with nothing else in
+      # it. Taken when another process holds the lock.
       def self.hold(data)
         data = Pathname.new(data)
         made, file = nil
@@ -28,18 +29,27 @@ module Datum
         end
         raise Taken unless file
 
-        yield
+        yield file
       ensure
         if file
-          empty = made && (Swap.names(data) - [ Swap::MARK, Swap::LOCK ]).empty?
-          [ Swap::MARK, Swap::LOCK ].each { FileUtils.rm_f(data.join(it)) } if empty # while it is held
+          ours = made ? [ Swap::MARK, Swap::LOCK ] : [ Swap::LOCK ]
+          empty = (Swap.names(data) - ours).empty?
+          ours.each { FileUtils.rm_f(data.join(it)) } if empty # while it is held
           file.close
-          Dir.rmdir(data) if empty && data.empty?
+          remove(data) if empty && made
         end
       end
 
+      # Another restore may be starting in it just now, and then it stays.
+      def self.remove(data)
+        Dir.rmdir(data)
+      rescue SystemCallError
+        nil
+      end
+
       # The locked file, or nil when a restore that ended took the file or its
-      # folder away meanwhile, and there is a new one to lock.
+      # folder away meanwhile (macOS may say EINVAL), and there is a new one to
+      # lock.
       def self.take(data)
         FileUtils.mkdir_p(data, mode: 0o700)
         path = data.join(Swap::LOCK)
@@ -50,14 +60,14 @@ module Datum
 
         file.close
         nil
-      rescue Errno::ENOENT
+      rescue Errno::ENOENT, Errno::EINVAL
         file&.close
         nil
       rescue Taken
         file.close
         raise
       end
-      private_class_method :take
+      private_class_method :take, :remove
     end
   end
 end

@@ -54,6 +54,17 @@ module Datum
         nil
       end
 
+      # Says so when something else is where the mark goes, before a restore or
+      # an undo moves anything.
+      def self.refuse_no_mark(data)
+        path = Pathname.new(data).join(MARK)
+        return if path.lstat.file?
+
+        raise Broken.new("#{path} is not a file, and datum keeps a note of the last restore there", "Move it away, then try again")
+      rescue Errno::ENOENT
+        nil
+      end
+
       # The file a restore keeps locked while it runs (Lock).
       LOCK = ".restore-lock".freeze
 
@@ -150,6 +161,7 @@ module Datum
         raise Broken, "#{gone} from before the restore is missing" if gone
 
         refuse_parted
+        self.class.refuse_no_mark(@data)
         self.class.names(@data).each { move(@data, it, added) if since?(it) }
         @arriving.each { move(@data, it, restored) if arrived?(it) && there?(@data.join(it)) }
         @leaving.each { File.rename(@replaced.join(it), @data.join(it)) if there?(@replaced.join(it)) }
