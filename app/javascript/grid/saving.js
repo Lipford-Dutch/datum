@@ -16,8 +16,8 @@ import { stored } from "grid/editing"
 // had nothing to change in), and that must never be taken for seen.
 //
 // Linked rows and files stay out of this: their editors change one entry at a
-// time, and add or remove it by what their list shows. They are noted without
-// shown, only for a fill to wait for (shownAsSaved).
+// time, and add or remove it by what their list shows. Links are noted without
+// shown, only for a fill to wait for (shownAsSaved); files are not noted.
 const same = (one, other) => JSON.stringify(stored(one)) === JSON.stringify(stored(other))
 
 export default {
