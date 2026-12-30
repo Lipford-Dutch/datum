@@ -32,6 +32,11 @@ class Field::Types::Attachment < Field::Type
     Array(value).filter_map { ActiveStorage::Blob.find_signed(it) }
   end
 
+  # Whether a value names this file, told from its signed ids alone.
+  def holds?(value, blob_id)
+    Array(value).any? { ActiveStorage.verifier.verified(it, purpose: :blob_id) == blob_id }
+  end
+
   private
     def signed_id(item, row, from = nil)
       return upload(item).signed_id if item.respond_to?(:original_filename) && item.respond_to?(:read)

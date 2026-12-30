@@ -83,13 +83,17 @@ class Access::ViewLink
     Set.new
   end
 
-  # Whether blob is a file in an attachment field the link shows, on row:
-  # the fields a visitor sees (Computed::Sources#public_fields), so a field
-  # shown since the link's guard was kept is not served either.
-  def shows_file?(row, blob)
-    Computed::Sources.new(@access).public_fields(view.table, view: view).select { it.type == "attachment" }.any? do |field|
-      field.value_type.blobs(field.value_type.read(row)).any? { it.id == blob.id }
-    end
+  # Whether a file is in an attachment field the link shows, on a row it
+  # keeps: the fields a visitor sees (Computed::Sources#public_fields), so a
+  # field shown since the link's guard was kept is not served either. paths:
+  # the pages holding the file, each with its ancestors.
+  def shows_file?(blob_id, paths)
+    return false unless drawable?
+
+    rows = paths.select { |page, table| page.row? && table&.id == link.page_id }.map(&:first)
+    kept = kept_ids(rows.map(&:id).presence || [ 0 ])
+    fields = Computed::Sources.new(@access).public_fields(view.table, view: view).select { it.type == "attachment" }
+    rows.select { kept.include?(it.id) }.any? { |row| fields.any? { |field| field.value_type.holds?(field.value_type.read(row), blob_id) } }
   end
 
   # The view's rows as its link reads them: its own filter (Rows::Query
