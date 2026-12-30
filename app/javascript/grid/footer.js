@@ -43,9 +43,10 @@ export default {
     return total.toLocaleString(undefined, { minimumFractionDigits: places, maximumFractionDigits: places })
   },
 
-  // A quiet line under the grid: "rows have changed".
-
+  // A quiet line under the grid: "rows have changed". hints: how often it was
+  // asked for, so a read can tell whether that was after it began.
   hint(show) {
+    if (show) this.hints = (this.hints || 0) + 1
     if (this.el.hint) this.el.hint.hidden = !show
   },
 

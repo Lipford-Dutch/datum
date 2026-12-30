@@ -26,6 +26,114 @@ class GridUndoTest < ApplicationSystemTestCase
     assert_value @jobs.fence, @jobs.price, 30
   end
 
+  test "a change heard while the rows are being read shows, and keeps the offer to refresh" do
+    @jobs.table.default_view.update!(sorts: [ { "field" => @jobs.price.key, "direction" => "asc" } ])
+    owner = Rows::Write.new(members(:owner))
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_selector "[data-live=connected]"
+    assert_selector "[role=row][data-row]", count: 2
+
+    hold_answers
+    gate = owner.create(@jobs.table, @jobs.name.key => "Gate", @jobs.price.key => 9000).row
+    settled { page.evaluate_script("window.answered === true") }
+    owner.update(gate, { @jobs.price.key => 5 })
+    assert_text "Rows have changed"
+    page.execute_script("window.letGo()")
+    assert_selector "[role=row][data-row='#{gate.id}']", text: "$5.00"
+    assert_text "Rows have changed"
+
+    click_on "Refresh"
+    assert_no_text "Rows have changed"
+    settled { all("[role=row][data-row]").first["data-row"] == gate.id.to_s }
+    assert_equal gate.id.to_s, all("[role=row][data-row]").first["data-row"]
+  end
+
+  test "a field added while the rows are being read shows, whichever other changes come just before or after it" do
+    trees = create_jobs_table(title: "Trees", names: %w[Oak Elm])
+    link = add_field(@jobs.table, "Tree", "link", { "table" => trees.table.id })
+    owner = Rows::Write.new(members(:owner))
+    # A linked row makes the grid read the rows again; the price shows it was heard.
+    linked = ->(price) do
+      owner.update(@jobs.roof, { link.key => [ trees.roof.id ], @jobs.price.key => price })
+      assert_selector "[data-row='#{@jobs.roof.id}']", text: "$#{price}.00"
+    end
+    field = ->(name) do
+      asked = page.evaluate_script("window.asked")
+      add_field(@jobs.table, name, "text")
+      wait_until("window.asked > #{asked}")
+    end
+    row = -> do
+      asked = page.evaluate_script("window.asked")
+      owner.create(@jobs.table, @jobs.name.key => "Shed")
+      wait_until("window.asked > #{asked}")
+    end
+
+    sign_in_as members(:editor)
+    { "Before" => -> { field.call("Before"); linked.call(701) },
+      "After" => -> { linked.call(702); field.call("After") },
+      "With a new row" => -> { field.call("With a new row"); row.call } }.each do |name, changes|
+      visit page_path(@jobs.table)
+      assert_selector "[data-live=connected]"
+      assert_selector "[role=row][data-row]", minimum: 2
+      hold_answers
+      gate = owner.create(@jobs.table, @jobs.name.key => "Gate #{name}").row
+      wait_until("window.answered === true")
+      hold_short_timers
+      changes.call
+      page.execute_script("window.letGo()")
+      assert_selector "[role=row][data-row='#{gate.id}']"
+      page.execute_script("window.letTimersGo()")
+      assert_selector :grid_header, name
+    end
+  end
+
+  # The phone's list, the board and the calendar read the fields as the grid does.
+  { "list" => "grid", "board" => "layout", "calendar" => "layout" }.each do |kind, name|
+    test "a field added just before a row changes reaches the #{kind}" do
+      due = add_field(@jobs.table, "Due", "date")
+      owner = Rows::Write.new(members(:owner))
+      owner.update(@jobs.roof, { due.key => Clock.today.iso8601 })
+      settings = { "board" => { "group_by" => { "field" => @jobs.status.key, "direction" => "asc" } }, "calendar" => { "date_field" => due.key } }[kind]
+      sign_in_as members(:editor)
+      viewport(390, 844) unless settings
+      visit settings ? page_view_path(@jobs.table, Views::Edit.new(members(:owner), @jobs.table).create("layout" => kind, "name" => "Jobs", **settings).view) : page_path(@jobs.table)
+      assert_selector "[data-controller~=#{settings ? kind : "grid"}][data-live=connected]"
+      assert_text "Roof"
+      view = "window.Stimulus.controllers.find(c => c.identifier === '#{settings ? kind : "grid"}').#{name}"
+      hold_short_timers
+      added = add_field(@jobs.table, "Colour", "text")
+      wait_until("window.asked > 0")
+      asked = page.evaluate_script("window.asked")
+      owner.update(@jobs.fence, { @jobs.price.key => 5 })
+      wait_until("window.asked > #{asked}")
+      # In the middle of a drag, the board and the calendar wait for the drop.
+      page.execute_script("#{view}.dragging = true") if settings
+      page.execute_script("window.letTimersGo()")
+      page.execute_script("#{view}.dragging = false; #{view}.release()") if settings
+      wait_until("#{view}.fields.some(field => field.key === '#{added.key}')")
+    end
+  end
+
+  test "a row filtered away while the rows are being read goes, and the grid offers to refresh" do
+    @jobs.table.default_view.update!(filters: [ { field: @jobs.price.key, op: "<", value: 5000 } ])
+    owner = Rows::Write.new(members(:owner))
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_selector "[data-live=connected]"
+    assert_selector "[role=row][data-row]", count: 2
+
+    hold_answers(ask_first: false)
+    gate = owner.create(@jobs.table, @jobs.name.key => "Gate", @jobs.price.key => 10).row
+    wait_until("window.answered === true")
+    owner.update(@jobs.fence, { @jobs.price.key => 9000 })
+    assert_selector "[role=row][data-row='#{@jobs.fence.id}']", text: "$9,000.00"
+    page.execute_script("window.letGo()")
+    assert_selector "[role=row][data-row='#{gate.id}']"
+    assert_no_selector "[role=row][data-row='#{@jobs.fence.id}']"
+    assert_text "Rows have changed"
+  end
+
   test "Find, a sort, Refresh and a change done in a task keep the undo history" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
@@ -54,6 +162,9 @@ class GridUndoTest < ApplicationSystemTestCase
       select "Descending", from: "Direction"
     end
     send_keys :escape
+    # The sorted rows are here, so the only read left is the one Gate sets off.
+    assert_selector "[role=columnheader][aria-sort=descending]"
+    assert_selector "[role=row][data-row]", count: 2
     # Another member's change to a sorted field offers Refresh.
     gate = Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Gate").row
     assert_selector "[role=row][data-row='#{gate.id}']"
@@ -112,6 +223,50 @@ class GridUndoTest < ApplicationSystemTestCase
   end
 
   private
+
+    # Keeps back the answer to every read of the rows until letGo: the rows as
+    # they are now, or (ask_first: false) as they are once let go.
+    def hold_answers(ask_first: true)
+      page.execute_script(<<~JS, ask_first)
+        const [ askFirst ] = arguments
+        const ask = window.fetch
+        const open = new Promise(resolve => { window.letGo = resolve })
+        window.answered = false
+        window.fetch = async (url, options) => {
+          if (!String(url).includes("/rows.json")) return ask(url, options)
+          const answer = askFirst && await ask(url, options)
+          window.answered = true
+          await open
+          return answer || ask(url, options)
+        }
+      JS
+    end
+
+    # Keeps back the grid's short waits before it reads again until
+    # letTimersGo, however slow the test is; asked counts them.
+    def hold_short_timers
+      page.execute_script(<<~JS)
+        const [ set, clear, waiting ] = [ window.setTimeout, window.clearTimeout, new Map() ]
+        window.asked = 0
+        window.setTimeout = (action, wait, ...rest) => {
+          if (wait !== 150) return set(action, wait, ...rest)
+          waiting.set(`held ${++window.asked}`, action)
+          return `held ${window.asked}`
+        }
+        window.clearTimeout = timer => waiting.delete(timer) || clear(timer)
+        window.letTimersGo = () => {
+          window.setTimeout = set
+          waiting.forEach(action => action())
+          waiting.clear()
+        }
+      JS
+    end
+
+    def wait_until(script)
+      settled { page.evaluate_script(script) }
+      assert page.evaluate_script(script), script
+    end
+
     # Tab from the toolbar into the grid: the keyboard's way in.
     def enter_grid
       assert_selector "[role=row][data-row]", minimum: 1

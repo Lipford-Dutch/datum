@@ -73,7 +73,10 @@ export class Grid {
     this.toolbar = new Toolbar(this.el.toolbar, this)
     this.reshape()
     this.source = new RowSource(this.rowsUrl(), {
-      onLoad: () => this.loaded(),
+      onLoad: (_block, heard) => {
+        this.loaded()
+        heard.forEach(change => this.applyChange(change))
+      },
       onError: (errors, status) => this.loadError(errors, status),
       onFailed: () => this.loadTrouble()
     })
@@ -99,6 +102,7 @@ export class Grid {
     this.resizing.disconnect()
     clearTimeout(this.taskTimer)
     clearTimeout(this.soonTimer)
+    clearTimeout(this.shapeTimer)
     clearTimeout(this.summaryTimer)
     clearTimeout(this.findTimer)
     clearTimeout(this.findRefresh)
@@ -331,8 +335,9 @@ export class Grid {
     const first = Math.floor(this.viewport.scrollTop / this.rowHeight)
     const last = first + Math.ceil(this.viewport.clientHeight / this.rowHeight) + BUFFER
     const index = line => this.display?.item(Math.min(line, Math.max(0, this.display.count - 1)))?.row ?? 0
+    const { hints } = this
     if (await this.source.refresh(index(Math.max(0, first - BUFFER)), Math.max(index(last), index(first)))) {
-      this.hint(false)
+      if (this.hints === hints) this.hint(false) // else a change came meanwhile
       this.loaded()
     }
   }

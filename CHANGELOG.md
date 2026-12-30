@@ -101,6 +101,11 @@ change what an earlier one did.
   was**, or what you had selected. Before, the whole line was selected
   afterwards, and typing on replaced it (#214). It still is when what you
   selected starts or ends on an empty line.
+- **A change somebody makes while the grid is reading its rows shows.** Before,
+  the older value could stay on the screen, and "Rows have changed" could go
+  away before you pressed **Refresh** (#199). A field somebody adds also shows
+  when a row changes right after it, in the grid, on a phone and in the calendar
+  (#253).
 
 ## 0.6.0 (2026-12-29)
 
