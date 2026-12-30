@@ -1,6 +1,7 @@
 import { openMenu, closePopup, element } from "grid/menu"
 import { cellFor } from "grid/cells"
 import { HeldKeys, AFTER } from "grid/held_keys"
+import { typedValue, textOf } from "grid/typed"
 import { send } from "grid/api"
 import { BLOCK } from "grid/rows"
 import { toast } from "toast"
@@ -71,13 +72,14 @@ export default {
   async addAndShow({ values = {}, before = null, field, edit = false }) {
     if (this.adding && !this.adding.left) return
     closePopup()
-    const held = this.adding = new HeldKeys(this, { field, edit })
+    const held = this.adding = new HeldKeys(this, { field, edit, had: values })
     this.addings.add(held)
     this.say(ADDING)
     while (held.rows.length) {
       const adding = this.addRowWith(values, before)
       const added = await Promise.race([ adding, held.late ])
       await held.word()
+      if (added.id && !added.sentence && held.rows.length === 1) await held.date()
       if (this.closed) break
       if (added === "late") {
         this.endAdding(held, LATE)
@@ -109,6 +111,7 @@ export default {
     const { left } = held
     const text = held.box.value
     const { untouched } = held
+    line = this.lineOfRow(id) ?? line
     held.box.value = ""
     held.close()
     const row = held.rows.shift()
@@ -117,7 +120,7 @@ export default {
     const opens = !left && !row.done && (text || row.editing)
     const types = opens && ![ "toggle", "date", undefined ].includes(cellFor(row.field).editor)
     if (text && row.done) held.lost.push({ sentence: AFTER, text })
-    else if (text && !types) row.values[row.field.key] = { text }
+    else if (text && !types) held.put(row, text)
     if (!left) this.moveTo(line, c)
     this.fillRow(id, row.values)
     if (types) this.startEdit(untouched ? undefined : text)
@@ -159,20 +162,28 @@ export default {
   // Writes what was typed for a new row, as a paste would; a value its field
   // refuses is said and given back.
   async fillRow(id, typed) {
-    const values = {}
-    const unclear = []
-    Object.entries(typed).forEach(([ key, { text, pasted } ]) => {
-      const { value, problem } = pasted ? { value: text } : this.heldValue(id, key, text)
-      if (problem) unclear.push({ sentence: `Not saved: ${problem}`, text })
-      else values[key] = value
+    const values = {}, shown = {}, before = {}
+    Object.entries(typed).forEach(([ key, entry ]) => {
+      const field = this.fields.find(other => other.key === key)
+      if (!field) return this.giveBack("Not saved: the field was deleted.", textOf(entry))
+      const now = this.source.find(id)?.values[key]
+      const { value, shown: seen, problems = [] } = typedValue(field, entry, now, this.members)
+      problems.forEach(({ sentence, text }) => this.giveBack(sentence, text))
+      if (value === undefined) return
+      values[key] = value
+      shown[key] = seen
+      before[key] = now ?? null
     })
-    unclear.forEach(({ sentence, text }) => this.giveBack(sentence, text))
-    if (Object.keys(values).length === 0) return
-    const texts = keys => keys.map(key => typed[key].text).filter(Boolean).join("\t")
-    const written = this.noteFilling(id, values, typed)
+    const keys = Object.keys(values)
+    if (keys.length === 0) return
+    const texts = keys => keys.map(key => textOf(typed[key])).filter(Boolean).join("\t")
+    const noted = this.noteCells([ { id, values } ], shown)
     const answer = await this.history.write("PATCH", `/pages/${this.tableId}/cells`, { rows: [ { id, values } ], add: [] })
-    written(answer)
-    if (!answer.ok) return this.giveBack(refusal("Not saved:", answer), texts(Object.keys(values)))
+    noted(answer)
+    if (!this.closed && !(answer.ok && answer.data.rows.some(row => row.id === id))) {
+      keys.forEach(key => this.savingAt(id, key) || this.applyValue(id, key, before[key]))
+    }
+    if (!answer.ok) return this.giveBack(refusal("Not saved:", answer), texts(keys))
     const { rows, refused } = answer.data
     if (!this.closed) {
       refused.forEach(({ row, field, message }) => field && this.refused.set(`${row}:${field}`, message))
@@ -180,54 +191,9 @@ export default {
       this.soonSummaries()
     }
     if (refused.length) {
-      const lost = refused.some(({ field }) => !field) ? Object.keys(values) : refused.map(({ field }) => field)
+      const lost = refused.some(({ field }) => !field) ? keys : refused.map(({ field }) => field)
       this.giveBack(`Not saved: ${[ ...new Set(refused.map(item => item.message)) ].join(" ")}`, texts(lost))
     }
-  },
-
-  // The values are on their way: an edit of one of these cells meanwhile
-  // starts from that value (startEdit, saveCell), not from the empty cell.
-  // Answers what to call with the server's answer. saved: the value as the
-  // server stored it, undefined when it took none.
-  noteFilling(id, values, typed) {
-    const done = Object.entries(values).map(([ key, value ]) => {
-      const cell = `${id}:${key}`
-      let settle
-      const filled = { value, text: typed[key].text, saved: new Promise(resolve => { settle = resolve }) }
-      this.filling.set(cell, filled)
-      return answer => {
-        this.filling.delete(cell)
-        const row = answer.ok && answer.data.rows.find(row => row.id === id)
-        const refused = answer.ok && answer.data.refused.some(item => item.row === id && (!item.field || item.field === key))
-        settle(row && !refused ? row.values[key] ?? null : undefined)
-      }
-    })
-    return answer => done.forEach(settle => settle(answer))
-  },
-
-  // Typed text as its field's editor would take it, { value } or { problem }.
-  // Space turns a checkbox over. A list takes the name that is exactly the
-  // text, else the only one that has it in it; one of several is not guessed.
-  heldValue(id, key, text) {
-    const field = this.fields.find(other => other.key === key)
-    const { editor } = field ? cellFor(field) : {}
-    const now = this.source.find(id)?.values[key]
-    if (editor === "toggle") {
-      if (text.trim()) return { problem: `${field.name} is ticked with Space.` }
-      return { value: Boolean(now) !== (text.length % 2 === 1) }
-    }
-    if (![ "choice", "choices", "person" ].includes(editor) || !text.trim()) return { value: text }
-
-    const options = editor === "person" ? [ ...this.members.values() ].filter(member => member.active) : field.options?.choices || []
-    const typed = text.trim().toLowerCase()
-    const exact = options.filter(({ name }) => name.toLowerCase() === typed)
-    const found = exact.length ? exact : options.filter(({ name }) => name.toLowerCase().includes(typed))
-    if (found.length > 1) return { problem: `more than one name in ${field.name} matches.` }
-    if (found.length === 0) return { value: text }
-    if (editor !== "choices") return { value: found[0].id }
-    const chosen = new Set(now || [])
-    chosen.has(found[0].id) ? chosen.delete(found[0].id) : chosen.add(found[0].id)
-    return { value: [ ...chosen ] }
   },
 
   // Adds the row, puts it in its place (unless the view has a sort) and reads

@@ -24,6 +24,7 @@ import footer from "grid/footer"
 import tasks from "grid/tasks"
 import bulk from "grid/bulk"
 import summary from "grid/summary"
+import saving from "grid/saving"
 import find from "grid/find"
 
 import { ROW_HEIGHT, ROW_HEIGHTS, BUFFER } from "grid/constants"
@@ -64,7 +65,7 @@ export class Grid {
     this.rendered = new Map()
     this.collapsed = new Set()
     this.addings = new Set() // new rows on their way (held_keys.js); adding is the one that takes the keys
-    this.filling = new Map() // "row:key" => a new row's value on its way to the server (fillRow)
+    this.saving = new Map() // changes the server has not answered yet (grid/saving)
     this.refused = new Map() // "row:key" => sentence, from the last paste or clear
     this.findQuery = ""
     this.findOpen = false
@@ -257,6 +258,7 @@ export class Grid {
   }
 
   loaded() {
+    this.keepUnsaved()
     if (this.troubled && !this.source.failing) {
       this.troubled = false
       this.say("")
@@ -458,4 +460,4 @@ export class Grid {
 
 }
 
-Object.assign(Grid.prototype, render, selection, fillHandle, keys, groups, footer, tasks, bulk, summary, editing, givenBack, clipboard, header, rowActions, changes, find)
+Object.assign(Grid.prototype, render, selection, fillHandle, keys, groups, footer, tasks, bulk, summary, saving, editing, givenBack, clipboard, header, rowActions, changes, find)

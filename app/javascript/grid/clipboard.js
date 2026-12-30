@@ -120,7 +120,9 @@ export default {
   // Sends a batch of cells (Rows::Batch) and shows what came of it.
   async sendCells(batch, verb, leftOut = 0) {
     this.say(verb === "Filled" ? "Filling…" : "Pasting…")
+    const noted = this.noteCells(batch.rows)
     const answer = await this.history.write("PATCH", `/pages/${this.tableId}/cells`, batch)
+    noted(answer)
     if (!answer.ok) {
       this.say(`Not saved: ${answer.errors.join(" ")}`)
       this.refreshVisible()
@@ -130,6 +132,7 @@ export default {
     this.refused.clear()
     refused.forEach(({ row, field, message }) => field && this.refused.set(`${row}:${field}`, message))
     rows.forEach(row => this.source.replace(row))
+    this.keepUnsaved()
     this.repaint()
     if (added.length) await this.refreshVisible()
     else this.soonSummaries()
@@ -156,12 +159,13 @@ export default {
     if (selection.problem) return this.say(selection.problem)
     const before = places.filter(place => this.source.loaded(place)).map(place => this.source.row(place)).filter(Boolean)
       .map(row => [ row.id, keys.map(key => [ key, row.values[key] ]) ])
-    before.forEach(([ id ]) => keys.forEach(key => this.applyValue(id, key, null)))
+    const notes = before.map(([ id ]) => keys.map(key => this.noteSaving(id, key, null)))
     this.say("Clearing…")
     const answer = await this.history.write("POST", `/pages/${this.tableId}/clear`, { ...selection, fields: keys })
+    before.forEach(([ , values ], k) => values.forEach(([ , value ], j) => notes[k][j](answer.ok ? null : value)))
     if (answer.status === 409) {
       // The rows moved under the selection: nothing was cleared.
-      before.forEach(([ id, values ]) => values.forEach(([ key, value ]) => this.applyValue(id, key, value)))
+      before.forEach(([ id, values ]) => values.forEach(([ key, value ]) => this.savingAt(id, key) || this.applyValue(id, key, value)))
       return this.say(answer.errors.join(" "))
     }
     if (!answer.ok) {

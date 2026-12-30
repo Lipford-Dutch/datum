@@ -304,12 +304,221 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     assert_selector ".grid-cell--active[aria-colindex='#{column_of(paid)}']"
     assert_no_status
     send_keys :space, :tab, :f2
-    assert_no_selector ".grid-editor" # it opens once the server has read the date
-    let_go
     assert_selector ".grid-editor input[type=date]"
     assert_equal "2026-03-05", find(".grid-editor input").value
+    let_go
     wait_for { added_below_roof?(3) && !value_of(live_rows.second, paid) && value_of(live_rows.second, due) == "2026-03-05" }
     assert_no_selector ".grid-problem"
+  end
+
+  # Each field type in the same four moments as its keys can come: typed
+  # before the row is there; typed again before it is there; edited once, and
+  # twice, while the first value is being saved. held: typed while the row is
+  # on its way, each time then Tab and back. cell: the same in the cell, as
+  # in a row that was there all along, which must come to the same values.
+  back = [ :tab, [ :shift, :tab ] ]
+  up = [ :enter, :up ]
+  tick = [ :enter, *back ]
+  {
+    "text" => { values: %w[Gaet Gate Gale] },
+    "long_text" => { held: [ [ "Gaet", [ :shift, :enter ], "one" ], [ "Gate", [ :shift, :enter ], "two" ] ],
+      cell: [ [ "Gaet", [ :shift, :enter ], "one", *back ], [ "Gate", [ :shift, :enter ], "two", *back ], [ "Gale", *back ] ], values: [ "Gaet\none", "Gate\ntwo", "Gale" ] },
+    "number" => { held: [ %w[1,057.5], %w[75] ], cell: [ [ "1,057.5", *back ], [ "75", *back ], [ "80", *back ] ], values: [ 1057.5, 75, 80 ] },
+    "currency" => { held: [ %w[$1.005], %w[75] ], cell: [ [ "$1.005", *back ], [ "75.555", *back ], [ "80", *back ] ], values: [ 1.01, 75.56, 80 ], again: 75 },
+    "percent" => { held: [ %w[57%], %w[75] ], cell: [ [ "57%", *back ], [ "75", *back ], [ "80", *back ] ], values: [ 57, 75, 80 ] },
+    "url" => { values: %w[https://a.example https://b.example https://c.example] },
+    "email" => { values: %w[a@example.com b@example.com c@example.com] },
+    "phone" => { values: %w[555-0101 555-0102 555-0103] },
+    "date" => { held: [ %w[2027-03-05], %w[2027-04-06] ], cell: [ [ "03052027", *back ], [ "04062027", *back ], [ "05072027", *back ] ], values: %w[2027-03-05 2027-04-06 2027-05-07] },
+    "date with a time" => { type: "date", options: { "include_time" => true }, held: [ [ "2027-03-05 14:02" ], [ "2027-04-06 15:03" ] ],
+      cell: [ [ "03052027", :right, "020200PM", *back ], [ "04062027", :right, "030300PM", *back ], [ "05072027", :right, "040400PM", *back ] ],
+      values: %w[2027-03-05T14:02:00Z 2027-04-06T15:03:00Z 2027-05-07T16:04:00Z] },
+    "checkbox" => { held: [ [ :space ], [ :space ] ], cell: [ [ :space ], [ :space ], [ :space ] ], values: [ true, nil, true ] },
+    "single_select" => { options: { "choices" => %w[Red Blue Green] }, held: [ %w[Red], %w[Blue] ], cell: [ [ "Red", *up ], [ "Blue", *up ], [ "Green", *up ] ], values: [ "Red", "Blue", "Green" ] },
+    "multi_select" => { options: { "choices" => %w[Red Blue Green] }, held: [ %w[Red], %w[Blue] ], cell: [ [ "Red", *tick ], [ "Blue", *tick ], [ "Red", *tick ] ], values: [ %w[Red], %w[Red Blue], %w[Blue] ] },
+    "person" => { held: [ %w[Owner], %w[Editor] ], cell: [ [ "Owner", *up ], [ "Editor", *up ], [ "Owner", *up ] ], values: [ "Olive Owner", "Eddie Editor", "Olive Owner" ] },
+    "link" => { held: [ %w[Oak], %w[Elm] ], cell: [ [ "Oak", :option, *tick ], [ "Elm", :option, *tick ], [ "Oak", :option, *tick ] ], values: [ %w[Oak], %w[Oak Elm], %w[Elm] ] },
+    "link to one row" => { type: "link", options: { "many" => false }, held: [ %w[Oak], %w[Elm] ], cell: [ [ "Oak", :option, *tick ], [ "Elm", :option, *tick ], [ "Oak", :option, *tick ] ], values: [ %w[Oak], %w[Elm], %w[Oak] ] }
+  }.each do |name, plan|
+    test "what is typed around a new row's arrival comes to what it does in any row: #{name}" do
+      values = plan[:values]
+      held = plan[:held] || values.first(2).map { [ it ] }
+      cell = plan[:cell] || values.map { [ it, *back ] }
+      options = plan[:options] || {}
+      if name.start_with?("link")
+        trees = create_jobs_table(title: "Trees", names: %w[Oak Elm])
+        options = options.merge("table" => trees.table.id)
+      end
+      field = add_field(@jobs.table, "It", plan[:type] || name, options)
+      add_field(@jobs.table, "Next", "text")
+      open_grid
+      rows = 2
+      come_to = lambda do |value, moment|
+        rows += 1
+        settled { added_below_roof?(rows) && nothing_on_its_way? && named_value(live_rows.second, field) == value }
+        assert_equal [ rows, value ], [ live_rows.size, named_value(live_rows.second, field) ], moment
+        assert_no_selector ".grid-problem", wait: 0
+        assert_no_selector ".grid-returned__line", wait: 0
+        assert_no_selector ".grid-editor", wait: 0
+      end
+      begin_row = lambda do
+        hold "rows.json"
+        choose @jobs.roof, field
+        send_keys [ :shift, :enter ]
+      end
+
+      begin_row.call
+      let_go
+      settled { added_below_roof?(3) }
+      assert_no_status
+      cell.zip(values) do |keys, value|
+        press(*keys)
+        settled { nothing_on_its_way? && named_value(live_rows.second, field) == value }
+        assert value == named_value(live_rows.second, field), "in a row that was there: #{named_value(live_rows.second, field).inspect}"
+      end
+      rows += 1
+
+      begin_row.call
+      send_keys(*held.first, *back)
+      let_go
+      come_to.call values.first, "typed before"
+
+      begin_row.call
+      send_keys(*held.first, *back, *held.second, *back)
+      let_go
+      come_to.call plan[:again] || values.second, "typed again before"
+
+      begin_row.call
+      send_keys(*held.first, *back)
+      let_go holding: "/cells"
+      assert_no_status
+      press(*cell.second)
+      let_go
+      come_to.call values.second, "edited once while the first is saved"
+
+      begin_row.call
+      send_keys(*held.first, *back)
+      let_go holding: "/cells"
+      assert_no_status
+      press(*cell.second, *cell.third)
+      let_go
+      come_to.call values.third, "edited twice while the first is saved"
+    end
+  end
+
+  test "text typed in a field that takes none is given back" do
+    add_field(@jobs.table, "Plan", "attachment")
+    add_field(@jobs.table, "Double", "formula", { "formula" => "{Price} * 2" })
+    add_field(@jobs.table, "Made", "created_time")
+    %w[Plan Double Made].each_with_index do |name, k|
+      k.zero? ? open_grid : visit(page_path(@jobs.table))
+      hold "rows.json"
+      choose @jobs.roof, @jobs.table.fields.find_by!(name: name)
+      send_keys [ :shift, :enter ], "one", :enter
+      let_go
+      assert_selector ".grid-returned__line", count: 1, text: "Not saved: #{name}"
+      assert_selector ".grid-returned__line", text: "“one”"
+      assert_equal k + 3, live_rows.size
+    end
+  end
+
+  test "a value cleared while the first is being saved, then typed anew, is the last one typed" do
+    open_grid
+    hold "rows.json"
+    choose @jobs.roof, @jobs.name
+    send_keys [ :shift, :enter ], "Gaet", :tab, [ :shift, :tab ]
+    let_go holding: "/cells"
+    assert_no_status
+    send_keys :delete, "New", :enter
+    let_go
+    wait_for { added_below_roof?(3) && nothing_on_its_way? && live_rows.second.title == "New" }
+    assert_no_selector ".grid-problem"
+  end
+
+  test "a box shows the last turn, not an earlier one that was just saved, and turns from it" do
+    paid = add_field(@jobs.table, "Paid", "checkbox")
+    open_grid
+    hold "rows.json"
+    choose @jobs.roof, paid
+    send_keys [ :shift, :enter ], :space
+    let_go holding: "/cells"
+    assert_selector ".grid-cell--active", text: "Ticked", exact_text: true, normalize_ws: true
+    send_keys :space
+    let_go holding: "/values"
+    settled { value_of(live_rows.second, paid) }
+    assert_selector ".grid-cell--active", text: "Not ticked"
+    send_keys :space
+    let_go
+    wait_for { added_below_roof?(3) && nothing_on_its_way? && value_of(live_rows.second, paid) }
+    assert_no_selector ".grid-problem"
+  end
+
+  test "an edit begun before the first value is refused is saved, and the first is given back" do
+    open_grid
+    hold "rows.json"
+    choose @jobs.roof, @jobs.price
+    send_keys [ :shift, :enter ], "9e20", :tab, [ :shift, :tab ]
+    let_go holding: "/cells"
+    assert_no_status
+    send_keys "75", :enter
+    let_go
+    wait_for { added_below_roof?(3) && nothing_on_its_way? && value_of(live_rows.second, @jobs.price) == 75 }
+    assert_returned [ "Not saved: Price is too large.", "9e20" ]
+    assert_no_selector ".grid-problem"
+  end
+
+  test "a checkbox and a list gone back to before the row is there say in the line what they hold" do
+    paid = add_field(@jobs.table, "Paid", "checkbox")
+    tags = add_field(@jobs.table, "Tags", "multi_select", { "choices" => %w[Red Blue] })
+    open_grid
+    hold "rows.json"
+    choose @jobs.roof, @jobs.name
+    send_keys [ :shift, :enter ], "Gate", :tab, :tab, :tab, :space
+    assert_typed "Gate · Paid ticked"
+    send_keys :tab, "Red", [ :shift, :tab ], :space
+    assert_typed "Gate · Red · Paid not ticked"
+    send_keys :space, :tab, "Blue"
+    assert_typed "Gate · Paid ticked · Red, Blue"
+    send_keys :enter
+    let_go
+    wait_for { added_below_roof?(3) && nothing_on_its_way? && value_of(live_rows.second, paid) && named_value(live_rows.second, tags) == %w[Red Blue] }
+    assert_selector ".grid-editor" # Enter picks, and the list stays open
+  end
+
+  test "a date half typed as the row arrives goes to it whole" do
+    due = add_field(@jobs.table, "Due", "date")
+    open_grid
+    hold "rows.json"
+    choose @jobs.roof, due
+    send_keys [ :shift, :enter ], "2027-0"
+    let_go
+    wait_for { added_below_roof?(3) }
+    assert_status ADDING
+    send_keys "2-03", :enter
+    wait_for { value_of(live_rows.second, due) == "2027-02-03" }
+    assert_no_status
+    assert_no_selector ".grid-returned__line"
+  end
+
+  test "a cell filled down while its first value is being saved gives that value" do
+    clients = create_jobs_table(title: "Clients", names: %w[Oak Elm])
+    link = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id })
+    add_field(@jobs.table, "Next", "text")
+    back = [ :tab, [ :shift, :tab ] ]
+    open_grid
+    [ [ @jobs.name, "Gate", "Gate" ], [ link, "Oak", %w[Oak] ] ].each do |field, text, value|
+      hold "rows.json"
+      choose @jobs.roof, field
+      send_keys [ :shift, :enter ], text, *back
+      let_go holding: "/cells"
+      assert_no_status
+      below = live_rows.third
+      target = find("[role=row][data-row='#{below.id}'] [aria-colindex='#{column_of(field)}']")
+      page.driver.browser.action.click_and_hold(find(".grid-fill-handle").native).move_to(target.native).release.perform
+      let_go
+      settled { nothing_on_its_way? && named_value(below, field) == value }
+      assert_equal [ value, value ], [ live_rows.second, below ].map { named_value(it, field) }
+    end
   end
 
   test "a correction still gives way to another member's change made after what was typed first" do
@@ -563,10 +772,15 @@ class GridAddingRowsTest < ApplicationSystemTestCase
         const open = new Promise(resolve => { window.letGo = resolve })
         window.fetch = async (url, options) => {
           const held = path === "/rows" ? String(url).endsWith("/rows") : String(url).includes(path)
-          if (held) await open
-          if (held && status === 0) throw new TypeError("no connection")
-          if (held && refuse) return new Response(JSON.stringify({ errors: [ refuse ] }), { status, headers: { "Content-Type": "application/json" } })
-          return ask(url, options)
+          window.onTheirWay = (window.onTheirWay || 0) + 1
+          try {
+            if (held) await open
+            if (held && status === 0) throw new TypeError("no connection")
+            if (held && refuse) return new Response(JSON.stringify({ errors: [ refuse ] }), { status, headers: { "Content-Type": "application/json" } })
+            return await ask(url, options)
+          } finally {
+            setTimeout(() => window.onTheirWay--) // once the grid has gone on from the answer
+          }
         }
       JS
     end
@@ -643,6 +857,32 @@ class GridAddingRowsTest < ApplicationSystemTestCase
 
     def assert_rows(titles)
       wait_for { live_rows.map { it.title.to_s } == titles }
+    end
+
+    # A cell's value, with choices, members and rows by name.
+    def named_value(row, field)
+      value = value_of(row, field)
+      case field.type
+      when "single_select" then field.options["choices"].find { it["id"] == value }&.fetch("name")
+      when "multi_select" then field.options["choices"].select { it["id"].in?(Array(value)) }.map { it["name"] }
+      when "person" then value && Member.find(value).name
+      when "link" then Array(value).map { Page.find(it).title }
+      else value
+      end
+    end
+
+    # Keys, with :option for a list's first match to be there.
+    def press(*keys)
+      keys.chunk_while { |*pair| pair.exclude?(:option) }.each do |part|
+        next send_keys(*part) unless part == [ :option ]
+
+        assert_selector ".grid-editor__option--active:not(.grid-editor__option--add)", count: 1
+      end
+    end
+
+    # Whether every request the grid has made so far is answered.
+    def nothing_on_its_way?
+      page.evaluate_script("!window.onTheirWay")
     end
 
     def value_of(row, field)

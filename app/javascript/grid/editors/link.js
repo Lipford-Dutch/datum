@@ -44,6 +44,11 @@ export class LinkEditor extends Editor {
     })
     this.show(0)
     this.search()
+    this.after?.saved.then(value => {
+      this.after = null
+      this.value = value
+      if (!this.done) this.show(this.active)
+    })
   }
 
   focus() {
@@ -129,20 +134,26 @@ export class LinkEditor extends Editor {
     if (!item || this.busy) return
     this.busy = true
     this.status.textContent = "Saving…"
-    let ops
+    let { linked } = item, ops
     if (item.create) {
       const made = await send("POST", `/pages/${this.target.id}/rows`, { values: { [this.target.primary]: item.create } })
       if (!made.ok) return this.failed(made.errors.join(" "))
       ops = { add: [ made.data.row.id ] }
       this.input.value = ""
     } else {
-      ops = item.linked ? { remove: [ item.id ] } : { add: [ item.id ] }
+      const { after } = this
+      const change = () => (linked ? { remove: [ item.id ] } : { add: [ item.id ] })
+      // The rows linked before are still being saved: whether this one is among them is known then.
+      ops = after ? async () => {
+        linked = ((await after.saved)?.rows || []).some(row => row.id === item.id)
+        return change()
+      } : change()
     }
     const saved = await this.ctx.saveLinks(this.field, ops)
     if (!saved.ok) return this.failed(saved.error)
     this.value = saved.value
     this.busy = false
-    this.status.textContent = item.linked ? `${item.title || "Untitled"} is no longer linked.` : "Linked."
+    this.status.textContent = linked ? `${item.title || "Untitled"} is no longer linked.` : "Linked."
     if (!this.field.options?.many) return this.finish({ commit: false, move: "down" })
     this.show(index)
     this.search()

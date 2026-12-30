@@ -93,6 +93,7 @@ export default {
           this.editing.held = { value, by }
           return
         }
+        if (by === this.memberId && this.savingAt(id, key)) return // an earlier change of ours
         if (JSON.stringify(row.values[key] ?? null) === JSON.stringify(value ?? null)) return
         row.values = { ...row.values, [key]: value }
         if (this.fields.find(field => field.primary)?.key === key) row.title = value || ""

@@ -96,29 +96,20 @@ export default {
       return initial === undefined
     }
 
-    // The value typed for a new row is still on its way to this cell.
-    const filled = this.filling.get(`${row.id}:${field.key}`)
-    if (filled && type.editor === "date") {
-      // Only the server reads a typed date: the editor opens once it has.
-      const { r, c } = this.active
-      filled.saved.then(() => { if (!this.closed && !this.editor && this.active.r === r && this.active.c === c) this.startEdit(initial) })
-      return true
-    }
-
     const cell = this.activeCell()
     const column = this.columns.list[this.active.c]
     const Editor = editorFor(type.editor)
     const left = this.editorLeft(this.active.c)
     const line = this.active.r
     this.editing = {
-      rowId: row.id, key: field.key, field, filled, start: row.values[field.key], row, line, c: this.active.c,
+      rowId: row.id, key: field.key, field, start: row.values[field.key], after: this.savingAt(row.id, field.key), row, line, c: this.active.c,
       below: this.rowAt(line + 1)?.id ?? null
     }
     try {
       this.editor = new Editor({
         layer: this.layer,
         box: { top: line * this.rowHeight, left, width: column.width, height: this.rowHeight },
-        field, value: filled ? filled.value : row.values[field.key], text: filled?.text, initial, ctx: this.ctx,
+        field, value: row.values[field.key], after: this.editing.after, initial, ctx: this.ctx,
         onDone: result => this.finishEdit(result)
       })
       cell?.classList.add("grid-cell--editing")
@@ -136,13 +127,12 @@ export default {
 
   finishEdit(result) {
     const editing = this.editing
-    const { rowId, key, start, held, filled } = editing
+    const { rowId, key, start, held, after } = editing
     this.editor.destroy()
     this.editor = null
     this.editing = null
-    const same = (one, other) => JSON.stringify(stored(one)) === JSON.stringify(stored(other))
-    if (result.commit && !(filled ? same(result.raw, filled.value) : same(result.value, start))) {
-      const save = this.saveCell(rowId, key, result.raw, { start, shown: result.value, held, filled })
+    if (result.commit && JSON.stringify(stored(result.value)) !== JSON.stringify(stored(start))) {
+      const save = this.saveCell(rowId, key, result.raw, { start, shown: result.value, held, after })
       this.pendingSave = save
       save.then(() => { if (this.pendingSave === save) this.pendingSave = null })
     } else if (held !== undefined) {
@@ -169,27 +159,24 @@ export default {
   // Writes one cell, whether or not its row is still in the cache. start:
   // the value the member began from (sent as expected, so a change someone
   // else made first answers 409); shown: what the cell shows until the
-  // server answers; filled: a new row's value that was on its way when the
-  // edit began (noteFilling), which it follows and starts from.
-  async saveCell(rowId, key, raw, { start, shown, held, filled, expected = true }) {
+  // server answers; after: the change to this cell that was on its way when
+  // the edit began (grid/saving), which it follows and starts from.
+  async saveCell(rowId, key, raw, { start, shown, held, after, expected = true }) {
     let before = this.source.find(rowId)?.values[key] ?? start
     this.refused.delete(`${rowId}:${key}`)
-    this.applyValue(rowId, key, shown)
+    const saved = this.noteSaving(rowId, key, shown)
     const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, async () => {
-      const first = await filled?.saved
-      if (first !== undefined) {
-        start = before = first
-        this.applyValue(rowId, key, shown)
-      }
+      if (after) start = before = await after.saved
       return { values: { [key]: raw }, ...(expected && { expected: { [key]: stored(start) } }) }
     })
+    saved(answer.ok ? answer.data.row.values[key] ?? null : start)
     if (answer.ok) {
       this.applyRow(answer.data.row)
       this.soonSummaries()
       return true
     }
 
-    this.applyValue(rowId, key, held ? held.value : before)
+    if (!this.savingAt(rowId, key)) this.applyValue(rowId, key, held ? held.value : before)
     if (answer.status === 404) {
       // What was typed; a choice or a person by name, not by id.
       const field = this.fields.find(f => f.key === key)
@@ -249,24 +236,29 @@ export default {
     const row = this.rowAt(this.active.r)
     const field = this.activeField()
     if (!this.editable || !row || !field) return
-    const filled = this.filling.get(`${row.id}:${field.key}`)
-    const value = Boolean(filled ? filled.value : row.values[field.key])
-    this.saveCell(row.id, field.key, !value, { start: value, shown: !value, filled })
+    const value = Boolean(row.values[field.key])
+    this.saveCell(row.id, field.key, !value, { start: value, shown: !value, after: this.savingAt(row.id, field.key) })
   },
 
   // Sets one cached value and redraws its row.
   applyValue(rowId, key, value, { flash = false } = {}) {
+    if (this.setValue(rowId, key, value)) this.redrawRow(rowId, flash ? [ key ] : [])
+  },
+
+  // The same without drawing it. False when the row is not here.
+  setValue(rowId, key, value) {
     const row = this.source.find(rowId)
-    if (!row) return
+    if (!row) return false
     row.values = { ...row.values, [key]: value }
     const primary = this.fields.find(field => field.primary)
     if (primary?.key === key) row.title = value || ""
-    this.redrawRow(rowId, flash ? [ key ] : [])
+    return true
   },
 
   // A row as the server sent it, in place of the cached one.
   applyRow(row) {
     this.source.replace(row)
+    this.keepUnsaved()
     this.redrawRow(row.id)
   },
 
@@ -353,12 +345,15 @@ export default {
   },
 
   // The link editor: one row added or removed ({ add: [id] } or { remove:
-  // [id] }), changed on the server in the list as it is there. Answers
-  // { ok, value, error }.
+  // [id] }, or a function that says so once it is this write's turn), changed
+  // on the server in the list as it is there. Answers { ok, value, error }.
   async saveLinks(field, ops) {
     const rowId = this.editing?.rowId
     if (!rowId) return { ok: false, error: "This row is no longer here." }
-    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, { values: { [field.key]: ops } })
+    const before = this.savingAt(rowId, field.key)?.saved ?? this.source.find(rowId)?.values[field.key] ?? null
+    const saved = this.noteSaving(rowId, field.key)
+    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, async () => ({ values: { [field.key]: typeof ops === "function" ? await ops() : ops } }))
+    saved(answer.ok ? answer.data.row.values[field.key] ?? null : before)
     if (!answer.ok) return { ok: false, error: answer.errors.join(" ") }
     this.applyRow(answer.data.row)
     return { ok: true, value: answer.data.row.values[field.key] }

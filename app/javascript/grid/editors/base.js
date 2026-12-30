@@ -3,7 +3,7 @@
 //
 // An editor is made with { layer, box, field, value, initial, ctx, onDone }
 // and calls onDone once: { commit: true, raw, value, move } or { commit: false }.
-// text is the value as it was typed, while the server has not answered with it.
+// after: a change to the cell that the server has not answered yet (grid/saving).
 // raw is what is sent to the server; value is what the cell shows until the
 // server answers. move is "down", "right", "left" or null.
 // Puts the caret after the text. Not every input type allows it (date and
@@ -17,10 +17,10 @@ export function caretToEnd(input) {
 }
 
 export class Editor {
-  constructor({ layer, box, field, value, text, initial, ctx, onDone }) {
+  constructor({ layer, box, field, value, after, initial, ctx, onDone }) {
     this.field = field
     this.value = value
-    this.text = text
+    this.after = after
     this.initial = initial
     this.ctx = ctx
     this.onDone = onDone

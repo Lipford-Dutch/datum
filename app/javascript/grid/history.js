@@ -72,6 +72,7 @@ export class GridHistory {
       to.push(from.pop())
       grid.refused.clear()
       answer.data.rows.forEach(row => grid.source.replace(row))
+      grid.keepUnsaved()
       grid.repaint()
       if (entry.added.length) await grid.refreshVisible()
       else grid.soonSummaries()
