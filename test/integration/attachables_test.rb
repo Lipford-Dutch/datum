@@ -3,6 +3,8 @@ require "test_helper"
 # The editor asks whether what is pasted could be saved here
 # (Pages::AttachablesController): the answer is always what the save does.
 class AttachablesTest < ActionDispatch::IntegrationTest
+  include McpTestHelper
+
   setup do
     @page = pages(:handbook)
     @held = blob("held.png")
@@ -42,6 +44,47 @@ class AttachablesTest < ActionDispatch::IntegrationTest
       [ response.status, response.media_type, response.body ]
     end
     assert_equal [ [ 200, "application/json", %({"savable":false}) ] ], answers.uniq
+  end
+
+  test "a file that cannot be kept gets one sentence whatever the reason" do
+    files = @no.except("a view they cannot see", "nothing").merge("a file that never was" => never_was)
+    sign_in_as members(:editor)
+    ask(@page, @yes["a file"]) # what is read once per process
+    signed = files.except("something not signed here") # refused before anything is looked up
+    [ {}, { comment: "new" } ].each do |where|
+      assert_equal 1, signed.values.map { |sgid| queries { ask(@page, sgid, **where) } }.uniq.size
+    end
+    saves = signed.values.map { |sgid| queries { save(tag(sgid)) } }
+    assert_equal 1, saves.uniq.size
+
+    @agent, @token = create_agent(members(:editor))
+    ways = {
+      "the app" => ->(html) { save(html); response.parsed_body["error"] },
+      "the API" => ->(html) { api(:put, "/api/v1/pages/#{@page.id}/body", token: @token, params: { html: html, body_version: 0 }); response.body },
+      "MCP" => ->(html) { mcp_call("update_page_body", { id: @page.id, html: html }).to_json }
+    }
+    ways.each do |way, saying|
+      said = files.values.map { |sgid| saying.(tag(sgid)) }.uniq
+      assert_equal 1, said.size, way
+      assert_match "datum cannot keep here", said.first
+    end
+  end
+
+  test "the one query for a file says what the access check says" do
+    row_file, trashed_file, loose = %w[row.png trashed.png loose.png].map { blob(it) }
+    table = @hidden_view.table
+    row = Rows::Write.new(members(:owner)).create_rows(table, [ {} ]).first.row
+    row.files.attach(row_file)
+    Page.create!(title: "Old", created_by: members(:owner), body: tag(trashed_file.attachable_sgid)).trash(by: members(:owner))
+    [ :owner, :editor, :viewer ].each do |name|
+      access = Access.new(members(name))
+      [ @held, @unseen, row_file, trashed_file ].each { assert_equal access.allow_file?(it.reload), access.sees_file_held?(it.id), "#{it.filename} for the #{name}" }
+      assert_not access.sees_file_held?(loose.id)
+    end
+    assert Access.new(members(:owner)).sees_file_held?(row_file.id)
+    assert_not Access.new(members(:editor)).sees_file_held?(row_file.id)
+    Sharing.new(members(:owner), table).add(members(:editor), "view")
+    assert Access.new(members(:editor)).sees_file_held?(row_file.id)
   end
 
   test "a file deleted since stays savable on the page that holds it, and nowhere else" do
@@ -90,6 +133,15 @@ class AttachablesTest < ActionDispatch::IntegrationTest
 
   private
     def blob(name) = ActiveStorage::Blob.create_and_upload!(io: Rails.root.join("public/icon.png").open, filename: name, content_type: "image/png")
+
+    def never_was = ActiveStorage::Blob.new(id: 999_999_999, filename: "never.png").attachable_sgid
+
+    # What is asked of the database, from its cache too, without the ids asked about.
+    def queries(&)
+      asked = []
+      ActiveSupport::Notifications.subscribed(->(event) { asked << event.payload[:sql] unless event.payload[:name] == "SCHEMA" }, "sql.active_record", &)
+      asked.map { it.gsub(/\d+/, "N") }
+    end
 
     def tag(sgid) = %(<action-text-attachment sgid="#{sgid}"></action-text-attachment>)
 

@@ -157,16 +157,24 @@ class Access
 
   # May see this stored file: it is held (in a body, or a row's attachment
   # field) by a page this member or link may view. A file held by nothing
-  # yet (just uploaded) only by a member who may add pages, unless held_only.
-  def allow_file?(blob, held_only: false)
+  # yet (just uploaded) only by a member who may add pages.
+  def allow_file?(blob)
     checked!
     return false unless blob
 
     holders = holders_of(blob)
-    return !held_only && allow?(:edit, nil) if holders.empty?
+    return allow?(:edit, nil) if holders.empty?
     return holders.any? { it.is_a?(Page) && it.row? && allow?(:view, it) && view_link.shows_file?(it, blob) } if view_link
 
     holders.any? { it.is_a?(Page) && allow?(:view, it) }
+  end
+
+  # Whether a page this member may view holds the stored file with this id:
+  # what allow_file? says of a held one, in one query.
+  def sees_file_held?(blob_id)
+    seen = visible.select(:id)
+    holding = pages_holding(blob_id).untrashed
+    holding.where(id: seen).or(holding.where(kind: "row", parent_id: seen)).exists?
   end
 
   # May this view link's maker view table now (#103): what lets the link's
@@ -302,6 +310,15 @@ class Access
       records = blob.attachments.map(&:record)
       records = records.flat_map { it.is_a?(ActiveStorage::VariantRecord) ? it.blob.attachments.map(&:record) : it }
       records.map { it.is_a?(ActionText::RichText) ? it.record : it }
+    end
+
+    # The pages holding a blob, as holders_of finds them, without loading any.
+    def pages_holding(blob_id)
+      attached = ActiveStorage::Attachment.where(blob_id: blob_id)
+      resized = ActiveStorage::VariantRecord.where(id: attached.where(record_type: "ActiveStorage::VariantRecord").select(:record_id))
+      attached = attached.or(ActiveStorage::Attachment.where(blob_id: resized.select(:blob_id)))
+      texts = ActionText::RichText.where(record_type: "Page", id: attached.where(record_type: "ActionText::RichText").select(:record_id))
+      Page.where(id: attached.where(record_type: "Page").select(:record_id)).or(Page.where(id: texts.select(:record_id)))
     end
 
     def checked!

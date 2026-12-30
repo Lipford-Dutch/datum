@@ -1,8 +1,7 @@
 # Whether what a signed id names could be saved in this page's body, or in a
 # comment on it (?comment=new, or the id of the one being edited): what the
 # save itself would say. The editor asks when a file, a mention or a view is
-# pasted (outside_files.js). The answer is yes or no and never why, so a
-# signed id tells nobody whether what it names exists.
+# pasted (outside_files.js). The answer is yes or no and never why.
 class Pages::AttachablesController < ApplicationController
   include PageAccess
 

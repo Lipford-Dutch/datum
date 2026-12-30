@@ -12,8 +12,6 @@
 # and address of what it refers to, and an embed keeps its reference alone
 # (no table name).
 class Page::Body::Attachments
-  KINDS = [ ActiveStorage::Blob, Member, View ].freeze
-
   # Whether page's body could be saved with what this signed id names in it.
   def self.savable?(page, sgid, session:)
     tag = ActionText::HtmlConversion.create_element(ActionText::Attachment.tag_name, { "sgid" => sgid })
@@ -31,12 +29,7 @@ class Page::Body::Attachments
 
   # A sentence refusing the body, or nil.
   def problem
-    stored = stored_sgids
-    @resolved.each do |node, found|
-      next if found.nil? && node["sgid"].present? && stored.include?(node["sgid"])
-      return unknown_message unless KINDS.any? { found.is_a?(it) }
-    end
-    return files_message unless files_usable?
+    return unknown_message unless files_usable?
 
     Mentions.refusal(@page, mentions_added) || Embeds.refusal(@member, of_kind(View) - stored_of_kind(View))
   end
@@ -69,15 +62,19 @@ class Page::Body::Attachments
     # The body as it is stored now (not blank?: a body of attachments alone has no text).
     def stored = @page.body&.body
 
+    # Each tag naming neither a member nor a view must name a file they may
+    # use. Each is looked up in the same way.
     def files_usable?
       access = Access.new(@member)
-      of_kind(ActiveStorage::Blob).all? do |blob|
-        uploaded_here = @session && blob.metadata[Page::Body::UPLOADED_IN] == @session.id
-        uploaded_here || access.allow_file?(blob, held_only: true)
-      end
+      stored = stored_sgids
+      files = @resolved.reject { |node, found| found.is_a?(Member) || found.is_a?(View) || (found.nil? && stored.include?(node["sgid"])) }
+      files.uniq { |node, _| node["sgid"] }.map do |node, found|
+        held = access.sees_file_held?(AttachmentTags.file_id(node["sgid"]))
+        found.is_a?(ActiveStorage::Blob) && (held || uploaded_here?(found))
+      end.all?
     end
 
-    def files_message = "This page refers to a file you cannot use here. Remove it, or upload the file again, and save."
+    def uploaded_here?(blob) = @session.present? && blob.metadata[Page::Body::UPLOADED_IN] == @session.id
 
     def unknown_message
       "This page holds something datum cannot keep here: images and files must be uploaded, and only members " \
