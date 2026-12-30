@@ -10,27 +10,41 @@ In the `datum` folder (the one with `compose.yml`):
 ```sh
 mkdir -p backups
 (umask 077 && docker compose exec -T datum bin/datum backup - > backups/datum-$(date +%Y-%m-%d-%H%M%S).tar)
+```
+
+These lines take a [backup](backup.md). Then ask GitHub which release is the
+latest, and switch to that one.
+
+If you used to update with `git pull`, your copy may be newer than the latest
+release. Check before switching so you never start an older version on
+updated data.
+
+```sh
 git fetch --tags
-git checkout "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed 's|.*/||')"
+release=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed -n 's|^.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p') && printf '%s\n' "$release"
+git rev-list --count "refs/tags/$release..HEAD"
+```
+
+The second line prints the release name. If it prints nothing, check your
+connection and try again. Stop if any command reports an error.
+
+- **0**: go ahead with the update.
+- **Any higher number**: your copy has changes the release does not include,
+  so wait for the next release.
+
+Continue in the same terminal so Git uses the release you just checked.
+
+```sh
+git checkout "$release"
+```
+
+Last, build the new version and start it in place of the old one:
+
+```sh
 docker compose up -d --build
 ```
 
-The first two lines take a [backup](backup.md). The `git` lines ask
-GitHub which release is the latest and switch to that one, and `docker compose up -d --build` builds it
-and starts it in place of the old one. The rebuild does not touch the `datum-data` volume, where
-your data lives.
-
-**If you used to update with `git pull`**, your copy can be newer than the
-latest release. Check before the `git checkout` line:
-
-```sh
-git describe --tags
-```
-
-A version alone, such as `v0.6.0`, is a release: go on. A version with more
-after it, such as `v0.6.0-32-g1665176`, is newer than that release. Wait until
-there is a release after the one it names, because an older version must never
-start on updated data.
+The rebuild does not touch the `datum-data` volume, where your data lives.
 
 **If you downloaded a zip file**, take the backup, then download **Source code
 (zip)** from the
@@ -113,11 +127,11 @@ bin/dev
 ## From source
 
 If you run datum from source (see [Development](../DEVELOPMENT.md)), stop
-it, back up with `bin/datum backup <folder>`, then:
+it and back up with `bin/datum backup <folder>`. Check your copy and switch to
+the latest release with the `git` steps [above](#with-docker), then in the same
+folder:
 
 ```sh
-git fetch --tags
-git checkout "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed 's|.*/||')"
 bin/setup --skip-server
 bin/dev
 ```

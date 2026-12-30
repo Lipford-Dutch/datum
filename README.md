@@ -45,7 +45,7 @@ by stage, tasks on a calendar and a form for new leads.
 With Docker:
 
 ```sh
-git clone --branch "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed 's|.*/||')" https://github.com/Lipford-Dutch/datum.git
+git clone --branch "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed -n 's|^.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p')" https://github.com/Lipford-Dutch/datum.git
 cd datum
 docker compose up -d --build
 ```

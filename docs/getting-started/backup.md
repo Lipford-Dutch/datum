@@ -195,7 +195,7 @@ docker compose run --rm datum rm -r /data/restore-staging
 1. Fetch the latest release of datum and build it, but do not start it yet:
 
     ```sh
-    git clone --branch "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed 's|.*/||')" https://github.com/Lipford-Dutch/datum.git
+    git clone --branch "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed -n 's|^.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p')" https://github.com/Lipford-Dutch/datum.git
     cd datum
     docker compose build
     ```
