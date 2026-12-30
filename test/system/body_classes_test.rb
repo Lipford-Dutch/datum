@@ -43,11 +43,13 @@ class BodyClassesSystemTest < ApplicationSystemTestCase
       @editor.send_keys(:enter)
       write_styled_words
       write_lists_code_and_table
-      saved = saved_with("strong", "em", "u", "s", "mark[style*='color']", "mark[style*='background-color']", "a[href='https://example.com/plans?a=1&b=2']", "h2", "blockquote", "hr", "ol > li",
+      saved = saved_with("strong", "em", "u", "s", "mark[style*='color']", "mark[style*='background-color']", "a[href='https://example.com/plans?a=1&b=2']", "p code", "h2", "h3", "h4", "blockquote", "hr", "ol > li",
         "li.lexxy-nested-listitem > ul", "pre[data-language=ruby]", "figure > table th", "div > action-text-attachment + action-text-attachment",
         "action-text-attachment[filename='README.md']", "action-text-attachment[content-type='#{Mentions::CONTENT_TYPE}']", "action-text-attachment[content-type='#{Embeds::CONTENT_TYPE}']")
       assert_drawn_whole saved
-      assert_selector ".page-body mark[style*='color']", minimum: 2
+      drawn = attributes_in(drawn_body)
+      # The editor's second name for a code block's language: reading uses data-language alone.
+      assert_equal [ [ "pre", "data-highlight-language", "ruby" ] ], attributes_in(saved).tally.reject { |each, count| drawn.count(each) >= count }.keys, "saved, but not drawn"
       assert_selector ".page-body .attachment-gallery--2 .attachment--png", count: 2
       assert_not_empty cleaned
       cleaned.each { |sent, stored| assert_equal sent, stored, "saving left something out" }
@@ -102,7 +104,17 @@ class BodyClassesSystemTest < ApplicationSystemTestCase
         find(".page-form lexxy-toolbar button[name=link]").click
         find(".page-form lexxy-link-dropdown input").fill_in(with: "https://example.com/plans?a=1&b=2").send_keys(:enter)
       end
-      @editor.send_keys(:enter, "## Heading", :enter)
+      # In the middle of a line: typing on after code at its end would be code too.
+      # By arrow keys: Home and End do not move the cursor on every Mac.
+      @editor.send_keys(:enter, "inline code", *[ :left ] * " code".size, *[ [ :shift, :left ] ] * "inline".size)
+      press "insertCodeBlock"
+      assert_selector ".page-form lexxy-editor p code", exact_text: "inline"
+      @editor.send_keys(:right, *[ :right ] * " code".size)
+      { "##" => "h2", "###" => "h3", "####" => "h4" }.each do |marks, heading|
+        @editor.send_keys(:enter, "#{marks} Heading")
+        assert_selector ".page-form lexxy-editor #{heading}", exact_text: "Heading"
+      end
+      @editor.send_keys(:enter)
       @editor.send_keys("1. one", :enter, "two")
       leave_list
       @editor.send_keys("> quoted", *[ :enter ] * 3)
@@ -182,6 +194,13 @@ class BodyClassesSystemTest < ApplicationSystemTestCase
       yield
     ensure
       BodyClasses.define_singleton_method(:keep_known, real)
+    end
+
+    # What each element carries beside its classes; an attachment is drawn from datum's own view of it.
+    def attributes_in(fragment)
+      fragment.css("*").reject { it.name == ActionText::Attachment.tag_name }.flat_map do |node|
+        node.attribute_nodes.reject { it.name == "class" }.map { |each| [ node.name, each.name, each.value.delete(" ;") ] }
+      end
     end
 
     def classes_in(fragment) = fragment.css("[class]").flat_map { |node| node["class"].split }
