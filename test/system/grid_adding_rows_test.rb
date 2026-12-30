@@ -572,12 +572,12 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     wait_for { nothing_on_its_way? && names.call == %w[two.txt] }
     within(".grid-editor--files") { assert_no_text "one.txt" }
 
-    # They add a file of the same name as mine: the list I sent is kept, as before.
+    # They add a file of the same name as mine: both are kept, being two files (#234).
     hold "/values"
     find(".grid-editor--files input[type=file]", visible: :all).set(Rails.root.join("public/icon.png").to_s)
     change @jobs.roof, plans => [ *value_of(@jobs.roof, plans), file.call("icon.png") ]
     let_go
-    wait_for { nothing_on_its_way? && names.call == %w[two.txt icon.png] }
+    wait_for { nothing_on_its_way? && names.call == %w[two.txt icon.png icon.png] }
   end
 
   test "past a refused paste, an edit starts from the change before it" do

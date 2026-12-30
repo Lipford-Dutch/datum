@@ -168,6 +168,36 @@ class FieldTypesTest < ActiveSupport::TestCase
     assert_empty row.reload.files.attachments
   end
 
+  test "an attachment changed with add and remove keeps the row's other files" do
+    files = add_field(@table, "Photos", "attachment")
+    file = ->(name) { Rack::Test::UploadedFile.new(StringIO.new(name), "text/plain", original_filename: name) }
+    row = @write.create(@table, files.key => { "add" => [ file.("oak"), file.("ash") ] }).row
+    names = -> { files.value_type.blobs(row.reload.values[files.key]).map { it.filename.to_s } }
+    assert_equal %w[ oak ash ], names.()
+    oak, ash = row.values[files.key]
+
+    assert @write.update(row, { files.key => { "add" => [ file.("yew") ], "remove" => [ oak ] } }).ok?
+    assert_equal %w[ ash yew ], names.()
+    assert_equal %w[ ash yew ], row.files.map { it.filename.to_s }.sort
+
+    assert_empty @write.update(row, { files.key => { "remove" => [ oak, "made up" ] } }).changed, "what is gone already stays gone"
+    assert_empty @write.update(row, { files.key => { "add" => [ ash ] } }).changed, "a file it holds is not added twice"
+
+    other = @write.create(@table, {}).row
+    assert_equal [ "Photos has a file that could not be found." ], @write.update(other, { files.key => { "add" => [ ash ] } }).problems
+    assert_equal [ "Photos changes with add and remove, lists of files." ], @write.update(row, { files.key => { "add" => [], "keep" => [ ash ] } }).problems
+
+    assert_no_difference -> { ActiveStorage::Blob.count } do
+      over = @write.update(row, { files.key => { "add" => Array.new(19) { file.("more") } } })
+      assert_equal [ "Photos can hold at most 20 files." ], over.problems
+    end
+    assert @write.update(row, { files.key => { "add" => [ ash, *Array.new(18) { file.("more") } ] } }).ok?, "what it holds counts once"
+    assert_equal 20, names.().size
+
+    assert @write.update(row, { files.key => { "remove" => row.values[files.key] } }).ok?
+    assert_nil row.reload.values[files.key]
+  end
+
   test "autonumber, created time and updated time are set by datum and refused when submitted" do
     number = add_field(@table, "No", "autonumber")
     created = add_field(@table, "Added", "created_time")

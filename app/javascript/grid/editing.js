@@ -373,15 +373,14 @@ export default {
     return { ok: true, value: answer.data.row.values[field.key] }
   },
 
-  // The attachment panel: keep these files, add those. Answers { ok, value, error }.
-  async saveFiles(field, keep, added) {
+  // The attachment panel: files to add, or the ids of some to remove, changed on
+  // the server in the list as it is there. Answers { ok, value, error }.
+  async saveFiles(field, { add = [], remove = [] }) {
     const rowId = this.editing?.rowId
     if (!rowId) return { ok: false, error: "This row is no longer here." }
     const form = new FormData()
-    const name = `values[${field.key}][]`
-    if (keep.length === 0 && added.length === 0) form.append(name, "")
-    keep.forEach(id => form.append(name, id))
-    added.forEach(file => form.append(name, file))
+    add.forEach(file => form.append(`values[${field.key}][add][]`, file))
+    remove.forEach(id => form.append(`values[${field.key}][remove][]`, id))
     const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, form)
     if (!answer.ok) return { ok: false, error: answer.errors.join(" ") }
     this.applyRow(answer.data.row)

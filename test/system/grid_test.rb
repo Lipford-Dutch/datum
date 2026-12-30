@@ -230,6 +230,53 @@ class GridTest < ApplicationSystemTestCase
     wait_for { value_of(@jobs.roof, files).nil? }
   end
 
+  # Each change says what it adds or takes out, not which files to keep (#234).
+  { "in the same panel" => false, "in the panel opened again" => true }.each do |name, again|
+    test "a file added while another is being saved keeps both: #{name}" do
+      photos = open_files "Roof"
+      hold_values
+      add_file "one.txt"
+      assert_selector ".grid-editor--files", text: "Saving…"
+      if again
+        within(".grid-editor--files") { click_on "Close" }
+        send_keys :enter
+      end
+      add_file "two.txt"
+      release_values
+      within(".grid-editor--files") { %w[ one.txt two.txt ].each { assert_link it } }
+      assert_equal %w[ one.txt two.txt ], files_of(@jobs.roof, photos)
+    end
+  end
+
+  test "a file added or removed in its panel leaves what someone else did to the cell meanwhile" do
+    photos = open_files "Roof", holding: %w[ oak.txt ash.txt elm.txt ]
+    writer = Rows::Write.new(members(:owner))
+    ids = @jobs.roof.reload.values[photos.key]
+
+    hold_values
+    add_file "yew.txt"
+    assert_selector ".grid-editor--files", text: "Saving…"
+    assert writer.update(@jobs.roof, { photos.key => ids.drop(1) + [ upload("fir.txt") ] }).ok?
+    release_values
+    within(".grid-editor--files") do
+      assert_link "yew.txt"
+      assert_link "fir.txt"
+      assert_no_link "oak.txt"
+    end
+    assert_equal %w[ ash.txt elm.txt fir.txt yew.txt ], files_of(@jobs.roof, photos)
+
+    hold_values
+    within(".grid-editor--files") { click_on "Remove ash.txt" }
+    assert_selector ".grid-editor--files", text: "Saving…"
+    assert writer.update(@jobs.roof, { photos.key => @jobs.roof.reload.values[photos.key] - [ ids.last ] + [ upload("bay.txt") ] }).ok?
+    release_values
+    within(".grid-editor--files") do
+      assert_link "bay.txt"
+      assert_no_link "ash.txt"
+    end
+    assert_equal %w[ bay.txt fir.txt yew.txt ], files_of(@jobs.roof, photos)
+  end
+
   test "the grid's roles, names and counts follow the ARIA grid pattern" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
@@ -551,7 +598,43 @@ class GridTest < ApplicationSystemTestCase
     assert_no_selector "[role=row][data-row]"
   end
 
+  teardown { FileUtils.rm_rf(@files) if @files }
+
   private
+    # The panel of a row's files, in a field added for it.
+    def open_files(row, holding: [])
+      add_field(@jobs.table, "Photos", "attachment").tap do |photos|
+        Rows::Write.new(members(:owner)).update(@jobs.roof, { photos.key => holding.map { upload(it) } }) if holding.any?
+        sign_in_as members(:editor)
+        visit page_path(@jobs.table)
+        enter_grid
+        go_to row, "Photos"
+        send_keys :enter
+        assert_selector ".grid-editor--files"
+      end
+    end
+
+    def upload(name) = Rack::Test::UploadedFile.new(StringIO.new(name), "text/plain", original_filename: name)
+
+    def add_file(name)
+      path = File.join(@files ||= Dir.mktmpdir, name)
+      File.write(path, name)
+      within(".grid-editor--files") { attach_file "Add files", path, make_visible: true }
+    end
+
+    def files_of(row, field) = field.value_type.blobs(row.reload.values[field.key]).map { it.filename.to_s }.sort
+
+    # Saves of a row's values wait, as on a slow connection, until released.
+    def hold_values
+      page.execute_script(<<~JS)
+        const send = window.fetch
+        const held = new Promise(resolve => { window.releaseValues = () => { window.fetch = send; resolve() } })
+        window.fetch = (address, options) => String(address).endsWith("/values") ? held.then(() => send(address, options)) : send(address, options)
+      JS
+    end
+
+    def release_values = page.execute_script("window.releaseValues()")
+
     def add_every_type
       {
         "Notes" => add_field(@jobs.table, "Notes", "long_text"),

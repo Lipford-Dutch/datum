@@ -35,7 +35,7 @@ export class AttachmentEditor extends Editor {
       remove.className = "button button--quiet"
       remove.textContent = "Remove"
       remove.setAttribute("aria-label", `Remove ${file.name}`)
-      remove.addEventListener("click", () => this.save(files.filter(other => other.id !== file.id).map(other => other.id), []))
+      remove.addEventListener("click", () => this.save({ remove: [ file.id ] }))
       li.append(link, remove)
       list.append(li)
     })
@@ -53,7 +53,7 @@ export class AttachmentEditor extends Editor {
     input.type = "file"
     input.multiple = true
     input.className = "visually-hidden"
-    input.addEventListener("change", () => this.save(files.map(file => file.id), [ ...input.files ]))
+    input.addEventListener("change", () => input.files.length && this.save({ add: [ ...input.files ] }))
     label.append(input)
 
     const close = document.createElement("button")
@@ -74,11 +74,11 @@ export class AttachmentEditor extends Editor {
     (this.first || this.element).focus()
   }
 
-  async save(keep, added) {
-    const problem = tooLarge(added)
+  async save(ops) {
+    const problem = tooLarge(ops.add || [])
     if (problem) return this.status(problem)
     this.status("Saving…")
-    const answer = await this.ctx.saveFiles(this.field, keep, added)
+    const answer = await this.ctx.saveFiles(this.field, ops)
     if (this.done) return
     if (answer.ok) {
       this.value = answer.value
