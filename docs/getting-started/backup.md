@@ -92,6 +92,9 @@ A restore also stops datum calling other programs until you
 [turn that back on](#turning-webhooks-and-rules-calls-back-on). If you are
 restoring the live install and want it left on, add `--keep-connections`.
 
+One restore runs at a time. A second one started meanwhile says that another
+is running, and changes nothing.
+
 If the restore says that the databases could not be brought up to date, keep
 datum stopped and see why with this command. Start datum once it succeeds:
 

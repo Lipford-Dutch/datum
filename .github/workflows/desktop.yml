@@ -9,7 +9,10 @@ on:
       - "desktop/**"
       - ".github/workflows/desktop.yml"
       - "lib/datum/backup.rb"
+      - "lib/datum/restore.rb"
+      - "lib/datum/restore/**"
       - "scripts/backups-at-once.rb"
+      - "scripts/restores-at-once.rb"
   workflow_dispatch:
   workflow_call:
 
@@ -40,6 +43,9 @@ jobs:
 
       - name: Back up one data folder many times at once
         run: ruby scripts/backups-at-once.rb
+
+      - name: Restore into one data folder many times at once
+        run: ruby scripts/restores-at-once.rb
 
   rust:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false

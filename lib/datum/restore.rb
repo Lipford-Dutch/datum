@@ -10,6 +10,7 @@ require_relative "version"
 require_relative "data_path"
 require_relative "backup"
 require_relative "restore/swap"
+require_relative "restore/lock"
 
 module Datum
   # `bin/datum restore <dir> [--replace]` (M15): puts a backup made by
@@ -49,23 +50,47 @@ module Datum
         opts.on("--keep-connections") { keep_connections = true }
         opts.on("--undo") { undo = true }
       end.parse!(@argv)
-      return @argv.empty? && !replace && !keep_connections ? undo_unfinished : usage if undo
+      if undo
+        return usage unless @argv.empty? && !replace && !keep_connections
+
+        return @data.directory? ? alone { undo_unfinished } : undo_unfinished
+      end
       return usage unless @argv.size == 1
-      return fail(Swap::UNFINISHED) if Swap.unfinished?(@data)
 
-      mention_leftovers
-      return from_archive(replace, keep_connections) if @argv.first == "-"
-
-      source = Pathname.new(@argv.first).expand_path
-      return fail("#{source} is inside #{@data}, which a restore replaces. Move the backup somewhere else first") if Datum.inside?(source, @data)
-
-      restore(source, replace, keep_connections)
+      alone { start(replace, keep_connections) }
     rescue OptionParser::ParseError => error
       @stderr.puts "datum: #{error.message}", USAGE
       2
     end
 
     private
+      # Runs the block while no other restore can run in the data folder.
+      def alone(&block)
+        held = false
+        Lock.hold(@data) do
+          held = true
+          block.call
+        end
+      rescue Lock::Taken
+        fail("another restore is running in #{@data}, so this one changed nothing. Wait until it has ended")
+      rescue SystemCallError => error
+        raise if held
+
+        fail("#{@data} cannot be locked for a restore, so nothing was changed: #{error.message}")
+      end
+
+      def start(replace, keep_connections)
+        return fail(Swap::UNFINISHED) if Swap.unfinished?(@data)
+
+        mention_leftovers
+        return from_archive(replace, keep_connections) if @argv.first == "-"
+
+        source = Pathname.new(@argv.first).expand_path
+        return fail("#{source} is inside #{@data}, which a restore replaces. Move the backup somewhere else first") if Datum.inside?(source, @data)
+
+        restore(source, replace, keep_connections)
+      end
+
       # Puts back what an unfinished swap moved, then removes the copies it was
       # bringing in; the backup they came from is untouched.
       def undo_unfinished
@@ -109,7 +134,6 @@ module Datum
       # so a container's small temporary layer is never filled), restored from
       # there, then removed.
       def from_archive(replace, keep_connections)
-        existed = @data.exist?
         Dir.mktmpdir("datum-restore", staging) do |root|
           archive = File.join(root, "archive.tar")
           @stdin.binmode if @stdin.respond_to?(:binmode)
@@ -125,7 +149,6 @@ module Datum
         fail(NOT_AN_ARCHIVE)
       ensure
         remove_empty_dir(@staging)
-        remove_empty_dir(@data) unless existed
       end
 
       def staging
@@ -298,7 +321,7 @@ module Datum
 
       # Anything but a secret key (a new Docker volume's) or our own staging folder is data.
       def holds_data?
-        @data.exist? && (@data.children.map { it.basename.to_s } - [ Backup::SECRET, STAGING, Swap::MARK ]).any?
+        @data.exist? && (@data.children.map { it.basename.to_s } - [ Backup::SECRET, STAGING, Swap::MARK, Swap::LOCK ]).any?
       end
 
       def read_manifest(source)
@@ -343,7 +366,6 @@ module Datum
       # replaces goes only once the backup is in its place.
       # Answers the id the events go on from. The block pauses the webhooks.
       def put_in_place(source, manifest, replace, &pause)
-        existed = @data.exist?
         staging = @data.join(STAGING)
         FileUtils.mkdir_p(staging, mode: 0o700)
         incoming = Pathname.new(Dir.mktmpdir("incoming", staging))
@@ -360,8 +382,6 @@ module Datum
         FileUtils.rm_rf(incoming) if incoming && !Swap.unfinished?(@data)
         remove_empty_dir(replaced)
         remove_empty_dir(staging)
-        FileUtils.rm_f(@data.join(Swap::MARK)) if !existed && Swap.names(@data) == [ Swap::MARK ]
-        remove_empty_dir(@data) unless existed
       end
 
       # The names that leave the data folder, and those that arrive in it.
