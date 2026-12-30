@@ -125,7 +125,7 @@ a { color: var(--brand); }
   min-width: 0;
   padding: var(--space-6);
 }
-.app-main:focus { outline: none; }
+.app-main:focus, .app-sidebar:focus { outline: none; }
 
 .page-title {
   margin: 0 0 var(--space-2);
