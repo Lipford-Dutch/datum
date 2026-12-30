@@ -40,8 +40,19 @@ docker compose up -d
 This puts the data back as it was before the update. As after any restore,
 webhooks start paused.
 
+**Rules that call a webhook** are not held by 0.6.0 or earlier: they call as
+soon as datum starts. To switch them off first, run this after the `restore`
+line and before `docker compose up -d`:
+
+```sh
+docker compose run --rm -T datum bin/rails runner 'Rule.switched_on.where(action: "webhook").each { it.switch_off!("Switched off after a restore.") }; Delivery.where(webhook_id: nil, state: %w[pending sending]).update_all(state: "stopped")'
+```
+
+Switch each one on again on its page, when this install should call its URL.
+
 From source: stop datum, `git checkout` the earlier version, run
-`bundle install`, then `bin/datum restore <folder> --replace`, and only then
+`bundle install`, then `bin/datum restore <folder> --replace`, then the `bin/rails runner`
+command above without `docker compose run --rm -T datum`, and only then
 `bin/setup --skip-server` and `bin/dev`.
 
 ### Going back to 0.4.0 or earlier
@@ -60,6 +71,9 @@ docker compose up -d
 ```
 
 Everyone signs in again, agents keep their tokens, and webhooks start paused.
+Rules that call a webhook do not: they call as soon as datum starts, unless
+you run the command for them [above](#going-back) before
+`docker compose up -d`.
 If you already started it without the `bin/rails runner` command, run that
 command now, then `docker compose restart datum`.
 

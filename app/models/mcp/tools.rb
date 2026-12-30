@@ -219,7 +219,7 @@ module Mcp::Tools
         "limit" => { "type" => "integer", "minimum" => 1, "maximum" => Search::MAXIMUM_LIMIT, "description" => "How many to return, 1 to #{Search::MAXIMUM_LIMIT}. Default #{Search::MAXIMUM_LIMIT}." } }, %w[q], read_only: true, idempotent: true) { |member, args| Api::Search.new(member).call(args) },
 
     # --- Rules ---
-    Tool.define("list_rules", "Lists automation rules on a table you may edit.",
+    Tool.define("list_rules", "Lists automation rules on a table you may edit. calls_held is true while a rule's webhook calls are held after a restore: only a person can turn them back on, on the rule's page.",
       { "table_id" => ID }.merge(PAGING), %w[table_id], read_only: true, idempotent: true) { |member, args| Api::Rules.new(member).list(args["table_id"], args.except("table_id")) },
 
     Tool.define("create_rule", "Creates an automation rule on a table (trigger + action).",

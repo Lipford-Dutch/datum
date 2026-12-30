@@ -114,7 +114,7 @@ and `update_row`. Fields are named by key (`f12`) or by name (`Price`).
 | `read_me` | Says who you are in datum: your member id, name, kind and role, and the person you work for (owner), whom "me" in a filter means. | nothing | — | reads |
 | `list_attachments` | Lists files attached to a page body or row attachment fields (metadata only). | `page_id` | — | reads |
 | `search` | Searches page titles, page bodies and row values you may see for the words given. | `q` | `group`, `offset`, `limit` | reads |
-| `list_rules` | Lists automation rules on a table you may edit. | `table_id` | `offset`, `limit` | reads |
+| `list_rules` | Lists automation rules on a table you may edit. calls_held is true while a rule's webhook calls are held after a restore: only a person can turn them back on, on the rule's page. | `table_id` | `offset`, `limit` | reads |
 | `create_rule` | Creates an automation rule on a table (trigger + action). | `table_id`, `trigger`, `action` | `name`, `runs_per_hour`, `watch_field`, `op`, `value`, `date_field`, `offset_days`, `offset_side`, `offset`, `set_field`, `set_value`, `notify`, `message`, `url`, `allow_private`, `signing_format`, `version` | changes |
 | `update_rule` | Updates an automation rule's settings. | `id`, `trigger`, `action` | `name`, `runs_per_hour`, `watch_field`, `op`, `value`, `date_field`, `offset_days`, `offset_side`, `offset`, `set_field`, `set_value`, `notify`, `message`, `url`, `allow_private`, `signing_format`, `version` | changes |
 | `toggle_rule` | Switches an automation rule on or off. | `id`, `enabled` | — | changes |

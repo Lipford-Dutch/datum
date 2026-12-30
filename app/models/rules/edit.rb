@@ -1,5 +1,6 @@
 # Making and changing a table's rules (M12): add, change, switch on and
-# off, delete, and "Run now on a row". Only members who may edit the table
+# off, turn held webhook calls back on, delete, and "Run now on a row". Only
+# members who may edit the table
 # (Access, asked inside an IMMEDIATE transaction read uncached, like
 # Fields::Shape); anyone else gets Access::Denied, which controllers answer
 # with 404. Settings are checked by Rules::Settings.
@@ -14,6 +15,7 @@ class Rules::Edit
   end
 
   MAXIMUM = 100 # rules on one table
+  OWNER_RESUMES = "Only an owner can turn calls back on for a rule that may reach private addresses.".freeze
 
   attr_reader :member, :table
 
@@ -46,6 +48,7 @@ class Rules::Edit
   # now. The member who saves it becomes its maker: it acts with their access.
   # given's version (Rule#version, as the form was opened) must still be the
   # rule's, so a save never overwrites someone else's newer change unseen.
+  # Webhook calls held since a restore stay held, whatever is saved.
   def update(rule, given)
     addresses = addresses_for(given, rule)
     in_transaction do
@@ -59,6 +62,7 @@ class Rules::Edit
       settings = Rules::Settings.new(table, member, given, rule: rule, addresses: addresses)
       attributes = settings.attributes or next Result.new(rule: rule, problems: settings.problems)
 
+      attributes[:action_settings]["calls_held"] = true if rule.action_settings["calls_held"]
       signing_format = attributes[:action_settings]["signing_format"] || "datum"
       signing_upgraded = signing_format == "standard" && rule.action_settings["signing_format"] != "standard"
       secret = rule.secret = Webhooks::Secrets.generate(format: signing_format) if attributes[:action] == "webhook" && (rule.secret_ciphertext.blank? || signing_upgraded)
@@ -81,6 +85,18 @@ class Rules::Edit
     in_transaction do
       rule = own(rule)
       rule.switch_off!("Switched off by #{member.label}.")
+      Result.new(rule: rule, problems: [])
+    end
+  end
+
+  # "Turn calls back on": ends the hold a restore put on its webhook calls
+  # (Rule#calls_held?). Nothing held is sent; the next run calls again.
+  def resume_calls(rule)
+    in_transaction do
+      rule = own(rule)
+      next Result.new(rule: rule, problems: [ OWNER_RESUMES ]) unless rule.calls_resumable_by?(member)
+
+      rule.update!(action_settings: rule.action_settings.except("calls_held"))
       Result.new(rule: rule, problems: [])
     end
   end

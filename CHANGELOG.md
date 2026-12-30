@@ -25,6 +25,10 @@ change what an earlier one did.
   mentions. Any other is left out when the text is shown; its words stay, and
   nothing stored is changed. A text pasted from another program may look
   plainer than before.
+- **A restore holds the calls of rules that call a webhook**, as it pauses
+  webhooks. Other rules go on as before. Press **Turn calls back on** on a
+  rule's page to call again, or restore with `--keep-connections` to leave
+  them on. The API and MCP show it as `calls_held` (read only).
 
 ## 0.6.0 (2026-12-29)
 

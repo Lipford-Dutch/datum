@@ -17,6 +17,8 @@
 #              values (Rules::Actions::Notify, through Notifier).
 #   webhook    { url, allow_private }, signed with the rule's own secret,
 #              through M11's delivery machinery (Rules::Actions::Webhook).
+#              With calls_held (set by Datum::Restore) its runs call nothing
+#              until Rules::Edit#resume_calls.
 #
 # Rules are made and changed only through Rules::Edit, by members who may
 # edit the table. The write path (Rules::Fire) queues runs; RunRulesJob
@@ -52,6 +54,15 @@ class Rule < ApplicationRecord
     @secret = text
     self.secret_ciphertext = text && Webhooks::Secrets.encrypt(text)
   end
+
+  # Whether its webhook calls wait for "Turn calls back on". The mark stays
+  # through a change of action, so it holds again if the rule calls a webhook again.
+  def calls_held? = action == "webhook" && action_settings["calls_held"] == true
+
+  # Who may turn them on again, of the members who may edit the table: as for
+  # a webhook (Webhook#changeable_by?), one that may reach private addresses
+  # is an owner's.
+  def calls_resumable_by?(member) = action_settings["allow_private"] != true || member.owner?
 
   def signing_secret = @secret || (secret_ciphertext && Webhooks::Secrets.decrypt(secret_ciphertext))
 

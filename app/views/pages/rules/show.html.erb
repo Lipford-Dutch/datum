@@ -16,6 +16,17 @@
   <div class="flash flash--alert" role="status">Last error: <%= @rule.last_error %></div>
 <% end %>
 
+<% if @rule.calls_held? %>
+  <div class="flash flash--alert" role="status">
+    <span>Webhook calls are held since this workspace was restored from a backup, so this rule calls nothing. Check that this install should call its URL, then turn calls back on.</span>
+    <% if @rule.calls_resumable_by?(Current.member) %>
+      <%= button_to "Turn calls back on", page_rule_hold_path(@table, @rule), method: :delete, class: "button button--primary" %>
+    <% else %>
+      <span>It may reach private addresses, so only an owner can turn them back on.</span>
+    <% end %>
+  </div>
+<% end %>
+
 <div class="inline-form">
   <% if @rule.enabled? %>
     <%= button_to "Switch off", page_rule_switch_path(@table, @rule), method: :patch, params: { switch: "off" }, class: "button" %>
