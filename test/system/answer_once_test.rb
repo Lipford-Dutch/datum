@@ -18,16 +18,9 @@ class AnswerOnceTest < ApplicationSystemTestCase
   end
 
   test "a second press right after Cancel presses nothing" do
-    { "a double click" => -> { press_again }, "two clicks 0.45 s apart" => -> { press_again after: 0.45, counted: false },
-      "three clicks" => -> { press_again times: 2, after: 0.3 }, "a double tap" => -> { tap_twice } }.each do |name, presses|
-      5.times do
-        ask
-        put_button_behind "Cancel"
-        presses.call
-        break if page.evaluate_script("window.gap") < QUIET * 1_000 # a slow machine made them later than meant: again
-        assert_presses_work
-        visit root_path
-      end
+    { "a double click" => [ 2, ->(_) { press_again } ], "two clicks far apart" => [ 2, ->(try) { press_again after: 0.4 - 0.05 * try, counted: false } ],
+      "three clicks" => [ 3, ->(_) { press_again times: 2, after: 0.3 } ], "a double tap" => [ 2, ->(_) { tap_twice } ] }.each do |name, (count, presses)|
+      answer_in_time(name, count, &presses)
       assert_no_selector "dialog.dialog--confirm", visible: :all
       assert_presses_work
       assert_equal 0, page.evaluate_script("window.pressed"), name
@@ -52,6 +45,7 @@ class AnswerOnceTest < ApplicationSystemTestCase
       assert_operator page.evaluate_script("window.after"), :>=, 2
       assert_message "Handbook no longer has its own list."
       assert_presses_work
+      assert_operator longest_pause, :<, QUIET * 1_000, "the machine made two presses too far apart; the case was not tested"
       assert_equal 0, page.evaluate_script("window.pressed")
       assert_equal [ "PATCH #{page_sharing_path(pages(:handbook))}" ], sent
       slow_down 0
@@ -266,14 +260,11 @@ class AnswerOnceTest < ApplicationSystemTestCase
   end
 
   test "pressing on and on does not lock the page: it works again after a pause" do
-    ask
-    put_button_behind "Cancel"
-    press_again times: 6, after: 0.2
-    assert_equal 0, page.evaluate_script("window.pressed") if page.evaluate_script("window.gap") < QUIET * 1_000
+    answer_in_time("seven clicks", 7) { press_again times: 6, after: 0.2 }
     assert_presses_work
-    pressed = page.evaluate_script("window.pressed")
+    assert_equal 0, page.evaluate_script("window.pressed")
     press_at(*@place)
-    assert_equal pressed + 1, page.evaluate_script("window.pressed")
+    assert_equal 1, page.evaluate_script("window.pressed")
   end
 
   test "Escape answers without a quiet time" do
@@ -303,7 +294,9 @@ class AnswerOnceTest < ApplicationSystemTestCase
     def column(name) = find(:grid_header, name)["aria-colindex"]
 
     def ask_to_clear
-      send_keys [ :control, :shift, :end ], :delete
+      send_keys [ :control, :shift, :end ]
+      assert_selector "[role=row][data-filled=true] .grid-cell--active[aria-colindex]" # the last row is read
+      send_keys :delete
       assert_selector "dialog.dialog--confirm[open]", text: "Clear"
     end
 
@@ -383,9 +376,9 @@ class AnswerOnceTest < ApplicationSystemTestCase
       x, y = place_of(name)
       page.execute_script(<<~JS, x, y)
         document.getElementById("behind")?.remove()
-        window.pressed = window.gap = 0
-        let last = null
-        addEventListener("pointerdown", () => { const now = performance.now(); window.gap = Math.max(window.gap, now - (last ?? now)); last = now }, true)
+        window.pressed = 0
+        window.pressedAt = []
+        window.timing ||= addEventListener("pointerdown", () => window.pressedAt.push(performance.now()), true) || true
         const behind = Object.assign(document.createElement("button"), { id: "behind", textContent: "Behind" })
         behind.style.cssText = `position: fixed; z-index: 1000; width: 80px; height: 40px; left: ${arguments[0] - 40}px; top: ${arguments[1] - 20}px`
         behind.addEventListener("click", () => window.pressed++)
@@ -394,12 +387,32 @@ class AnswerOnceTest < ApplicationSystemTestCase
       @place = [ x, y ]
     end
 
+    # Asks, and answers with the first of count presses. A slow machine can make
+    # one later than the quiet time, and that try says nothing: it asks again.
+    # The block is told which try it is, to press sooner: a Mac adds 0.1 s.
+    def answer_in_time(name, count)
+      5.times do |try|
+        ask
+        put_button_behind "Cancel"
+        yield try
+        assert_equal count, page.evaluate_script("window.pressedAt.length"), "#{name}: the page heard every press"
+        return if longest_pause < QUIET * 1_000
+        assert_presses_work
+        visit root_path
+      end
+      flunk "#{name}: no try made each press within #{QUIET} s of the one before it; the case was not tested"
+    end
+
+    # The longest time between two presses, one after the other, in ms.
+    def longest_pause = page.evaluate_script("window.pressedAt").each_cons(2).map { |one, other| other - one }.max
+
     # The first press answers, and then more, the browser counting them as one
-    # double click or not. after: the seconds between them.
+    # double click or not. after: the seconds from the start of one to the next.
     def press_again(times: 1, after: 0.05, counted: true)
+      start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       press_at(*@place)
       times.times do |n|
-        sleep after
+        sleep [ start + after * (n + 1) - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0 ].max
         press_at(*@place, count: counted ? n + 2 : 1)
       end
     end

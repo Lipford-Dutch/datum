@@ -103,5 +103,7 @@ say how it is served behind a proxy or over HTTPS (M15, `docs/INSTALL.md`).
   then pin the interleaving in a test (a copy read before another write lands, a click from a MutationObserver), never a sleep.
 - After a step that starts a read (a sort, a filter, a visit), a system test waits for what that read brings before the next step that changes
   what the read depends on. A header or a link that changes at once does not show that the read is done.
+- A test that tries again when the machine was too slow measures inside the try that counts, and fails in plain words when none did. It never
+  goes on to measure what the last try left behind, and never skips the check.
 - Commits: `<type>: <description>`. The author is the person who ran the
   session; no tool credits and no co-author trailers.
