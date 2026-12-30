@@ -115,9 +115,9 @@ let two things cross. Find which before changing anything.
   on hover (a row's open button) is hovered first, as a person would. To test
   what a Mac sees on any machine, `reported_platform(:mac)` before the visit.
 
-The whole system suite takes about five minutes on CI's Linux runner
-(280 to 313 seconds for 129 tests in December 2026), against
-`scripts/accept.sh`'s limit of 900 seconds. On a machine running other
+The whole system suite takes 8 to 11 minutes on CI's Linux runner and 13 to
+14 on its Mac (223 tests in December 2026). `scripts/accept.sh` prints how long
+it took, and stops it after 1,200 seconds. On a machine running other
 suites it can take several times that, so run the files you changed, one at
 a time, and leave the whole suite to CI.
 
