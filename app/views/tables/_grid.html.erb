@@ -29,7 +29,12 @@
     <p class="grid-hint label" data-grid-target="hint" hidden>
       Rows have changed. <button type="button" class="button button--quiet" data-action="grid#refresh">Refresh</button>
     </p>
-    <p class="label grid-footer__status" data-grid-target="status" role="status"></p>
+    <div class="grid-footer__says">
+      <p class="label grid-footer__status" data-grid-target="status" role="status"></p>
+      <%# What is typed for a row on its way: seen here, and heard from the box it is typed in. %>
+      <p class="label grid-footer__typed" data-grid-target="typed" aria-hidden="true"></p>
+    </div>
+    <div class="label grid-returned" data-grid-target="returned" role="log" aria-label="Text that was not saved"></div>
   </div>
   <% grid_icons.each do |name| %>
     <template data-grid-target="icon" data-icon="<%= name %>"><%= icon name %></template>

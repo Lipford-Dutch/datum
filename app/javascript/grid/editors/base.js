@@ -22,7 +22,9 @@ export class Editor {
     this.initial = initial
     this.ctx = ctx
     this.onDone = onDone
+    this.touched = initial !== undefined // typed or picked in, whatever the value came to
     this.element = document.createElement("div")
+    this.element.addEventListener("input", () => { this.touched = true })
     this.element.className = "grid-editor"
     Object.assign(this.element.style, { top: `${box.top}px`, left: `${box.left}px`, minWidth: `${box.width}px`, minHeight: `${box.height}px` })
     this.element.addEventListener("keydown", event => event.stopPropagation())

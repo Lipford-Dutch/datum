@@ -78,6 +78,8 @@ export default {
     await this.source.ensure(Math.min(from[0], into[0]), Math.max(from.at(-1), into.at(-1)))
     if (!this.editable || history !== this.history) return
     if (![...from, ...into].every(place => this.source.row(place))) return this.say("Some rows could not be loaded. Try again.")
+    await this.shownAsSaved(from.map(place => this.source.row(place).id))
+    if (!this.editable || history !== this.history) return
     const width = source.right - source.left + 1
     const rows = []
     for (const [i, place] of into.entries()) {

@@ -11,6 +11,7 @@ import { confirm } from "confirm"
 import { GridHistory } from "grid/history"
 import fillHandle from "grid/fill_handle"
 import editing from "grid/editing"
+import givenBack from "grid/given_back"
 import clipboard from "grid/clipboard"
 import header from "grid/header"
 import rowActions from "grid/row_actions"
@@ -23,6 +24,7 @@ import footer from "grid/footer"
 import tasks from "grid/tasks"
 import bulk from "grid/bulk"
 import summary from "grid/summary"
+import saving from "grid/saving"
 import find from "grid/find"
 
 import { ROW_HEIGHT, ROW_HEIGHTS, BUFFER } from "grid/constants"
@@ -62,6 +64,8 @@ export class Grid {
     this.anchor = { r: 0, c: 0 }
     this.rendered = new Map()
     this.collapsed = new Set()
+    this.addings = new Set() // new rows on their way (held_keys.js); adding is the one that takes the keys
+    this.saving = new Map() // changes the server has not answered yet (grid/saving)
     this.refused = new Map() // "row:key" => sentence, from the last paste or clear
     this.findQuery = ""
     this.findOpen = false
@@ -97,6 +101,8 @@ export class Grid {
   // this grid's does anything more.
   destroy() {
     this.closed = true
+    this.leaving = true
+    this.addings.forEach(held => this.endAdding(held, "Not saved: the grid was closed before the new row was there."))
     this.source.close()
     this.task = null
     this.resizing.disconnect()
@@ -252,6 +258,7 @@ export class Grid {
   }
 
   loaded() {
+    this.keepUnsaved()
     if (this.troubled && !this.source.failing) {
       this.troubled = false
       this.say("")
@@ -264,7 +271,14 @@ export class Grid {
       this.updateExport()
       if (dropped) this.say(DROPPED)
     }
+    // A new row above the active cell pushes it down; it stays on its row.
+    const stay = this.addings.size && Number(this.rendered.get(this.active.r)?.dataset.row)
     this.updateDisplay()
+    const line = stay ? this.lineOfRow(stay) : null
+    if (line !== null && line !== this.active.r && !this.editor) {
+      this.active = { r: line, c: this.active.c }
+      this.anchor = { ...this.active }
+    }
     this.repaint()
   }
 
@@ -446,4 +460,4 @@ export class Grid {
 
 }
 
-Object.assign(Grid.prototype, render, selection, fillHandle, keys, groups, footer, tasks, bulk, summary, editing, clipboard, header, rowActions, changes, find)
+Object.assign(Grid.prototype, render, selection, fillHandle, keys, groups, footer, tasks, bulk, summary, saving, editing, givenBack, clipboard, header, rowActions, changes, find)

@@ -52,7 +52,9 @@ export default {
     this.repaint()
     this.hint(false)
     const sentence = "This table is no longer available to you. Reload the page to see what you can."
-    text ? this.giveBack(`${sentence} Your edit was not saved.`, text) : this.say(sentence)
+    this.say(sentence)
+    if (text) this.giveBack(`${sentence} Your edit was not saved.`, text)
+    this.addings.forEach(held => this.endAdding(held, `${sentence} The new row's text was not saved.`))
   },
 
   // Several signals in a burst (a paste) make one read.
@@ -91,6 +93,7 @@ export default {
           this.editing.held = { value, by }
           return
         }
+        if (by === this.memberId && this.savingAt(id, key)) return // an earlier change of ours
         if (JSON.stringify(row.values[key] ?? null) === JSON.stringify(value ?? null)) return
         row.values = { ...row.values, [key]: value }
         if (this.fields.find(field => field.primary)?.key === key) row.title = value || ""

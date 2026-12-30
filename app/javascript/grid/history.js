@@ -21,9 +21,10 @@ export class GridHistory {
     return result
   }
 
+  // body: what to send, or a function that says so once it is this write's turn.
   write(method, url, body) {
     return this.enqueue(async () => {
-      const answer = await send(method, url, body)
+      const answer = await send(method, url, typeof body === "function" ? await body() : body)
       const { added = [], ...cells } = answer.data.undo || {}
       // A bulk task (202, over 500 rows) is a change of its own that is not
       // undone here: it leaves a mark, so the next Ctrl+Z says so once
@@ -71,6 +72,7 @@ export class GridHistory {
       to.push(from.pop())
       grid.refused.clear()
       answer.data.rows.forEach(row => grid.source.replace(row))
+      grid.keepUnsaved()
       grid.repaint()
       if (entry.added.length) await grid.refreshVisible()
       else grid.soonSummaries()

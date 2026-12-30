@@ -495,7 +495,13 @@
 .grid-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .grid-footer p { margin: 0; }
 .grid-footer__add .icon { width: 16px; height: 16px; margin-right: var(--space-1); }
-.grid-footer__status:empty { display: none; }
+.grid-footer__says { display: flex; gap: var(--space-1); min-width: 0; }
+.grid-footer__typed { display: flex; justify-content: flex-end; min-width: 0; overflow: hidden; white-space: pre; }
+.grid-footer__status:empty, .grid-footer__typed:empty { display: none; }
+/* Text that could not be saved (grid/given_back.js): a line each, until it is copied or dismissed. */
+.grid-returned { flex-basis: 100%; display: grid; gap: var(--space-1); }
+.grid-returned:empty { display: none; }
+.grid-returned__line { overflow-wrap: anywhere; }
 .grid-hint { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-muted); }
 .grid-hint[hidden] { display: none; }
 

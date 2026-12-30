@@ -205,6 +205,8 @@ a { color: var(--brand); }
   background: none;
   color: var(--ink);
 }
+/* One that stays is at the top, so the next one does not cover it. */
+.toasts--stays { inset: max(var(--space-6), env(safe-area-inset-top)) 0 auto 0; }
 .toast {
   display: flex;
   align-items: center;

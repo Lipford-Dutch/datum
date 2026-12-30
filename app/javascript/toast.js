@@ -9,12 +9,14 @@ const SHOWN_FOR = 10_000
 
 let shown = null
 
-export function toast(text, action = null) {
-  dismiss()
-  const region = element("section", { className: "toasts", popover: "manual", "aria-label": "Messages" })
+// stays: it goes only when it is closed or its button pressed, and a later
+// message shows above it. Answers a function that closes it.
+export function toast(text, action = null, { stays = false } = {}) {
+  if (!stays) dismiss()
+  const region = element("section", { className: `toasts${stays ? " toasts--stays" : ""}`, popover: "manual", "aria-label": "Messages" })
   const card = element("div", { className: "toast" }, element("p", { className: "toast__text", text }))
   let timer = null
-  const wait = () => { clearTimeout(timer); timer = setTimeout(close, SHOWN_FOR) }
+  const wait = () => { clearTimeout(timer); if (!stays) timer = setTimeout(close, SHOWN_FOR) }
   const close = () => {
     clearTimeout(timer)
     region.remove()
@@ -29,11 +31,12 @@ export function toast(text, action = null) {
   region.append(card)
   document.body.append(region)
   region.showPopover?.()
-  shown = close
+  if (!stays) shown = close
   wait()
 
   const aloud = document.getElementById("toast_status")
   if (aloud) aloud.textContent = action ? `${text} ${action.label} is available.` : text
+  return close
 }
 
 export function dismiss() {

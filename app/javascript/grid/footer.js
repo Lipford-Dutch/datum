@@ -55,6 +55,7 @@ export default {
     const status = this.el.status
     if (!status) return
     status.replaceChildren(text)
+    this.el.typed?.replaceChildren() // it goes on from "Adding a row…" only
     if (action) {
       const button = document.createElement("button")
       button.type = "button"

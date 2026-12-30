@@ -106,6 +106,11 @@ change what an earlier one did.
   away before you pressed **Refresh** (#199). A field somebody adds also shows
   when a row changes right after it, in the grid, on a phone and in the calendar
   (#253).
+- **What you type while a new row is being added goes to that row.** On a slow
+  connection it could go into the row you were on and replace what was there.
+  The grid says "Adding a row…" until the row shows. If the row is not added,
+  is hidden by the view's filter or takes too long, you get your text back
+  (#208).
 
 ## 0.6.0 (2026-12-29)
 

@@ -12,10 +12,12 @@ import { panelKey, panelParts } from "grid/row_panel"
 // the same rows are a list of cards instead (RowList,
 // M14); turning the phone or resizing the window switches between them.
 export default class extends Controller {
-  static targets = [ "toolbar", "bulk", "viewport", "list", "count", "status", "hint", "panel", "panelFrame", "panelLink", "panelTitle", "panelClose", "panelPrev", "panelNext", "panelPos", "icon" ]
+  static targets = [ "toolbar", "bulk", "viewport", "list", "count", "status", "typed", "returned", "hint", "panel", "panelFrame", "panelLink", "panelTitle", "panelClose", "panelPrev", "panelNext", "panelPos", "icon" ]
   static values = { table: Number, view: Object, members: Array, types: Object, editable: Boolean, member: Number }
 
   connect() {
+    this.returnedTarget.replaceChildren()
+    this.typedTarget.replaceChildren() // a page shown again from Turbo's cache
     this.media = phone()
     this.switch = () => this.changeLayout()
     this.media.addEventListener("change", this.switch)
@@ -79,7 +81,7 @@ export default class extends Controller {
       types: this.typesValue, editable: this.editableValue, memberId: this.memberValue, icons,
       el: {
         toolbar: this.toolbarTarget, bulk: this.hasBulkTarget ? this.bulkTarget : null, viewport: this.viewportTarget, count: this.countTarget, status: this.statusTarget,
-        hint: this.hintTarget,
+        hint: this.hintTarget, typed: this.typedTarget, returned: this.returnedTarget,
         // An embedded grid (M8) has no side panel; a row opens as its page.
         ...(this.hasPanelTarget && panelParts(this))
       }
