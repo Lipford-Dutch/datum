@@ -39,7 +39,7 @@ class UnsavedTextTest < ApplicationSystemTestCase
 
     assert_selector ".page-form lexxy-editor img", wait: 15
     assert_selector ".save-status", text: /\ASaved\z/, wait: 15
-    assert_no_selector ".toast"
+    assert_no_selector ".toast", wait: 0 # it goes by itself
     assert_equal 1, @page.reload.body.embeds.count
   end
 
@@ -88,7 +88,135 @@ class UnsavedTextTest < ApplicationSystemTestCase
     assert_no_selector ".row-panel"
   end
 
-  REFUSED = %(<p>From elsewhere</p><action-text-attachment sgid="abc--def" content-type="image/png" url="#{PICTURE}" filename="roof.png"></action-text-attachment>)
+  test "a save that never answers is not waited for without an end" do
+    open_after_projects
+    hold_saves
+    rich_text_editor(".page-form").click
+    rich_text_editor(".page-form").send_keys "Bring the keys"
+
+    answer_confirm("Still saving: datum has not answered yet.", with: "Cancel") { go_to_projects(arrive: false) }
+    assert_current_path page_path(@page)
+    answer_confirm("Still saving: datum has not answered yet.", with: "Cancel") { page.go_back }
+    assert_current_path page_path(@page)
+    click_on "Done editing the page"
+    assert_selector ".save-status", text: "Still saving. Choose Done again in a moment."
+    answer_confirm("Still saving: datum has not answered yet.", with: "Leave") { go_to_projects(arrive: false) }
+    assert_current_path page_path(pages(:projects))
+  end
+
+  test "text typed while a slow save is on its way is saved too, and the question then answers itself" do
+    open_after_projects
+    hold_saves
+    editor = rich_text_editor(".page-form")
+    editor.click
+    editor.send_keys "Bring the keys"
+    assert_selector ".save-status", text: "Saving…"
+    editor.send_keys " and the plans"
+    go_to_projects(arrive: false)
+    assert_selector "dialog.dialog--confirm[open]", text: "Still saving: datum has not answered yet."
+    page.execute_script("window.releaseSaves()")
+
+    assert_current_path page_path(pages(:projects))
+    assert_no_selector "dialog.dialog--confirm"
+    assert_equal "Bring the keys and the plans", @page.reload.body.to_plain_text
+  end
+
+  test "a page moved to the trash with text just typed saves it first, and offers Undo" do
+    open_after_projects
+    rich_text_editor(".page-form").click
+    rich_text_editor(".page-form").send_keys "Bring the keys"
+    move_to_trash
+
+    assert_text "is in the trash"
+    assert_button "Undo"
+    assert_no_selector "dialog.dialog--confirm"
+    assert_predicate @page.reload, :trashed?
+    assert_equal "Bring the keys", @page.body.to_plain_text
+  end
+
+  test "text that would not save is asked about before a page is trashed or added, not after" do
+    open_after_projects
+    paste_and_type REFUSED
+
+    answer_confirm("Leave without saving?", with: "Cancel") { move_to_trash }
+    assert_not_predicate @page.reload, :trashed?
+    assert_no_difference -> { Page.count } do
+      answer_confirm("Leave without saving?", with: "Cancel") { within("#sidebar") { click_on "Add a page", exact: true } }
+    end
+    assert_selector ".page-form lexxy-editor", text: "typed after"
+
+    answer_confirm("Leave without saving?", with: "Leave") { move_to_trash }
+    assert_button "Undo"
+    assert_predicate @page.reload, :trashed?
+  end
+
+  test "a comment is posted without a question while the page's text would not save" do
+    open_after_projects
+    paste_and_type REFUSED
+    rich_text_editor(".comment-form").click
+    rich_text_editor(".comment-form").send_keys "Looks good"
+    click_on "Comment"
+    assert_selector ".comment__body", text: "Looks good"
+    assert_no_selector "dialog.dialog--confirm"
+    assert_selector ".page-form lexxy-editor", text: "typed after"
+  end
+
+  test "Back pressed twice asks once" do
+    open_after_projects
+    paste_and_type REFUSED
+    page.execute_script("history.back(); setTimeout(() => history.back(), 300)")
+    assert_selector "dialog.dialog--confirm[open]"
+    page.execute_script("history.back()")
+    sleep 0.5 # a second question would have come by now
+    assert_selector "dialog.dialog--confirm", count: 1
+    within("dialog.dialog--confirm") { click_on "Cancel" }
+    assert_no_selector "dialog.dialog--confirm"
+    assert_current_path page_path(@page)
+    assert_selector ".page-form lexxy-editor", text: "typed after"
+  end
+
+  test "nothing pasted asks another site for anything, in a page or a comment" do
+    asked = Queue.new
+    outside = TCPServer.new("127.0.0.1", 0)
+    listener = Thread.new { loop { outside.accept.then { asked << it.gets; it.close } } }
+    picture = "http://127.0.0.1:#{outside.addr[1]}/roof.png"
+    escaped = ERB::Util.html_escape(%(<b>Roof</b><img src="#{picture}">))
+    styled = ERB::Util.html_escape(%(<b style="background-image: url(#{picture})">Roof</b>))
+    sign_in_as members(:editor)
+    visit page_path(@page)
+
+    [ %(<img src="#{picture}">),
+      %(<action-text-attachment sgid="abc--def" content-type="image/png" url="#{picture}"></action-text-attachment>),
+      %(<action-text-attachment sgid="abc--def" content-type="#{Mentions::CONTENT_TYPE}" content="#{escaped}"></action-text-attachment>),
+      %(<action-text-attachment sgid="abc--def" content-type="#{Mentions::CONTENT_TYPE}" content="#{styled}"></action-text-attachment>),
+      %(<action-text-attachment content="#{escaped}"></action-text-attachment>) ].each do |attachment|
+      [ ".page-form", ".comment-form" ].each { |form| paste_and_type("<p>From elsewhere</p>#{attachment}", form: form) }
+    end
+
+    assert_empty Array.new(asked.size) { asked.pop }, "another site was asked for a picture"
+    assert_selector ".save-status", text: /\ASaved\z/
+    assert_includes @page.reload.body.to_plain_text, "typed after"
+  ensure
+    listener&.kill
+    outside&.close
+  end
+
+  test "opening a page that holds a web picture from before says nothing and changes nothing" do
+    @page.body = "<p>Roof plan</p>"
+    @page.save!
+    @page.body.update_column(:body, %(<p>Roof plan</p><action-text-attachment url="#{PICTURE}" content-type="image/*"></action-text-attachment>))
+    sign_in_as members(:editor)
+    visit page_path(@page, edit: "body")
+    assert_selector ".page-form lexxy-editor", text: "Roof plan"
+    sleep 1 # the message or a save would have come by now
+    assert_no_selector ".toast", wait: 0 # it goes by itself
+    assert_no_selector ".save-status", text: "Saved"
+    rich_text_editor(".page-form").send_keys "typed after"
+    assert_selector ".save-status", text: /\ASaved\z/
+    assert_includes @page.reload.body.to_plain_text, "typed after"
+  end
+
+  REFUSED = %(<p>From elsewhere</p><action-text-attachment sgid="abc--def" content-type="application/vnd.other.thing" content="A card"></action-text-attachment>)
 
   private
     def write_after_pasting(html)
@@ -109,6 +237,20 @@ class UnsavedTextTest < ApplicationSystemTestCase
     def go_to_projects(arrive: true)
       within("#sidebar") { click_on "Projects" }
       assert_current_path page_path(pages(:projects)) if arrive
+    end
+
+    def move_to_trash
+      find("summary[aria-label='Page actions']").click unless has_button?("Move to trash", wait: 0)
+      click_on "Move to trash"
+    end
+
+    # Saves of the body wait, as with a server that does not answer, until released.
+    def hold_saves
+      page.execute_script(<<~JS)
+        const send = window.fetch
+        const held = new Promise(resolve => { window.releaseSaves = resolve })
+        window.fetch = (address, options) => String(address).endsWith("/body") ? held.then(() => send(address, options)) : send(address, options)
+      JS
     end
 
     def paste_and_type(html, form: ".page-form")

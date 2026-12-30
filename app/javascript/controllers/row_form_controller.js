@@ -112,6 +112,10 @@ export default class extends Controller {
     return this.dirty.size > 0
   }
 
+  get waiting() {
+    return Boolean(this.running)
+  }
+
   // Saves what is left and answers whether everything is saved.
   async settle() {
     await this.running
