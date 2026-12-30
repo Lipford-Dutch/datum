@@ -19,6 +19,16 @@ module AttachmentTags
     fragment.to_html
   end
 
+  # html with the mentions in it, and any other attachment as a bare tag: a
+  # comment holds no other, whatever the tag names.
+  def mentions_only(html)
+    fragment = ActionText::Fragment.wrap(html.to_s)
+    fragment.find_all(ActionText::Attachment.tag_name).each do |node|
+      node.replace(ActionText::HtmlConversion.create_element(node.name)) unless resolve(node["sgid"]).is_a?(Member)
+    end
+    fragment.to_html
+  end
+
   # A stored rich text to fill an editor with: a copy, never saved.
   def for_editor(rich_text)
     rich_text && ActionText::RichText.new(body: rewrite(rich_text.body&.to_html))

@@ -20,7 +20,7 @@ class Comments::Write
   end
 
   def create(page, sent)
-    html = AttachmentTags.rewrite(sent)
+    html = AttachmentTags.rewrite(AttachmentTags.mentions_only(sent))
     in_transaction(page) do
       problems = check(page, sent)
       next Result.new(comment: Comment.new(page: page, body: html), problems: problems) if problems.any?
@@ -35,7 +35,7 @@ class Comments::Write
   # Only the author, and not once it is deleted. A mention added in the edit
   # notifies; one already there does not again.
   def update(comment, sent)
-    html = AttachmentTags.rewrite(sent)
+    html = AttachmentTags.rewrite(AttachmentTags.mentions_only(sent))
     in_transaction(comment.page) do
       comment.reload
       deny! unless comment.member_id == member.id && !comment.deleted?
@@ -101,8 +101,8 @@ class Comments::Write
     def check(page, html, already: [])
       content = ActionText::Content.new(html.to_s)
       return [ "The comment is too long to save: over #{MAXIMUM_BYTES / 1.kilobyte} KB." ] if html.to_s.bytesize > MAXIMUM_BYTES
-      return [ "Write something before posting." ] if blank?(content)
       return [ "Comments cannot hold files or images." ] if holds_files?(content)
+      return [ "Write something before posting." ] if blank?(content)
 
       [ Mentions.refusal(page, Mentions.in(html) - already) ].compact
     end
