@@ -81,6 +81,7 @@ class HelpTest < ApplicationSystemTestCase
     find_field("Title").send_keys(:end, "?")
     assert_field "Title", with: "Handbook?"
     assert_no_selector "dialog#help-sheet[open]"
+    assert_selector ".save-status", text: "Saved" # so nothing is left to save when the browser is reset (#237)
   end
 
   test "a workspace setting saves as it changes and says so" do

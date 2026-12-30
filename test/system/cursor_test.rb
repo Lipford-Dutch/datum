@@ -35,6 +35,40 @@ class CursorSystemTest < ApplicationSystemTestCase
     assert_lines "ext"
   end
 
+  test "dragging back to select less leaves what is no longer selected" do
+    @editor.send_keys("word next")
+    drag_to 9
+    assert_editor_selection "word next"
+    keys_before_the_editor_hears nil, 4, "Backspace", from: 0
+    assert_lines " next"
+  end
+
+  test "a drag is watched no longer once the focus leaves the editor or the mouse is let go" do
+    body, comment = @editor, rich_text_editor(".comment-form")
+    @editor.send_keys("word next")
+    comment.click
+    comment.send_keys("a comment")
+    body.click
+    assert_editor_selection ""
+
+    drag_to 9
+    assert_editor_selection "word next"
+    page.execute_script("arguments[0].focus()", comment)
+    assert_equal 0, times_told { keys_before_the_editor_hears nil, 4, "Shift", from: 0 }, "the focus has left"
+    assert_equal 0, times_told { keys_before_the_editor_hears nil, 4, "Shift", from: 0, at: comment }, "the other editor was not dragged in"
+
+    body.click
+    drag_to 9
+    assert_equal 0, times_told { keys_before_the_editor_hears nil, 4, "Shift", from: 0, selected_in: find("h2", text: "Activity") }, "what is selected is outside the editor"
+
+    body.click
+    drag_to 9
+    page.execute_script("arguments[0].dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))", body)
+    drag_to 4, press: false
+    assert_editor_selection "word"
+    assert_equal 0, times_told { keys_before_the_editor_hears nil, 6, "Shift", from: 0 }, "the mouse was let go"
+  end
+
   test "the comment editor knows too" do
     @editor = rich_text_editor(".comment-form")
     @editor.click
@@ -64,15 +98,25 @@ class CursorSystemTest < ApplicationSystemTestCase
     # The first key or click moves the browser's cursor to offset (or selects
     # from from to it), and the second comes before the browser has told the
     # editor: all in one task.
-    def keys_before_the_editor_hears(move, offset, key, from: offset, composing: false)
-      page.execute_script(<<~JS, @editor, move, offset, key, from, composing)
-        const [ root, move, offset, key, from, isComposing ] = arguments
+    def keys_before_the_editor_hears(move, offset, key, from: offset, composing: false, at: @editor, selected_in: at)
+      page.execute_script(<<~JS, at, move, offset, key, from, composing, selected_in)
+        const [ root, move, offset, key, from, isComposing, selectedIn ] = arguments
         const press = name => root.dispatchEvent(new KeyboardEvent("keydown", { key: name, code: name, isComposing, bubbles: true, cancelable: true }))
         if (move === "click") root.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }))
-        else press(move)
-        const text = document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode()
+        else if (move) press(move)
+        const text = document.createTreeWalker(selectedIn, NodeFilter.SHOW_TEXT).nextNode()
         getSelection().setBaseAndExtent(text, from, text, offset)
         press(key)
+      JS
+    end
+
+    # Presses the mouse at the start and drags to offset; the editor hears of it.
+    def drag_to(offset, press: true)
+      page.execute_script(<<~JS, @editor, offset, press)
+        const [ root, offset, press ] = arguments
+        if (press) root.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }))
+        const text = document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode()
+        getSelection().setBaseAndExtent(text, 0, text, offset)
       JS
     end
 
