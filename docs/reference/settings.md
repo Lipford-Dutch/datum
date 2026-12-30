@@ -15,7 +15,7 @@ screen adds or removes the
 
 | Setting | What it does |
 |---|---|
-| **Weeks in calendars start on** | The first day of the week in every [calendar view](../guide/views.md#calendar). Sunday unless changed. |
+| **Weeks in calendars start on** | The first day of the week in every [calendar view](../guide/boards-and-calendars.md#calendar). Sunday unless changed. |
 | **Time zone, for every date and time** | The time zone of every time datum shows or takes, of `TODAY()` and `NOW()` in [formulas](../guide/formulas.md), and of the daily recalculation. A new workspace starts with `DATUM_TIME_ZONE`, or UTC. Changing it works out every formula that reads today's date again. |
 
 ## Environment variables

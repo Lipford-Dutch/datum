@@ -1,4 +1,4 @@
-# Views
+# Views, filters and sorting
 
 A **view** is a saved way of showing one table. A table can have many: an
 "Open tasks" grid that hides finished work, a board of deals by stage, a
@@ -18,8 +18,8 @@ an editor or owner saves it for everyone (see
 | Layout | Shows rows as | Good for |
 |---|---|---|
 | **Grid** | Lines in a spreadsheet | Typing, copying and pasting, checking many rows ([Working in the grid](grid.md)) |
-| **Board** | Cards in columns, one column per choice of a single select field | Moving work through stages by dragging cards |
-| **Calendar** | Entries on the days of a month or a week, by a date field | Scheduling and rescheduling by dragging |
+| **Board** | Cards in columns, one column per choice of a single select field | Moving work through stages by dragging cards ([Boards and calendars](boards-and-calendars.md)) |
+| **Calendar** | Entries on the days of a month or a week, by a date field | Scheduling and rescheduling by dragging ([Boards and calendars](boards-and-calendars.md#calendar)) |
 | **Form** | A form that adds one row | Collecting requests from members or the public ([Forms](forms.md)) |
 
 ## Adding and arranging views
@@ -28,7 +28,8 @@ Editors and owners have **+ Add view** after the tabs and **View options** on
 the right (on a larger screen):
 
 - Under **+ Add view**:
-    - **Add a view**: a new grid, called "All rows" at first.
+    - **Add a view**: a new grid, showing every row. It gets a name such as
+      "Grid 2", which you can change under **View options**.
     - **Add a form**: see [Forms](forms.md).
     - **Add a board**: choose the single select field whose choices become the
       columns (**Columns by**), then **Add the board**. If the table has no
@@ -38,7 +39,7 @@ the right (on a larger screen):
       **Add the calendar**. The table needs a date field first.
 - **View options**, for the view you are on: rename it (**Rename**),
   **Duplicate** it, **Move left**, **Move right**, or **Delete** it, or
-  **Share this view…** (see [Share a view publicly](#share-a-view-publicly)).
+  **Share this view…** (see [Sharing a view](sharing-a-view.md)).
   A table always keeps at least one view. Deleting a view deletes no rows.
 
 A view name can be up to 100 characters.
@@ -154,186 +155,6 @@ field, with a count. Click a heading, or press ++enter++ on it, to fold or
 unfold its group.
 
 ![The customers of the sample workspace in a grid grouped by industry, each group headed by its industry and a count](../assets/screens/customers-by-industry.png)
-
-## Board
-
-A board has a column for each choice of its single select field, in the
-field's order, and a **No value** column for rows with no choice. Each card
-shows the row's title and up to 6 more fields.
-
-![The deals of the sample workspace as a board, one column per stage from Lead to Lost, each card showing the customer, value, expected close date and owner](../assets/screens/deals-board.png)
-
-- **Drag a card** to another column to change the row's choice. Dragging
-  within a column changes the order, when the view has no sort.
-- Each column has **Add a row** at its foot, which adds a row with that
-  column's choice.
-- The **…** on a card opens its menu: **Open row**, **Open as a page**,
-  **Move to** another column, **Move up**, **Move down**.
-- The **…** on a column heading: **Rename column** (double-click the heading
-  too), **Move left**, **Move right** (or drag the column heading), **Collapse**
-  or **Hide** it. A collapsed column has an **Expand** button.
-- Editors and owners also have **Add a column** at the end of the board to add
-  a new choice to the grouping single-select field inline; a name the field
-  already has, in any capitals, is not added twice. Renaming or reordering a
-  column updates the select field without breaking existing row values, and
-  a rename also updates the formulas that name the column. Viewers and public
-  links never see column editing controls. On a phone, **Next** steps on
-  from the last column to **Add a column**.
-
-On the keyboard: focus a card, then use the arrow keys to move between
-cards and columns, ++home++ and ++end++ within a column, ++enter++ to open
-the card, and ++shift+f10++ for its menu.
-
-The board's toolbar has **Columns by** (which field), **Columns** (which
-are hidden), **Card fields** (which fields show on cards), **Filter** and
-**Sort**.
-
-## Calendar
-
-A calendar places each row on the day in its date field. With an end date
-field, a row spans from its date to its end date.
-
-![The tasks of the sample workspace on a month calendar, each on its due day with its assignee](../assets/screens/tasks-calendar.png)
-
-- **Previous**, **Today** and **Next** move through time; **Month** and
-  **Week** change how much shows. Weeks start on the workspace's first day
-  (an owner sets it: see [Settings](../reference/settings.md#in-the-app)).
-- **Drag an entry** to another day to change its date. Its end date moves
-  by as many days, and its time of day stays.
-- **Drag the end** of a spanning entry to change its end date.
-- Rows with no date are listed under **No date** (beside the calendar when
-  there are undated rows, or tucked below when every row has a date). Drag
-  one onto a day, or press **Set a date**.
-- Click an empty day (or press ++enter++ on it) for **Add a row on this
-  day**. On a busy day, click "+3 more" to list all its rows; each has a
-  **Move** control to pick a new date.
-
-On the keyboard, the arrow keys move between days and ++enter++ opens a
-day.
-
-The calendar's toolbar has **Dates** (the date field and **Until**, the end
-date field), **Card fields**, **Filter** and **Sort**.
-
-## Share a view publicly
-
-A view can have its own **public link**: anyone holding it can read that
-view, signed out, without an account. Use it to show a client the open jobs
-on a board, or a calendar of visits, without showing them the rest of the
-table.
-
-1. Open the view. Under **View options**, press **Share this view…**. The
-   table's **Share** screen opens at **Public links**, on that view's line.
-2. Open **What a visitor sees** to check, before you make the link, the
-   fields it shows, the fields it leaves out and why, and which rows its
-   filter keeps.
-3. Press **Create a public link**, and copy the link shown. It is shown
-   **once**: to get it again, make a new one.
-
-![The Share screen of Deals at Public links: the Pipeline board's line, marked Public, with Switch off and Make a new link, and What a visitor sees open: its fields, Owner left out as it shows member names, every row, in columns by Stage](../assets/screens/share-view-links.png)
-
-Editors and owners of the table can make and switch off its view links. Each
-view has at most one link, beside the table's own link (which shares the
-whole table).
-
-Through a view's link, a visitor sees the view **as it is saved**, read
-only, in its layout:
-
-- a grid's fields in its order and its rows in its order, 50 at a time,
-  under its group headings when it is grouped;
-- a board's columns (not the hidden ones), with the fields shown on its
-  cards; a long column shows its first 50 cards and says how many more
-  there are; on a phone, one column at a time;
-- a calendar a month at a time, with **Previous month** and **Next month**,
-  and the rows with no date beside it; on a phone, a list of the days with
-  rows;
-- a row, opened from any of them: its title and the view's fields, nothing
-  more.
-
-![The Pipeline board as a visitor sees it through its public link: the stage columns with their cards, each card's customer, value and expected close, and no owner; the header says "A view shared by public link · read only"](../assets/screens/public-view.png)
-
-Select choices keep their colours, dates and numbers read as in the grid,
-and files can be downloaded. A link field shows the names of the rows it
-links to, and lookups, rollups and formulas show their values, as long as
-you, the member who made the link, can still see the tables they come from.
-
-What a visitor never sees:
-
-- any field the view hides, or any row its filter leaves out. One
-  exception: a grid grouped by a field shows that field's values as its
-  group headings, even when the view hides the field. The Share screen
-  lists it among the fields a visitor sees;
-- the table's notes, its other views, comments or the change log;
-- member names: person fields, and anything worked out from one, are left
-  out. A view that groups, sorts or places rows by a person field cannot be
-  shared, and the Share screen says why. Filtering by a person is fine;
-- a field that comes from a table you cannot see. If you later lose access
-  to that table, or your account is deactivated, the field disappears from
-  the link;
-- the linked rows themselves: their names show, but they cannot be opened.
-  A link to rows of the same table shows only the rows the view itself
-  shows. A lookup, rollup or formula that reads other rows of the same
-  table is left out, since it could show rows the view leaves out.
-
-Your own private filters and sorts never change what the link shows; only
-the saved view counts. Changing the saved view's fields or filter does: a
-view with a public link wears a **Public** mark on its tab, and the view
-says so above its rows.
-
-A view's link never shows more because of a change made somewhere else:
-
-- **A new field stays hidden.** A field added to the table (by hand, by an
-  import, or as the other side of a new link field) is hidden in every grid
-  view that has a public link. The change says so ("Margin is hidden in Open
-  jobs, which has a public link."). Show it in the view when you mean to
-  share it.
-- **The link shows the view as it was shared.** When you make the link,
-  and each time a member saves the view, datum notes what the view's rows
-  are chosen and placed by. That covers its filter, sorts, grouping, a
-  board's hidden columns and a calendar's dates; how each field it filters,
-  groups or places rows by is worked out, including the names of choices a
-  formula there reads; and the workspace's first day of the week and time
-  zone, when a relative date such as "this week" decides its rows. It also
-  notes how each formula, lookup or link field the view shows is worked
-  out. If any of that changes some other way, the link stops working.
-  Examples are retyping or deleting such a field, editing a formula or
-  lookup, renaming a choice a filtered formula reads, removing a choice it
-  filters by, a linked table being deleted, or an owner moving the week's
-  first day. The change says so at once ("The public link on Open jobs is
-  switched off: its filter on Status no longer applies. Make a new link
-  when the view is right."), and the view says the same above its rows.
-  Renaming a field; renaming, recolouring, adding or reordering choices
-  the view filters by directly; a formula's decimal places; what a sort
-  reads; and editing rows change nothing here.
-- **Switch it back on.** A link datum switched off can be switched back on
-  at the same address, so nobody needs a new one. On the **Share** screen,
-  the view's line shows what a visitor would see now and offers **Switch it
-  back on** beside **Make a new link** (the note above the view's rows leads
-  there). The view must be one that can be shared. A link a member switched
-  off stays off, and so does one replaced by a newer link, even after the
-  newer one is switched off. **Dismiss** on
-  the note forgets the old link.
-- **Saving for everyone asks first.** On a view with a public link, **Save
-  for everyone**, or a board's or calendar's change that anyone with the
-  link would see (hiding a column, say), says that anyone with the link will
-  see the change, and saves only when you confirm. An agent has to confirm
-  too (see the [API reference](../API.md#patch-apiv1viewsid)).
-- **And the fields it was shared with.** The link shows only the fields the
-  view showed when the link was made or a member last saved the view; a
-  field that comes to be shown some other way stays off the link until a
-  member saves the view.
-- **A view that can no longer be shared switches its link off.** If someone
-  changes a shared view so it could not be shared now (it sorts by a person
-  field, say), saving it switches the link off and says why, in the same way.
-- **Some views cannot be shared at all.** A view can't be shared if it is
-  grouped, sorted, filtered or placed on the calendar by a field that reads
-  other rows of the same table (a link to the table itself, or a lookup,
-  rollup or formula through one). Those values could carry rows the view
-  leaves out. The Share screen says which field.
-
-To stop the link, press **Switch off** on the view's line under **Public
-links**. Deleting the view stops it for good; moving the table to the trash stops it until the table is restored.
-A link whose view can no longer be shown (it came to group by a person
-field, say) opens nothing until the view can be shown again.
 
 ## Export a view
 

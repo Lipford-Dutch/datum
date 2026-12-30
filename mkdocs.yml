@@ -107,7 +107,9 @@ nav:
       - Tables and fields: guide/tables-and-fields.md
       - Working in the grid: guide/grid.md
       - Keyboard shortcuts: guide/shortcuts.md
-      - Views: guide/views.md
+      - Views, filters and sorting: guide/views.md
+      - Boards and calendars: guide/boards-and-calendars.md
+      - Sharing a view: guide/sharing-a-view.md
       - Formulas, lookups and rollups: guide/formulas.md
       - Forms: guide/forms.md
       - Comments, mentions and notifications: guide/comments.md
