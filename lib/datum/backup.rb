@@ -61,21 +61,19 @@ module Datum
       # everywhere, with no extended attributes (macOS's tar adds some that
       # its own tar then cannot restore). Folders are 0700, files 0600.
       def stream
-        Dir.mktmpdir("datum-backup", staging) do |stage|
-          with_stage_lock(stage) do
-            folder = Pathname.new(stage).join("backup")
-            status = write_to(folder, report: @stderr)
-            return status unless status.zero?
+        with_stage do |stage|
+          folder = Pathname.new(stage).join("backup")
+          status = write_to(folder, report: @stderr)
+          return status unless status.zero?
 
-            @stdout.binmode if @stdout.respond_to?(:binmode)
-            Gem::Package::TarWriter.new(@stdout) do |tar|
-              folder.glob("**/*").sort.each do |path|
-                name = path.relative_path_from(folder).to_s
-                if path.directory?
-                  tar.mkdir(name, 0o700)
-                else
-                  tar.add_file_simple(name, 0o600, path.size) { |io| path.open("rb") { IO.copy_stream(it, io) } }
-                end
+          @stdout.binmode if @stdout.respond_to?(:binmode)
+          Gem::Package::TarWriter.new(@stdout) do |tar|
+            folder.glob("**/*").sort.each do |path|
+              name = path.relative_path_from(folder).to_s
+              if path.directory?
+                tar.mkdir(name, 0o700)
+              else
+                tar.add_file_simple(name, 0o600, path.size) { |io| path.open("rb") { IO.copy_stream(it, io) } }
               end
             end
           end
@@ -86,12 +84,37 @@ module Datum
         remove_empty_staging(@staging)
       end
 
-      def with_stage_lock(stage)
-        lock = File.open(File.join(stage, LOCK), File::CREAT | File::RDWR, 0o600)
+      # Windows renames or removes a file that is open only when it was opened
+      # with these (Ruby passes the second on only with the first). Nothing elsewhere.
+      SHARED = File::BINARY | File::SHARE_DELETE
+
+      # A folder of this backup's own, locked for as long as it is there, so
+      # another backup starting or ending meanwhile (clear_stale_staging)
+      # leaves it alone: the lock is held before it has the name others look
+      # for, and let go only once the folder is gone.
+      def with_stage
+        stage = make_stage
+        lock = File.open(File.join(stage, "#{LOCK}.new"), File::CREAT | File::RDWR | SHARED, 0o600)
         lock.flock(File::LOCK_EX | File::LOCK_NB)
-        yield
+        File.rename(lock.path, File.join(stage, LOCK))
+        yield stage
       ensure
+        FileUtils.rm_rf(stage) if stage
         lock&.close
+        FileUtils.rm_rf(stage) if stage # where an open file cannot be removed (Windows)
+      end
+
+      STAGE_TRIES = 100
+
+      # Made again when another backup, ending, removed the empty folder it goes in
+      # (macOS may say EINVAL).
+      def make_stage
+        tries = 0
+        begin
+          Dir.mktmpdir("datum-backup", staging)
+        rescue Errno::ENOENT, Errno::EINVAL
+          (tries += 1) < STAGE_TRIES ? retry : raise
+        end
       end
 
       # Remove staging folders left by backups that were killed hard (SIGKILL,
@@ -113,11 +136,12 @@ module Datum
       def sweep_staging_entry(entry)
         lock_path = entry.join(LOCK)
         if lock_path.file?
-          File.open(lock_path, File::RDWR) do |lock|
+          File.open(lock_path, File::RDWR | SHARED) do |lock|
             FileUtils.rm_rf(entry) if lock.flock(File::LOCK_EX | File::LOCK_NB)
           end
         elsif entry.join("backup").exist? || (Time.now - entry.mtime) > 10
-          FileUtils.rm_rf(entry)
+          # A backup starting just now is locked before it makes that folder: look again.
+          FileUtils.rm_rf(entry) unless lock_path.file?
         end
       rescue SystemCallError
         nil
