@@ -50,7 +50,7 @@ class ImportExportSearchPhoneTest < ApplicationSystemTestCase
     visit root_path
     assert_no_selector "#header_search", visible: true
     click_on "Search"
-    assert_selector "h1", text: "Search"
+    assert_heading :h1, "Search"
     wait_for { page.evaluate_script("document.activeElement.id") == "search_page_q" }
     fill_in "search_page_q", with: "zeph"
     click_on "Search", class: "button"
