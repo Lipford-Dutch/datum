@@ -303,7 +303,9 @@ class AnswerOnceTest < ApplicationSystemTestCase
     def column(name) = find(:grid_header, name)["aria-colindex"]
 
     def ask_to_clear
-      send_keys [ :control, :shift, :end ], :delete
+      send_keys [ :control, :shift, :end ]
+      assert_selector "[role=row][data-filled=true] .grid-cell--active[aria-colindex]" # the last row is read
+      send_keys :delete
       assert_selector "dialog.dialog--confirm[open]", text: "Clear"
     end
 
