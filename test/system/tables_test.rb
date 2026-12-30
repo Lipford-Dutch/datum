@@ -1,6 +1,49 @@
 require "application_system_test_case"
 
 class TablesTest < ApplicationSystemTestCase
+  test "the focus a member moves while the sidebar follows a change stays where they put it (#216)" do
+    jobs = create_jobs_table
+    sign_in_as members(:editor)
+    visit page_path(jobs.table)
+    assert_selector "[data-live=connected]"
+    find(".grid-cell", text: "Roof", match: :first).click
+
+    # News for the sidebar arrives with the title in use, and the member goes
+    # back to the cell before the next frame.
+    page.execute_script(<<~JS)
+      const cell = document.activeElement
+      document.querySelector(".page-title__input").focus()
+      window.Turbo.renderStreamMessage(`<turbo-stream action="reload_branch" target="none"></turbo-stream>`)
+      cell.focus()
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { window.done = true }, 0)))
+    JS
+    settled { page.evaluate_script("window.done === true") }
+    send_keys "Gate", :enter
+    settled { jobs.roof.reload.title == "Gate" }
+    assert_equal "Gate", jobs.roof.reload.title
+    assert_equal "Jobs", find(".page-title__input").value
+  end
+
+  test "a field a stream message replaces keeps the focus, unless the member has moved on" do
+    table = create_jobs_table.table
+    sign_in_as members(:editor)
+    visit page_path(table)
+    assert_selector "[data-live=connected]"
+    replace = lambda do |after|
+      page.evaluate_async_script(<<~JS)
+        const done = arguments[0]
+        document.querySelector("#replaced")?.remove()
+        document.querySelector("main").insertAdjacentHTML("beforeend", `<input id="replaced">`)
+        document.querySelector("#replaced").focus()
+        window.Turbo.renderStreamMessage(`<turbo-stream action="replace" target="replaced"><template><input id="replaced" class="new"></template></turbo-stream>`)
+        #{after}
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => done([ document.activeElement.id, document.activeElement.className ]), 0)))
+      JS
+    end
+    assert_equal [ "replaced", "new" ], replace.call("")
+    assert_equal "page_title", replace.call(%(document.querySelector(".page-title__input").focus())).first
+  end
+
   test "an editor makes a table from the sidebar, adds a field and a row in the grid, and fills the row in beside it" do
     sign_in_as members(:editor)
     click_on "Add a table"

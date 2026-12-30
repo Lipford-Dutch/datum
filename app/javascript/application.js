@@ -22,6 +22,21 @@ document.addEventListener("lexxy:file-accept", event => {
   toast(problem)
 })
 
+// A stream message puts the focus back when what had it was replaced. The
+// renderer in turbo-rails 2.0.23 does so a frame later even if the member has
+// moved on by then (#216); here, as in Turbo's own later fix (hotwired/turbo
+// 0c2bcb85cc), only when nothing else has the focus. Leaves out what no stream
+// of datum's uses: data-turbo-permanent and autofocus in a message. Goes when
+// turbo-rails has that fix: turbo_stream_focus_test.rb fails then.
+Turbo.session.streamMessageRenderer.render = ({ fragment }) => {
+  const { id } = document.activeElement || {}
+  document.documentElement.append(fragment)
+  requestAnimationFrame(() => {
+    const lost = !document.activeElement || document.activeElement === document.body
+    if (id && lost) document.getElementById(id)?.focus()
+  })
+}
+
 // A sidebar branch changed. Each open copy reloads itself from the server,
 // which decides through the access check what this member may see. A branch
 // never opened here has no src yet and stays as it is.
