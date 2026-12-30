@@ -675,6 +675,52 @@ class BackupRestoreTest < ActiveSupport::TestCase
     end
   end
 
+  test "an undo stopped between an old database and its log changes nothing when run again, once the one that is back was changed" do
+    make_ids
+    queue = @data.join("production_queue.sqlite3")
+    in_database(queue) { it.execute("CREATE TABLE jobs (id INTEGER)") }
+    assert_equal 0, backup(@scratch.join("backup")).first
+    kill_in_child do
+      database = SQLite3::Database.new(queue.to_s)
+      database.execute("PRAGMA journal_mode = WAL")
+      database.execute("CREATE TABLE later (id INTEGER)")
+    end
+    old = contents(@data)
+
+    { "production_queue.sqlite3" => "production_queue.sqlite3-wal", "production_queue.sqlite3-wal" => "production_queue.sqlite3" }.each do |back, waiting|
+      stop_between = lambda do
+        kill_in_child(after: 1 + @data.children.size) do # everything is out, nothing in
+          move_first(back)
+          restore(@scratch.join("backup"), "--replace", data: @data)
+        end
+        kill_in_child do
+          kill_after_moving(back)
+          restore_command("--undo")
+        end
+        assert @data.join(back).exist?
+        assert_not @data.join(waiting).exist?
+      end
+
+      # Untouched, the undo goes on where it stopped.
+      stop_between.call
+      assert_equal [ 0, "" ], restore_command("--undo").values_at(0, 2)
+      assert_equal old, contents(@data)
+
+      stop_between.call
+      in_database(queue) { |db| db.transaction { 500.times { |id| db.execute("CREATE TABLE since#{id} (id INTEGER)") } } }
+      changed = contents(@data)
+      status, out, err = restore_command("--undo")
+      assert_equal [ 1, "" ], [ status, out ]
+      assert_match(/\Adatum: the restore could not be undone: #{back} was changed after the restore stopped, so it no longer fits #{waiting} from before the restore/, err)
+      assert_equal changed, contents(@data)
+
+      # Back as they were, for the next.
+      @data.glob("production_queue.sqlite3*").each(&:delete)
+      FileUtils.rm_rf(@data.join("restore-staging"))
+      old.each { |name, bytes| @data.join(name).tap { it.dirname.mkpath }.binwrite(bytes) }
+    end
+  end
+
   test "an undo sets aside what was put in the data folder since, and can be stopped and run again" do
     make_ids
     assert_equal 0, backup(@scratch.join("backup")).first # holds no files
@@ -895,12 +941,22 @@ class BackupRestoreTest < ActiveSupport::TestCase
     # half: which of the two moves first is up to the folder's order.
     def kill_restore_after_moving(name)
       kill_in_child do
-        real = Datum::Restore::Swap.method(:names)
-        Datum::Restore::Swap.define_singleton_method(:names) { |folder| real.call(folder).sort_by { it == name ? 0 : 1 } }
-        rename = File.method(:rename)
-        File.define_singleton_method(:rename) { |from, to| rename.call(from, to).tap { Process.kill(:KILL, Process.pid) if from.to_s.end_with?("/#{name}") } }
+        move_first(name)
+        kill_after_moving(name)
         restore(@scratch.join("backup"), "--replace", data: @data)
       end
+    end
+
+    # In a process of its own: that file is moved before the others.
+    def move_first(name)
+      real = Datum::Restore::Swap.method(:names)
+      Datum::Restore::Swap.define_singleton_method(:names) { |folder| real.call(folder).sort_by { it == name ? 0 : 1 } }
+    end
+
+    # In a process of its own: killed once that file has moved.
+    def kill_after_moving(name)
+      rename = File.method(:rename)
+      File.define_singleton_method(:rename) { |from, to| rename.call(from, to).tap { Process.kill(:KILL, Process.pid) if from.to_s.end_with?("/#{name}") } }
     end
 
     # Runs the block in a process of its own, killed as nothing can be caught:
