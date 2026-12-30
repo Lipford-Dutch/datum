@@ -198,16 +198,6 @@ export default {
     return this.pendingSave ? this.pendingSave : true
   },
 
-  // An edit that cannot be saved (its row trashed, its field deleted, the
-  // table out of reach) says why and gives the member their text back.
-  // sentence: why, as a whole sentence.
-  giveBack(sentence, text) {
-    const copy = navigator.clipboard && text
-      ? { label: "Copy your text", action: () => navigator.clipboard.writeText(text).then(() => this.say("Your text is copied.")) }
-      : null
-    this.say(`${sentence}${text ? ` Your text: “${text}”` : ""}`, copy)
-  },
-
   // Closes the open editor without saving, giving its text back.
   dropEditor(reason) {
     if (!this.editor) return

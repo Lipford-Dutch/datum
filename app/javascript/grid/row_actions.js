@@ -1,10 +1,22 @@
-import { openMenu, element } from "grid/menu"
+import { openMenu, closePopup, element } from "grid/menu"
+import { cellFor } from "grid/cells"
+import { HeldKeys, AFTER } from "grid/held_keys"
 import { send } from "grid/api"
 import { BLOCK } from "grid/rows"
 import { toast } from "toast"
 import { leaveRow } from "row_forms"
 import { focusClose, showPlace } from "grid/row_panel"
 import { addressOf, VERB } from "web_address"
+
+const ADDING = "Adding a row…"
+const LATE = "The new row is taking too long. It shows here when it is added."
+const UNREAD = "The row is added, but it could not be shown yet."
+const FILTERED = "The row is added. This view's filter does not show it."
+
+// Why the server took nothing: its own sentences, or that it was not reached.
+function refusal(start, { status, errors }) {
+  return status === 0 ? `${start.replace(":", ".")} Check the connection and try again.` : `${start} ${errors.join(" ")}`
+}
 
 // Rows from the grid, mixed into Grid: adding one at the end or below the
 // active row, the row menu (open, duplicate, delete), dragging a row to a
@@ -51,23 +63,165 @@ export default {
     openMenu({ anchor, point, label: `Row ${row.title || "Untitled"}`, items, returnTo: anchor })
   },
 
-  // Adds a row (values: { key => value }) and, unless the view has a sort,
-  // puts it just before the row before (nil: last). Then shows it and
-  // answers its line, or null when the view's filter leaves it out.
+  // Adds a row (values: { key => value }) just before the row before (nil:
+  // last), and moves to it: to field, its editor open when edit. What is
+  // typed from now until the row is there is held (held_keys.js) and goes to
+  // it then; Shift+Enter meanwhile adds one more below. When there is no row
+  // to show, or it takes too long, the member has their text back.
+  async addAndShow({ values = {}, before = null, field, edit = false }) {
+    if (this.adding && !this.adding.left) return
+    closePopup()
+    const held = this.adding = new HeldKeys(this, { field, edit })
+    this.addings.add(held)
+    this.say(ADDING)
+    while (held.rows.length) {
+      const adding = this.addRowWith(values, before)
+      const added = await Promise.race([ adding, held.late ])
+      await held.word()
+      if (this.closed) break
+      if (added === "late") {
+        this.endAdding(held, LATE)
+        const { sentence } = await adding
+        if (this.closed) break
+        if (sentence || this.el.status.textContent === LATE) this.say(sentence || "")
+        break
+      }
+      if (added.sentence) {
+        this.endAdding(held, added.sentence)
+        break
+      }
+      values = {}
+      if (held.rows.length > 1) {
+        this.fillRow(added.id, held.rows.shift().values)
+        held.wait()
+      } else {
+        this.showAdded(held, added)
+      }
+    }
+    this.addings.delete(held)
+    if (this.adding === held) this.adding = null
+  },
+
+  // The last of the rows is there: what was typed goes to it, and the active
+  // cell too, unless the member has moved on. Text still being typed goes on
+  // in its editor.
+  showAdded(held, { id, line }) {
+    const { left } = held
+    const text = held.box.value
+    held.box.value = ""
+    held.close()
+    const row = held.rows.shift()
+    const c = Math.max(0, this.columns.list.findIndex(column => column.field.key === row.field.key))
+    this.doneAdding(held)
+    const opens = !left && !row.done && (text || row.editing)
+    const types = opens && ![ "toggle", "date", undefined ].includes(cellFor(row.field).editor)
+    if (text && row.done) held.lost.push({ sentence: AFTER, text })
+    else if (text && !types) row.values[row.field.key] = { text }
+    if (!left) this.moveTo(line, c)
+    this.fillRow(id, row.values)
+    if (types) this.startEdit(text)
+    else if (opens && !text) this.startEdit()
+    else if (!left && row.done) this.goOnFrom(line, c, row.done)
+    if (held.lost.length === 0) return
+    held.lost.forEach(({ sentence, text }) => this.giveBack(sentence, text))
+    if (!left) this.leaveCells()
+  },
+
+  // Where Enter, Tab or an arrow went on to from the new row.
+  goOnFrom(line, c, { step, to }) {
+    const next = line + step
+    if (next < 0 || next >= this.display.count) return
+    this.moveTo(this.landing(next, step), to === "first" ? 0 : to === "last" ? this.columns.list.length - 1 : c)
+  },
+
+  // No row to type in: the text goes back to the member, and the focus to
+  // that sentence, so the keys that follow change no other row.
+  endAdding(held, sentence) {
+    const { left } = held
+    const text = held.takeAll()
+    held.close()
+    if (!this.closed) this.doneAdding(held)
+    this.giveBack(held.unfinished ? `${sentence} The last word was not finished, so check it.` : sentence, text)
+    if (!left && !this.closed) this.leaveCells()
+  },
+
+  // What is typed for the new row, after "Adding a row…", so it is seen.
+  showTyped(held) {
+    if (this.adding === held && this.el.status.textContent === ADDING) this.el.typed.textContent = held.typed
+  },
+
+  // The line "Adding a row…" goes, unless another row is still on its way.
+  doneAdding(held) {
+    if (this.adding === held && this.el.status.textContent === ADDING) this.say("")
+  },
+
+  // Writes what was typed for a new row, as a paste would; a value its field
+  // refuses is said and given back.
+  async fillRow(id, typed) {
+    const values = {}
+    const unclear = []
+    Object.entries(typed).forEach(([ key, { text, pasted } ]) => {
+      const { value, problem } = pasted ? { value: text } : this.heldValue(id, key, text)
+      if (problem) unclear.push({ sentence: `Not saved: ${problem}`, text })
+      else values[key] = value
+    })
+    unclear.forEach(({ sentence, text }) => this.giveBack(sentence, text))
+    if (Object.keys(values).length === 0) return
+    const texts = keys => keys.map(key => typed[key].text).filter(Boolean).join("\t")
+    const answer = await this.history.write("PATCH", `/pages/${this.tableId}/cells`, { rows: [ { id, values } ], add: [] })
+    if (!answer.ok) return this.giveBack(refusal("Not saved:", answer), texts(Object.keys(values)))
+    const { rows, refused } = answer.data
+    if (!this.closed) {
+      refused.forEach(({ row, field, message }) => field && this.refused.set(`${row}:${field}`, message))
+      rows.forEach(row => this.applyRow(row))
+      this.soonSummaries()
+    }
+    if (refused.length) {
+      const lost = refused.some(({ field }) => !field) ? Object.keys(values) : refused.map(({ field }) => field)
+      this.giveBack(`Not saved: ${[ ...new Set(refused.map(item => item.message)) ].join(" ")}`, texts(lost))
+    }
+  },
+
+  // Typed text as its field's editor would take it, { value } or { problem }.
+  // Space turns a checkbox over. A list takes the name that is exactly the
+  // text, else the only one that has it in it; one of several is not guessed.
+  heldValue(id, key, text) {
+    const field = this.fields.find(other => other.key === key)
+    const { editor } = field ? cellFor(field) : {}
+    const now = this.source.find(id)?.values[key]
+    if (editor === "toggle") {
+      if (text.trim()) return { problem: `${field.name} is ticked with Space.` }
+      return { value: Boolean(now) !== (text.length % 2 === 1) }
+    }
+    if (![ "choice", "choices", "person" ].includes(editor) || !text.trim()) return { value: text }
+
+    const options = editor === "person" ? [ ...this.members.values() ].filter(member => member.active) : field.options?.choices || []
+    const typed = text.trim().toLowerCase()
+    const exact = options.filter(({ name }) => name.toLowerCase() === typed)
+    const found = exact.length ? exact : options.filter(({ name }) => name.toLowerCase().includes(typed))
+    if (found.length > 1) return { problem: `more than one name in ${field.name} matches.` }
+    if (found.length === 0) return { value: text }
+    if (editor !== "choices") return { value: found[0].id }
+    const chosen = new Set(now || [])
+    chosen.has(found[0].id) ? chosen.delete(found[0].id) : chosen.add(found[0].id)
+    return { value: [ ...chosen ] }
+  },
+
+  // Adds the row, puts it in its place (unless the view has a sort) and reads
+  // the rows around it. Answers { id, line }, or { sentence } saying why
+  // there is no line to show.
   async addRowWith(values, before) {
     const answer = await send("POST", `/pages/${this.tableId}/rows`, { values })
-    if (!answer.ok) {
-      this.say(`Not added: ${answer.errors.join(" ")}`)
-      return null
-    }
+    if (!answer.ok) return { sentence: refusal("Not added:", answer) }
     const id = answer.data.row.id
     if (before && this.sortable) await send("PATCH", `/pages/${id}/move`, { before_id: before })
+    if (this.closed) return { id }
     this.source.total += 1
     this.updateDisplay()
     await this.refreshAround(id)
     const line = this.lineOfRow(id)
-    if (line === null) this.say("The row is added. This view's filter does not show it.")
-    return line
+    if (line !== null) return { id, line }
+    return { id, sentence: this.source.failing ? UNREAD : FILTERED }
   },
 
   // Reads the rows around a row's new place (or the end) and draws them.
@@ -75,28 +229,30 @@ export default {
     await this.refreshVisible()
     if (this.lineOfRow(id) !== null) return
     const last = Math.max(0, this.source.total - 1)
-    await this.source.refresh(Math.max(0, last - (BLOCK - 1)), last)
-    this.loaded()
+    const first = Math.max(0, last - (BLOCK - 1))
+    await this.source.refresh(first, last)
+    // Another change read these rows again meanwhile: wait for that read.
+    if (!this.source.failing) await this.source.ensure(first, last)
+    if (!this.closed) this.loaded()
   },
 
   // "Add a row": a new row at the end, its first cell ready to type in.
   async addRow() {
-    const line = await this.addRowWith({}, null)
-    if (line === null) return
-    this.moveTo(line, 0)
-    this.startEdit("")
+    if (this.columns.list.length === 0) { // pressed before the first rows came
+      const { sentence } = await this.addRowWith({}, null)
+      return sentence && this.say(sentence)
+    }
+    return this.addAndShow({ field: this.columns.list[0].field, edit: true })
   },
 
   // Shift+Enter: a new row just below the active one.
-  async insertBelow() {
-    const line = this.active.r
-    const below = this.display.item(line + 1)
+  insertBelow() {
+    const below = this.display.item(this.active.r + 1)
     const next = below && below.row !== undefined ? this.source.row(below.row) : null
-    const added = await this.addRowWith({}, next?.id)
-    if (added !== null) this.moveTo(added, this.active.c)
+    return this.addAndShow({ before: next?.id, field: this.activeField() })
   },
 
-  async duplicateRow(row) {
+  duplicateRow(row) {
     const values = {}
     this.fields.forEach(field => {
       const value = row.values[field.key]
@@ -105,8 +261,7 @@ export default {
     })
     const index = this.source.indexOf(row.id)
     const next = index === undefined ? null : this.source.row(index + 1)
-    const line = await this.addRowWith(values, next?.id)
-    if (line !== null) this.moveTo(line, this.active.c)
+    return this.addAndShow({ values, before: next?.id, field: this.activeField() })
   },
 
   async deleteRow(row) {

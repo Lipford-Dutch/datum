@@ -52,7 +52,9 @@ export default {
     this.repaint()
     this.hint(false)
     const sentence = "This table is no longer available to you. Reload the page to see what you can."
-    text ? this.giveBack(`${sentence} Your edit was not saved.`, text) : this.say(sentence)
+    this.say(sentence)
+    if (text) this.giveBack(`${sentence} Your edit was not saved.`, text)
+    this.addings.forEach(held => this.endAdding(held, `${sentence} The new row's text was not saved.`))
   },
 
   // Several signals in a burst (a paste) make one read.
