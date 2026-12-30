@@ -66,8 +66,10 @@ taken while rows are written, restored onto a second server. It is meant to
 stay quick on an idle machine.
 
 `scripts/docker-check.sh` builds the Docker image and runs the commands in
-`INSTALL.md` against it. It takes a few minutes, so it runs by hand and in
-CI's manually dispatched Docker job, not in the acceptance.
+[Install](INSTALL.md), [Backup and restore](getting-started/backup.md) and
+[Updating](getting-started/updating.md) against it. It takes a few minutes,
+so it runs by hand and in CI's manually dispatched Docker job, not in the
+acceptance.
 
 ### System tests that hold under load
 

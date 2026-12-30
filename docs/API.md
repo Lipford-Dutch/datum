@@ -11,8 +11,10 @@ is `PLAN.md` §6. Terms are from `../CONTEXT.md`.
 - [Fields and values](#fields-and-values): naming fields, the value form of each type
 - [Conflicts](#conflicts) and [retries](#retrying-a-post-idempotency-key)
 - Endpoints: [pages](#pages), [comments](#comments), [tables and fields](#tables-and-fields), [background tasks](#background-tasks), [rows](#rows), [views](#views), [search](#search)
+- More endpoints: [the handbook](#get-apiv1skillmd) and [OpenAPI](#get-apiv1openapijson), [events](#get-apiv1events), [batches of rows](#post-apiv1tablestable_idrowsbatch), [rules](#get-apiv1tablestable_idrules), [members](#get-apiv1members), [webhooks](#get-apiv1webhooks)
 - [MCP](#mcp)
 - [Webhooks](#webhooks)
+- [The command line](reference/command-line.md): the same API from a terminal
 
 The examples use three shell variables: `DATUM` is the install's address
 (such as `https://datum.example.com`), `TOKEN` an agent's token, and

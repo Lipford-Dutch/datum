@@ -79,7 +79,8 @@ scratch folders and remove only what you made, never by glob.
   and calendar, the phone layout below 960px, both colour schemes, the
   installed web app. Rails tests of the grid's JSON prove nothing about the
   grid.
-- **Operations.** Every command in `README.md`, `docs/INSTALL.md` and
+- **Operations.** Every command in `README.md`, `docs/INSTALL.md`,
+  `docs/getting-started/backup.md`, `docs/getting-started/updating.md` and
   `docs/DEVELOPMENT.md` as typed, in order, from a fresh shell.
 - Standing list for anything that writes files: two processes writing the same
   file at once; a symlink swapped in; names with `..`, a leading dot, a

@@ -75,7 +75,7 @@ events feed says when a workspace was restored.
 - Never start an older version on updated data. Do not go back to 0.4.0 unless
   you must. If you must, follow the steps under "Going back to 0.4.0 or
   earlier" in the
-  [install guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/INSTALL.md#going-back-to-040-or-earlier),
+  [update guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/getting-started/updating.md#going-back-to-040-or-earlier),
   in that order.
 
 ## 0.4.0 (2026-12-24)
@@ -231,7 +231,7 @@ from a whole-app review (#94 to #106).
 ### Upgrading
 
 - To go back to 0.2, follow the steps for 0.4.0 or earlier in the
-  [install guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/INSTALL.md#going-back-to-040-or-earlier).
+  [update guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/getting-started/updating.md#going-back-to-040-or-earlier).
   Never start an older version on updated data.
 
 ## 0.2.1 (2026-12-21)

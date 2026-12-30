@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # M15: the Docker image and compose.yml, end to end, with the commands
-# docs/INSTALL.md gives. It builds the image, starts it with compose on a
+# docs/INSTALL.md, docs/getting-started/backup.md and
+# docs/getting-started/updating.md give. It builds the image, starts it with compose on a
 # free port with a scratch volume and network, sets up the owner through the
 # setup screen, adds a row, restarts the container and rebuilds the image and
 # reads the row back each time, backs up to an archive the calling user owns
