@@ -38,7 +38,7 @@ module Datum
     def initialize(argv, data: Datum.data_path, stdin: $stdin, stdout: $stdout, stderr: $stderr, migrate: nil, environment: nil)
       @argv, @data, @stdin, @stdout, @stderr = argv.dup, Pathname.new(data), stdin, stdout, stderr
       @environment = environment || (ENV["RAILS_ENV"].to_s.empty? ? "development" : ENV["RAILS_ENV"])
-      @migrate = migrate || -> { system({ "DATUM_DATA" => @data.to_s }, File.expand_path("../../bin/rails", __dir__), "db:prepare", out: File::NULL) }
+      @migrate = migrate || -> { system({ "DATUM_DATA" => @data.to_s }, *migration, out: File::NULL, **shared_lock) }
     end
 
     def run
@@ -64,19 +64,31 @@ module Datum
     end
 
     private
+      def migration = [ File.expand_path("../../bin/rails", __dir__), "db:prepare" ]
+
+      # The migrations get the locked file too, so the lock lasts until they
+      # end even when this process is stopped before them. (Windows gives a
+      # process no files but the standard ones.)
+      def shared_lock = Gem.win_platform? ? {} : { @lock => @lock }
+
       # Runs the block while no other restore can run in the data folder.
       def alone(&block)
-        held = false
-        Lock.hold(@data) do
-          held = true
+        Lock.hold(@data) do |file|
+          @lock = file
           block.call
         end
       rescue Lock::Taken
         fail("another restore is running in #{@data}, so this one changed nothing. Wait until it has ended")
       rescue SystemCallError => error
-        raise if held
+        raise if @lock
 
-        fail("#{@data} cannot be locked for a restore, so nothing was changed: #{error.message}")
+        file = @data.join(Swap::LOCK)
+        advice = case error
+        when Errno::EACCES, Errno::EPERM, Errno::EROFS then "Let the user datum runs as write to #{file}"
+        when Errno::EISDIR then "Move the folder #{file} away, then try again"
+        else "Try again, or use a data folder on a disk that can lock files"
+        end
+        fail("#{@data} cannot be locked for a restore, so nothing was changed: #{error.message}. #{advice}")
       end
 
       def start(replace, keep_connections)
@@ -184,6 +196,7 @@ module Datum
       end
 
       def restore(source, replace, keep_connections)
+        Swap.refuse_no_mark(@data)
         manifest = read_manifest(source) or return 1
         problem = check(source, manifest) and return fail(problem)
         if holds_data? && !replace

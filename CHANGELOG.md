@@ -75,6 +75,8 @@ change what an earlier one did.
 - **A selected word is no longer lost on a busy page.** With a word selected,
   moving the cursor off it and quickly pressing Enter or Backspace could remove
   the word while the page was still busy.
+- **A restore that cannot start says what to do**: which file datum must be able
+  to write to, or what to move out of its way.
 
 ## 0.6.0 (2026-12-29)
 

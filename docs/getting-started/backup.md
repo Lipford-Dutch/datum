@@ -93,7 +93,8 @@ A restore also stops datum calling other programs until you
 restoring the live install and want it left on, add `--keep-connections`.
 
 One restore runs at a time. A second one started meanwhile says that another
-is running, and changes nothing.
+is running, and changes nothing. If a restore says that the data folder cannot
+be locked, let the user datum runs as write to the file `.restore-lock` in it.
 
 If the restore says that the databases could not be brought up to date, keep
 datum stopped and see why with this command. Start datum once it succeeds:

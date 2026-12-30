@@ -1138,6 +1138,112 @@ class BackupRestoreTest < ActiveSupport::TestCase
     status, _, err = restore(@scratch.join("backup"), "--replace", data: @data)
     assert_equal 1, status
     assert_match "#{@data} cannot be locked for a restore, so nothing was changed: Permission denied", err
+    assert err.end_with?("Let the user datum runs as write to #{lock}.\n"), err
+
+    FileUtils.rm_f(lock)
+    lock.mkpath
+    _, _, err = restore(@scratch.join("backup"), "--replace", data: @data)
+    assert err.end_with?("Move the folder #{lock} away, then try again.\n"), err
+  end
+
+  test "a restore whose own folder is in use when it fails leaves it, and one that finds it going makes it again" do
+    new = @scratch.join("new")
+    real = Dir.method(:rmdir)
+    Dir.define_singleton_method(:rmdir) { |path| File.write(File.join(path, "started"), "") if path.to_s == new.to_s; real.call(path) }
+    status, _, err = restore(@scratch.join("nothing"), data: new)
+    assert_equal [ 1, "datum: #{@scratch.join("nothing")} holds no manifest.json: it is not a datum backup.\n" ], [ status, err ]
+    assert_equal [ "started" ], new.children.map { it.basename.to_s }
+  ensure
+    Dir.define_singleton_method(:rmdir, real)
+  end
+
+  test "a restore tries again when the lock's file cannot be opened because its folder is going" do
+    two_databases_and_a_backup
+    lock, tries, real = @data.join(Datum::Restore::Swap::LOCK).to_s, 0, File.method(:open)
+    File.define_singleton_method(:open) do |path, *args, **options, &block|
+      raise Errno::EINVAL if path.to_s == lock && (tries += 1) <= 2
+      real.call(path, *args, **options, &block)
+    end
+    assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+    assert_equal 3, tries
+  ensure
+    File.define_singleton_method(:open, real)
+  end
+
+  test "a failed restore leaves nothing in an empty data folder that was there" do
+    assert_equal 1, restore(@scratch.join("nothing"), data: @data).first
+    assert_empty @data.children
+  end
+
+  test "the lock lasts as long as the migrations, even when the restore that started them is stopped" do
+    skip "Windows gives a process no files" if Gem.win_platform?
+
+    two_databases_and_a_backup
+    # Its migrations say their number in a pipe, and hold that open until they end.
+    pipe = @scratch.join("pipe").to_s
+    File.mkfifo(pipe)
+    restoring = fork do
+      quiet = StringIO.new
+      command = Datum::Restore.new([ @scratch.join("backup").to_s, "--replace" ], data: @data, stdout: quiet, stderr: quiet, environment: "production")
+      command.define_singleton_method(:migration) { [ RbConfig.ruby, "-e", "f = File.open(ARGV[0], 'w'); f.puts($$); f.flush; sleep", pipe ] }
+      command.run
+    ensure
+      exit!(1)
+    end
+    migrations = File.open(pipe)
+    number = migrations.gets.to_i
+    Process.kill(:KILL, restoring)
+    Process.wait(restoring)
+    status, _, err = restore(@scratch.join("backup"), "--replace", data: @data)
+    assert_equal 1, status
+    assert_match "another restore is running", err
+
+    Process.kill(:KILL, number)
+    number = nil
+    assert_nil migrations.gets
+    assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+  ensure
+    Process.kill(:KILL, number) if number
+    migrations&.close
+  end
+
+  test "a backup, a restore and an undo name what is where the mark goes, and change nothing" do
+    two_databases_and_a_backup
+    kill_restore_after(1)
+    mark = @data.join(Datum::Restore::Swap::MARK)
+    said = "#{mark} is not a file, and datum keeps a note of the last restore there. Nothing was changed. Move it away, then try again.\n"
+    [ -> { mark.mkpath }, -> { File.symlink(mark, mark) } ].each do |make|
+      make.call
+      held = things
+      assert_equal [ 1, "", "datum: the restore could not be undone: #{said}" ], restore_command("--undo")
+      assert_equal held, things
+      FileUtils.rm_rf(mark)
+    end
+    assert_equal 0, restore_command("--undo").first
+    mark.delete
+    [ -> { mark.mkpath }, -> { File.symlink(mark, mark) } ].each_with_index do |make, number|
+      make.call
+      held = contents(@data.join("files"))
+      assert_equal [ 1, "", "datum: the backup could not be restored: #{said}" ], restore(@scratch.join("backup"), "--replace", data: @data)
+      assert_equal [ 1, "", "datum: #{said}" ], backup(@scratch.join("marked-#{number}"))
+      assert_equal held, contents(@data.join("files"))
+      FileUtils.rm_rf(mark)
+    end
+    assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+  end
+
+  test "a backup that looks while a restore has moved the data out says that a restore was running" do
+    two_databases_and_a_backup
+    looked = 0
+    real = Datum::Restore::Swap.method(:unfinished?)
+    at_the_moment = -> { @data.children.each { |it| FileUtils.mv(it, @scratch.join("away")) if it.extname == ".sqlite3" } }
+    @scratch.join("away").mkpath
+    Datum::Restore::Swap.define_singleton_method(:unfinished?) do |data|
+      real.call(data).tap { at_the_moment.call if (looked += 1) == 1 } || looked > 2
+    end
+    assert_equal [ 1, "", RESTORED_MEANWHILE ], backup(@scratch.join("during"))
+  ensure
+    Datum::Restore::Swap.define_singleton_method(:unfinished?, real)
   end
 
   test "of restores started at the same moment one puts its backup in place, whole, and one that was killed keeps nobody out" do
