@@ -13,18 +13,38 @@ module EmbedsHelper
 
   def render_body_with_embeds(content)
     html = render_action_text_content(content)
-    return html unless html.include?(Embeds::CONTENT_TYPE) || html.include?(CARD)
+    embedded = html.include?(Embeds::CONTENT_TYPE) || html.include?(CARD)
+    return html unless embedded || html.include?("class=")
 
     fragment = Nokogiri::HTML5.fragment(html)
     embeds = fragment.css(ActionText::Attachment.tag_name).select do |node|
       node["content-type"] == Embeds::CONTENT_TYPE || node.element_children.any? { it["class"].to_s.split.include?(CARD) }
     end
+    BodyClasses.keep_known(fragment)
     drawn = embeds.each_with_index.map do |node, index|
       view = Embeds.locate(node["sgid"])
       node.replace(Nokogiri::XML::Comment.new(fragment.document, "datum-embed-#{index}"))
       render("embeds/embed", view: view, index: index)
     end
     fragment.to_html.gsub(/<!--datum-embed-(\d+)-->/) { drawn[$1.to_i] }.html_safe
+  end
+
+  # A body as the editor opens it: how an attachment looks comes from datum's
+  # own view of it (Lexxy asks for that), never from the stored markup.
+  EditorBody = Struct.new(:body)
+
+  def editor_body(rich_text)
+    return unless (body = rich_text&.body)
+
+    EditorBody.new(body.fragment.update { |source| source.css(ActionText::Attachment.tag_name).each { it.remove_attribute("content") } })
+  end
+
+  # A form's introduction or message: plain text in paragraphs, with the
+  # simple markup typed into it and only the classes a body may hold.
+  def form_text(text)
+    fragment = Nokogiri::HTML5.fragment(simple_format(text))
+    BodyClasses.keep_known(fragment)
+    fragment.to_html.html_safe
   end
 
   # Who is looking: the request's own Access (a member's, or a public link's).
