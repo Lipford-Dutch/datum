@@ -155,4 +155,4 @@ These come with Rails, which datum is built on:
 | `bin/icons` | For developers: makes the app's icons from its design tokens (needs `rsvg-convert`) |
 
 The developers' own checks (`bin/rails test`, `scripts/accept.sh` and
-others) are in [Development](../DEVELOPMENT.md).
+others) are in [Development](https://github.com/Lipford-Dutch/datum/blob/main/docs/DEVELOPMENT.md).

@@ -142,8 +142,11 @@ pip install -r docs/requirements.txt && mkdocs serve
 then open <http://127.0.0.1:8000/datum/docs/>. `mkdocs build --strict` must pass,
 with no broken links or missing pages; the `docs` workflow runs it on every
 pull request that touches the docs. The site at
-<https://lipfordutch.com/datum/docs/> is rebuilt from `main`. `PLAN.md`,
-`RESEARCH.md` and `SPEC.md` are built but left out of the navigation.
+<https://lipfordutch.com/datum/docs/> is built from the latest published
+release, so a change to the docs shows there with the next release. The
+documents for people building datum, this one included, are not on the site:
+`exclude_docs` in `mkdocs.yml` lists them. The changelog page is filled from
+`CHANGELOG.md` by `docs/_hooks/changelog.py`, released versions only.
 
 The screenshots in `docs/assets/screens/` are made by a script, from the
 sample workspace:
