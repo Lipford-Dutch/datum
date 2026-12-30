@@ -17,6 +17,8 @@ change what an earlier one did.
 - The desktop app removes export and backup files an earlier version kept in
   its own folder.
 - A file the app does not use is no longer shipped.
+- **On a busy page, pressing Shift during a drag no longer makes Backspace remove
+  too much** (#245).
 
 ## 0.7.0 (2026-12-30)
 

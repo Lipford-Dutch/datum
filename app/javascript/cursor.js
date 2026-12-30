@@ -11,9 +11,10 @@ const MOVES = new Set([ "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home
 
 // After a click, or a key that may move the cursor: the editor it was in, and
 // where that editor last heard the cursor was. While the mouse button is down
-// each move of a drag is told, and more may come. It ends when the browser has
-// told the rest, at the next key, or when the focus leaves the editor, which it
-// also does when the page goes to the background.
+// each move of a drag is told, and more may come, also after a key. It ends when
+// the browser has told the rest, at the next key once the button is up, or when
+// the focus leaves the editor, which it also does when the page goes to the
+// background.
 let watch = null
 
 const place = () => {
@@ -55,5 +56,7 @@ document.addEventListener("keydown", event => {
   if (behind(editor)) document.dispatchEvent(new Event("selectionchange"))
   // With Control or Command a letter can move it too, such as Control-E on a Mac.
   const moves = MOVES.has(event.key) || event.ctrlKey || event.metaKey
-  watch = moves ? { editor, at: place(), dragging: false } : null
+  // A key pressed during a drag, such as Shift, does not end it.
+  const dragging = watch?.editor === editor && watch.dragging
+  watch = moves || dragging ? { editor, at: place(), dragging } : null
 }, true)
