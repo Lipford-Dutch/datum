@@ -9,6 +9,8 @@
 # everyone out.
 
 if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
+  # Before a key or a database is made: not beside half the data.
+  ruby -r./lib/datum/restore/swap -e 'Datum::Restore::Swap.refuse_unfinished(ENV.fetch("DATUM_DATA", "/data"))'
   if [ -z "${SECRET_KEY_BASE:-}" ] && [ -z "${RAILS_MASTER_KEY:-}" ]; then
     key_file="${DATUM_DATA:-/data}/secret_key_base"
     if [ ! -s "$key_file" ]; then

@@ -9,6 +9,7 @@ require "rubygems/package"
 require_relative "version"
 require_relative "data_path"
 require_relative "backup"
+require_relative "restore/swap"
 
 module Datum
   # `bin/datum restore <dir> [--replace]` (M15): puts a backup made by
@@ -22,15 +23,16 @@ module Datum
   # the data folder is refused. Then it runs the migrations (bin/rails
   # db:prepare), so a backup from an older version of datum is brought up to
   # this one; when they fail, the backup is already in place with its webhooks
-  # paused and its rules' webhook calls held, and the message says what to run. Everyone is signed out, and
-  # the events feed gets a new generation (Api::Events). Stop the app before restoring.
+  # paused and its rules' webhook calls held, and the message says what to
+  # run. `bin/datum restore --undo` puts back the data of a restore stopped
+  # while it swapped the two (Swap). Everyone is signed out, and the events
+  # feed gets a new generation (Api::Events). Stop the app before restoring.
   # Returns the exit status.
   class Restore
-    STAGING = "restore-staging".freeze
-    LOST_AND_FOUND = "lost+found".freeze # a disk's own folder, not ours to move
     PAUSED_REASON = "Paused on restore. Switch it back on if this install should send to it.".freeze
     USAGE = "Usage: bin/datum restore <backup folder, or - for a tar archive on standard input> [--replace] [--keep-connections] " \
-            "(--replace deletes the data already in DATUM_DATA first; --keep-connections leaves active webhooks and rules' webhook calls on)".freeze
+            "(--replace deletes the data already in DATUM_DATA first; --keep-connections leaves active webhooks and rules' webhook calls on)\n" \
+            "       bin/datum restore --undo (puts back the data from before a restore that was stopped part way)".freeze
 
     def initialize(argv, data: Datum.data_path, stdin: $stdin, stdout: $stdout, stderr: $stderr, migrate: nil, environment: nil)
       @argv, @data, @stdin, @stdout, @stderr = argv.dup, Pathname.new(data), stdin, stdout, stderr
@@ -41,11 +43,17 @@ module Datum
     def run
       replace = false
       keep_connections = false
+      undo = false
       OptionParser.new do |opts|
         opts.on("--replace") { replace = true }
         opts.on("--keep-connections") { keep_connections = true }
+        opts.on("--undo") { undo = true }
       end.parse!(@argv)
+      return @argv.empty? && !replace && !keep_connections ? undo_unfinished : usage if undo
       return usage unless @argv.size == 1
+      return fail(Swap::UNFINISHED) if Swap.unfinished?(@data)
+
+      mention_leftovers
       return from_archive(replace, keep_connections) if @argv.first == "-"
 
       source = Pathname.new(@argv.first).expand_path
@@ -58,6 +66,41 @@ module Datum
     end
 
     private
+      # Puts back what an unfinished swap moved, then removes the copies it was
+      # bringing in; the backup they came from is untouched.
+      def undo_unfinished
+        unless Swap.unfinished?(@data)
+          mention_leftovers
+          return fail("there is no unfinished restore in #{@data}")
+        end
+
+        swap = Swap.unfinished(@data)
+        swap.undo do
+          @stdout.puts swap.aside_notice if swap.aside_notice
+          @stdout.flush
+        end
+        FileUtils.rm_rf(swap.incoming)
+        remove_empty_dir(swap.replaced)
+        clear_staging
+        @stdout.puts "The data in #{@data} is as it was before the restore. Restore again, or start datum."
+        0
+      rescue Swap::Broken, SystemCallError => error
+        fail("the restore could not be undone: #{error.message}")
+      end
+
+      def mention_leftovers
+        left = Swap.leftovers(@data)
+        @stderr.puts "datum: #{left}." if left
+      end
+
+      # What a restore that was killed left (the archive it read, copies), and
+      # the files a Mac adds. Never what was replaced or set aside.
+      def clear_staging
+        staging = @data.join(STAGING)
+        staging.children.each { FileUtils.rm_rf(it) if it.basename.to_s.match?(/\A(incoming|datum-restore)|#{Swap::MACS}/) }
+        remove_empty_dir(staging)
+      end
+
       NOT_AN_ARCHIVE = "standard input is not a datum backup's archive".freeze
 
       # A tar archive from bin/datum backup - on standard input: kept in a
@@ -139,7 +182,7 @@ module Datum
                        "until someone presses \"Turn calls back on\" on the rule's page (pass --keep-connections to leave them on)."
         end
         0
-      rescue SystemCallError, SQLite3::Exception => error
+      rescue Swap::Broken, SystemCallError, SQLite3::Exception => error
         fail("the backup could not be restored: #{error.message}")
       end
 
@@ -307,31 +350,24 @@ module Datum
         replaced = Pathname.new(Dir.mktmpdir("replaced", staging))
         copy(source, manifest, incoming)
         last_event = renew(database_in(incoming), last_event_in(database_in(@data)), &pause)
-        swap(incoming, replaced, replace)
+        swap = Swap.new(@data, incoming, replaced, *moves(incoming, replace))
+        swap.run
         FileUtils.rm_rf(replaced)
         last_event
       ensure
-        FileUtils.rm_rf(incoming) if incoming
-        remove_empty_dir(replaced) # with data in it (a swap that could not be undone), it stays
+        @stderr.puts "datum: #{swap.aside_notice}" if swap&.aside_notice
+        # A swap that could not be undone needs both folders for --undo.
+        FileUtils.rm_rf(incoming) if incoming && !Swap.unfinished?(@data)
+        remove_empty_dir(replaced)
         remove_empty_dir(staging)
         remove_empty_dir(@data) unless existed
       end
 
-      # Every move is a rename on one disk. Whatever stops them (an error, an
-      # interrupt), the ones made are undone.
-      def swap(incoming, replaced, replace)
-        moved = []
-        arriving = incoming.children.map { it.basename.to_s }
-        leaving = @data.children.reject { [ STAGING, LOST_AND_FOUND ].include?(it.basename.to_s) }
-        leaving.select! { arriving.include?(it.basename.to_s) } unless replace
-        moves = leaving.map { [ it, replaced.join(it.basename) ] } + incoming.children.map { [ it, @data.join(it.basename) ] }
-        moves.each do |from, to|
-          File.rename(from, to)
-          moved << [ from, to ]
-        end
-      rescue Exception
-        moved.reverse_each { |from, to| File.rename(to, from) }
-        raise
+      # The names that leave the data folder, and those that arrive in it.
+      def moves(incoming, replace)
+        arriving = Swap.names(incoming)
+        leaving = Swap.names(@data) - [ STAGING, LOST_AND_FOUND ]
+        [ replace ? leaving : leaving & arriving, arriving ]
       end
 
       def copy(source, manifest, target)
