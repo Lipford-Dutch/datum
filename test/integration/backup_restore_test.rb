@@ -1286,6 +1286,8 @@ class BackupRestoreTest < ActiveSupport::TestCase
     end
     assert flushed.any? { it.match?(%r{/incoming[^/]*\z}) }
     assert_equal [ :flush, "data/restore-staging" ], steps[moved.first - 1] # the record's name
+    recorded = steps.index { |kind, path| kind == :move && path.end_with?("swap.json") }
+    assert_equal [ [ :flush, "data/restore-staging" ], [ :flush, "data" ] ], steps[(recorded - 2)...recorded], "the names the record relies on"
 
     after = steps[(moved.last + 1)..]
     done = after.index { |kind, path| kind == :delete && path.end_with?("swap.json") }
@@ -1298,11 +1300,84 @@ class BackupRestoreTest < ActiveSupport::TestCase
   test "an undo has the old data's place on the disk before it forgets the restore" do
     make_ids
     assert_equal 0, backup(@scratch.join("backup")).first
-    kill_restore_after(1 + things.size)
+    kill_restore_after(2 + things.size)
     steps = steps_of { assert_equal 0, restore_command("--undo").first }
     moved = steps.rindex { |kind, path| kind == :move && path.start_with?("data/") }
     done = steps.index { |kind, path| kind == :delete && path.end_with?("swap.json") }
     assert_includes steps[moved...done], [ :flush, "data" ]
+    aside = steps.index { |kind, path| kind == :move && path.include?("/set-aside") }
+    assert_equal [ :flush, "data/restore-staging" ], steps[aside - 1], "the new folder's name, before anything goes into it"
+    assert_match %r{/set-aside[^/]*\z}, steps[aside - 2].last
+  end
+
+  test "a restore whose last flush fails goes on, and keeps the data from before it" do
+    make_ids
+    assert_equal 0, backup(@scratch.join("backup")).first
+    @data.join("since.txt").write("since")
+    migrated = false
+    status, _, err = last_flush_failing do
+      restore(@scratch.join("backup"), "--replace", data: @data, migrate: -> { migrated = true })
+    end
+    assert_equal [ 0, true ], [ status, migrated ], err
+    replaced = @data.glob("restore-staging/replaced*").sole
+    assert_match(/\Adatum: the disk did not confirm the last step \(Input\/output error.*\), so the data from before the restore was not deleted: it is in #{Regexp.escape(replaced.dirname.to_s)}\. /, err)
+    assert_equal "since", replaced.join("since.txt").read
+    assert_not @data.join("since.txt").exist?
+
+    # The record is back after a power cut: the old data can still be put back.
+    @data.join("restore-staging/swap.json").write(@record)
+    status, _, err = restore_command("--undo")
+    assert_equal 0, status, err
+    assert_equal "since", @data.join("since.txt").read
+  end
+
+  test "an undo whose last flush fails says the old data is back, and deletes nothing" do
+    make_ids
+    assert_equal 0, backup(@scratch.join("backup")).first
+    @data.join("since.txt").write("since")
+    kill_restore_after(2 + things.size)
+    status, out, err = last_flush_failing { restore_command("--undo") }
+    assert_equal 0, status, err
+    assert_includes out, "The data in #{@data} is as it was before the restore."
+    assert_includes err, "so the restore's folder was not deleted: it is in #{@data.join("restore-staging")}."
+    assert_equal "since", @data.join("since.txt").read
+
+    @data.join("restore-staging/swap.json").write(@record)
+    status, _, err = restore_command("--undo")
+    assert_equal 0, status, err
+    assert_equal "since", @data.join("since.txt").read
+  end
+
+  test "a backup with read-only files is restored, and they stay read-only" do
+    make_ids
+    @data.join("files/ab").mkpath
+    @data.join("files/ab/abcd").write("a file")
+    SQLite3::Database.new(@data.join("production_queue.sqlite3").to_s) { it.execute("CREATE TABLE jobs (id)") }
+    assert_equal 0, backup(@scratch.join("backup")).first
+    names = %w[files/ab/abcd production_queue.sqlite3]
+    names.each { @scratch.join("backup", it).chmod(0o400) }
+
+    status, _, err = restore(@scratch.join("backup"), "--replace", data: @data)
+    assert_equal 0, status, err
+    assert_equal "a file", @data.join("files/ab/abcd").read
+    assert_equal [ 0o400, 0o400 ], names.map { @data.join(it).stat.mode & 0o777 }
+  end
+
+  test "a drive's write error stops a restore, and only an order it does not know gets the plain flush" do
+    swap = Datum::Restore::Swap
+    added = !swap.const_defined?(:FULL_FLUSH, false) && swap.const_set(:FULL_FLUSH, 51)
+    drive = Struct.new(:answer, :plain) do
+      def fcntl(_order) = raise(answer)
+      def fsync = self.plain = true
+    end
+    [ Errno::EIO, Errno::ENOSPC ].each do |error|
+      file = drive.new(error)
+      assert_raises(error) { swap.sync(file) }
+      assert_nil file.plain
+    end
+    [ Errno::ENOTSUP, Errno::EINVAL, Errno::ENOTTY ].each { |error| assert drive.new(error).tap { swap.sync(it) }.plain }
+  ensure
+    swap.send(:remove_const, :FULL_FLUSH) if added
   end
 
   test "on a Mac the drive is told to write out all it holds, and a disk that refuses gets the plain flush" do
@@ -1382,6 +1457,28 @@ class BackupRestoreTest < ActiveSupport::TestCase
       copied = 0
       progress = -> { yield if (copied += 1) == after }
       [ Datum::Backup.new([ target.to_s ], data: @data, stdout: out, stderr: err, progress: progress).run, out.string, err.string ]
+    end
+
+    # Runs the block with the flush after the record is deleted failing once.
+    # Keeps what the record said in @record.
+    def last_flush_failing
+      delete, sync = File.method(:delete), Datum::Restore::Swap.method(:sync)
+      gone = false
+      File.define_singleton_method(:delete) do |*paths|
+        delete.call(*paths).tap { gone = true if paths.first.to_s.end_with?("/swap.json") }
+      end
+      forget = Datum::Restore::Swap.instance_method(:forget)
+      test = self
+      Datum::Restore::Swap.define_method(:forget) { test.instance_variable_set(:@record, @record.read); forget.bind_call(self) }
+      Datum::Restore::Swap.define_singleton_method(:sync) do |file|
+        gone ? (gone = false; raise Errno::EIO) : sync.call(file)
+      end
+      yield
+    ensure
+      File.define_singleton_method(:delete, delete)
+      Datum::Restore::Swap.define_singleton_method(:sync, sync)
+      Datum::Restore::Swap.define_method(:forget, forget)
+      Datum::Restore::Swap.send(:private, :forget)
     end
 
     # What the block flushes to the disk, moves (to where) and deletes, in order.
@@ -1548,9 +1645,9 @@ class BackupRestoreTest < ActiveSupport::TestCase
       [ status, out.string, err.string ]
     end
 
-    def restore(source, *flags, data:, environment: "production")
+    def restore(source, *flags, data:, environment: "production", migrate: -> { true })
       out, err = StringIO.new, StringIO.new
-      [ Datum::Restore.new([ source.to_s, *flags ], data: data, stdout: out, stderr: err, environment: environment, migrate: -> { true }).run, out.string, err.string ]
+      [ Datum::Restore.new([ source.to_s, *flags ], data: data, stdout: out, stderr: err, environment: environment, migrate: migrate).run, out.string, err.string ]
     end
 
     # Runs a command from the app in development against its own data folder.

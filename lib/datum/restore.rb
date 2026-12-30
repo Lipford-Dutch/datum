@@ -116,9 +116,13 @@ module Datum
           @stdout.puts swap.aside_notice if swap.aside_notice
           @stdout.flush
         end
-        FileUtils.rm_rf(swap.incoming)
-        remove_empty_dir(swap.replaced)
-        clear_staging
+        if swap.unsure
+          mention_unsure(swap, "the restore's folder")
+        else
+          FileUtils.rm_rf(swap.incoming)
+          remove_empty_dir(swap.replaced)
+          clear_staging
+        end
         @stdout.puts "The data in #{@data} is as it was before the restore. Restore again, or start datum."
         0
       rescue Swap::Broken, SystemCallError => error
@@ -128,6 +132,12 @@ module Datum
       def mention_leftovers
         left = Swap.leftovers(@data)
         @stderr.puts "datum: #{left}." if left
+      end
+
+      # Nothing is deleted when the disk did not confirm the last step (Swap#unsure).
+      def mention_unsure(swap, kept)
+        @stderr.puts "datum: the disk did not confirm the last step (#{swap.unsure.message}), so #{kept} was not deleted: it is in " \
+                     "#{swap.replaced.dirname}. Check the disk. Delete that folder once datum works and you do not need it."
       end
 
       # What a restore that was killed left (the archive it read, copies), and
@@ -387,13 +397,15 @@ module Datum
         last_event = renew(database_in(incoming), last_event_in(database_in(@data)), &pause)
         swap = Swap.new(@data, incoming, replaced, *moves(incoming, replace))
         swap.run
-        FileUtils.rm_rf(replaced)
+        swap.unsure ? mention_unsure(swap, "the data from before the restore") : FileUtils.rm_rf(replaced)
         last_event
       ensure
         @stderr.puts "datum: #{swap.aside_notice}" if swap&.aside_notice
         # A swap that could not be undone needs both folders for --undo.
-        FileUtils.rm_rf(incoming) if incoming && !Swap.unfinished?(@data)
-        remove_empty_dir(replaced)
+        unless Swap.unfinished?(@data) || swap&.unsure
+          FileUtils.rm_rf(incoming) if incoming
+          remove_empty_dir(replaced)
+        end
         remove_empty_dir(staging)
       end
 

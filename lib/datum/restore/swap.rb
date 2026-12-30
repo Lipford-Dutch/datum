@@ -76,14 +76,21 @@ module Datum
       # ask the drive for that.
       FULL_FLUSH = 51 if RUBY_PLATFORM.include?("darwin")
 
-      # Has an open file, or folder, on the disk itself. Not every disk takes
-      # a Mac's order (a network's may not); it gets the plain one then.
+      # What a disk that does not know that order answers: it is not supported
+      # (a network disk), not valid there, or not one for this kind of file (a
+      # disk run by a program of its own). Any other answer is an error.
+      REFUSED = [ Errno::ENOTSUP, Errno::EOPNOTSUPP, Errno::EINVAL, Errno::ENOTTY ].freeze
+
+      WINDOWS = RUBY_PLATFORM.match?(/mswin|mingw/)
+
+      # Has an open file, or folder, on the disk itself. A disk that does not
+      # take a Mac's order gets the plain one.
       def self.sync(file)
         return file.fsync unless const_defined?(:FULL_FLUSH, false)
 
         begin
           file.fcntl(FULL_FLUSH)
-        rescue SystemCallError
+        rescue *REFUSED
           file.fsync
         end
       end
@@ -91,10 +98,24 @@ module Datum
       # Has what was written to a file, or the names in a folder, on the disk
       # itself, so it is there after a power cut.
       def self.flush(path)
-        File.open(path, File.directory?(path) ? "r" : "r+") { sync(it) }
+        return flush_on_windows(path) if WINDOWS && File.file?(path)
+
+        File.open(path) { sync(it) }
       rescue Errno::EACCES, Errno::EINVAL, Errno::EISDIR, Errno::EBADF, Errno::ENOTSUP
         raise unless File.directory?(path) # not every system flushes a folder (Windows)
       end
+
+      # Windows flushes only a file open for writing, which one marked
+      # read-only is not: the mark is taken off for as long as that takes.
+      def self.flush_on_windows(path)
+        mode = File.stat(path).mode
+        marked = !File.writable?(path)
+        File.chmod(mode | 0o200, path) if marked
+        File.open(path, "r+") { sync(it) }
+      ensure
+        File.chmod(mode, path) if marked
+      end
+      private_class_method :flush_on_windows
 
       # The same for a folder, all in it and each folder below it.
       def self.flush_all(folder)
@@ -153,7 +174,10 @@ module Datum
       end
       private_class_method :plain?, :own_folder
 
-      attr_reader :incoming, :replaced
+      # unsure: the error when all is where it goes but the disk did not say
+      # that the record is gone. After a power cut it may be back, and undo
+      # needs both folders then, so the caller deletes nothing.
+      attr_reader :incoming, :replaced, :unsure
 
       # An old database, or the log SQLite keeps beside one: the two only fit together.
       LOG = /-(wal|journal)\z/
@@ -244,6 +268,8 @@ module Datum
         # Undone by the restore itself: nothing was saved in its copy.
         def undo_at_once
           undo
+          return if unsure
+
           FileUtils.rm_rf(restored)
           Dir.rmdir(aside) if aside.directory? && aside.empty?
         end
@@ -264,7 +290,10 @@ module Datum
         end
 
         def move(from, name, to)
-          FileUtils.mkdir_p(to, mode: 0o700)
+          unless to.directory?
+            FileUtils.mkdir_p(to, mode: 0o700)
+            [ aside, aside.dirname ].each { self.class.flush(it) } # the new folders' names
+          end
           target = to.join(name)
           target = to.join("#{name}.#{(2..).find { !there?(to.join("#{name}.#{it}")) }}") if there?(target)
           File.rename(from.join(name), target)
@@ -278,7 +307,11 @@ module Datum
           File.rename(new_mark, @data.join(MARK))
           [ @incoming, @replaced, restored, added, aside, @data ].each { self.class.flush(it) if it.directory? }
           File.delete(@record)
-          self.class.flush(@record.dirname)
+          begin
+            self.class.flush(@record.dirname)
+          rescue SystemCallError => error
+            @unsure = error # too late to go back: the data is in place
+          end
         end
 
         def beside = "#{@record}.new"
@@ -296,6 +329,8 @@ module Datum
             file.write(JSON.generate("incoming" => @incoming.basename.to_s, "replaced" => @replaced.basename.to_s, "leaving" => @leaving, "arriving" => @arriving, "databases" => @databases))
             self.class.sync(file)
           end
+          # The folders it names, and the staging folder itself, before it.
+          [ @record.dirname, @data ].each { self.class.flush(it) }
           File.rename(beside, @record)
           self.class.flush(@record.dirname)
         end

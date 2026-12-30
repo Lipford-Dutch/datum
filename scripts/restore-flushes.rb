@@ -1,54 +1,34 @@
 # Backs a data folder up, restores it over itself, and checks that what a
-# restore flushes to the disk can be flushed here. Needs only Ruby and the
-# sqlite3 gem, so it also runs where the test suite does not (Windows, in
-# .github/workflows/desktop.yml). With --time it says how long a restore of
-# 2,000 files takes with each kind of flush instead (a Mac, in ci.yml).
+# restore flushes to the disk can be flushed here, a read-only file too. Needs
+# only Ruby and the sqlite3 gem, so it also runs where the test suite does not
+# (Windows, in .github/workflows/desktop.yml).
 #
-#   ruby scripts/restore-flushes.rb [--time]
+#   ruby scripts/restore-flushes.rb
 require "stringio"
 require "tmpdir"
 require_relative "../lib/datum/restore"
 
 SWAP = Datum::Restore::Swap
 
-# Makes a data folder of so many files of size bytes, and a backup of it.
-def prepare(scratch, files, size)
+# Makes a data folder with a stored file, and a backup of it with that file read-only.
+def prepare(scratch)
   data, backup = File.join(scratch, "data"), File.join(scratch, "backup")
-  bytes = Random.new(1).bytes(size)
-  files.times do |number|
-    folder = File.join(data, "files", format("%02x", number % 256))
-    FileUtils.mkdir_p(folder)
-    File.binwrite(File.join(folder, number.to_s), bytes)
-  end
+  FileUtils.mkdir_p(File.join(data, "files/ab"))
+  file = File.join(data, "files/ab/abcd")
+  File.binwrite(file, "a file")
   database = SQLite3::Database.new(File.join(data, "production.sqlite3"))
   database.execute("CREATE TABLE rows (title TEXT)")
   database.execute("INSERT INTO rows VALUES ('Roof')")
   database.close
   out = StringIO.new
   Datum::Backup.new([ backup ], data: data, stdout: out, stderr: out).run.zero? or abort out.string
-  [ data, backup ]
+  File.chmod(0o400, File.join(backup, "files/ab/abcd"))
+  [ data, backup, file ]
 end
 
 def restore(data, backup)
   out = StringIO.new
   Datum::Restore.new([ backup, "--replace" ], data: data, stdout: out, stderr: out, environment: "production", migrate: -> { true }).run.zero? or abort out.string
-end
-
-if ARGV.first == "--time"
-  Dir.mktmpdir do |scratch|
-    data, backup = prepare(scratch, 2_000, 600_000)
-    kinds = { "as datum does it" => SWAP.method(:sync), "with plain fsync" => :fsync.to_proc, "with no flush" => ->(_file) { } }
-    kinds.each do |kind, sync|
-      SWAP.define_singleton_method(:sync) { |file| sync.call(file) }
-      times = Array.new(3) do
-        start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        restore(data, backup)
-        (Process.clock_gettime(Process::CLOCK_MONOTONIC) - start).round(1)
-      end
-      puts "2,000 files, 1.2 GB, #{kind}: #{times.sort[1]} s (of #{times.join(", ")})"
-    end
-  end
-  exit
 end
 
 flushed = Hash.new(0)
@@ -66,16 +46,16 @@ SWAP.define_singleton_method(:flush) do |path|
 end
 
 Dir.mktmpdir do |scratch|
-  data, backup = prepare(scratch, 1, 6)
-  file = Dir.glob(File.join(data, "files/*/*")).first
-  stored = File.binread(file)
+  data, backup, file = prepare(scratch)
   File.binwrite(file, "changed since")
+  File.chmod(0o400, file) # the old one, deleted after
   restore(data, backup)
 
   database = SQLite3::Database.new(File.join(data, "production.sqlite3"))
   title = database.get_first_value("SELECT title FROM rows")
   database.close
-  abort "not restored" unless title == "Roof" && File.binread(file) == stored
+  abort "not restored" unless title == "Roof" && File.binread(file) == "a file"
+  abort "the file is no longer read-only" if File.writable?(file)
   abort "left behind: #{Dir.children(data)}" if Dir.exist?(File.join(data, "restore-staging"))
 end
 puts "Restored. Flushed: #{flushed.map { |what, count| "#{count} #{what}" }.join(", ")}."

@@ -144,6 +144,15 @@ Windows does less: it has no way to do this for a folder, only for the files in
 it. On a Mac, a disk that does not take a Mac's order for this, as some network
 disks do not, may keep the last of it in its own memory for a while.
 
+This was tested with simulated power cuts, one after every step of a restore,
+on Linux with ext4, xfs and btrfs disks. It was not tested with a real power
+cut, on a Mac's disk, on Windows, or with a drive that says it has written
+something when it has not.
+
+If a restore says that the disk did not confirm the last step, the restore is
+done, and the data from before is still in the folder it names. Check the disk.
+Delete that folder once datum works and you do not need it.
+
 If the command says that it changed nothing, keep the whole data folder as it
 is, and restore your backup into a new, empty one. With Docker the data folder
 is a volume, so give datum a new volume:
