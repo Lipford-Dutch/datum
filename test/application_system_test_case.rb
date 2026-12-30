@@ -181,7 +181,7 @@ module SystemSignIn
       assert_text text if text
       click_on with
     end
-    assert_no_selector "dialog.dialog--confirm"
+    assert_no_selector "dialog.dialog--confirm", visible: :all # gone, not only hidden
   end
 
   # Waits, up to Capybara's wait, until the block is true (layout after a

@@ -35,13 +35,14 @@ export function soon(promise) {
 // to leave what is not. The question keeps to what is so while it is open: the
 // reason changes when a save is refused, and once everything is saved (an
 // upload ended, a slow save came through) it answers itself.
-export async function mayLeave(place, question, action) {
+export async function mayLeave(place, question, action, answered = null) {
   if (!unsavedIn(place).length) return true
   const settled = Promise.all(unsavedIn(place).map(guard => guard.settle())).then(() => !unsavedIn(place).length)
   if (await soon(settled)) return true
   let watch
   const leave = await confirm(`${question} ${reasons(place)}`, {
     action,
+    answered,
     opened: dialog => {
       watch = setInterval(() => unsavedIn(place).length ? dialog.say(reasons(place)) : dialog.answer("yes"), 200)
     }
@@ -52,17 +53,19 @@ export async function mayLeave(place, question, action) {
 }
 
 // Going on from the page: one question at a time, and the last way out chosen
-// is the one taken.
+// is the one taken. Once the member chose to stay, that question is over, and
+// another way out is asked about anew.
 let onward = null
 
 async function leaveFor(go) {
-  const asked = onward !== null
-  onward = go
-  if (asked) return
-  const leave = await mayLeave(document, "Leave without saving?", "Leave")
-  go = onward
-  onward = null
-  if (leave) go()
+  if (onward && !onward.stayed) {
+    onward.go = go
+    return
+  }
+  const mine = onward = { go, stayed: false }
+  const leave = await mayLeave(document, "Leave without saving?", "Leave", yes => { mine.stayed = !yes })
+  if (onward === mine) onward = null
+  if (leave) mine.go()
 }
 
 document.addEventListener("turbo:before-visit", event => {

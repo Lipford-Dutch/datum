@@ -150,6 +150,32 @@ class UnsavedTextTest < ApplicationSystemTestCase
     assert_predicate @page.reload, :trashed?
   end
 
+  # Both clicks in one go: as close together as two can be.
+  test "another way out taken right after Cancel is asked about too, and is the one taken" do
+    open_after_projects
+    paste_and_type REFUSED
+    ways = { "a button" => "document.querySelector('#sidebar form[action=\"/pages\"] button')", "a link" => "document.querySelector('#sidebar a[href=\"#{page_path(pages(:projects))}\"]')" }
+    ways.each do |way, element|
+      find("#sidebar a", text: "Projects").click
+      assert_selector "dialog.dialog--confirm[open]", text: "Leave without saving?"
+      assert page.evaluate_script("Boolean(#{element})"), "#{way} is not there"
+      answer_confirm("Leave without saving?", with: "Cancel") do
+        page.execute_script("document.querySelector('dialog.dialog--confirm .button[value=\"\"]').click(); #{element}.click()")
+        assert_selector "dialog.dialog--confirm[open]", text: "Leave without saving?", count: 1
+      end
+      assert_selector ".page-form lexxy-editor", text: "typed after"
+    end
+
+    find("#sidebar a", text: "Projects").click
+    assert_selector "dialog.dialog--confirm[open]", text: "Leave without saving?"
+    assert_difference -> { Page.count } do
+      answer_confirm("Leave without saving?", with: "Leave") do
+        page.execute_script("document.querySelector('dialog.dialog--confirm .button[value=\"\"]').click(); #{ways["a button"]}.click()")
+      end
+      assert_no_selector ".page-form lexxy-editor", text: "typed after"
+    end
+  end
+
   test "a comment is posted without a question while the page's text would not save" do
     open_after_projects
     paste_and_type REFUSED
