@@ -246,6 +246,7 @@ class LeavingAViewTest < ApplicationSystemTestCase
       assert_no_text "were reset."
       page.execute_script("#{controller(name)}.#{held_in}.applyPrivate({ filters: [ { field: arguments[0], op: 'contains', value: 'x' } ] })", notes.key)
       assert_includes export_link, "contains"
+      assert_no_text "Roof" # the filtered rows are here, so the change of field is the only news left
       Fields::Shape.new(members(:owner), @jobs.table).retype(notes, type: "number")
       assert_text "Some of your own changes to this view no longer fit its fields and were reset."
       assert_equal page_view_export_path(@jobs.table, view), export_link

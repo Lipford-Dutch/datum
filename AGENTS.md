@@ -101,5 +101,7 @@ say how it is served behind a proxy or over HTTPS (M15, `docs/INSTALL.md`).
 - A test that fails only on CI is a race until shown otherwise. Run it under contention in its own data dir:
   `export DATUM_DATA=$(mktemp -d); for i in $(seq 32); do ruby -e 'loop{}' & done; for i in $(seq 30); do bin/rails test <file> | tail -1; done | sort | uniq -c; kill $(jobs -p)`,
   then pin the interleaving in a test (a copy read before another write lands, a click from a MutationObserver), never a sleep.
+- After a step that starts a read (a sort, a filter, a visit), a system test waits for what that read brings before the next step that changes
+  what the read depends on. A header or a link that changes at once does not show that the read is done.
 - Commits: `<type>: <description>`. The author is the person who ran the
   session; no tool credits and no co-author trailers.
