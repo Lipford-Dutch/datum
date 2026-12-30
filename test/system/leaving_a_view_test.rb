@@ -252,6 +252,38 @@ class LeavingAViewTest < ApplicationSystemTestCase
     end
   end
 
+  test "saving a view with changes of your own in it does not say that any were reset" do
+    due = add_field(@jobs.table, "Due", "date")
+    views = Views::Edit.new(members(:owner), @jobs.table)
+    board = views.create("layout" => "board", "name" => "By status").view
+    calendar = views.create("layout" => "calendar", "name" => "By day", "date_field" => due.key).view
+    [ [ board, "#{controller("board")}.layout", ApplicationSystemTestCase::DESKTOP, "[data-reads]" ],
+      [ calendar, "#{controller("calendar")}.layout", ApplicationSystemTestCase::DESKTOP, "[data-reads]" ],
+      [ @jobs.table.default_view, "#{controller("grid")}.grid", PHONE, ".row-card" ] ].each do |view, open, size, ready|
+      viewport(*size)
+      visit page_view_path(@jobs.table, view)
+      assert_selector ready
+      page.execute_script(<<~JS, @jobs.price.key)
+        const open = #{open}, say = open.say
+        window.sentences = []
+        open.say = function (text, ...rest) { window.sentences.push(text); return say.call(this, text, ...rest) }
+        open.applyPrivate({ filters: [ { field: arguments[0], op: ">", value: 500 } ], sorts: [ { field: arguments[0], direction: "desc" } ] })
+      JS
+      assert_includes export_link, "filters"
+      if view != @jobs.table.default_view # a phone's list has no settings to save but these
+        saved = page.evaluate_async_script("#{open}.saveView({ card_fields: [ arguments[0] ] }).then(answer => arguments[1](answer.ok))", @jobs.status.key)
+        assert saved, "the card fields were not saved"
+        assert_equal [ @jobs.status.key ], view.reload.card_fields
+        assert_includes export_link, "filters", "the member's own filter stays"
+      end
+      page.execute_script("#{open}.savePrivate()")
+      assert_text "Saved for everyone."
+      assert_equal 1, view.reload.filters.size
+      assert_equal page_view_export_path(@jobs.table, view), export_link
+      assert_equal [ "Saving for everyone…", "Saved for everyone." ], page.evaluate_script("window.sentences")
+    end
+  end
+
   test "a field's panel, the formula editor and the link editor left while the workspace is busy do not ask again" do
     clients = create_jobs_table(members(:owner), title: "Clients")
     client = add_field(@jobs.table, "Client", "link", { "table" => clients.table.id })
