@@ -44,7 +44,7 @@ export class LinkEditor extends Editor {
     })
     this.show(0)
     this.search()
-    this.after?.saved.then(value => {
+    this.after?.from(this.value).then(value => {
       this.after = null
       this.value = value
       if (!this.done) this.show(this.active)
@@ -141,11 +141,11 @@ export class LinkEditor extends Editor {
       ops = { add: [ made.data.row.id ] }
       this.input.value = ""
     } else {
-      const { after } = this
+      const { after, value } = this
       const change = () => (linked ? { remove: [ item.id ] } : { add: [ item.id ] })
       // The rows linked before are still being saved: whether this one is among them is known then.
       ops = after ? async () => {
-        linked = ((await after.saved)?.rows || []).some(row => row.id === item.id)
+        linked = ((await after.from(value))?.rows || []).some(row => row.id === item.id)
         return change()
       } : change()
     }

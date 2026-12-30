@@ -1,19 +1,40 @@
+import { stored } from "grid/editing"
+
 // What this member has changed and the server has not answered yet, mixed
-// into Grid. saving: "row:key" => the last change to that cell on its way,
-// { rowId, key, shown, saved }. shown: what the cell shows meanwhile
-// (undefined: as it was). saved: a promise of what the cell holds on the
-// server after it. An edit of the cell that begins meanwhile starts from
-// that, and nothing older is drawn over what is shown.
+// into Grid. saving: "row:key" => the last change to that cell on its way.
+//   shown  what the cell shows meanwhile (undefined: as it was)
+//   saved  a promise of what the cell holds on the server because of it, or
+//          undefined when it was not saved
+//   from   (start) => a promise of the value that an edit of the cell begun
+//          meanwhile starts from; start: what the cell showed as it began
+// An edit of the cell that begins meanwhile starts from that, and nothing
+// older is drawn over what is shown.
+//
+// The rule: what is sent as expected is only ever a value this person's own
+// grid has shown, or what the server made of this person's own change. The
+// server's answer can hold what someone else wrote (in a cell it refused, or
+// had nothing to change in), and that must never be taken for seen.
+const same = (one, other) => JSON.stringify(stored(one)) === JSON.stringify(stored(other))
+
 export default {
-  // Answers what to call once the server has answered, with what the cell
-  // holds there then.
-  noteSaving(rowId, key, shown) {
+  // Answers what to call once the server has answered: with what the cell
+  // holds because of this change, or with nothing when it was not saved.
+  // start, after: the value and the change this one began from.
+  noteSaving(rowId, key, shown, { start = this.source.find(rowId)?.values[key] ?? null, after = this.savingAt(rowId, key) } = {}) {
     let settle
-    const saving = { rowId, key, shown, saved: new Promise(resolve => { settle = resolve }) }
+    const saved = new Promise(resolve => { settle = resolve })
+    const from = async theirs => {
+      const value = await saved
+      if (value !== undefined) return value
+      if (shown === undefined || !same(theirs, shown)) return theirs
+      return after ? after.from(start) : start // it began from a value that was never saved
+    }
+    const saving = { rowId, key, shown, saved, from }
     this.saving.set(`${rowId}:${key}`, saving)
     if (shown !== undefined) this.applyValue(rowId, key, shown)
     return value => {
       if (this.savingAt(rowId, key) === saving) this.saving.delete(`${rowId}:${key}`)
+      if (value !== undefined) this.forgetProblem(rowId, key)
       settle(value)
     }
   },
@@ -21,13 +42,12 @@ export default {
   // The same for the cells of a batch (Rows::Batch), rows: [{ id, values }];
   // shown: { key => what its cells show }. Answers what to call with the answer.
   noteCells(rows, shown = {}) {
-    const notes = rows.flatMap(({ id, values }) => Object.keys(values).map(key => {
-      const before = this.savingAt(id, key)?.saved ?? this.source.find(id)?.values[key] ?? null
-      return { id, key, before, saved: this.noteSaving(id, key, shown[key]) }
-    }))
+    const notes = rows.flatMap(({ id, values }) => Object.keys(values).map(key => ({ id, key, saved: this.noteSaving(id, key, shown[key]) })))
     return answer => {
-      const now = new Map((answer.ok ? answer.data.rows : []).map(row => [ row.id, row.values ]))
-      notes.forEach(({ id, key, before, saved }) => saved(now.has(id) ? now.get(id)[key] ?? null : before))
+      const { rows = [], refused = [] } = answer.ok ? answer.data : {}
+      const now = new Map(rows.map(row => [ row.id, row.values ]))
+      const not = new Set(refused.map(({ row, field }) => `${row}:${field}`))
+      notes.forEach(({ id, key, saved }) => saved(now.has(id) && !not.has(`${id}:${key}`) ? now.get(id)[key] ?? null : undefined))
     }
   },
 

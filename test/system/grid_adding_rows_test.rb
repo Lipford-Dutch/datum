@@ -10,6 +10,7 @@ class GridAddingRowsTest < ApplicationSystemTestCase
   AFTER = "Not saved: this was typed after you left the new row, before it was there."
   CLOSED = "Not saved: the grid was closed before the new row was there."
   NOT_A_PRICE = "Not saved: Price is not a number: write it like 1234.50, 1,234.50 or $1,234.50."
+  BACK = [ :tab, [ :shift, :tab ] ].freeze
   HIDDEN = "The row is added. This view's filter does not show it."
 
   setup do
@@ -441,6 +442,100 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     let_go
     wait_for { nothing_on_its_way? && @jobs.fence.reload.title == "Yard" }
     assert_equal [ "Yard" ], page.evaluate_script("window.shown")
+    assert_no_selector ".grid-problem"
+  end
+
+  test "an edit begun while a pasted value that is refused is being saved gives way to another member's change not seen yet" do
+    open_grid
+    hold "/cells"
+    choose @jobs.fence, @jobs.price
+    paste "lots"
+    send_keys "80", *BACK
+    change @jobs.fence, @jobs.price => "999"
+    let_go
+    assert_kept_theirs @jobs.fence
+
+    # Seen first, it is the member's to change.
+    hold "/cells"
+    choose @jobs.roof, @jobs.price
+    paste "lots"
+    change @jobs.roof, @jobs.price => "998"
+    assert_active "$998.00", @jobs.price
+    send_keys "80", *BACK
+    let_go
+    wait_for { nothing_on_its_way? && value_of(@jobs.roof, @jobs.price) == 80 }
+    assert_no_selector ".grid-problem"
+  end
+
+  test "an edit begun while a new row's value that is refused is being saved gives way to another member's change not seen yet" do
+    open_grid
+    hold "rows.json"
+    choose @jobs.roof, @jobs.price
+    send_keys [ :shift, :enter ], "9e20", *BACK
+    let_go holding: "/cells"
+    assert_no_status
+    send_keys "80", *BACK
+    change live_rows.second, @jobs.price => "999"
+    let_go
+    assert_returned [ "Not saved: Price is too large.", "9e20" ]
+    assert_kept_theirs live_rows.second
+  end
+
+  test "an edit begun while one that changes nothing is being saved gives way to another member's change not seen yet" do
+    open_grid
+    hold "/values"
+    choose @jobs.fence, @jobs.price
+    send_keys "75.555", *BACK, "75.56", *BACK, "80", *BACK # the first is saved as 75.56
+    let_go holding: "/values"
+    wait_for { value_of(@jobs.fence, @jobs.price) == 75.56 }
+    change @jobs.fence, @jobs.price => "999"
+    let_go
+    assert_kept_theirs @jobs.fence
+  end
+
+  test "a row picked in a list while another is being linked is linked, also when another member linked it meanwhile" do
+    trees = create_jobs_table(title: "Trees", names: %w[Oak Elm])
+    link = add_field(@jobs.table, "Tree", "link", { "table" => trees.table.id })
+    elm = trees.table.live_rows.find_by!(title: "Elm")
+    open_grid
+    hold "/values"
+    choose @jobs.roof, link
+    press "Oak", :option, :enter, :escape, "Elm", :option
+    change @jobs.roof, link => { "add" => [ elm.id ] }
+    send_keys :enter
+    let_go
+    wait_for { nothing_on_its_way? && named_value(@jobs.roof, link).sort == %w[Elm Oak] }
+    assert_equal %w[Elm Oak], named_value(@jobs.roof, link).sort
+  end
+
+  test "what is said about a value that was not saved goes when a later one is" do
+    open_grid
+    hold "/values", status: 0
+    choose @jobs.fence, @jobs.price
+    send_keys "75", *BACK, "80", *BACK
+    let_go holding: "/values"
+    assert_selector ".grid-problem", text: "Not saved. Check the connection and try again."
+    let_go
+    wait_for { nothing_on_its_way? && value_of(@jobs.fence, @jobs.price) == 80 }
+    assert_no_selector ".grid-problem"
+  end
+
+  test "the value still shown, typed while a paste over it is being saved, is saved after it; opening the cell alone changes nothing" do
+    open_grid
+    hold "/cells"
+    choose @jobs.roof, @jobs.name
+    paste "Gate"
+    send_keys "Roof", *BACK
+    let_go
+    wait_for { nothing_on_its_way? && Change.where(page_id: @jobs.roof.id).order(:id).last(2).map(&:new_value) == %w[Gate Roof] }
+
+    hold "/cells"
+    choose @jobs.fence, @jobs.name
+    paste "Shed"
+    send_keys :f2, *BACK
+    let_go
+    wait_for { nothing_on_its_way? && @jobs.fence.reload.title == "Shed" }
+    assert_active "Shed", @jobs.name
     assert_no_selector ".grid-problem"
   end
 
@@ -900,6 +995,19 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     def added_below_roof?(size)
       rows = live_rows
       rows.size == size && rows.second == rows.max_by(&:id)
+    end
+
+    # Another member's change.
+    def change(row, values)
+      result = Rows::Write.new(members(:owner)).update(row, values.transform_keys(&:key))
+      assert result.ok?, result.problems.join(" ")
+    end
+
+    # Another member's 999 stays, and the grid says so.
+    def assert_kept_theirs(row)
+      assert_selector ".grid-problem", text: "Someone else changed Price while you were editing."
+      wait_for { nothing_on_its_way? }
+      assert_equal 999, value_of(row, @jobs.price)
     end
 
     def assert_rows(titles)

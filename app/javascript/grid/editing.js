@@ -128,10 +128,13 @@ export default {
   finishEdit(result) {
     const editing = this.editing
     const { rowId, key, start, held, after } = editing
+    const { touched } = this.editor
     this.editor.destroy()
     this.editor = null
     this.editing = null
-    if (result.commit && JSON.stringify(stored(result.value)) !== JSON.stringify(stored(start))) {
+    const differs = value => JSON.stringify(stored(result.value)) !== JSON.stringify(stored(value))
+    // Typed as it is shown is a change too, while another value is being saved.
+    if (result.commit && (differs(start) || (after && touched && differs(after.shown)))) {
       const save = this.saveCell(rowId, key, result.raw, { start, shown: result.value, held, after })
       this.pendingSave = save
       save.then(() => { if (this.pendingSave === save) this.pendingSave = null })
@@ -164,18 +167,21 @@ export default {
   async saveCell(rowId, key, raw, { start, shown, held, after, expected = true }) {
     let before = this.source.find(rowId)?.values[key] ?? start
     this.refused.delete(`${rowId}:${key}`)
-    const saved = this.noteSaving(rowId, key, shown)
+    const saved = this.noteSaving(rowId, key, shown, { start, after })
     const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, async () => {
-      if (after) start = before = await after.saved
+      if (after) start = before = await after.from(start)
       return { values: { [key]: raw }, ...(expected && { expected: { [key]: stored(start) } }) }
     })
-    saved(answer.ok ? answer.data.row.values[key] ?? null : start)
     if (answer.ok) {
+      // Nothing to change: the answer may hold what someone else wrote.
+      const now = answer.data.row.values[key] ?? null
+      saved(key in answer.data.changed || JSON.stringify(stored(now)) === JSON.stringify(stored(shown)) ? now : start ?? null)
       this.applyRow(answer.data.row)
       this.soonSummaries()
       return true
     }
 
+    saved()
     if (!this.savingAt(rowId, key)) this.applyValue(rowId, key, held ? held.value : before)
     if (answer.status === 404) {
       // What was typed; a choice or a person by name, not by id.
@@ -318,6 +324,16 @@ export default {
     }
     this.layer.append(note)
     this.problemNote = note
+    this.problemAt = `${rowId}:${key}`
+  },
+
+  // A later change to the cell was saved: what was said about it before is over.
+  forgetProblem(rowId, key) {
+    this.refused.delete(`${rowId}:${key}`)
+    if (!this.problemNote || this.problemAt !== `${rowId}:${key}`) return
+    const focused = this.problemNote.contains(document.activeElement)
+    this.closeProblem()
+    if (focused) this.focus()
   },
 
   // True when there was a problem to close.
@@ -350,11 +366,22 @@ export default {
   async saveLinks(field, ops) {
     const rowId = this.editing?.rowId
     if (!rowId) return { ok: false, error: "This row is no longer here." }
-    const before = this.savingAt(rowId, field.key)?.saved ?? this.source.find(rowId)?.values[field.key] ?? null
-    const saved = this.noteSaving(rowId, field.key)
-    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, async () => ({ values: { [field.key]: typeof ops === "function" ? await ops() : ops } }))
-    saved(answer.ok ? answer.data.row.values[field.key] ?? null : before)
-    if (!answer.ok) return { ok: false, error: answer.errors.join(" ") }
+    const start = this.source.find(rowId)?.values[field.key] ?? null, after = this.savingAt(rowId, field.key)
+    const saved = this.noteSaving(rowId, field.key, undefined, { start, after })
+    let seen, sent
+    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, async () => {
+      seen = after ? await after.from(start) : start
+      sent = typeof ops === "function" ? await ops() : ops
+      return { values: { [field.key]: sent } }
+    })
+    if (!answer.ok) {
+      saved()
+      return { ok: false, error: answer.errors.join(" ") }
+    }
+    // Rows someone else linked meanwhile are in the answer, not yet seen.
+    const now = answer.data.row.values[field.key] ?? null
+    const known = [ ...(seen?.rows || []).map(row => row.id), ...(sent.add || []) ]
+    saved(now?.rows ? { ...now, rows: now.rows.filter(row => known.includes(row.id)) } : now)
     this.applyRow(answer.data.row)
     return { ok: true, value: answer.data.row.values[field.key] }
   },

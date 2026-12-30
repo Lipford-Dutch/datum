@@ -115,6 +115,7 @@ export class ListEditor extends Editor {
   async pick(index) {
     let item = this.items[index]
     if (!item) return
+    this.touched = true
     if (item.add) {
       item = await this.ctx.addChoice(this.field, item.add)
       if (!item) return

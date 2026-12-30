@@ -162,7 +162,8 @@ export default {
     const notes = before.map(([ id ]) => keys.map(key => this.noteSaving(id, key, null)))
     this.say("Clearing…")
     const answer = await this.history.write("POST", `/pages/${this.tableId}/clear`, { ...selection, fields: keys })
-    before.forEach(([ , values ], k) => values.forEach(([ , value ], j) => notes[k][j](answer.ok ? null : value)))
+    const not = (answer.data?.refused || []).map(cell => cell.field)
+    notes.forEach(cells => cells.forEach((saved, j) => saved(answer.ok && !not.includes(keys[j]) ? null : undefined)))
     if (answer.status === 409) {
       // The rows moved under the selection: nothing was cleared.
       before.forEach(([ id, values ]) => values.forEach(([ key, value ]) => this.savingAt(id, key) || this.applyValue(id, key, value)))
