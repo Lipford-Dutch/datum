@@ -16,6 +16,7 @@ require_relative "test_helpers/mcp_test_helper"
 require_relative "test_helpers/webhook_test_helper"
 require_relative "test_helpers/import_test_helper"
 require_relative "test_helpers/rule_test_helper"
+require_relative "test_helpers/query_plan_test_helper"
 
 module ActiveSupport
   class TestCase

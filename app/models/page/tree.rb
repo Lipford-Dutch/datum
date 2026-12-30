@@ -29,6 +29,17 @@ module Page::Tree
     SELECT pages.* FROM pages JOIN up ON pages.id = up.id ORDER BY up.depth
   SQL
 
+  # The same for many pages at once: each row says whose path it is on.
+  PATHS_OF = <<~SQL.squish
+    WITH RECURSIVE up(start_id, id, parent_id, depth) AS (
+      SELECT id, id, parent_id, 0 FROM pages WHERE id IN (%s)
+      UNION ALL
+      SELECT up.start_id, pages.id, pages.parent_id, up.depth + 1 FROM up CROSS JOIN pages ON pages.id = up.parent_id
+      WHERE up.depth < #{WALK_LIMIT}
+    )
+    SELECT pages.*, up.start_id FROM up CROSS JOIN pages ON pages.id = up.id ORDER BY up.start_id, up.depth
+  SQL
+
   # Pages in the trash, rows aside: each trashed page and everything under it.
   # Walked down from the trashed pages along (parent_id, position), so it costs
   # what is in the trash, not what is in the workspace; it never steps into a
@@ -69,6 +80,11 @@ module Page::Tree
     # first view) and a row from Rows::Write, and no other way.
     def add(created_by:, parent: nil, title: "")
       place("page", created_by:, parent:, title:)
+    end
+
+    # The path of each page whose id this SQL finds, itself first, in one query.
+    def paths_of(ids)
+      find_by_sql(format(PATHS_OF, ids)).chunk_while { |a, b| a[:start_id] == b[:start_id] }.to_a
     end
 
     def too_deep_message = "Pages can be nested at most #{MAX_DEPTH} levels deep"

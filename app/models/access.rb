@@ -64,6 +64,30 @@ class Access
     LIMIT 1
   SQL
 
+  # What holds a blob; a resized image is held through the original. The plus
+  # signs keep SQLite to the index on blob_id: by type it would read every
+  # resized image there is.
+  HELD = <<~SQL.squish
+    WITH held(record_type, record_id) AS (
+      SELECT record_type, record_id FROM active_storage_attachments
+      WHERE blob_id = :blob_id AND +record_type != 'ActiveStorage::VariantRecord'
+      UNION
+      SELECT original.record_type, original.record_id FROM active_storage_attachments resized
+      CROSS JOIN active_storage_variant_records variant ON variant.id = resized.record_id
+      CROSS JOIN active_storage_attachments original ON original.blob_id = variant.blob_id
+      WHERE resized.blob_id = :blob_id AND +resized.record_type = 'ActiveStorage::VariantRecord'
+    )
+  SQL
+
+  # The ids of the pages holding a blob, in their bodies or their rows'
+  # attachment fields.
+  HOLDING = <<~SQL.squish
+    #{HELD} SELECT record_id FROM held WHERE record_type = 'Page'
+    UNION
+    SELECT texts.record_id FROM held CROSS JOIN action_text_rich_texts texts ON texts.id = held.record_id
+    WHERE held.record_type = 'ActionText::RichText' AND texts.record_type = 'Page'
+  SQL
+
   attr_reader :member, :link, :form
 
   # member: who is asking (nil: nobody signed in). link: a public link that
@@ -170,16 +194,12 @@ class Access
   end
 
   # Whether a page this member may view holds the stored file with this id:
-  # what allow_file? says of a held one, in one query.
-  def sees_file_held?(blob_id)
-    seen = visible.select(:id)
-    holding = pages_holding(blob_id).untrashed
-    holding.where(id: seen).or(holding.where(kind: "row", parent_id: seen)).exists?
-  end
+  # what allow_file? says of a held one.
+  def sees_file_held?(blob_id) = sees_any?(Page.sanitize_sql([ HOLDING, { blob_id: blob_id.to_i } ]))
 
   # Whether this member may view the table of the view with this id: what
-  # allow? says of that table, in one query.
-  def sees_view?(view_id) = visible.where(id: View.where(id: view_id).select(:table_id), kind: "table").exists?
+  # allow? says of that table.
+  def sees_view?(view_id) = sees_any?(View.where(id: view_id.to_i).select(:table_id).to_sql)
 
   # May this view link's maker view table now (#103): what lets the link's
   # visitor see a value worked out from another table, a linked row's name
@@ -316,13 +336,13 @@ class Access
       records.map { it.is_a?(ActionText::RichText) ? it.record : it }
     end
 
-    # The pages holding a blob, as holders_of finds them, without loading any.
-    def pages_holding(blob_id)
-      attached = ActiveStorage::Attachment.where(blob_id: blob_id)
-      resized = ActiveStorage::VariantRecord.where(id: attached.where(record_type: "ActiveStorage::VariantRecord").select(:record_id))
-      attached = attached.or(ActiveStorage::Attachment.where(blob_id: resized.select(:blob_id)))
-      texts = ActionText::RichText.where(record_type: "Page", id: attached.where(record_type: "ActionText::RichText").select(:record_id))
-      Page.where(id: attached.where(record_type: "Page").select(:record_id)).or(Page.where(id: texts.select(:record_id)))
+    # Whether this member may view any of the pages whose ids this SQL finds.
+    def sees_any?(ids)
+      checked!
+      paths = Page.paths_of(ids).select { |path| whole?(path) && path.none?(&:trashed?) }
+      deciders = paths.filter_map { |path| path.find(&:restricted?)&.id }
+      shared = shares(:view).where(page_id: deciders.presence || [ 0 ]).pluck(:page_id)
+      paths.any? { grants?(:view, it, deciders.index_with { |id| id.in?(shared) }) }
     end
 
     def checked!

@@ -104,6 +104,16 @@ class AttachablesTest < ActionDispatch::IntegrationTest
     assert Access.new(members(:editor)).sees_view?(under.id)
   end
 
+  test "a file or a view is looked up by index, whatever the number of pages" do
+    top = Page.create!(title: "Top", created_by: members(:owner))
+    Page.insert_all!(3000.times.map { { parent_id: top.id, title: "Page #{it}", kind: "page", position: it, created_by_id: members(:owner).id } })
+    access = Access.new(members(:editor))
+    [ -> { access.sees_file_held?(@held.id) }, -> { access.sees_view?(@view.id) } ].each do |look|
+      assert look.call
+      assert_no_table_scan(&look)
+    end
+  end
+
   test "a file deleted since stays savable on the page that holds it, and nowhere else" do
     @page.update!(body: tag(@deleted))
     sign_in_as members(:editor)
