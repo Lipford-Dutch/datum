@@ -60,7 +60,12 @@ export default {
     this.soonTimer = setTimeout(action, 150)
   },
 
-  heardChange({ row: id, changed, by, reread }) {
+  heardChange(change) {
+    this.source.heard(change)
+    this.applyChange(change)
+  },
+
+  applyChange({ row: id, changed, by, reread }) {
     const keys = Object.keys(changed)
     const row = this.source.find(id)
     // Values from another table are not in the signal: read the row again (M6).

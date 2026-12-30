@@ -76,8 +76,14 @@ export class RowSource {
     clearTimeout(before?.timer)
     const request = ++this.requests
     const promise = get(this.blockUrl(block), { left: () => this.closed }).then(answer => this.settle(block, request, answer))
-    this.blocks.set(block, { state: "loading", request, promise, rows: before?.rows, tries: before?.tries || 0 })
+    this.blocks.set(block, { state: "loading", request, promise, rows: before?.rows, tries: before?.tries || 0, heard: [] })
     return promise
+  }
+
+  // Notes a change for every block on its way: the answer may have been read
+  // before it, so whoever takes the answer (onLoad) makes the change again.
+  heard(change) {
+    this.blocks.forEach(entry => entry.heard?.push(change))
   }
 
   settle(block, request, answer) {
@@ -93,7 +99,7 @@ export class RowSource {
       return false
     }
     this.store(block, answer.data)
-    this.onLoad(block)
+    this.onLoad(block, entry.heard)
     return true
   }
 

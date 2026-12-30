@@ -26,6 +26,38 @@ class GridUndoTest < ApplicationSystemTestCase
     assert_value @jobs.fence, @jobs.price, 30
   end
 
+  test "a change heard while the rows are being read shows, and keeps the offer to refresh" do
+    @jobs.table.default_view.update!(sorts: [ { "field" => @jobs.price.key, "direction" => "asc" } ])
+    owner = Rows::Write.new(members(:owner))
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    assert_selector "[data-live=connected]"
+    assert_selector "[role=row][data-row]", count: 2
+
+    # The rows are read as they are now, and the answer is kept back.
+    page.execute_script(<<~JS)
+      const ask = window.fetch
+      const open = new Promise(resolve => { window.letGo = resolve })
+      window.fetch = async (url, options) => {
+        const answer = await ask(url, options)
+        if (String(url).includes("/rows.json")) { window.answered = true; await open }
+        return answer
+      }
+    JS
+    gate = owner.create(@jobs.table, @jobs.name.key => "Gate", @jobs.price.key => 9000).row
+    settled { page.evaluate_script("window.answered === true") }
+    owner.update(gate, { @jobs.price.key => 5 })
+    assert_text "Rows have changed"
+    page.execute_script("window.letGo()")
+    assert_selector "[role=row][data-row='#{gate.id}']", text: "$5.00"
+    assert_text "Rows have changed"
+
+    click_on "Refresh"
+    assert_no_text "Rows have changed"
+    settled { all("[role=row][data-row]").first["data-row"] == gate.id.to_s }
+    assert_equal gate.id.to_s, all("[role=row][data-row]").first["data-row"]
+  end
+
   test "Find, a sort, Refresh and a change done in a task keep the undo history" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
@@ -54,6 +86,9 @@ class GridUndoTest < ApplicationSystemTestCase
       select "Descending", from: "Direction"
     end
     send_keys :escape
+    # The sorted rows are here, so the only read left is the one Gate sets off.
+    assert_selector "[role=columnheader][aria-sort=descending]"
+    assert_selector "[role=row][data-row]", count: 2
     # Another member's change to a sorted field offers Refresh.
     gate = Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Gate").row
     assert_selector "[role=row][data-row='#{gate.id}']"
