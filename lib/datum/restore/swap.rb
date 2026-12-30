@@ -71,6 +71,57 @@ module Datum
       # What lies in the data folder that is not the data.
       NOT_DATA = [ STAGING, LOST_AND_FOUND, MARK, LOCK, "backup-staging" ].freeze
 
+      # A Mac's own order to the drive to write out what it still holds in its
+      # memory, from <sys/fcntl.h>; Ruby has no name for it. Its fsync does not
+      # ask the drive for that.
+      FULL_FLUSH = 51 if RUBY_PLATFORM.include?("darwin")
+
+      # What a disk that does not know that order answers: it is not supported
+      # (a network disk), not valid there, or not one for this kind of file (a
+      # disk run by a program of its own). Any other answer is an error.
+      REFUSED = [ Errno::ENOTSUP, Errno::EOPNOTSUPP, Errno::EINVAL, Errno::ENOTTY ].freeze
+
+      WINDOWS = RUBY_PLATFORM.match?(/mswin|mingw/)
+
+      # Has an open file, or folder, on the disk itself. A disk that does not
+      # take a Mac's order gets the plain one.
+      def self.sync(file)
+        return file.fsync unless const_defined?(:FULL_FLUSH, false)
+
+        begin
+          file.fcntl(FULL_FLUSH)
+        rescue *REFUSED
+          file.fsync
+        end
+      end
+
+      # Has what was written to a file, or the names in a folder, on the disk
+      # itself, so it is there after a power cut.
+      def self.flush(path)
+        return flush_on_windows(path) if WINDOWS && File.file?(path)
+
+        File.open(path) { sync(it) }
+      rescue Errno::EACCES, Errno::EINVAL, Errno::EISDIR, Errno::EBADF, Errno::ENOTSUP
+        raise unless File.directory?(path) # not every system flushes a folder (Windows)
+      end
+
+      # Windows flushes only a file open for writing, which one marked
+      # read-only is not: the mark is taken off for as long as that takes.
+      def self.flush_on_windows(path)
+        mode = File.stat(path).mode
+        marked = !File.writable?(path)
+        File.chmod(mode | 0o200, path) if marked
+        File.open(path, "r+") { sync(it) }
+      ensure
+        File.chmod(mode, path) if marked
+      end
+      private_class_method :flush_on_windows
+
+      # The same for a folder, all in it and each folder below it.
+      def self.flush_all(folder)
+        folder.find { flush(it) unless it.symlink? }
+      end
+
       # What a restore that is over left in the staging folder, in a sentence,
       # or nil. It is only said, never deleted: it may be somebody's only copy.
       def self.leftovers(data)
@@ -123,7 +174,10 @@ module Datum
       end
       private_class_method :plain?, :own_folder
 
-      attr_reader :incoming, :replaced
+      # unsure: the error when all is where it goes but the disk did not say
+      # that the record is gone. After a power cut it may be back, and undo
+      # needs both folders then, so the caller deletes nothing.
+      attr_reader :incoming, :replaced, :unsure
 
       # An old database, or the log SQLite keeps beside one: the two only fit together.
       LOG = /-(wal|journal)\z/
@@ -138,8 +192,11 @@ module Datum
       end
 
       # Whatever stops it (an error, an interrupt), the moves made are undone.
+      # Each step is on the disk before the next: the copy, the record, the
+      # moves, and only then the record goes.
       def run
         File.write(new_mark, SecureRandom.hex(16)) # now, while a full disk stops nothing half way
+        self.class.flush_all(@incoming)
         write_record
         @leaving.each { File.rename(@data.join(it), @replaced.join(it)) }
         @arriving.each { File.rename(@incoming.join(it), @data.join(it)) }
@@ -211,6 +268,8 @@ module Datum
         # Undone by the restore itself: nothing was saved in its copy.
         def undo_at_once
           undo
+          return if unsure
+
           FileUtils.rm_rf(restored)
           Dir.rmdir(aside) if aside.directory? && aside.empty?
         end
@@ -231,17 +290,28 @@ module Datum
         end
 
         def move(from, name, to)
-          FileUtils.mkdir_p(to, mode: 0o700)
+          unless to.directory?
+            FileUtils.mkdir_p(to, mode: 0o700)
+            [ aside, aside.dirname ].each { self.class.flush(it) } # the new folders' names
+          end
           target = to.join(name)
           target = to.join("#{name}.#{(2..).find { !there?(to.join("#{name}.#{it}")) }}") if there?(target)
           File.rename(from.join(name), target)
         end
 
-        # All is where it goes: a new mark first, then the record goes.
+        # All is where it goes: a new mark first, then the record goes, once
+        # all of that is on the disk.
         def forget
           File.write(new_mark, SecureRandom.hex(16)) unless new_mark.exist?
+          self.class.flush(new_mark)
           File.rename(new_mark, @data.join(MARK))
+          [ @incoming, @replaced, restored, added, aside, @data ].each { self.class.flush(it) if it.directory? }
           File.delete(@record)
+          begin
+            self.class.flush(@record.dirname)
+          rescue SystemCallError => error
+            @unsure = error # too late to go back: the data is in place
+          end
         end
 
         def beside = "#{@record}.new"
@@ -257,9 +327,12 @@ module Datum
           @databases = @leaving.grep(DATABASE).to_h { [ it, state(@data.join(it)) ] }
           File.open(beside, "w", 0o600) do |file|
             file.write(JSON.generate("incoming" => @incoming.basename.to_s, "replaced" => @replaced.basename.to_s, "leaving" => @leaving, "arriving" => @arriving, "databases" => @databases))
-            file.fsync
+            self.class.sync(file)
           end
+          # The folders it names, and the staging folder itself, before it.
+          [ @record.dirname, @data ].each { self.class.flush(it) }
           File.rename(beside, @record)
+          self.class.flush(@record.dirname)
         end
     end
   end

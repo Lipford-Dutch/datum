@@ -13,6 +13,7 @@ on:
       - "lib/datum/restore/**"
       - "scripts/backups-at-once.rb"
       - "scripts/restores-at-once.rb"
+      - "scripts/restore-flushes.rb"
   workflow_dispatch:
   workflow_call:
 
@@ -46,6 +47,9 @@ jobs:
 
       - name: Restore into one data folder many times at once
         run: ruby scripts/restores-at-once.rb
+
+      - name: Restore a backup, flushing it to the disk
+        run: ruby scripts/restore-flushes.rb
 
   rust:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false

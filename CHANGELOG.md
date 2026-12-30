@@ -86,6 +86,8 @@ change what an earlier one did.
   (#216).
 - **Backups made at the same time on Windows no longer stop each other** when one
   ends just as another starts.
+- **A restore makes sure its files are on the disk before it removes the old
+  data.** A restore of thousands of files takes longer for it.
 
 ## 0.6.0 (2026-12-29)
 
