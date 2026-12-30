@@ -1,6 +1,7 @@
 require "fileutils"
 require "json"
 require "pathname"
+require "securerandom"
 
 module Datum
   class Restore
@@ -39,6 +40,22 @@ module Datum
       def self.refuse_unfinished(data)
         abort "datum: #{UNFINISHED}." if unfinished?(data)
       end
+
+      # Random, and new each time a restore or an undo has moved the data: a
+      # backup compares it at its start and its end. It is put in the data
+      # folder after the last move and before the record goes, so whoever looks
+      # for the record first and reads this second misses neither. It belongs to
+      # the folder: not moved, not backed up. nil where nothing was ever restored.
+      MARK = ".last-restore".freeze
+
+      def self.mark(data)
+        Pathname.new(data).join(MARK).read
+      rescue Errno::ENOENT
+        nil
+      end
+
+      # What lies in the data folder that is not the data.
+      NOT_DATA = [ STAGING, LOST_AND_FOUND, MARK, "backup-staging" ].freeze
 
       # What a restore that is over left in the staging folder, in a sentence,
       # or nil. It is only said, never deleted: it may be somebody's only copy.
@@ -108,12 +125,13 @@ module Datum
 
       # Whatever stops it (an error, an interrupt), the moves made are undone.
       def run
+        File.write(new_mark, SecureRandom.hex(16)) # now, while a full disk stops nothing half way
         write_record
         @leaving.each { File.rename(@data.join(it), @replaced.join(it)) }
         @arriving.each { File.rename(@incoming.join(it), @data.join(it)) }
-        File.delete(@record)
+        forget
       rescue Exception
-        @record.exist? ? undo_at_once : FileUtils.rm_f(beside)
+        @record.exist? ? undo_at_once : FileUtils.rm_f([ beside, new_mark ])
         raise
       end
 
@@ -134,7 +152,7 @@ module Datum
         @leaving.each { File.rename(@replaced.join(it), @data.join(it)) if there?(@replaced.join(it)) }
         self.class.names(@incoming).each { move(@incoming, it, restored) } if restored.directory?
         yield if block_given?
-        File.delete(@record)
+        forget
       end
 
       # Where undo sets things aside: named after incoming, so an undo that is
@@ -188,7 +206,7 @@ module Datum
         # Whether it is neither the backup's nor what was there before. A log
         # beside an old database that has not moved is that database's own.
         def since?(name)
-          return false if [ STAGING, LOST_AND_FOUND ].include?(name) || arrived?(name)
+          return false if NOT_DATA.include?(name) || arrived?(name)
           return there?(@replaced.join(name)) if @leaving.include?(name)
           return true if @arriving.include?(name)
           return false if name == Backup::SECRET
@@ -204,7 +222,17 @@ module Datum
           File.rename(from.join(name), target)
         end
 
+        # All is where it goes: a new mark first, then the record goes.
+        def forget
+          File.write(new_mark, SecureRandom.hex(16)) unless new_mark.exist?
+          File.rename(new_mark, @data.join(MARK))
+          File.delete(@record)
+        end
+
         def beside = "#{@record}.new"
+
+        # Named so that what clears the restore's own copies takes it too.
+        def new_mark = @record.dirname.join("incoming-mark")
 
         # Whole on the disk before anything moves: written beside, then renamed.
         def write_record

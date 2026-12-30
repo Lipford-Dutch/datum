@@ -24,7 +24,8 @@ module Datum
   # The databases are copied first and the files after them, twice over:
   # files added since the first pass are copied on the second, so every file
   # a copied database names is there (one deleted meanwhile was copied on
-  # the first pass). Returns the exit status.
+  # the first pass). A restore that moves the data meanwhile fails the backup.
+  # Returns the exit status.
   class Backup
     MANIFEST = "manifest.json".freeze
     DATABASES = "*.sqlite3".freeze
@@ -32,6 +33,13 @@ module Datum
     SECRET = "secret_key_base".freeze
     STAGING = "backup-staging".freeze
     LOCK = ".lock".freeze
+
+    # A restore was running while the backup was made.
+    class Restored < StandardError
+      def initialize
+        super("a restore was running while this backup was made, so the backup may not be whole. Make it again once the restore is over")
+      end
+    end
 
     USAGE = "Usage: bin/datum backup <folder> (a new or empty folder), or bin/datum backup - (a tar archive on standard output)".freeze
 
@@ -43,6 +51,13 @@ module Datum
 
     def run
       return usage unless @argv.size == 1
+
+      staging, mark = @data.join(Restore::STAGING), @data.join(Restore::Swap::MARK)
+      closed = staging if closed? { staging.children.each(&:lstat) }
+      closed ||= mark if closed? { mark.read }
+      return fail("#{closed} cannot be read, so a backup cannot tell whether a restore is running. Let the user datum runs as read it") if closed
+
+      @mark = Restore::Swap.mark(@data)
       return fail(Restore::Swap::UNFINISHED) if Restore::Swap.unfinished?(@data)
 
       left = Restore::Swap.leftovers(@data)
@@ -84,7 +99,12 @@ module Datum
           end
         end
         @stdout.flush
+        refuse_restored
         0
+      rescue Restored => error
+        fail(error.message)
+      rescue Errno::ENOENT => error
+        restored? ? fail(Restored.new.message) : raise(error)
       ensure
         remove_empty_staging(@staging)
       end
@@ -180,18 +200,40 @@ module Datum
         entries += copy_files(target)
         entries += copy_files(target, skip: entries.map { it["path"] })
         entries << copy_plain(@data.join(SECRET), target) if @data.join(SECRET).file?
+        refuse_restored
         write_manifest(target, entries)
         report.puts "Backed up #{databases.size} databases and #{entries.count { it["path"].start_with?("#{FILES}/") }} files#{" to #{target}" unless report == @stderr}."
         0
+      rescue Restored => error
+        fail(error.message)
       rescue SystemCallError, SQLite3::Exception => error
-        fail("the backup could not be written: #{error.message}")
+        fail(restored? ? Restored.new.message : "the backup could not be written: #{error.message}")
+      end
+
+      # Whether a restore moved anything since the start: its record is there
+      # until all is moved, and then a new mark is (in that order: Swap::MARK).
+      def restored? = Restore::Swap.unfinished?(@data) || Restore::Swap.mark(@data) != @mark
+
+      # Whether what the block reads is there and may not be read. Tried, not
+      # asked: a restore may make or remove it meanwhile, which is not that.
+      def closed?
+        yield
+        false
+      rescue Errno::EACCES
+        true
+      rescue Errno::ENOENT, Errno::ENOTDIR
+        false
+      end
+
+      def refuse_restored
+        raise Restored if restored?
       end
 
       def databases = @databases ||= @data.glob(DATABASES).select(&:file?).sort
 
       def copy_database(source, target)
         destination = target.join(source.basename)
-        from = SQLite3::Database.new(source.to_s)
+        from = SQLite3::Database.new(source.to_s, readwrite: true) # never made anew when a restore has just moved it
         from.busy_timeout = 5_000
         to = SQLite3::Database.new(destination.to_s)
         backup = SQLite3::Backup.new(to, "main", from, "main")
@@ -230,6 +272,7 @@ module Datum
 
       # The stored files not yet copied (skip: paths already in the backup).
       def copy_files(target, skip: [])
+        refuse_restored
         root = @data.join(FILES)
         return [] unless root.directory?
 
@@ -243,6 +286,7 @@ module Datum
           @progress&.call
           entry(destination, target)
         rescue Errno::ENOENT
+          refuse_restored
           nil # deleted while copying: the database copied before it no longer names it
         end
       end

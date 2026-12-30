@@ -298,7 +298,7 @@ module Datum
 
       # Anything but a secret key (a new Docker volume's) or our own staging folder is data.
       def holds_data?
-        @data.exist? && (@data.children.map { it.basename.to_s } - [ Backup::SECRET, STAGING ]).any?
+        @data.exist? && (@data.children.map { it.basename.to_s } - [ Backup::SECRET, STAGING, Swap::MARK ]).any?
       end
 
       def read_manifest(source)
@@ -360,13 +360,14 @@ module Datum
         FileUtils.rm_rf(incoming) if incoming && !Swap.unfinished?(@data)
         remove_empty_dir(replaced)
         remove_empty_dir(staging)
+        FileUtils.rm_f(@data.join(Swap::MARK)) if !existed && Swap.names(@data) == [ Swap::MARK ]
         remove_empty_dir(@data) unless existed
       end
 
       # The names that leave the data folder, and those that arrive in it.
       def moves(incoming, replace)
         arriving = Swap.names(incoming)
-        leaving = Swap.names(@data) - [ STAGING, LOST_AND_FOUND ]
+        leaving = Swap.names(@data) - Swap::NOT_DATA # a backup running now removes its own folder
         [ replace ? leaving : leaving & arriving, arriving ]
       end
 

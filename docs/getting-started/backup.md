@@ -58,6 +58,15 @@ On Linux or macOS, run `crontab -e` and add this line (with the path to your
 
 Old backups are not deleted for you. Move or delete them now and then.
 
+A backup made while a restore runs stops with a message and exits with an
+error. Make it again once the restore is over.
+
+If a backup made in the app fails, the reason is in datum's log:
+`docker compose logs datum`.
+
+A backup that was stopped part way can leave a `backup-staging` folder in the
+data folder. The next backup removes it; a restore leaves it there.
+
 ## Restoring
 
 A restore checks every file against the backup's checksums first, and

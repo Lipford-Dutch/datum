@@ -545,7 +545,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
     kill_restore_after(2)
     assert_unfinished
     assert_equal 0, restore_command("--undo").first
-    assert_equal %w[restore-staging], @data.children.map { it.basename.to_s }, "only the copy that had arrived, set aside"
+    assert_equal %w[.last-restore restore-staging], @data.children.map { it.basename.to_s }.sort, "only the copy that had arrived, set aside"
   end
 
   test "a restore interrupted between a move and the next line puts that move back" do
@@ -606,7 +606,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
     in_database(queue) { it.execute("CREATE TABLE jobs (id INTEGER)") }
     assert_equal 0, backup(@scratch.join("backup")).first
     before = contents(@data)
-    kill_restore_after(1 + 2 * @data.children.size) # written down, all out, all in
+    kill_restore_after(1 + 2 * things.size) # written down, all out, all in
     kill_in_child do
       database = SQLite3::Database.new(queue.to_s)
       database.execute("PRAGMA journal_mode = WAL")
@@ -689,7 +689,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
 
     { "production_queue.sqlite3" => "production_queue.sqlite3-wal", "production_queue.sqlite3-wal" => "production_queue.sqlite3" }.each do |back, waiting|
       stop_between = lambda do
-        kill_in_child(after: 1 + @data.children.size) do # everything is out, nothing in
+        kill_in_child(after: 1 + things.size) do # everything is out, nothing in
           move_first(back)
           restore(@scratch.join("backup"), "--replace", data: @data)
         end
@@ -730,7 +730,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
     before = contents(@data)
 
     (0..6).each do |stopped| # three things are set aside, three go back
-      kill_restore_after(1 + @data.children.size) # everything is out, nothing in
+      kill_restore_after(1 + things.size) # everything is out, nothing in
       @data.join("files/cd").mkpath
       @data.join("files/cd/cdef").write("uploaded since")
       @data.join("production.sqlite3").write("made since")
@@ -762,7 +762,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
     before = contents(@data)
 
     (0..6).each do |stopped| # two arrived, two go back, and the one more
-      kill_restore_after(1 + 2 * @data.children.size)
+      kill_restore_after(1 + 2 * things.size)
       @data.join("files/ab/new").write("uploaded since")
       in_database(@data.join("production.sqlite3")) { it.execute("INSERT INTO events DEFAULT VALUES") }
       @data.join("new.txt").write("new")
@@ -784,7 +784,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
   test "an undo changes nothing when the record leaves out something that was moved" do
     make_ids
     assert_equal 0, backup(@scratch.join("backup")).first
-    kill_restore_after(1 + 2 * @data.children.size)
+    kill_restore_after(1 + 2 * things.size)
     record = @data.join("restore-staging/swap.json")
     good = JSON.parse(record.read)
     before = contents(@data)
@@ -839,7 +839,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
   test "an undo says what it set aside before it is over, so one that is stopped says it again" do
     make_ids
     assert_equal 0, backup(@scratch.join("backup")).first
-    kill_restore_after(1 + 2 * @data.children.size)
+    kill_restore_after(1 + 2 * things.size)
     real = File.method(:delete)
     said = @scratch.join("said")
     pid = fork do
@@ -886,7 +886,274 @@ class BackupRestoreTest < ActiveSupport::TestCase
     "INSERT OR IGNORE INTO workspaces VALUES (1, 'first')"
   ].freeze
 
+  RESTORED_MEANWHILE = "datum: a restore was running while this backup was made, so the backup may not be whole. Make it again once the restore is over.\n".freeze
+
+  test "a backup fails when a restore puts other data in place while it is made, and leaves nothing that can be restored" do
+    two_databases_and_a_backup
+    [ 1, 2, 3 ].each do |copied| # after the first database, the second, and the stored file
+      target = @scratch.join("during-#{copied}")
+      status, out, err = backup_with(target, after: copied) { assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first }
+      assert_equal [ 1, "", RESTORED_MEANWHILE ], [ status, out, err ], "after #{copied}"
+      assert_not target.join("manifest.json").exist?
+    end
+    assert_equal 0, backup(@scratch.join("after")).first
+  end
+
+  # Two, because a file system may give the files of the second the numbers the
+  # first ones had (ext4 does, which CI's Linux runs on; a Mac's never does).
+  test "a backup fails when two whole restores run while it is made" do
+    two_databases_and_a_backup
+    @scratch.join("other/files/ab").mkpath
+    make_ids("other", events: 3)
+    @scratch.join("other/files/ab/abcd").write("another file")
+    assert_equal 0, backup(@scratch.join("other-backup"), data: @scratch.join("other")).first
+    (1..3).each do |copied|
+      status, _, err = backup_with(@scratch.join("twice-#{copied}"), after: copied) do
+        2.times { assert_equal 0, restore(@scratch.join("other-backup"), "--replace", data: @data).first }
+      end
+      assert_equal [ 1, RESTORED_MEANWHILE ], [ status, err ], "after #{copied}"
+      assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+    end
+  end
+
+  test "a backup fails when a restore fails and puts everything back while it is made" do
+    two_databases_and_a_backup
+    status, _, err = backup_with(@scratch.join("during"), after: 1) do
+      failing(File, :rename, 2) { assert_failed_restore }
+    end
+    assert_equal [ 1, RESTORED_MEANWHILE ], [ status, err ]
+    assert_equal 0, backup(@scratch.join("after")).first
+  end
+
+  test "a restore that has moved nothing yet does not fail a backup" do
+    two_databases_and_a_backup
+    status, = backup_with(@scratch.join("during"), after: 1) do
+      assert_equal 1, restore(@scratch.join("nowhere"), "--replace", data: @data).first
+      @data.join("restore-staging/incoming-now").mkpath
+    end
+    assert_equal 0, status
+  end
+
+  test "each restore and undo leaves a new mark, which is not backed up and is not data" do
+    two_databases_and_a_backup
+    mark = @data.join(Datum::Restore::Swap::MARK)
+    assert_not mark.exist?
+    marks = Array.new(2) { assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first; mark.read }
+    kill_restore_after(1)
+    assert_equal marks.last, mark.read
+    assert_equal 0, restore_command("--undo").first
+    marks << mark.read
+    assert_equal 3, marks.uniq.size
+    assert_equal 0, backup(@scratch.join("again")).first
+    assert_not @scratch.join("again").join(mark.basename).exist?
+
+    @data.children.each { FileUtils.rm_rf(it) unless it == mark }
+    assert_equal 0, restore(@scratch.join("backup"), data: @data).first
+  end
+
+  # The restore is stopped at two moments, and let go again: its record is
+  # written and nothing has moved, and all has moved and the record is to go.
+  { "the record is written" => "swap.json.new", "the new mark is there" => "incoming-mark" }.each do |moment, renamed|
+    test "a backup that starts, or ends, when #{moment} is refused" do
+      two_databases_and_a_backup
+      restore_paused_after(renamed) do
+        status, _, err = backup(@scratch.join("starts"))
+        assert_equal [ 1, "datum: #{Datum::Restore::Swap::UNFINISHED}.\n" ], [ status, err ]
+      end
+      at_the_last_check(@scratch.join("ends")) do |check|
+        restore_paused_after(renamed) { assert_equal [ 1, RESTORED_MEANWHILE ], check.call }
+      end
+    end
+  end
+
+  # All was copied as the data moved. The restore gets from its last move to
+  # its end between the backup's two last looks: the record first, then the mark.
+  test "a backup's last check looks for the record before it reads the mark" do
+    two_databases_and_a_backup
+    at_the_last_check(@scratch.join("backup-2")) do |check|
+      restore_paused_after("production.sqlite3", last: true) do |go_on|
+        looks = []
+        real = %i[unfinished? mark].to_h { [ it, Datum::Restore::Swap.method(it) ] }
+        real.each do |name, method|
+          Datum::Restore::Swap.define_singleton_method(name) do |data|
+            method.call(data).tap { looks << name; go_on.call if looks.size == 1 }
+          end
+        end
+        assert_equal [ 1, RESTORED_MEANWHILE ], check.call
+        assert_equal :unfinished?, looks.first
+      ensure
+        real.each { |name, method| Datum::Restore::Swap.define_singleton_method(name, method) }
+      end
+    end
+  end
+
+  test "a backup names a mark it cannot read" do
+    skip "root reads everything" if Process.uid.zero?
+    two_databases_and_a_backup
+    mark = @data.join(Datum::Restore::Swap::MARK)
+    mark.write("a mark")
+    mark.chmod(0o000)
+    status, _, err = backup(@scratch.join("closed"))
+    assert_equal [ 1, "datum: #{mark} cannot be read, so a backup cannot tell whether a restore is running. Let the user datum runs as read it.\n" ], [ status, err ]
+  end
+
+  test "a restore ending while a backup looks at its folder is not a folder that cannot be read" do
+    two_databases_and_a_backup
+    staging = @data.join("restore-staging")
+    staging.join("incoming-now").mkpath
+    # The names are read, and then it is all gone.
+    real = Pathname.instance_method(:children)
+    Pathname.define_method(:children) do |*args|
+      real.bind_call(self, *args).tap { FileUtils.rm_rf(staging) if self == staging }
+    end
+    status, _, err = backup(@scratch.join("after"))
+    assert_equal [ 0, "" ], [ status, err ]
+  ensure
+    Pathname.define_method(:children, real) if real
+  end
+
+  test "a backup names a folder of a restore's that it cannot read" do
+    skip "root reads everything" if Process.uid.zero?
+    two_databases_and_a_backup
+    staging = @data.join("restore-staging")
+    staging.join("incoming-now").mkpath
+    [ 0o000, 0o400 ].each do |mode| # 0400: its names can be read, and nothing in it
+      staging.chmod(mode)
+      status, _, err = backup(@scratch.join("closed"))
+      assert_equal [ 1, "datum: #{staging} cannot be read, so a backup cannot tell whether a restore is running. Let the user datum runs as read it.\n" ], [ status, err ]
+    end
+  ensure
+    staging&.chmod(0o700)
+  end
+
+  test "a backup fails when a restore that was copying as it began puts its data in place" do
+    two_databases_and_a_backup
+    # The restore waits, its copy made, until the backup is part way.
+    copied, go_on = Queue.new, Queue.new
+    restoring = Thread.new do
+      real = Datum::Restore::Swap.method(:new)
+      Datum::Restore::Swap.define_singleton_method(:new) { |*args, **options| copied << true; go_on.pop; real.call(*args, **options) }
+      restore(@scratch.join("backup"), "--replace", data: @data)
+    end
+    copied.pop
+    status, _, err = backup_with(@scratch.join("during"), after: 1) { go_on << true; assert_equal 0, restoring.value.first }
+    assert_equal 1, status
+    assert err.end_with?(RESTORED_MEANWHILE), err
+  ensure
+    go_on << true
+    restoring&.join
+    Datum::Restore::Swap.singleton_class.remove_method(:new)
+  end
+
+  test "a backup fails when a restore is stopped part way while it is made, and adds nothing to the data folder" do
+    two_databases_and_a_backup
+    held = nil
+    status, _, err = backup_with(@scratch.join("during"), after: 1) do
+      kill_restore_after(1 + things.size) # everything is out, nothing in
+      held = contents(@data)
+    end
+    assert_equal [ 1, RESTORED_MEANWHILE ], [ status, err ]
+    assert_equal held, contents(@data)
+  end
+
+  test "a restore leaves the folder of a backup that is running, which goes with the backup" do
+    two_databases_and_a_backup
+    out, err = StringIO.new("".b), StringIO.new
+    copied = 0
+    during = lambda do
+      next unless (copied += 1) == 1
+
+      assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+      assert_equal 1, @data.join("backup-staging").children.size
+    end
+    assert_equal 1, Datum::Backup.new([ "-" ], data: @data, stdout: out, stderr: err, progress: during).run
+    assert_empty out.string
+    assert_not @data.join("backup-staging").exist?
+  end
+
+  test "a backup sent as an archive fails when a restore puts other data in place before it is sent" do
+    two_databases_and_a_backup
+    out, err = StringIO.new("".b), StringIO.new
+    test = self
+    sent = 0
+    out.define_singleton_method(:binmode) do
+      test.assert_equal 0, test.send(:restore, test.instance_variable_get(:@scratch).join("backup"), "--replace", data: test.instance_variable_get(:@data)).first if (sent += 1) == 1
+      super()
+    end
+    assert_equal 1, Datum::Backup.new([ "-" ], data: @data, stdout: out, stderr: err).run
+    assert err.string.end_with?(RESTORED_MEANWHILE), err.string
+  end
+
+  test "what an earlier restore left does not fail a backup" do
+    two_databases_and_a_backup
+    @data.join("restore-staging/replaced-old").mkpath
+    status, out, = backup(@scratch.join("whole"))
+    assert_equal 0, status
+    assert_match "Backed up 2 databases and 1 files", out
+  end
+
   private
+    # The data folder holds two databases and a stored file, and backup a backup of them.
+    def two_databases_and_a_backup
+      make_ids
+      in_database(@data.join("production_queue.sqlite3")) { it.execute("CREATE TABLE jobs (id INTEGER)") }
+      @data.join("files/ab").mkpath
+      @data.join("files/ab/abcd").write("a file")
+      assert_equal 0, backup(@scratch.join("backup")).first
+    end
+
+    # A restore stopped right after the file of that name was moved (last: the
+    # one that arrives, after every other), while the block runs, and then let
+    # go; the block may do that itself.
+    def restore_paused_after(name, last: false)
+      paused, go_on, rename = Queue.new, Queue.new, File.method(:rename)
+      names = Datum::Restore::Swap.method(:names)
+      Datum::Restore::Swap.define_singleton_method(:names) { |folder| names.call(folder).sort_by { it == name ? 1 : 0 } } if last
+      File.define_singleton_method(:rename) do |from, to|
+        rename.call(from, to).tap do
+          if from.to_s.end_with?("/#{name}") && (!last || from.to_s.include?("/incoming"))
+            paused << true
+            go_on.pop
+          end
+        end
+      end
+      restoring = Thread.new { restore(@scratch.join("backup"), "--replace", data: @data).first }
+      paused.pop
+      finish = -> { go_on << true; assert_equal 0, restoring.value }
+      yield finish
+    ensure
+      finish&.call
+      File.define_singleton_method(:rename, rename)
+      Datum::Restore::Swap.define_singleton_method(:names, names)
+    end
+
+    # A backup that has copied everything (the secret key is the last) and
+    # looks for a restore one last time once check is called: answers its
+    # status and what it said.
+    def at_the_last_check(target)
+      @data.join("secret_key_base").write("key")
+      ready, go_on, err = Queue.new, Queue.new, StringIO.new
+      copy = FileUtils.method(:cp)
+      FileUtils.define_singleton_method(:cp) do |from, to, **options|
+        copy.call(from, to, **options).tap { (ready << true; go_on.pop) if to.to_s == target.join("secret_key_base").to_s }
+      end
+      backing_up = Thread.new { Datum::Backup.new([ target.to_s ], data: @data, stdout: StringIO.new, stderr: err).run }
+      ready.pop
+      yield -> { go_on << true; [ backing_up.value, err.string ] }
+    ensure
+      go_on << true
+      backing_up&.join
+      FileUtils.define_singleton_method(:cp, copy)
+    end
+
+    # A backup into target that runs the block once it has copied that many things.
+    def backup_with(target, after:)
+      out, err = StringIO.new, StringIO.new
+      copied = 0
+      progress = -> { yield if (copied += 1) == after }
+      [ Datum::Backup.new([ target.to_s ], data: @data, stdout: out, stderr: err, progress: progress).run, out.string, err.string ]
+    end
+
     # One active webhook with a delivery waiting and one being sent.
     def make_webhook
       SQLite3::Database.new(@data.join("production.sqlite3").to_s) do |db|
@@ -914,6 +1181,9 @@ class BackupRestoreTest < ActiveSupport::TestCase
       end
       ids_in(folder)
     end
+
+    # What a restore moves out of the data folder: all but its own.
+    def things = @data.children.reject { Datum::Restore::Swap::NOT_DATA.include?(it.basename.to_s) }
 
     def ids_in(folder)
       SQLite3::Database.new(@scratch.join(folder, "production.sqlite3").to_s) do |db|
