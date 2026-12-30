@@ -55,6 +55,22 @@ class AttachmentAddressesSystemTest < ApplicationSystemTestCase
     assert_nothing_asked
   end
 
+  test "reading a page that links to pictures and video elsewhere asks nothing there, and keeps its words" do
+    away = "http://127.0.0.1:#{@earlier.addr[1]}/roof"
+    @page.update!(body: "<p>x</p>")
+    ActionText::RichText.where(record: @page).update_all(body: <<~HTML)
+      <p>One</p><action-text-attachment content-type="image/png" url="#{away}.png"></action-text-attachment>
+      <p>Two <img src="#{away}.png"></p><video src="#{away}.mp4" poster="#{away}.png" controls></video>
+      <audio src="#{away}.mp3" controls></audio><embed src="#{away}.pdf"><p style="background-image: url(#{away}.png)">Three</p>
+    HTML
+    visit page_path(@page)
+    assert_selector ".page-body", text: "A picture from another site is not shown here."
+    [ "One", "Two", "Three" ].each { |words| assert_selector ".page-body p", text: words }
+    page.execute_script("window.scrollTo(0, document.body.scrollHeight)")
+    sleep 1 # a request would have come by now
+    assert_nothing_asked
+  end
+
   private
     def paste(html)
       editor = rich_text_editor(".page-form")

@@ -6,7 +6,8 @@
 # (the signed id) is not sent back. An embed is found by what Action Text
 # drew for it (the card View renders, so its sgid resolved to a view), or by
 # its stored content type (a view deleted since); either way the reference
-# is resolved again, and anything but a view draws the placeholder.
+# is resolved again, and anything but a view draws the placeholder. What the
+# text would load from another site is not drawn (OutsideMedia).
 module EmbedsHelper
   PUBLIC_ROWS = 20 # rows an embed shows through a public link
   CARD = "embed-card" # the class of the card View's partial draws (embeds/_card)
@@ -14,9 +15,10 @@ module EmbedsHelper
   def render_body_with_embeds(content)
     html = render_action_text_content(content)
     embedded = html.include?(Embeds::CONTENT_TYPE) || html.include?(CARD)
-    return html unless embedded || html.include?("class=")
+    return html unless embedded || html.include?("class=") || html.match?(OutsideMedia::MAY_HOLD)
 
     fragment = Nokogiri::HTML5.fragment(html)
+    OutsideMedia.hide(fragment, here: (request.base_url if respond_to?(:request) && request))
     embeds = fragment.css(ActionText::Attachment.tag_name).select do |node|
       node["content-type"] == Embeds::CONTENT_TYPE || node.element_children.any? { it["class"].to_s.split.include?(CARD) }
     end
