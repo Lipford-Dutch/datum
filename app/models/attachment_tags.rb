@@ -33,11 +33,11 @@ module AttachmentTags
     nil
   end
 
-  # The id of the file a signed id names, there or deleted since; nil for
-  # anything else, and for one not signed here.
-  def file_id(sgid)
+  # The kind and id a signed id names, there or deleted since; nil for one not
+  # signed here.
+  def named(sgid)
     named = SignedGlobalID.parse(sgid.to_s, for: ActionText::Attachable::LOCATOR_NAME)
-    named.model_id if named&.model_name == "ActiveStorage::Blob"
+    [ named.model_name, named.model_id ] if named
   end
 
   def write(node, found)

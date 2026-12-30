@@ -29,9 +29,9 @@ class Page::Body::Attachments
 
   # A sentence refusing the body, or nil.
   def problem
-    return unknown_message unless files_usable?
+    return unknown_message unless files_and_views_usable?
 
-    Mentions.refusal(@page, mentions_added) || Embeds.refusal(@member, of_kind(View) - stored_of_kind(View))
+    Mentions.refusal(@page, mentions_added)
   end
 
   # The members newly mentioned, to notify once the body is saved.
@@ -62,16 +62,22 @@ class Page::Body::Attachments
     # The body as it is stored now (not blank?: a body of attachments alone has no text).
     def stored = @page.body&.body
 
-    # Each tag naming neither a member nor a view must name a file they may
-    # use. Each is looked up in the same way.
-    def files_usable?
+    # Each tag that does not name a member must name a file or a view they may
+    # use, or be in the stored body already (a file is asked about again, unless
+    # it was deleted). Each is looked up in the same way.
+    def files_and_views_usable?
       access = Access.new(@member)
-      stored = stored_sgids
-      files = @resolved.reject { |node, found| found.is_a?(Member) || found.is_a?(View) || (found.nil? && stored.include?(node["sgid"])) }
-      files.uniq { |node, _| node["sgid"] }.map do |node, found|
-        held = access.sees_file_held?(AttachmentTags.file_id(node["sgid"]))
-        found.is_a?(ActiveStorage::Blob) && (held || uploaded_here?(found))
-      end.all?
+      sgids, views = stored_sgids, stored_of_kind(View)
+      asked = @resolved.reject { |node, found| found.is_a?(Member) || views.include?(found) || (found.nil? && sgids.include?(node["sgid"])) }
+      asked.uniq { |node, _| node["sgid"] }.map { |node, found| usable?(access, node["sgid"], found) }.all?
+    end
+
+    def usable?(access, sgid, found)
+      kind, id = AttachmentTags.named(sgid)
+      return access.sees_view?(id) && found.is_a?(View) if kind == "View"
+
+      held = access.sees_file_held?(id)
+      found.is_a?(ActiveStorage::Blob) && (held || uploaded_here?(found))
     end
 
     def uploaded_here?(blob) = @session.present? && blob.metadata[Page::Body::UPLOADED_IN] == @session.id

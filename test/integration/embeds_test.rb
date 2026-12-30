@@ -70,7 +70,7 @@ class EmbedsTest < ActionDispatch::IntegrationTest
     Sharing.new(members(:owner), @jobs.table).restrict
     save_body embed(@grid)
     assert_response :unprocessable_entity
-    assert_equal [ "This page would show a view of a table you cannot see. Remove it, and save." ], response.parsed_body["errors"] || [ response.parsed_body["error"] ]
+    assert_equal [ "This page holds something datum cannot keep here: images and files must be uploaded, and only members and views can be inserted. Remove it, and save." ], response.parsed_body["errors"] || [ response.parsed_body["error"] ]
   end
 
   test "an embed is decided by what its reference resolves to, not by the tag's content type" do
@@ -80,7 +80,7 @@ class EmbedsTest < ActionDispatch::IntegrationTest
     [ bare, disguised ].each do |html|
       save_body html
       assert_response :unprocessable_entity
-      assert_equal "This page would show a view of a table you cannot see. Remove it, and save.", response.parsed_body["error"]
+      assert_equal "This page holds something datum cannot keep here: images and files must be uploaded, and only members and views can be inserted. Remove it, and save.", response.parsed_body["error"]
     end
 
     sign_in_as members(:owner)

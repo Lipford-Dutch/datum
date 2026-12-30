@@ -177,6 +177,10 @@ class Access
     holding.where(id: seen).or(holding.where(kind: "row", parent_id: seen)).exists?
   end
 
+  # Whether this member may view the table of the view with this id: what
+  # allow? says of that table, in one query.
+  def sees_view?(view_id) = visible.where(id: View.where(id: view_id).select(:table_id), kind: "table").exists?
+
   # May this view link's maker view table now (#103): what lets the link's
   # visitor see a value worked out from another table, a linked row's name
   # among them (Computed::Sources). Only a view link vouches; anyone else

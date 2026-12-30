@@ -46,27 +46,30 @@ class AttachablesTest < ActionDispatch::IntegrationTest
     assert_equal [ [ 200, "application/json", %({"savable":false}) ] ], answers.uniq
   end
 
-  test "a file that cannot be kept gets one sentence whatever the reason" do
-    files = @no.except("a view they cannot see", "nothing").merge("a file that never was" => never_was)
+  test "what a page cannot keep gets one sentence whatever the reason" do
+    gone = View.create!(table: @view.table, name: "Gone", layout: "grid", position: 9).tap(&:destroy!)
+    files = @no.slice("a file they cannot see", "a deleted file", "a file from another session").merge("a file that never was" => never_was)
+    views = { "a view they cannot see" => @hidden_view.attachable_sgid, "a deleted view" => gone.attachable_sgid }
     sign_in_as members(:editor)
-    ask(@page, @yes["a file"]) # what is read once per process
-    signed = files.except("something not signed here") # refused before anything is looked up
-    [ {}, { comment: "new" } ].each do |where|
-      assert_equal 1, signed.values.map { |sgid| queries { ask(@page, sgid, **where) } }.uniq.size
+    [ @yes["a file"], @yes["a view"] ].each { ask(@page, it) } # what is read once per process
+    [ files, views ].product([ {}, { comment: "new" } ]).each do |sgids, where|
+      assert_equal 1, sgids.values.map { |sgid| queries { ask(@page, sgid, **where) } }.uniq.size
     end
-    saves = signed.values.map { |sgid| queries { save(tag(sgid)) } }
-    assert_equal 1, saves.uniq.size
+    [ files, views ].each do |sgids|
+      assert_equal 1, sgids.values.map { |sgid| queries { save(tag(sgid)) } }.uniq.size
+    end
 
     @agent, @token = create_agent(members(:editor))
     ways = {
       "the app" => ->(html) { save(html); response.parsed_body["error"] },
       "the API" => ->(html) { api(:put, "/api/v1/pages/#{@page.id}/body", token: @token, params: { html: html, body_version: 0 }); response.body },
-      "MCP" => ->(html) { mcp_call("update_page_body", { id: @page.id, html: html }).to_json }
+      "MCP" => ->(html) { mcp_call("update_page_body", { id: @page.id, html: html }).to_json },
+      "a comment" => ->(html) { Comments::Write.new(members(:editor)).create(@page, "<p>Hi</p>#{html}").problems.to_sentence }
     }
     ways.each do |way, saying|
-      said = files.values.map { |sgid| saying.(tag(sgid)) }.uniq
+      said = [ *files.values, *views.values, @forged ].map { |sgid| saying.(tag(sgid)) }.uniq
       assert_equal 1, said.size, way
-      assert_match "datum cannot keep here", said.first
+      assert_match(way == "a comment" ? "Comments cannot hold files" : "datum cannot keep here", said.first)
     end
   end
 
@@ -85,6 +88,20 @@ class AttachablesTest < ActionDispatch::IntegrationTest
     assert_not Access.new(members(:editor)).sees_file_held?(row_file.id)
     Sharing.new(members(:owner), table).add(members(:editor), "view")
     assert Access.new(members(:editor)).sees_file_held?(row_file.id)
+  end
+
+  test "the one query for a view says what the access check says" do
+    trashed = Page.add_table(created_by: members(:owner), title: "Old").views.first
+    trashed.table.trash(by: members(:owner))
+    under = Page.add_table(created_by: members(:owner), title: "Under", parent: @private).views.first
+    views = [ @view, @hidden_view, trashed, under ]
+    agree = -> { %i[owner editor viewer].each { |name| access = Access.new(members(name)); views.each { assert_equal access.allow?(:view, it.reload.table), access.sees_view?(it.id), "#{it.table.title} for the #{name}" } } }
+    agree.call
+    assert Access.new(members(:owner)).sees_view?(under.id)
+    assert_not Access.new(members(:editor)).sees_view?(under.id)
+    Sharing.new(members(:owner), @private).add(members(:editor), "view")
+    agree.call
+    assert Access.new(members(:editor)).sees_view?(under.id)
   end
 
   test "a file deleted since stays savable on the page that holds it, and nowhere else" do
