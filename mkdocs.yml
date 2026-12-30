@@ -91,6 +91,7 @@ nav:
       - Install: INSTALL.md
       - The desktop app: DESKTOP.md
       - First run: getting-started/first-run.md
+      - Your first table: getting-started/first-table.md
       - Updating: getting-started/updating.md
       - Backup and restore: getting-started/backup.md
   - User guide:
