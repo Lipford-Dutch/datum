@@ -1,6 +1,7 @@
 import { Turbo } from "@hotwired/turbo-rails"
 import { confirm } from "confirm"
 import { takeBackGesture } from "history_guard"
+import { typedEarly, writtenEarly } from "typed_early"
 
 // Nothing typed is lost on the way out. What saves on its own (a page's
 // title and body, a row's fields) guards itself here while it is on the page.
@@ -18,10 +19,34 @@ const guards = new Set()
 
 export function guardLeaving(guard) {
   guards.add(guard)
+  arrivals.get(guard.element)?.forEach(arrived => arrived(guard))
+  arrivals.delete(guard.element)
   return () => guards.delete(guard)
 }
 
-const unsavedIn = place => [ ...guards ].filter(guard => guard.unsaved && place.contains(guard.element))
+// A form whose controller, its guard, is still on its way: what was typed in
+// it already (typed_early.js) is unsaved too. Settling waits for the
+// controller, which takes the typing as its own, and then for its save.
+const GUARDED = "form[data-controller~=autosave], form[data-controller~=row-form]"
+const arrivals = new WeakMap() // form => who waits for its guard
+const leftBehind = new WeakSet()
+
+function early() {
+  const here = new Set([ ...guards ].map(guard => guard.element))
+  return [ ...document.querySelectorAll(GUARDED) ].filter(form => !here.has(form) && !leftBehind.has(form)).map(form => ({
+    element: form,
+    unsaved: typedEarly(form).length > 0 || writtenEarly(form),
+    waiting: false,
+    save() {},
+    async settle() {
+      const guard = await new Promise(arrived => arrivals.set(form, [ ...arrivals.get(form) || [], arrived ]))
+      return guard.settle()
+    },
+    abandon() { leftBehind.add(form) }
+  }))
+}
+
+const unsavedIn = place => [ ...guards, ...early() ].filter(guard => guard.unsaved && place.contains(guard.element))
 
 const why = guard => guard.waiting ? "Still saving: datum has not answered yet." : guard.problems || "Not saved yet."
 const reasons = place => [ ...new Set(unsavedIn(place).map(why)) ].join(" ")
@@ -92,30 +117,42 @@ function staysAfter(form) {
 
 // Turbo does not ask before a visit by Back or Forward, and the address has
 // changed already: step back to where the member was, and go on from there.
-let returning = false
+// Several steps pressed at once arrive one after the other, or as one, so
+// where the browser is now is read again until it is back.
+let returning = null
 let passing = false
 let wanted = 0
 
+const away = state => state?.turbo?.restorationIndex - Turbo.navigator.history.currentIndex || 0
+
+function comeBack() {
+  const steps = away(window.history.state)
+  if (steps) {
+    window.history.go(-steps)
+    returning = setTimeout(comeBack, 250)
+    return
+  }
+  returning = null
+  const go = wanted
+  leaveFor(() => {
+    passing = true
+    window.history.go(go)
+  })
+}
+
 takeBackGesture(event => {
-  const steps = event.state?.turbo?.restorationIndex - Turbo.navigator.history.currentIndex
-  if (!steps) {
-    if (!returning) return false
-    returning = false
-    const go = wanted
-    leaveFor(() => {
-      passing = true
-      window.history.go(go)
-    })
-    return true
+  const steps = away(event.state)
+  if (!returning) {
+    if (!steps) return false
+    if (passing) {
+      passing = false
+      return false
+    }
+    if (!onward && !unsavedIn(document).length) return false
+    wanted = steps
   }
-  if (passing) {
-    passing = false
-    return false
-  }
-  if (!returning && !onward && !unsavedIn(document).length) return false
-  if (!returning) wanted = steps
-  returning = true
-  window.history.go(-steps)
+  clearTimeout(returning)
+  returning = setTimeout(comeBack, 20)
   return true
 })
 

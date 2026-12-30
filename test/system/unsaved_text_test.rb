@@ -69,7 +69,7 @@ class UnsavedTextTest < ApplicationSystemTestCase
     rich_text_editor(".page-form").click
     rich_text_editor(".page-form").send_keys "Bring the keys"
     page.go_back
-    assert_current_path page_path(pages(:projects))
+    assert_field "Title", with: "Projects"
     assert_no_selector "dialog.dialog--confirm"
     assert_equal "Bring the keys", @page.reload.body.to_plain_text
   end
@@ -146,6 +146,7 @@ class UnsavedTextTest < ApplicationSystemTestCase
     assert_selector ".page-form lexxy-editor", text: "typed after"
 
     answer_confirm("Leave without saving?", with: "Leave") { move_to_trash }
+    assert_text "is in the trash" # the editor has an Undo button too
     assert_button "Undo"
     assert_predicate @page.reload, :trashed?
   end
@@ -198,6 +199,54 @@ class UnsavedTextTest < ApplicationSystemTestCase
     within("dialog.dialog--confirm") { click_on "Cancel" }
     assert_no_selector "dialog.dialog--confirm"
     assert_current_path page_path(@page)
+    assert_selector ".page-form lexxy-editor", text: "typed after"
+  end
+
+  test "two steps back in one go still come back to the page and ask" do
+    open_after_projects
+    visit page_path(pages(:projects))
+    [ "Handbook", "Projects", "Handbook" ].each do |name|
+      within("#sidebar") { click_on name }
+      assert_field "Title", with: name
+    end
+    paste_and_type REFUSED
+    [ "history.back(); history.back()", "history.go(-2)", "history.back(); setTimeout(() => history.back(), 5)" ].each do |back|
+      answer_confirm("Leave without saving?", with: "Cancel") { page.execute_script(back) }
+      assert_current_path page_path(@page)
+      assert_selector ".page-form lexxy-editor", text: "typed after"
+    end
+    answer_confirm("Leave without saving?", with: "Leave") { page.execute_script("history.back()") }
+    assert_current_path page_path(pages(:projects))
+    assert_field "Title", with: "Projects"
+  end
+
+  # The second step leaves for a page loaded whole, which the browser asks
+  # about in its own words (the driver answers yes). Whichever question comes
+  # first, the address and what is shown stay the same page.
+  test "two steps back in one go past a page loaded whole never show one page at another's address" do
+    open_after_projects
+    paste_and_type REFUSED
+    page.execute_script("history.back(); history.back()")
+    asked = -> { has_selector?("dialog.dialog--confirm[open]", wait: 0) && page.current_path == page_path(@page) }
+    left = -> { has_no_selector?(".page-form lexxy-editor", text: "typed after", wait: 0) }
+    settled { asked.call || left.call }
+    assert asked.call || left.call, "the text is shown at #{page.current_path}, with no question"
+  end
+
+  test "a table's field controls, and copying the rest of a duplicate, ask before anything is sent" do
+    jobs = create_jobs_table
+    BulkTask.create!(table: jobs.table, member: members(:editor), kind: "duplicate", state: "stopped", total: 5, done: 1, options: { "rows" => 5 }, message: "Stopped.")
+    sign_in_as members(:editor)
+    visit page_path(jobs.table)
+    paste_and_type REFUSED
+
+    answer_confirm("Leave without saving?", with: "Cancel") { click_on "Copy the rest" }
+    assert_equal "stopped", BulkTask.last.state
+    find("#fields > summary").send_keys(:enter)
+    find("summary[aria-label='Change Price']").send_keys(:enter)
+    assert_button "Move Price down"
+    answer_confirm("Leave without saving?", with: "Cancel") { find_button("Move Price down").send_keys(:enter) }
+    assert_equal jobs.table.fields.order(:position).map(&:id), jobs.table.fields.reload.order(:position).map(&:id)
     assert_selector ".page-form lexxy-editor", text: "typed after"
   end
 

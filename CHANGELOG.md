@@ -44,6 +44,26 @@ change what an earlier one did.
 - **Pasting from a web page no longer loses what you write.** A picture or
   video from another site is left out, with a message saying how to add it, and
   the text saves. Before, one such picture stopped the whole page from saving.
+  The same goes for a file copied from another datum, one deleted since, and one
+  on a page you cannot see.
+- **Pictures stay when datum moves to another address**, such as from an IP
+  address to a domain, or from http to https. A picture uploaded before the
+  move is kept when it is copied to another page, and shows when an older page
+  is opened for editing.
+- **An older page no longer loads pictures from other sites.** Where one was
+  linked, the page says "A picture from another site is not shown here." The
+  text is unchanged. To show it, upload the picture. The API and MCP answer a
+  page's HTML the same way.
+- **A page's text is stored with only the markup datum uses.** Pictures and files
+  are kept as uploads, whichever way a page is saved: in the app, by the API or by
+  MCP.
+- **An older page holding a piece of pasted HTML opens through its public link**
+  again, with a sentence in that place. Before, the link answered with an error.
+- **What you type while a page is still loading is saved.** Before, a title or a
+  row's field typed before the page was ready was not saved, and leaving did not
+  ask about it. Now leaving waits for it, and asks if that takes more than a few
+  seconds. Only leaving in the very first moment of a slow visit, before datum's
+  own scripts have started, can still lose it.
 - **Leaving a page asks first when its text is not saved**, whatever the reason:
   by a link, by Back or Forward, by a button such as Move to trash, by closing
   the tab, or by closing a row's side panel. A save that takes more than a few

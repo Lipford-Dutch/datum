@@ -99,6 +99,11 @@ the workspace**. The zip holds:
   formulas;
 - a manifest of the tree and the members (names and roles only).
 
+The HTML and Markdown files hold each page's text as it is stored. A page from an
+older version may link to a picture on another site: datum shows a sentence in
+its place, but the exported file keeps the link, so a browser that opens the
+file may load that picture.
+
 The export is made in the background. datum shows a one-time download link
 once: it opens the file when it is ready, works once, and expires after 24
 hours. **Your recent exports** lists each one's state (Waiting to start,

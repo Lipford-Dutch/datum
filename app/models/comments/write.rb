@@ -19,9 +19,10 @@ class Comments::Write
     @access = Access.new(member)
   end
 
-  def create(page, html)
+  def create(page, sent)
+    html = AttachmentTags.rewrite(sent)
     in_transaction(page) do
-      problems = check(page, html)
+      problems = check(page, sent)
       next Result.new(comment: Comment.new(page: page, body: html), problems: problems) if problems.any?
 
       comment = Comment.create!(page: page, member: member, body: html)
@@ -33,12 +34,13 @@ class Comments::Write
 
   # Only the author, and not once it is deleted. A mention added in the edit
   # notifies; one already there does not again.
-  def update(comment, html)
+  def update(comment, sent)
+    html = AttachmentTags.rewrite(sent)
     in_transaction(comment.page) do
       comment.reload
       deny! unless comment.member_id == member.id && !comment.deleted?
       before = comment.mentioned
-      problems = check(comment.page, html, already: before)
+      problems = check(comment.page, sent, already: before)
       next Result.new(comment: comment.tap { it.body = html }, problems: problems) if problems.any?
 
       comment.update!(body: html, edited_at: Time.current)
@@ -86,7 +88,8 @@ class Comments::Write
       result
     end
 
-    # already: members the comment mentioned before an edit, who stay
+    # html is the comment as it was sent, so a picture in it is refused rather
+    # than left out unsaid. already: members the comment mentioned before an edit, who stay
     # mentioned even if they have lost access since.
     def check(page, html, already: [])
       content = ActionText::Content.new(html.to_s)

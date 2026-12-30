@@ -8,8 +8,9 @@
 # refused with a sentence. A reference already in the stored body whose
 # thing was deleted since stays, so the page can still be edited.
 #
-# The stored tag is normalised: it always carries the content type of what
-# it refers to, and an embed keeps its reference alone (no table name).
+# The stored tag is normalised (AttachmentTags): it carries the content type
+# and address of what it refers to, and an embed keeps its reference alone
+# (no table name).
 class Page::Body::Attachments
   KINDS = [ ActiveStorage::Blob, Member, View ].freeze
 
@@ -19,7 +20,7 @@ class Page::Body::Attachments
     @member = member || session&.member
     @fragment = ActionText::Fragment.wrap(html.to_s)
     @nodes = @fragment.find_all(ActionText::Attachment.tag_name)
-    @resolved = @nodes.to_h { [ it, resolve(it["sgid"]) ] }
+    @resolved = @nodes.to_h { [ it, AttachmentTags.resolve(it["sgid"]) ] }
   end
 
   # A sentence refusing the body, or nil.
@@ -37,30 +38,26 @@ class Page::Body::Attachments
   # The members newly mentioned, to notify once the body is saved.
   def mentions_added = of_kind(Member) - stored_of_kind(Member)
 
-  # The body as it is stored: each tag with its proper content type.
+  # Whether member may put this file in a body: uploaded in this session, or
+  # held by a page they may view.
+  def self.usable?(blob, member, session)
+    return true if session && blob.metadata[Page::Body::UPLOADED_IN] == session.id
+
+    Access.new(member).allow_file?(blob, held_only: true)
+  end
+
+  # The body as it is stored: each tag as datum writes it, and nothing else
+  # that loads something (BodyMarkup).
   def to_html
     @resolved.each do |node, found|
-      case found
-      when ActiveStorage::Blob then node["content-type"] = found.content_type.to_s
-      when Member, View then node["content-type"] = found.attachable_content_type
-      end
-      next unless found.is_a?(View)
-
-      node.remove_attribute("content")
-      node.children.remove
+      AttachmentTags.write(node, found)
+      node.children.remove if found.is_a?(View)
     end
+    BodyMarkup.clean(@fragment.source)
     @fragment.to_html
   end
 
   private
-    def resolve(sgid)
-      return if sgid.blank?
-
-      GlobalID::Locator.locate_signed(sgid.to_s, for: ActionText::Attachable::LOCATOR_NAME)
-    rescue ActiveRecord::RecordNotFound
-      nil
-    end
-
     def of_kind(kind) = @resolved.values.grep(kind).uniq
 
     def stored_of_kind(kind) = stored ? stored.attachables.grep(kind).uniq : []
@@ -74,13 +71,7 @@ class Page::Body::Attachments
     # The body as it is stored now (not blank?: a body of attachments alone has no text).
     def stored = @page.body&.body
 
-    def files_usable?
-      access = Access.new(@member)
-      of_kind(ActiveStorage::Blob).all? do |blob|
-        uploaded_here = @session && blob.metadata[Page::Body::UPLOADED_IN] == @session.id
-        uploaded_here || access.allow_file?(blob, held_only: true)
-      end
-    end
+    def files_usable? = of_kind(ActiveStorage::Blob).all? { self.class.usable?(it, @member, @session) }
 
     def files_message = "This page refers to a file you cannot use here. Remove it, or upload the file again, and save."
 

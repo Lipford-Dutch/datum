@@ -12,7 +12,7 @@
 <% if @editable %>
   <%# Each field saves on its own (row_form_controller.js); the form names the values it showed (expected), so
       only what the member changed is written. Sent whole, by a browser without scripts, it saves the same. %>
-  <%= form_with url: page_values_path(@page), method: :patch, multipart: true, class: "row-form", id: "row_values",
+  <%= form_with url: page_values_path(@page), method: :patch, multipart: true, class: "row-form", id: "row_values", autocomplete: "off",
         data: { turbo: false, controller: "row-form", row_form_row_value: @page.id,
                 action: "submit->row-form#submit input->row-form#input change->row-form#change focusout->row-form#left" } do |form| %>
     <p class="flash" role="status" data-row-form-target="note" hidden></p>

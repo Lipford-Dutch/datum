@@ -8,6 +8,7 @@ import "lexxy"
 import { tooLarge } from "uploads"
 import { toast } from "toast"
 import "outside_files"
+import "leaving" // here and not only with the forms' controllers, which may come late
 
 // Questions (data-turbo-confirm) are asked in datum's own dialog.
 Turbo.config.forms.confirm = confirmForTurbo

@@ -62,7 +62,7 @@ class BodyClassesTest < ActionDispatch::IntegrationTest
     get page_path(@page, edit: "body")
     attachment = Nokogiri::HTML5.fragment(css_select("lexxy-editor.page-body").first["value"]).at_css("action-text-attachment")
     assert_nil attachment["content"]
-    assert_equal [ "/x", blob.attachable_sgid ], [ attachment["url"], attachment["sgid"] ]
+    assert_equal [ rails_blob_path(blob, only_path: true), blob.attachable_sgid ], [ attachment["url"], attachment["sgid"] ]
   end
 
   private
