@@ -68,6 +68,8 @@ change what an earlier one did.
   by a link, by Back or Forward, by a button such as Move to trash, by closing
   the tab, or by closing a row's side panel. A save that takes more than a few
   seconds is asked about too (#191).
+- **A backup made while a restore runs stops and says so.** Make it again once
+  the restore is over.
 
 ## 0.6.0 (2026-12-29)
 
