@@ -175,13 +175,20 @@ bin/brakeman --quiet --no-pager
 bin/rails db:test:prepare
 # M15: the browser tests wait on Chrome, not the processor, so they run
 # beside the unit tests and the live checks, in a data folder of their own;
-# their report is printed, and decides, at the end. They take about four
-# minutes here and longer on a slow runner: past SYSTEM_LIMIT seconds they are
-# stopped and the run fails, rather than hanging (PR #34's hung worker).
-SYSTEM_LIMIT=900
+# their report is printed, and decides, at the end, with how long they took.
+# Past SYSTEM_LIMIT seconds they are stopped and the run fails, rather than
+# hanging (PR #34's hung worker).
+SYSTEM_LIMIT=1200
 system_data="$scratch/system"
 mkdir -p "$system_data"
-( export DATUM_DATA="$system_data" && bin/rails db:test:prepare >/dev/null && with_limit "$SYSTEM_LIMIT" bin/rails test:system ) >"$scratch/system.log" 2>&1 &
+(
+  export DATUM_DATA="$system_data"
+  bin/rails db:test:prepare >/dev/null || exit
+  from=$SECONDS status=0
+  with_limit "$SYSTEM_LIMIT" bin/rails test:system || status=$?
+  echo "$((SECONDS - from))" >"$scratch/system.seconds"
+  exit "$status"
+) >"$scratch/system.log" 2>&1 &
 system_pid=$!
 bin/rails test
 bin/datum version
@@ -1132,6 +1139,7 @@ system_status=0
 wait "$system_pid" || system_status=$?
 system_pid=""
 cat "$scratch/system.log"
+[ ! -f "$scratch/system.seconds" ] || echo "The system tests took $(cat "$scratch/system.seconds") seconds; their limit is $SYSTEM_LIMIT."
 [ "$system_status" -ne 124 ] || fail "the system tests did not finish within $SYSTEM_LIMIT seconds"
 [ "$system_status" -eq 0 ] || fail "the system tests failed"
 

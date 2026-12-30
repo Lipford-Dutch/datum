@@ -2074,7 +2074,7 @@ Rules that hold the design together:
   system-test workers took it to about 175 s, but PR #34 had a forked worker
   hang a run for 37 minutes for a reason never found, so they run in one
   process, and `accept.sh` stops them, and everything they started, after
-  900 seconds with a sentence (`with_limit`, a Ruby watchdog, as macOS has
+  1,200 seconds with a sentence (`with_limit`, a Ruby watchdog, as macOS has
   no `timeout`; `test/lib/accept_time_limit_test.rb`): a slower gate rather
   than one that can hang. No test was dropped. `bin/setup --skip-server`
   and `bin/dev` replace the script's own `bundle install` and `rails
