@@ -204,6 +204,7 @@
       color: var(--ink-muted);
     }
     .tag.active { background: var(--brand-tint); color: var(--brand); }
+    .profile-note { font-size: 12px; line-height: 16px; color: var(--danger); margin-top: 4px; }
     .profile-actions { display: flex; gap: 6px; flex: 0 0 auto; }
 
     form { padding: 16px; margin-bottom: 16px; background: var(--surface-subtle); border-radius: 8px; }
@@ -364,8 +365,12 @@
       function renderProfiles() {
         profilesEl.textContent = "";
         if (!state || !Array.isArray(state.profiles)) return;
-        state.profiles.forEach(function (profile) {
-          var active = profile.id === state.active_profile_id;
+        // Saved servers whose address the app no longer accepts: kept to edit
+        // or remove, with no way to connect.
+        var refused = state.rejected_profiles || [];
+        state.profiles.concat(refused).forEach(function (profile) {
+          var isRefused = refused.indexOf(profile) !== -1;
+          var active = !state.choice_pending && profile.id === state.active_profile_id;
           var li = document.createElement("li");
           li.className = "profile";
 
@@ -390,13 +395,21 @@
             ? (state.local_running ? "On this computer · running" : "On this computer")
             : profile.url || "";
           meta.appendChild(origin);
+          if (isRefused) {
+            var note = document.createElement("div");
+            note.className = "profile-note";
+            note.textContent = "Datum no longer accepts this address. Edit or remove it.";
+            meta.appendChild(note);
+          }
 
           var actions = document.createElement("div");
           actions.className = "profile-actions";
-          actions.appendChild(button(active ? "Open" : "Connect", active ? "small" : "primary small", function () {
-            connect(profile.id);
-          }));
-          if (profile.mode === "remote") {
+          if (!isRefused) {
+            actions.appendChild(button(active ? "Open" : "Connect", active ? "small" : "primary small", function () {
+              connect(profile.id);
+            }));
+          }
+          if (profile.mode === "remote" || isRefused) {
             actions.appendChild(button("Edit", "small", function () { openForm(profile); }));
             actions.appendChild(button("Remove", "danger small", function () { remove(profile.id); }));
           }
@@ -464,6 +477,7 @@
         setView("connecting");
         try {
           state = await invoke("retry_active");
+          if (state.choice_pending) return await openSwitcher();
           if (state.last_error) return renderError(state.last_error);
           renderConnecting();
         } catch (err) {
@@ -555,7 +569,7 @@
           renderError(String(err));
           return;
         }
-        if (view === "switcher" || state.active_origin) {
+        if (view === "switcher" || state.active_origin || state.choice_pending) {
           await openSwitcher();
         } else if (state && state.last_error) {
           renderError(state.last_error);

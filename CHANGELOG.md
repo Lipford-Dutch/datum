@@ -9,6 +9,13 @@ change what an earlier one did.
 - **The desktop app accepts only its own launcher address for this system.**
   Any other address on the launcher's host name is not opened, in the window or
   in the browser.
+- **The desktop app takes a server address only written out in full**, such as
+  `https://datum.example.org` or `https://datum.example.org:8443`. A saved
+  server whose address it no longer accepts stays in the list, marked to edit
+  or remove, and is not opened. If it was the one in use, the app opens on the
+  list and waits for you to choose. Every other saved server works as before.
+  An address typed with another full stop, such as `。`, gets a hint to use a
+  period.
 - **A calendar, a board and the list on a phone say when your own filter or
   sort was reset** because a field changed, as the grid does. Before, it went
   without a word (#185).
