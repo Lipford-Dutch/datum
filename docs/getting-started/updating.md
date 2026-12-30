@@ -3,6 +3,10 @@
 datum brings its databases up to date by itself when a new version starts.
 Your data stays where it is. Take a backup first, so you can go back.
 
+For the desktop app, follow [Updating the app](../DESKTOP.md#updating-the-app)
+instead. When a team shares a datum on a server, update the server with the
+steps here.
+
 ## With Docker
 
 In the `datum` folder (the one with `compose.yml`):

@@ -37,6 +37,8 @@ which and why.
 | `DATUM_API_RATE_LIMIT` | 600 | Requests a minute one API token may make, through the REST API and MCP together. A whole number. |
 | `DATUM_DOCS_URL` | `https://lipfordutch.com/datum/docs/` | Where **Help** → **Docs** in the account menu goes. Set it when your team keeps docs of its own. An `http://` or `https://` address. |
 | `DATUM_MAX_UPLOAD_MB` | 25 | The largest file anyone may add, in megabytes. A whole number. (A public form takes at most 10 MB a file whatever this says.) A file added and never saved into anything is deleted after a day. |
+| `DATUM_WEBHOOK_ALLOW_PRIVATE_CIDRS` | unset (none) | Private address ranges every webhook may send to, comma separated, such as `100.64.0.0/10` for a receiver on Tailscale or `192.168.1.0/24` for one on your home network. Unset, a webhook reaches a private address only when an owner ticks **Allow private addresses** for it. |
+| `DATUM_DISCOVERY` | on | `0` hides `/llms.txt` and `/.well-known/datum.json`, which tell anyone who asks that this is datum, and which version. On by default, so agents can find the API. |
 | `DATUM_DATA` | `storage/` (from source); `/data` in Docker | The folder that holds every SQLite database, every uploaded file and the secret key. |
 
 Docker Compose only (they are read by `compose.yml`, not by datum):

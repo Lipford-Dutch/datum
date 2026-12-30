@@ -88,13 +88,18 @@ output instead. See [Backup and restore](../getting-started/backup.md).
 ```sh
 bin/datum restore DIR [--replace] [--keep-connections]
 bin/datum restore - [--replace] [--keep-connections] < backup.tar
+bin/datum restore --undo
 ```
 
 Puts a backup back into an empty data folder, checks every file against the
 backup's checksums, and brings the databases up to date. `--replace`
 deletes what is there first, and `--keep-connections` leaves active webhooks
-on. With `-` it reads a tar archive from standard
+and rules' webhook calls on. With `-` it reads a tar archive from standard
 input. Stop datum before restoring.
+
+`restore --undo` puts back the data from before a restore that was stopped
+part way. See
+[If a restore was stopped part way](../getting-started/backup.md#if-a-restore-was-stopped-part-way).
 
 ### help
 
@@ -134,7 +139,7 @@ bin/datum pages list
 | `views read ID`, `views export ID` | Reads a view, or writes it as CSV |
 | `views board ID`, `views calendar ID --from DATE --to DATE` | Reads a board's columns, or a calendar's rows |
 | `search QUERY [--group GROUP] [--limit N] [--offset N]` | Searches pages and rows |
-| `events [--after ID] [--kind KINDS] [--table ID] [--limit N]` | Reads the workspace's events |
+| `events [--after ID] [--generation TEXT] [--kind KINDS] [--table ID] [--limit N]` | Reads the workspace's events. To go on from the last answer, give `--after` its `next_after` and `--generation` its `generation`. After a restore the events then start over, and the answer says so (see [the events feed](../API.md#get-apiv1events)) |
 | `api METHOD PATH [--data JSON] [--query K=V]` | Makes any API request. An answer that is not JSON, such as CSV, is printed as it came |
 | `mcp` | Runs an [MCP](../agents/mcp.md) server on standard input and output. `mcp --local --agent NAME` acts as that agent with no token: it loads Rails and opens the database, so run it where datum runs |
 

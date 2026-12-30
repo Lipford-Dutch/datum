@@ -36,8 +36,10 @@ Two things narrow it for every role but owner:
 
 | | Owner | Editor | Viewer |
 |---|---|---|---|
-| Use a table's views | ✓ | ✓ | ✓ (sees what the view does, no controls) |
-| Add, rename, duplicate, reorder and delete views; change filters, sorts, grouping, hidden fields | ✓ | ✓ where they may edit | ✗ |
+| Use a table's views | ✓ | ✓ | ✓ |
+| Change a view's filters and sorts, and a grid's grouping, fields and row height, [for themselves only](../guide/views.md#only-for-you-until-saved) | ✓ | ✓ | ✓ |
+| Save those changes for everyone | ✓ | ✓ where they may edit | ✗ |
+| Add, rename, duplicate, reorder and delete views; change a board's or calendar's settings | ✓ | ✓ where they may edit | ✗ |
 | Move cards on a board, entries on a calendar | ✓ | ✓ where they may edit | ✗ |
 | Send a form inside datum | ✓ | ✓ where they may edit | ✗ |
 | Change a form's settings; switch its public link on or off | ✓ | ✓ where they may edit | ✗ |
