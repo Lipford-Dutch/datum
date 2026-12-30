@@ -38,11 +38,17 @@ expect() {
   echo "ok: $3"
 }
 
+# The bash of macOS ends with 0 when a variable is not set and there is a trap,
+# so only a script that got to its last line has passed.
+finished=""
 cleanup() {
+  local status=$?
   docker rm -f "$project-full" >/dev/null 2>&1 || true
   compose down --volumes --rmi all >/dev/null 2>&1 || true
   rm -rf "$scratch" "backups/$project" || echo "docker-check: could not remove backups/$project" >&2
   [ -n "${made_backups:-}" ] && rmdir backups 2>/dev/null || true
+  [ -n "$finished" ] || [ "$status" -ne 0 ] || status=1
+  exit "$status"
 }
 trap cleanup EXIT
 
@@ -244,3 +250,4 @@ done
 echo "ok: no layer of the image holds a database, a key (the build's throwaway one too) or an .env file"
 
 echo "docker-check: PASS"
+finished=yes
