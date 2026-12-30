@@ -31,7 +31,9 @@ you may not use are not shown. See [Roles reference](../members/roles.md).
 | Write notes, add pictures and files, show a table inside a page | [Writing in a page](writing.md) |
 | Make a table and choose its fields | [Tables and fields](tables-and-fields.md) |
 | Type, copy and paste in a table like a spreadsheet | [Working in the grid](grid.md) |
-| See the same rows as a board or a calendar, filtered and sorted | [Views](views.md) |
+| Choose which rows show, and in what order | [Views, filters and sorting](views.md) |
+| See the same rows as a board or a calendar | [Boards and calendars](boards-and-calendars.md) |
+| Show one view to someone without an account | [Sharing a view](sharing-a-view.md) |
 | Work out values, show a linked row's values, add up linked rows | [Formulas, lookups and rollups](formulas.md) |
 | Collect new rows from people, with or without an account | [Forms](forms.md) |
 | Discuss a row, mention a colleague, see who changed what | [Comments, mentions and notifications](comments.md) |

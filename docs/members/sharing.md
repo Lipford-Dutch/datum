@@ -109,7 +109,7 @@ only**:
 
 To share one view of a table rather than the whole table (its fields, its
 filter, its layout), give that view its own link: see
-[Share a view publicly](../guide/views.md#share-a-view-publicly).
+[Sharing a view](../guide/sharing-a-view.md).
 
 **Switch it off** stops the link at once. **Make a new link** stops the old
 link and makes another. Someone who opens a link that has been switched off
