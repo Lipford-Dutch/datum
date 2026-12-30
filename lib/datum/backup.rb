@@ -135,12 +135,12 @@ module Datum
       STAGE_TRIES = 100
 
       # Made again when another backup, ending, removed the empty folder it goes in
-      # (macOS may say EINVAL).
+      # (macOS may say EINVAL, Windows EACCES while it goes).
       def make_stage
         tries = 0
         begin
           Dir.mktmpdir("datum-backup", staging)
-        rescue Errno::ENOENT, Errno::EINVAL
+        rescue Errno::ENOENT, Errno::EINVAL, *(Errno::EACCES if Gem.win_platform?)
           (tries += 1) < STAGE_TRIES ? retry : raise
         end
       end

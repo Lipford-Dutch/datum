@@ -439,6 +439,27 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_not @data.join("backup-staging").exist?
   end
 
+  test "a backup makes its folder again when Windows refuses it while the one it goes in is removed" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    windows, make, refused, tries = Gem.method(:win_platform?), Dir.method(:mktmpdir), 2, 0
+    Dir.define_singleton_method(:mktmpdir) { |*args, **options, &block| (tries += 1) <= refused ? raise(Errno::EACCES) : make.call(*args, **options, &block) }
+    back_up = -> { tries = 0; Datum::Backup.new([ "-" ], data: @data, stdout: StringIO.new("".b), stderr: StringIO.new).run }
+
+    Gem.define_singleton_method(:win_platform?) { true }
+    assert_equal 0, back_up.call
+    assert_equal 3, tries
+    refused = Float::INFINITY # a folder it may not write to
+    assert_raises(Errno::EACCES, &back_up)
+    assert_equal 100, tries
+
+    Gem.define_singleton_method(:win_platform?) { false }
+    assert_raises(Errno::EACCES, &back_up)
+    assert_equal 1, tries
+  ensure
+    Dir.define_singleton_method(:mktmpdir, make)
+    Gem.define_singleton_method(:win_platform?, windows)
+  end
+
   test "restoring an archive stages under the data folder, removes staging, and refuses a backup missing this environment's database" do
     SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
     out = StringIO.new("".b)

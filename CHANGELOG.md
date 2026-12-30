@@ -84,6 +84,8 @@ change what an earlier one did.
   arrived just as you left a field, the cursor could jump back to it, and what
   you typed next went into it: from a table's title, that renamed the table
   (#216).
+- **Backups made at the same time on Windows no longer stop each other** when one
+  ends just as another starts.
 
 ## 0.6.0 (2026-12-29)
 
