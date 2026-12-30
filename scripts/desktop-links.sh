@@ -20,7 +20,16 @@ RES_DIR=$(cd "${1:-desktop/src-tauri/resources}" && pwd)
 SYSTEM_LIBS=" linux-vdso.so.1 ld-linux-x86-64.so.2 ld-linux-aarch64.so.1 libc.so.6 libm.so.6 libpthread.so.0 libdl.so.2 librt.so.1 libutil.so.1 libresolv.so.2 libanl.so.1 libgcc_s.so.1 libstdc++.so.6 libz.so.1 "
 
 REPORT=$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/datum-links.XXXXXX")
-trap 'rm -f "$REPORT"' EXIT
+# The bash of macOS ends with 0 when a variable is not set and there is a trap,
+# so only a script that got to its last line has passed.
+finished=""
+cleanup() {
+  local status=$?
+  rm -f "$REPORT"
+  [ -n "$finished" ] || [ "$status" -ne 0 ] || status=1
+  exit "$status"
+}
+trap cleanup EXIT
 checked=0
 
 native_files() {
@@ -62,6 +71,7 @@ Linux)
   ;;
 *)
   echo "links: only macOS and Linux are checked here" >&2
+  finished=yes
   exit 0
   ;;
 esac
@@ -74,3 +84,4 @@ if [ "$bad" -ne 0 ]; then
   exit 1
 fi
 echo "links: PASS"
+finished=yes

@@ -137,8 +137,12 @@ unset GEM_HOME GEM_PATH RUBYOPT
 # it forked (its own process group outside Windows; the process tree there).
 SERVER=
 WINPID=
+# The bash of macOS ends with 0 when a variable is not set and there is a trap,
+# so only a script that got to its last line has passed.
+finished=
 finish() {
   status=$?
+  [ -n "$finished" ] || [ "$status" -ne 0 ] || status=1
   exec 1>&3 2>&4
   set +e
   trap - EXIT INT TERM
@@ -259,3 +263,4 @@ puts "smoke: no Solid Queue processes left registered"
 RUBY
 run_script "$SCRATCH/after.rb"
 step "PASS"
+finished=yes

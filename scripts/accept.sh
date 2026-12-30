@@ -134,7 +134,11 @@ expect() {
   echo "ok: $3"
 }
 
+# The bash of macOS ends with 0 when a variable is not set and there is a trap,
+# so only a script that got to its last line has passed.
+finished=""
 cleanup() {
+  local status=$?
   [ -z "${hook_pid:-}" ] || kill "$hook_pid" 2>/dev/null || true
   [ -z "${writer_pid:-}" ] || kill "$writer_pid" 2>/dev/null || true
   if [ -n "${system_pid:-}" ]; then
@@ -144,6 +148,8 @@ cleanup() {
   fi
   stop_server
   rm -r "$scratch"
+  [ -n "$finished" ] || [ "$status" -ne 0 ] || status=1
+  exit "$status"
 }
 trap cleanup EXIT
 
@@ -1130,3 +1136,4 @@ cat "$scratch/system.log"
 [ "$system_status" -eq 0 ] || fail "the system tests failed"
 
 echo "accept: PASS"
+finished=yes
