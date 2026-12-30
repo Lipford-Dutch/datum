@@ -18,6 +18,31 @@ module ClearStorageForTestServer
 end
 Capybara::Selenium::Driver::ChromeDriver.prepend(ClearStorageForTestServer)
 
+# After a test, Capybara sends its browser to an empty page. A page with
+# unsaved text asks before it is left (leaving.js), and on macOS that sometimes
+# failed a test that had passed: "aborted by navigation" (#237). Every failure
+# was in a test that ended on such a page; how the question does it is not
+# known. The test is over by then, so the page can no longer ask. It still sends
+# what is left to save, as it always does when it is left.
+module LeaveWithoutAsking
+  def reset!
+    stop_asking if @browser
+    super
+  end
+
+  # leaving.js asks with preventDefault only. If it ever sets returnValue as
+  # well, which also makes Chrome ask, reset_test.rb fails.
+  def stop_asking
+    window_handles.reverse_each do |handle| # ends in the first, as Capybara's reset does
+      switch_to_window(handle)
+      execute_script("BeforeUnloadEvent.prototype.preventDefault = () => {}")
+    rescue Selenium::WebDriver::Error::WebDriverError
+      # Such as a question already open: Capybara answers it itself.
+    end
+  end
+end
+Capybara::Selenium::Driver::ChromeDriver.prepend(LeaveWithoutAsking)
+
 # Icon buttons are named by aria-label; let click_on and assert_button find them.
 Capybara.enable_aria_label = true
 
