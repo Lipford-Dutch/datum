@@ -56,6 +56,9 @@ jobs:
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           bundler-cache: true
+      # A Mac tells the drive to write out all it holds, which takes longer.
+      - name: How long a restore takes with each kind of flush
+        run: bundle exec ruby scripts/restore-flushes.rb --time
       - name: Acceptance
         run: bash scripts/accept.sh
       # M15: what a failing system test saw, to look at without a Mac.

@@ -71,6 +71,36 @@ module Datum
       # What lies in the data folder that is not the data.
       NOT_DATA = [ STAGING, LOST_AND_FOUND, MARK, LOCK, "backup-staging" ].freeze
 
+      # A Mac's own order to the drive to write out what it still holds in its
+      # memory, from <sys/fcntl.h>; Ruby has no name for it. Its fsync does not
+      # ask the drive for that.
+      FULL_FLUSH = 51 if RUBY_PLATFORM.include?("darwin")
+
+      # Has an open file, or folder, on the disk itself. Not every disk takes
+      # a Mac's order (a network's may not); it gets the plain one then.
+      def self.sync(file)
+        return file.fsync unless const_defined?(:FULL_FLUSH, false)
+
+        begin
+          file.fcntl(FULL_FLUSH)
+        rescue SystemCallError
+          file.fsync
+        end
+      end
+
+      # Has what was written to a file, or the names in a folder, on the disk
+      # itself, so it is there after a power cut.
+      def self.flush(path)
+        File.open(path, File.directory?(path) ? "r" : "r+") { sync(it) }
+      rescue Errno::EACCES, Errno::EINVAL, Errno::EISDIR, Errno::EBADF, Errno::ENOTSUP
+        raise unless File.directory?(path) # not every system flushes a folder (Windows)
+      end
+
+      # The same for a folder, all in it and each folder below it.
+      def self.flush_all(folder)
+        folder.find { flush(it) unless it.symlink? }
+      end
+
       # What a restore that is over left in the staging folder, in a sentence,
       # or nil. It is only said, never deleted: it may be somebody's only copy.
       def self.leftovers(data)
@@ -138,8 +168,11 @@ module Datum
       end
 
       # Whatever stops it (an error, an interrupt), the moves made are undone.
+      # Each step is on the disk before the next: the copy, the record, the
+      # moves, and only then the record goes.
       def run
         File.write(new_mark, SecureRandom.hex(16)) # now, while a full disk stops nothing half way
+        self.class.flush_all(@incoming)
         write_record
         @leaving.each { File.rename(@data.join(it), @replaced.join(it)) }
         @arriving.each { File.rename(@incoming.join(it), @data.join(it)) }
@@ -237,11 +270,15 @@ module Datum
           File.rename(from.join(name), target)
         end
 
-        # All is where it goes: a new mark first, then the record goes.
+        # All is where it goes: a new mark first, then the record goes, once
+        # all of that is on the disk.
         def forget
           File.write(new_mark, SecureRandom.hex(16)) unless new_mark.exist?
+          self.class.flush(new_mark)
           File.rename(new_mark, @data.join(MARK))
+          [ @incoming, @replaced, restored, added, aside, @data ].each { self.class.flush(it) if it.directory? }
           File.delete(@record)
+          self.class.flush(@record.dirname)
         end
 
         def beside = "#{@record}.new"
@@ -257,9 +294,10 @@ module Datum
           @databases = @leaving.grep(DATABASE).to_h { [ it, state(@data.join(it)) ] }
           File.open(beside, "w", 0o600) do |file|
             file.write(JSON.generate("incoming" => @incoming.basename.to_s, "replaced" => @replaced.basename.to_s, "leaving" => @leaving, "arriving" => @arriving, "databases" => @databases))
-            file.fsync
+            self.class.sync(file)
           end
           File.rename(beside, @record)
+          self.class.flush(@record.dirname)
         end
     end
   end

@@ -1272,6 +1272,56 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert status.success?, said
   end
 
+  test "a restore has all it copied on the disk before it moves anything, and the moves before it deletes what was there" do
+    make_ids
+    @data.join("files/ab").mkpath
+    @data.join("files/ab/abcd").write("a file")
+    assert_equal 0, backup(@scratch.join("backup")).first
+
+    steps = steps_of { assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first }
+    moved = steps.each_index.select { steps[it].first == :move && steps[it].last.start_with?("data/") && !steps[it].last.end_with?("swap.json") }
+    flushed = steps[...moved.first].select { it.first == :flush }.map(&:last)
+    %w[production.sqlite3 files/ab/abcd files/ab files].each do |name|
+      assert flushed.any? { it.match?(%r{/incoming[^/]*/#{name}\z}) }, "#{name} is not flushed before the first move: #{steps}"
+    end
+    assert flushed.any? { it.match?(%r{/incoming[^/]*\z}) }
+    assert_equal [ :flush, "data/restore-staging" ], steps[moved.first - 1] # the record's name
+
+    after = steps[(moved.last + 1)..]
+    done = after.index { |kind, path| kind == :delete && path.end_with?("swap.json") }
+    assert_includes after[...done], [ :flush, "data" ]
+    assert after[...done].any? { |kind, path| kind == :flush && path.match?(%r{/replaced[^/]*\z}) }
+    gone = after.index { |kind, path| kind == :delete && path.match?(%r{/replaced[^/]*\z}) }
+    assert_operator after.index([ :flush, "data/restore-staging" ]), :<, gone
+  end
+
+  test "an undo has the old data's place on the disk before it forgets the restore" do
+    make_ids
+    assert_equal 0, backup(@scratch.join("backup")).first
+    kill_restore_after(1 + things.size)
+    steps = steps_of { assert_equal 0, restore_command("--undo").first }
+    moved = steps.rindex { |kind, path| kind == :move && path.start_with?("data/") }
+    done = steps.index { |kind, path| kind == :delete && path.end_with?("swap.json") }
+    assert_includes steps[moved...done], [ :flush, "data" ]
+  end
+
+  test "on a Mac the drive is told to write out all it holds, and a disk that refuses gets the plain flush" do
+    skip "a Mac's own order" unless RUBY_PLATFORM.include?("darwin")
+
+    asked = []
+    File.open(@scratch.join("file"), "w") do |file|
+      file.define_singleton_method(:fcntl) { |*order| asked << order; super(*order) }
+      file.define_singleton_method(:fsync) { asked << :fsync; super() }
+      Datum::Restore::Swap.sync(file)
+      assert_equal [ [ 51 ] ], asked
+
+      asked.clear
+      file.define_singleton_method(:fcntl) { |*order| asked << order; raise Errno::ENOTSUP }
+      Datum::Restore::Swap.sync(file)
+      assert_equal [ [ 51 ], :fsync ], asked
+    end
+  end
+
   private
     # The data folder holds two databases and a stored file, and backup a backup of them.
     def two_databases_and_a_backup
@@ -1332,6 +1382,24 @@ class BackupRestoreTest < ActiveSupport::TestCase
       copied = 0
       progress = -> { yield if (copied += 1) == after }
       [ Datum::Backup.new([ target.to_s ], data: @data, stdout: out, stderr: err, progress: progress).run, out.string, err.string ]
+    end
+
+    # What the block flushes to the disk, moves (to where) and deletes, in order.
+    def steps_of
+      steps, scratch = [], @scratch
+      named = ->(path) { Pathname.new(path).relative_path_from(scratch).to_s }
+      sync = Datum::Restore::Swap.method(:sync)
+      Datum::Restore::Swap.define_singleton_method(:sync) { |file| sync.call(file).tap { steps << [ :flush, named.(file.path) ] } }
+      real = { rename: File.method(:rename), delete: File.method(:delete), rm_rf: FileUtils.method(:rm_rf) }
+      File.define_singleton_method(:rename) { |from, to| real[:rename].call(from, to).tap { steps << [ :move, named.(to) ] } }
+      File.define_singleton_method(:delete) { |*paths| real[:delete].call(*paths).tap { paths.each { steps << [ :delete, named.(it) ] } } }
+      FileUtils.define_singleton_method(:rm_rf) { |path, **options| steps << [ :delete, named.(path) ]; real[:rm_rf].call(path, **options) }
+      yield
+      steps
+    ensure
+      Datum::Restore::Swap.define_singleton_method(:sync, sync)
+      %i[rename delete].each { File.define_singleton_method(it, real[it]) }
+      FileUtils.define_singleton_method(:rm_rf, real[:rm_rf])
     end
 
     # One active webhook with a delivery waiting and one being sent.

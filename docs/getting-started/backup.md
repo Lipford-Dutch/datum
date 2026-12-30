@@ -136,6 +136,14 @@ Then restore again, or start datum as it was. Your backup file is not touched.
 Anything put in the data folder after the restore stopped is set aside, and the
 command says where. So is the restored copy, if any of it was already in place.
 
+A restore sends the restored data to the disk before it deletes the data from
+before. After a power cut, start datum: if the restore had not finished, it
+says so, and the command above puts the old data back.
+
+Windows does less: it has no way to do this for a folder, only for the files in
+it. On a Mac, a disk that does not take a Mac's order for this, as some network
+disks do not, may keep the last of it in its own memory for a while.
+
 If the command says that it changed nothing, keep the whole data folder as it
 is, and restore your backup into a new, empty one. With Docker the data folder
 is a volume, so give datum a new volume:
