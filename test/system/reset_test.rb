@@ -16,10 +16,10 @@ class ResetSystemTest < ApplicationSystemTestCase
 
   test "so does one in a second window" do
     sign_in_as members(:editor)
-    visit page_path(pages(:handbook))
-    second = page.open_new_window
+    # Opened by the page. Asked to open one itself, Chrome's driver once gave no
+    # answer on a hosted Mac (Net::ReadTimeout, #264).
+    second = window_opened_by { page.execute_script("window.open(arguments[0])", page_path(pages(:handbook), edit: "body")) }
     page.switch_to_window(second)
-    visit page_path(pages(:handbook), edit: "body")
     editor = rich_text_editor(".page-form")
     editor.click
     editor.send_keys "not saved yet"
