@@ -4,6 +4,12 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
+## Unreleased
+
+- **The desktop app accepts only its own launcher address for this system.**
+  Any other address on the launcher's host name is not opened, in the window or
+  in the browser.
+
 ## 0.6.0 (2026-12-29)
 
 **Updating signs everyone out once.** Tables embedded in public pages now show
