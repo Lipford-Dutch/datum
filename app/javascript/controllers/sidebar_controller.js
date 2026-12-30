@@ -48,8 +48,17 @@ export default class extends Controller {
     this.show(true)
     history.pushState({ sidebar: true }, "", location.href)
     this.entry = true
+    this.focusFirst()
+  }
+
+  // The panel itself holds the focus until the page tree has come.
+  focusFirst() {
     const first = this.panelTarget.querySelector('[role="treeitem"][tabindex="0"], a[href], button, [tabindex="0"]')
     ;(first || this.panelTarget).focus()
+  }
+
+  loaded() {
+    if (this.isOpen && document.activeElement === this.panelTarget) this.focusFirst()
   }
 
   // Escape, the button, or the window grown past a phone's width.

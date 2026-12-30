@@ -68,6 +68,9 @@ change what an earlier one did.
   by a link, by Back or Forward, by a button such as Move to trash, by closing
   the tab, or by closing a row's side panel. A save that takes more than a few
   seconds is asked about too (#191).
+- **In a narrow window, the sidebar takes the keyboard focus even when it is
+  opened before its pages have loaded.** Before, the focus stayed on the button
+  (#213).
 - **A backup made while a restore runs stops and says so.** Make it again once
   the restore is over.
 - **One restore runs at a time.** A second one, or an undo, started meanwhile

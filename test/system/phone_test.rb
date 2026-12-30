@@ -68,6 +68,20 @@ class PhoneTest < ApplicationSystemTestCase
     JS
   end
 
+  test "the sidebar opened before its pages have come takes the focus, and gives it to the first control when they do" do
+    sign_in_as members(:editor)
+    phone_size
+    holding_the_tree do |answer|
+      visit page_path(pages(:handbook))
+      click_on "Show pages"
+      assert_selector "#sidebar", text: "Loading pages"
+      assert_equal "sidebar", page.evaluate_script("document.activeElement.id")
+      answer.call
+      assert_selector "#sidebar [role=treeitem]", text: "Projects"
+      assert_selector "#sidebar button:focus", count: 1
+    end
+  end
+
   test "the sidebar is behind a button: it holds the focus and closes on Escape, on the back gesture and on choosing a page" do
     sign_in_as members(:editor)
     phone_size
@@ -384,4 +398,15 @@ class PhoneTest < ApplicationSystemTestCase
     assert_selector ".form-card__sent"
     assert Page.rows.where(parent_id: @jobs.table.id, title: "Gutters").exists?
   end
+
+  private
+    # The tree's answer waits until it is called for: the tests' server runs in this process.
+    def holding_the_tree
+      real, gate = Pages::TreesController.instance_method(:show), Queue.new
+      Pages::TreesController.define_method(:show) { gate.pop; real.bind_call(self) }
+      yield -> { gate.close }
+    ensure
+      gate.close
+      Pages::TreesController.define_method(:show, real)
+    end
 end
