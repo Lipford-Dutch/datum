@@ -69,27 +69,30 @@ function showFromHere(node) {
 
 const wordsFor = node => WORDS[node.contentType] || LEFT_OUT
 
-// What one editor may not keep, by signed id. The server is asked once, as
-// something is pasted; what it refuses is taken out then, and again whenever
-// Undo or Redo brings it back, which would stop the page from saving.
+// What one editor may not keep, by signed id. The server is asked each time
+// something is pasted, as someone may have been given access since. What it
+// refuses is taken out then, and again whenever Undo or Redo brings it back,
+// which would stop the page from saving.
 class Refusals {
   constructor(editor, url) {
     this.editor = editor
     this.url = url
-    this.asked = new Set()
+    this.asking = new Set()
     this.refused = new Set()
   }
 
   // No answer, or signed out, says nothing about it: it stays.
   async ask(node) {
     const { sgid } = node
-    if (!this.url || this.asked.has(sgid)) return
-    this.asked.add(sgid)
+    if (!this.url || this.asking.has(sgid)) return
+    this.asking.add(sgid)
+    this.refused.delete(sgid)
     const words = wordsFor(node)
     const address = new URL(this.url, location.href)
     address.searchParams.set("sgid", sgid)
     const answer = await fetch(address, { headers: { Accept: "application/json" }, credentials: "same-origin" }).then(response => response.ok ? response.json() : null).catch(() => null)
-    if (answer?.savable !== false) return this.asked.delete(sgid)
+    this.asking.delete(sgid)
+    if (answer?.savable !== false) return
     this.refused.add(sgid)
     this.editor.update(() => {
       const nodes = KINDS.flatMap(kind => $nodesOfType(kind)).filter(each => each.sgid === sgid)
@@ -119,11 +122,6 @@ class OutsideFiles extends Extension {
     const check = node => {
       const brought = ($hasUpdateTag(PASTE_TAG) || dropping) && !$getNodeByKey(node.getKey(), $getEditor().getEditorState())
       if (node.uploadError || (node.sgid && !brought)) return
-      if (node.sgid && refusals.refused.has(node.sgid)) {
-        const words = wordsFor(node)
-        node.remove()
-        return queueMicrotask(() => toast(words))
-      }
       if (node.sgid) refusals.ask(node)
       if (node.sgid && !loadsOutside(node)) return
       if (node instanceof ActionTextAttachmentNode && node.sgid && namesFile(node.sgid)) return showFromHere(node)

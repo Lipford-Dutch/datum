@@ -124,6 +124,27 @@ class AttachmentAddressesSystemTest < ApplicationSystemTestCase
     assert_no_selector ".toast", wait: 0
   end
 
+  test "what was left out is asked about again when pasted again, and kept once they were given access" do
+    table = Page.add_table(created_by: members(:owner), title: "Pay").tap { Sharing.new(members(:owner), it).restrict }
+    pasted = card(table.views.first.attachable_sgid, Embeds::CONTENT_TYPE, "Plan")
+    visit page_path(@page)
+    2.times do
+      paste pasted
+      assert_selector ".toast", text: "An embedded view was left out"
+      assert_no_selector ".page-form lexxy-editor action-text-attachment"
+      find(".toast__close").click
+    end
+
+    Sharing.new(members(:owner), table).add(members(:editor), "view")
+    paste pasted
+    settled { Page.find(@page.id).body&.body&.attachables.to_a.include?(table.views.first) }
+    assert_includes Page.find(@page.id).body.body.attachables, table.views.first
+    assert_no_selector ".toast", wait: 0
+    find(".page-form lexxy-toolbar [name=undo]").click
+    find(".page-form lexxy-toolbar [name=redo]").click
+    assert_selector ".page-form lexxy-editor action-text-attachment"
+  end
+
   test "a comment keeps its words when a file or a mention from elsewhere is pasted" do
     data, signature = members(:viewer).attachable_sgid.split("--")
     visit page_path(@page)
