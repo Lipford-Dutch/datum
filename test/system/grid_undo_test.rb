@@ -164,7 +164,7 @@ class GridUndoTest < ApplicationSystemTestCase
     send_keys :escape
     # The sorted rows are here, so the only read left is the one Gate sets off.
     assert_selector "[role=columnheader][aria-sort=descending]"
-    assert_selector "[role=row][data-row]", count: 2
+    assert_selector "[role=row][data-filled=true]", count: 2
     # Another member's change to a sorted field offers Refresh.
     gate = Rows::Write.new(members(:owner)).create(@jobs.table, @jobs.name.key => "Gate").row
     assert_selector "[role=row][data-row='#{gate.id}']"
