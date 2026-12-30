@@ -9,6 +9,7 @@ class RulesTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
     visit page_path(jobs.table)
     click_on "Rules"
+    assert_heading :h1, "Rules"
     assert_text "No rules on Jobs yet."
 
     select "Status", from: "The field"
@@ -25,11 +26,11 @@ class RulesTest < ApplicationSystemTestCase
     fill_in "Message", with: "{Name} is done"
     click_on "Add rule"
 
-    assert_selector "h1", text: "When Status becomes Done, notify Olive Owner"
+    assert_heading :h1, "When Status becomes Done, notify Olive Owner"
     assert_text "The rule is on."
     fill_in "Row", with: "Roof"
     click_on "Run now"
-    assert_text "Ran on Roof: Notified Olive Owner."
+    assert_message "Ran on Roof: Notified Olive Owner."
     assert_selector ".rule-run--ran", text: "Roof"
     assert_equal "Roof is done", Notification.where(member: members(:owner), kind: "rule").sole.message
     assert_no_sideways_scroll

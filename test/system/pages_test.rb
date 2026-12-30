@@ -168,7 +168,7 @@ class PagesTest < ApplicationSystemTestCase
       click_on "Move into Plans, first"
     end
 
-    assert_text "Handbook is moved."
+    assert_message "Handbook is moved."
     assert_equal pages(:plans), pages(:handbook).reload.parent
     assert_equal [ "Projects", "Plans" ], all("nav.breadcrumb a").map(&:text)
   end
@@ -199,11 +199,11 @@ class PagesTest < ApplicationSystemTestCase
     find("summary[aria-label='Page actions']").click
     click_on "Move to trash"
 
-    assert_text "Plans is in the trash."
+    assert_message "Plans is in the trash."
     within("#sidebar") { click_on "Trash" }
     within(".list__item", text: "Plans") { click_on "Restore" }
 
-    assert_text "Plans is restored."
+    assert_message "Plans is restored."
     assert_selector "nav.breadcrumb a", text: "Projects"
   end
 

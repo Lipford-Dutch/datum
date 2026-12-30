@@ -20,7 +20,7 @@ class AccountsTest < ApplicationSystemTestCase
     fill_in "Type it again", with: "correct horse battery"
     click_on "Create owner and sign in"
 
-    assert_text "You are the owner"
+    assert_message "You are the owner"
     assert_no_sideways_scroll
     sign_out
     assert_no_sideways_scroll
@@ -66,7 +66,7 @@ class AccountsTest < ApplicationSystemTestCase
     fill_in "Type it again", with: "correct horse battery"
     click_on "Join and sign in"
 
-    assert_text "Welcome to datum, Nina New"
+    assert_message "Welcome to datum, Nina New"
     open_account_menu
     assert_no_link "Members"
   end

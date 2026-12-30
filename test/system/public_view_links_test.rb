@@ -59,7 +59,7 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
     visit page_sharing_path(@jobs.table)
     within("#view-link-#{@grid.id}") { click_on "Switch off" }
-    assert_text "The public link to the view All rows is off."
+    assert_message "The public link to the view All rows is off."
     sign_out
     visit links[0]
     assert_selector "h1", text: "This link is no longer available."

@@ -128,7 +128,7 @@ class UnsavedTextTest < ApplicationSystemTestCase
     rich_text_editor(".page-form").send_keys "Bring the keys"
     move_to_trash
 
-    assert_text "is in the trash"
+    assert_message "is in the trash"
     assert_button "Undo"
     assert_no_selector "dialog.dialog--confirm"
     assert_predicate @page.reload, :trashed?
@@ -147,7 +147,7 @@ class UnsavedTextTest < ApplicationSystemTestCase
     assert_selector ".page-form lexxy-editor", text: "typed after"
 
     answer_confirm("Leave without saving?", with: "Leave") { move_to_trash }
-    assert_text "is in the trash" # the editor has an Undo button too
+    assert_message "is in the trash" # the editor has an Undo button too
     assert_button "Undo"
     assert_predicate @page.reload, :trashed?
   end

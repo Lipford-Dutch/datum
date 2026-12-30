@@ -88,7 +88,7 @@ class HelpTest < ApplicationSystemTestCase
     sign_in_as members(:owner)
     open_account_menu
     click_on "Workspace"
-    assert_selector "h1", text: "Workspace"
+    assert_heading :h1, "Workspace"
     assert_no_button "Save" # the fallback, for a browser without JavaScript
 
     select "Monday", from: "Weeks in calendars start on"

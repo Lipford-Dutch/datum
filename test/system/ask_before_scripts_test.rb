@@ -67,6 +67,7 @@ class AskBeforeScriptsTest < ApplicationSystemTestCase
     answer_confirm("Delete the rule", with: "Cancel") { click_on "Delete" }
     assert Rule.exists?(rule.id)
     answer_confirm("Delete the rule", with: "Delete") { click_on "Delete" }
+    assert_heading :h1, "Rules"
     assert_text "No rules on Jobs yet."
   end
 

@@ -18,7 +18,7 @@ class ImportAppendSystemTest < ApplicationSystemTestCase
     assert_selector "#import_column_1_target option[selected]", text: "Price", visible: :all
     perform_enqueued_jobs(only: BulkTaskJob) do
       click_on "Import 2 rows"
-      assert_text "Imported 2 rows into Jobs."
+      assert_message "Imported 2 rows into Jobs."
     end
     assert_selector ".import-report tr", text: /3 Price lots/
     assert_equal "$42.00", imported(jobs.table)["Gate"]["Price"]
@@ -49,7 +49,7 @@ class ImportAppendSystemTest < ApplicationSystemTestCase
     assert_no_text "Unticked"
     perform_enqueued_jobs(only: BulkTaskJob) do
       click_on "Import 2 rows"
-      assert_text "Imported 2 rows into Jobs."
+      assert_message "Imported 2 rows into Jobs."
     end
     assert_equal "Lost", imported(jobs.table)["Gate"]["Status"]
     assert_equal "2027-01-05", imported(jobs.table)["Gate"]["Due"]

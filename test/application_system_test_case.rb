@@ -52,8 +52,16 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   end
 
   # Match in the browser so Selenium never reads the outgoing page's heading.
+  # After a click that opens a page, look for this or assert_message before any
+  # assert_text: Chrome can answer a look at the page it has just replaced with
+  # an error that Capybara does not retry (teamcapybara/capybara#2850).
   def assert_heading(tag, text)
     assert_selector :xpath, XPath.descendant(tag)[XPath.string.n == text]
+  end
+
+  # What the page just opened says it did, matched the same way.
+  def assert_message(text)
+    assert_selector :xpath, XPath.descendant[XPath.attr(:role).one_of("status", "alert")][XPath.string.n.contains(text)]
   end
 
   # The grid's first columns, in order.
