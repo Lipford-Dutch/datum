@@ -16,7 +16,7 @@
               data: { turbo_frame: dom_id(comment) } if mine %>
         <%= button_to "Delete", page_comment_path(comment.page_id, comment), method: :delete,
               class: "button button--quiet button--danger", form_class: "inline-form",
-              form: { data: { turbo_confirm: "Delete this comment? It will read “#{Comment::DELETED}”." } } %>
+              form: { data: { stays: true, turbo_confirm: "Delete this comment? It will read “#{Comment::DELETED}”." } } %>
       </div>
     <% end %>
   <% end %>

@@ -1,8 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
-import { Turbo } from "@hotwired/turbo-rails"
 import { send } from "grid/api"
 import { element } from "grid/menu"
-import { confirm } from "confirm"
+import { guardLeaving } from "leaving"
 import { takeCarried } from "carry"
 import { tooLarge } from "uploads"
 
@@ -17,9 +16,8 @@ import { tooLarge } from "uploads"
 // datum stored them, files, links, and formulas worked out. A field being
 // typed in is left alone until it is left.
 //
-// Nothing is lost on the way out: leaving the page waits for the last save,
-// and asks when something would not save. A side panel does the same before
-// it closes (row_forms.js).
+// Nothing is lost on the way out: leaving the page, or closing the side panel,
+// waits for the last save and asks when something would not save (leaving.js).
 const SOON = 800 // ms after the last key
 const TYPED = [ "text", "long_text" ] // saved while typing; other inputs when they are left
 
@@ -38,17 +36,13 @@ export default class extends Controller {
     this.changes = 0
     this.expected = this.expectedIn(this.element)
     this.drawn = new Map(this.fieldTargets.map(field => [ field.dataset.key, field.outerHTML ]))
-    this.beforeVisit = event => this.visiting(event)
-    this.beforeUnload = event => this.unloading(event)
-    document.addEventListener("turbo:before-visit", this.beforeVisit)
-    window.addEventListener("beforeunload", this.beforeUnload)
+    this.unguard = guardLeaving(this)
     this.takeCarried()
     this.goToProblem()
   }
 
   disconnect() {
-    document.removeEventListener("turbo:before-visit", this.beforeVisit)
-    window.removeEventListener("beforeunload", this.beforeUnload)
+    this.unguard()
     clearTimeout(this.timer)
     this.gone = true
     this.saveGoing()
@@ -112,6 +106,14 @@ export default class extends Controller {
   save() {
     clearTimeout(this.timer)
     return (this.running ||= this.run().finally(() => { this.running = null }))
+  }
+
+  get unsaved() {
+    return this.dirty.size > 0
+  }
+
+  get waiting() {
+    return Boolean(this.running)
   }
 
   // Saves what is left and answers whether everything is saved.
@@ -193,24 +195,6 @@ export default class extends Controller {
       }).catch(() => {})
     }
     this.dirty.clear()
-  }
-
-  // --- Leaving the page ---
-
-  async visiting(event) {
-    if (!this.dirty.size) return
-    event.preventDefault()
-    const url = event.detail.url
-    if (await this.settle() || await confirm(`Leave without saving? ${this.problems}`, { action: "Leave" })) {
-      this.abandon()
-      Turbo.visit(url)
-    }
-  }
-
-  unloading(event) {
-    if (!this.dirty.size) return
-    this.save()
-    event.preventDefault()
   }
 
   // --- Reading the row again ---

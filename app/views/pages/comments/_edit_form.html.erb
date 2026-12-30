@@ -1,5 +1,5 @@
 <turbo-frame id="<%= dom_id(comment) %>" target="_top" class="comment">
-  <%= form_with model: comment, url: page_comment_path(page, comment), method: :patch, class: "comment-form" do |form| %>
+  <%= form_with model: comment, url: page_comment_path(page, comment), method: :patch, class: "comment-form", data: { stays: true } do |form| %>
     <% if problems.any? %>
       <div class="flash flash--alert" role="alert"><%= problems.to_sentence %></div>
     <% end %>

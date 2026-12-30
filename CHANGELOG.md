@@ -41,6 +41,13 @@ change what an earlier one did.
 - **A restore stopped part way can be undone.** Until it is, datum does not
   start, and says what to run: `bin/datum restore --undo` puts back the data
   from before the restore.
+- **Pasting from a web page no longer loses what you write.** A picture or
+  video from another site is left out, with a message saying how to add it, and
+  the text saves. Before, one such picture stopped the whole page from saving.
+- **Leaving a page asks first when its text is not saved**, whatever the reason:
+  by a link, by Back or Forward, by a button such as Move to trash, by closing
+  the tab, or by closing a row's side panel. A save that takes more than a few
+  seconds is asked about too (#191).
 
 ## 0.6.0 (2026-12-29)
 

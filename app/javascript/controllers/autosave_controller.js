@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
+import { guardLeaving, soon } from "leaving"
 
 // Saves a form shortly after a change, without reloading the page, and says
 // whether it saved. One save at a time; a change during a save saves again.
@@ -7,7 +8,8 @@ import { Turbo } from "@hotwired/turbo-rails"
 // and says why; the change that ends the upload saves it.
 //
 // Leaving the form by its "Done" link (finish) waits until everything is
-// saved, and stays when it cannot be.
+// saved, and stays when it cannot be. Leaving the page waits too, and asks
+// when something would not save, whatever the reason (leaving.js).
 //
 // With a version target (the body), each save names the version it started
 // from. When someone else saved first the server answers 409: the member's
@@ -17,14 +19,21 @@ export default class extends Controller {
   static targets = [ "version", "conflict" ]
   static values = { delay: { type: Number, default: 500 }, status: String }
 
+  connect() {
+    this.changes = 0
+    this.unguard = guardLeaving(this)
+  }
+
   disconnect() {
+    this.unguard()
     if (this.timer && !this.stopped) this.save({ keepalive: true })
   }
 
   change() {
     if (this.stopped) return
 
-    this.unsaved = true
+    this.changed = true
+    this.changes++
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.save(), this.delayValue)
     this.show("Not saved yet")
@@ -36,12 +45,42 @@ export default class extends Controller {
   }
 
   async finish(event) {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || !(this.unsaved || this.saving)) return
+    if (event.metaKey || event.ctrlKey || event.shiftKey || !this.unsaved) return
     const link = event.currentTarget
     event.preventDefault()
-    if (!this.stopped && this.unsaved) await this.save()
-    while (this.saving) await this.saving
-    if (!this.unsaved && this.element.isConnected) Turbo.visit(link.href, { frame: link.dataset.turboFrame })
+    const saved = await soon(this.settle())
+    if (saved === undefined) this.show("Still saving. Choose Done again in a moment.")
+    if (saved && this.element.isConnected) Turbo.visit(link.href, { frame: link.dataset.turboFrame })
+  }
+
+  get unsaved() {
+    return Boolean(this.changed || this.waiting)
+  }
+
+  // A save is on its way, and not one the member left behind.
+  get waiting() {
+    return Boolean(this.saving && this.saving !== this.abandoned)
+  }
+
+  // Saves what is left, also what was typed while a save was on its way, and
+  // answers whether everything is saved. The same text is not tried twice.
+  async settle() {
+    let tried = null
+    for (;;) {
+      while (this.saving) await this.saving
+      if (!this.changed || this.stopped || tried === this.changes) return !this.unsaved
+      tried = this.changes
+      await this.save()
+    }
+  }
+
+  // What is not saved is left behind: the member said so, or it goes another way.
+  abandon() {
+    clearTimeout(this.timer)
+    this.timer = null
+    this.pending = false
+    this.changed = false
+    this.abandoned = this.saving
   }
 
   // A choice that changes what the form shows (an import's select or box,
@@ -50,8 +89,7 @@ export default class extends Controller {
   redraw(event) {
     if (event.target.matches("input[type=text], textarea")) return
 
-    clearTimeout(this.timer)
-    this.timer = null
+    this.abandon()
     this.element.requestSubmit()
   }
 
@@ -64,8 +102,7 @@ export default class extends Controller {
 
   loadTheirs() {
     this.stopped = true
-    clearTimeout(this.timer)
-    this.timer = null
+    this.abandon()
     Turbo.visit(window.location.href, { action: "replace" })
   }
 
@@ -78,11 +115,11 @@ export default class extends Controller {
     }
     const invalid = this.element.querySelector(":invalid")
     if (invalid) {
-      this.show(invalid.validationMessage || "Not saved yet")
+      this.refused(invalid.validationMessage || "Not saved yet")
       return
     }
 
-    this.unsaved = false
+    this.changed = false
     let done
     this.saving = new Promise(resolve => { done = resolve })
     this.show("Saving…")
@@ -95,8 +132,8 @@ export default class extends Controller {
       })
       await this.handle(response)
     } catch {
-      this.unsaved = true
-      this.show("Not saved. Check the connection and try again.")
+      this.changed ||= this.waiting
+      this.refused("Not saved. Check the connection and try again.")
     } finally {
       this.saving = null
       done()
@@ -109,7 +146,7 @@ export default class extends Controller {
 
   async handle(response) {
     const answer = await response.json().catch(() => ({}))
-    if (response.redirected || !response.ok) this.unsaved = true
+    if (response.redirected || !response.ok) this.changed ||= this.waiting
     if (response.redirected) {
       this.stop("Not saved: you are signed out. Sign in again in another tab; your text is still here.")
     } else if (response.ok) {
@@ -122,13 +159,19 @@ export default class extends Controller {
     } else if (response.status === 404) {
       this.stop("Not saved: this page was moved to the trash or deleted, or you can no longer edit it.")
     } else {
-      this.show(answer.error ? `Not saved: ${answer.error}` : "Not saved. Try again.")
+      this.refused(answer.error ? `Not saved: ${answer.error}` : "Not saved. Try again.")
     }
   }
 
   stop(message) {
     this.stopped = true
     this.pending = false
+    this.refused(message)
+  }
+
+  // Said again when the member leaves without this saved.
+  refused(message) {
+    this.problems = message
     this.show(message)
   }
 
