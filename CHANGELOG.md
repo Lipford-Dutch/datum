@@ -29,6 +29,8 @@ change what an earlier one did.
   webhooks. Other rules go on as before. Press **Turn calls back on** on a
   rule's page to call again, or restore with `--keep-connections` to leave
   them on. The API and MCP show it as `calls_held` (read only).
+- **Backups made at the same moment no longer stop each other**, such as the
+  nightly one and one made in the app.
 
 ## 0.6.0 (2026-12-29)
 

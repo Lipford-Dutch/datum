@@ -418,6 +418,27 @@ class BackupRestoreTest < ActiveSupport::TestCase
     first&.join
   end
 
+  test "several backups of one data folder made at the same time all succeed" do
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
+    results = @scratch.join("results")
+    results.mkpath
+    pids = Array.new(4) do |number|
+      fork do
+        said = Array.new(40) do
+          err = StringIO.new
+          Datum::Backup.new([ "-" ], data: @data, stdout: StringIO.new("".b), stderr: err).run.zero? ? "ok" : err.string
+        rescue SystemCallError => error
+          error.message
+        end
+        results.join(number.to_s).write(said.tally.map { |what, count| "#{count} #{what}" }.join("\n"))
+        exit!(0)
+      end
+    end
+    pids.each { Process.wait(it) }
+    assert_equal [ "40 ok" ] * 4, results.children.sort.map(&:read)
+    assert_not @data.join("backup-staging").exist?
+  end
+
   test "restoring an archive stages under the data folder, removes staging, and refuses a backup missing this environment's database" do
     SQLite3::Database.new(@data.join("production.sqlite3").to_s).execute("CREATE TABLE rows (title TEXT)")
     out = StringIO.new("".b)

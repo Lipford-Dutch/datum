@@ -8,6 +8,8 @@ on:
     paths:
       - "desktop/**"
       - ".github/workflows/desktop.yml"
+      - "lib/datum/backup.rb"
+      - "scripts/backups-at-once.rb"
   workflow_dispatch:
   workflow_call:
 
@@ -19,6 +21,26 @@ permissions:
   contents: read
 
 jobs:
+  # The desktop app backs itself up; Windows has rules of its own for open files.
+  backup-windows:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: "3.4.13"
+          bundler-cache: false
+
+      - name: Install the locked sqlite3 gem
+        shell: bash
+        run: gem install sqlite3 --no-document --version "$(sed -nE 's/^    sqlite3 \(([0-9.]+)\)$/\1/p' Gemfile.lock)"
+
+      - name: Back up one data folder many times at once
+        run: ruby scripts/backups-at-once.rb
+
   rust:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
