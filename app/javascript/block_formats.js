@@ -55,12 +55,21 @@ function onlyTable(selection) {
   return beside && selected === words
 }
 
+// Whether the selection runs from one cell to another of the same table, as from
+// a table in the one to a table in the other. The editor makes most of these a
+// selection of cells, which Code block leaves alone; the rest lose their words
+// as above.
+function cellToCell({ anchor, focus }) {
+  const around = anchor.getNode().getParents(), shared = focus.getNode().getParents().find(each => around.some(parent => parent.is(each)))
+  return [ "tablerow", "tablecell" ].includes(shared?.getFirstChild()?.getType())
+}
+
 // An editor makes its contents anew each time it is put on the page.
 document.addEventListener("lexxy:initialize", ({ target: { contents } }) => {
   const toggleCodeBlock = contents.toggleCodeBlock
   contents.toggleCodeBlock = function (...given) {
     const selection = Lexical.$getSelection()
-    if (!Lexical.$isRangeSelection(selection) || !onlyTable(selection)) toggleCodeBlock.apply(this, given)
+    if (!Lexical.$isRangeSelection(selection) || !(cellToCell(selection) || onlyTable(selection))) toggleCodeBlock.apply(this, given)
   }
   for (const format of FORMATS) {
     const change = contents[format]

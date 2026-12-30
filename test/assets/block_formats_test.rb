@@ -90,7 +90,7 @@ class BlockFormatsTest < ActiveSupport::TestCase
   end
 
   test "Lexxy's Code block puts the code beside the last thing selected, also inside a table" do
-    if_fixed = "If Lexxy's Code block now keeps the words of a table that is all that is selected, take onlyTable out of block_formats.js, " \
+    if_fixed = "If Lexxy's Code block now keeps the words of a table that is all that is selected, take onlyTable and cellToCell out of block_formats.js, " \
       "and have its tests in test/system/block_formats_test.rb expect the code. If not, bring this test up to date."
     assert_unchanged "toggleCodeBlock", <<-JS, if_fixed
       $expandSelectionToLineBreaksAndSplitAtEdges(selection);

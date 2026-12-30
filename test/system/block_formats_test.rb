@@ -74,7 +74,8 @@ class BlockFormatsSystemTest < ApplicationSystemTestCase
 
   TABLE = "<table><tbody><tr><td><p>one</p></td><td><p>two</p></td></tr></tbody></table>"
 
-  # Lexxy freezes the page on the first three, and empties the table on the others (#256).
+  # Lexxy freezes the page on the first two, leaves an empty quote in the cell on
+  # the third, and empties the table on the others (#256).
   {
     "a table alone, all selected" => [ TABLE ],
     "a table first, all selected" => [ "#{TABLE}<p>after</p>" ],
@@ -119,6 +120,31 @@ class BlockFormatsSystemTest < ApplicationSystemTestCase
       assert_equal before, lines
       assert_equal %w[ one two ], texts("td")
     end
+  end
+
+  # Only the API stores a table inside a cell; the editor makes none.
+  {
+    "side by side" => "</td><td>",
+    "one above the other" => "</td></tr><tr><td>"
+  }.each do |name, between|
+    test "Code block does nothing from a table in one cell to a table in another: #{name}" do
+      inner = [ "alpha bravo", "juliet kilo" ].map { |words| "<p>#{words}</p><table><tbody><tr>#{words.split.map { "<td><p>#{it}</p></td>" }.join}</tr></tbody></table>" }
+      edit "<p>before</p><table><tbody><tr><td>#{inner.join(between)}</td></tr></tbody></table><p>after</p>"
+      select_text "alpha", 2, "juliet", 3
+      before = lines
+      choose_format "code"
+      assert_equal before, lines
+      assert_equal %w[ alpha bravo juliet kilo ], texts("td td")
+    end
+  end
+
+  test "Code block inside one cell takes a table in it along, with every word" do
+    edit "<table><tbody><tr><td><p>outer</p>#{TABLE}</td><td><p>beside</p></td></tr></tbody></table>"
+    select_across "outer", "one"
+    assert wait_until { selection("selection?.getTextContent()").to_s.include?("two") }, "the editor did not hear the selection"
+    choose_format "code"
+    assert_text_in "td > code", "outeronetwo"
+    assert_text_in "td > p", "beside"
   end
 
   test "Code block turns a table and the text beside it into code, with every word" do
