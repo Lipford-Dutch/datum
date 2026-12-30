@@ -68,6 +68,32 @@ class TypedEarlyTest < ApplicationSystemTestCase
     assert_equal [ 321, @jobs.done ], @jobs.roof.reload.then { [ it.value(@jobs.price).to_i, it.value(@jobs.status) ] }
   end
 
+  test "leaving before the form is ready waits for it, and saves what was typed" do
+    { @jobs.roof => [ /row_form_controller/, "Price" ], @jobs.table => [ /autosave_controller/, "Title" ] }.each do |target, (pattern, field)|
+      hold(pattern) { open_page target }
+      fill_in field, with: "654"
+      within("#sidebar") { click_on "Handbook" }
+      sleep 0.3 # the visit would have started by now
+      assert_field field, with: "654"
+      release
+      assert_field "Title", with: "Handbook"
+      assert_no_selector "dialog.dialog--confirm", wait: 0
+    end
+    assert_equal 654, @jobs.roof.reload.value(@jobs.price).to_i
+    assert_equal "654", @jobs.table.reload.title
+  end
+
+  test "leaving asks when the form takes too long to be ready, and it can be left" do
+    hold(/row_form_controller/) { open_page @jobs.roof }
+    before = @jobs.roof.value(@jobs.price)
+    fill_in "Price", with: "654"
+    answer_confirm("Leave without saving?", with: "Cancel") { within("#sidebar") { click_on "Handbook" } }
+    assert_field "Price", with: "654"
+    answer_confirm("Leave without saving?", with: "Leave") { within("#sidebar") { click_on "Handbook" } }
+    assert_field "Title", with: "Handbook"
+    assert_equal before, @jobs.roof.reload.value(@jobs.price)
+  end
+
   test "a body written once its editor is there, before the form is ready, is saved" do
     hold(/autosave_controller/) { open_page pages(:handbook) }
     rich_text_editor(".page-form").click
