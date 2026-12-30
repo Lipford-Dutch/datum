@@ -6,9 +6,10 @@ change what an earlier one did.
 
 ## Unreleased
 
-- **Quote no longer freezes the page or empties a table** when what is selected
-  crosses a table's edge or takes in a whole table. It does nothing there; inside
-  one cell it quotes as before (#256).
+- **Quote and Code block no longer freeze the page, empty a table or delete its
+  words.** Quote does nothing when what is selected crosses a table's edge or
+  takes in a whole table, and Code block does nothing when only a table is
+  selected. Inside one cell both work as before (#256).
 
 ## 0.7.0 (2026-12-30)
 

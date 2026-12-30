@@ -1,8 +1,9 @@
 require "test_helper"
 
 # block_formats.js puts the selection back after a format changes whole lines,
-# until Lexxy does (#214), and keeps Quote from a selection that crosses a
-# table's edge, until Lexxy can take one (#256). When this fails, Lexxy has changed.
+# until Lexxy does (#214). It also keeps Quote from a selection that crosses a
+# table's edge, and Code block from a table alone, until Lexxy can take them
+# (#256). When this fails, Lexxy has changed.
 class BlockFormatsTest < ActiveSupport::TestCase
   LEXXY = Lexxy::Engine.root.join("app/assets/javascript/lexxy.js").read
 
@@ -85,6 +86,32 @@ class BlockFormatsTest < ActiveSupport::TestCase
     }
     return Array.from(elements)
   }
+    JS
+  end
+
+  test "Lexxy's Code block puts the code beside the last thing selected, also inside a table" do
+    if_fixed = "If Lexxy's Code block now keeps the words of a table that is all that is selected, take onlyTable out of block_formats.js, " \
+      "and have its tests in test/system/block_formats_test.rb expect the code. If not, bring this test up to date."
+    assert_unchanged "toggleCodeBlock", <<-JS, if_fixed
+      $expandSelectionToLineBreaksAndSplitAtEdges(selection);
+      for (const blocks of this.#blockLevelElementRunsInSelection(selection)) {
+        this.#convertToCodeBlock(this.#outermostElements(blocks));
+      }
+    }
+  }
+
+  #convertToCodeBlock(elements) {
+    const codeNode = I$1("plain");
+    elements.at(-1).insertAfter(codeNode);
+    codeNode.selectEnd();
+    this.insertAtCursor(...elements);
+  }
+    JS
+    assert_unchanged "#blockLevelElementRunsInSelection", <<-JS, if_fixed
+    for (const node of selection.getNodes()) {
+      const block = dl(node, (parent) => Wi(parent) && !parent.isInline());
+      if (block) {
+        runs.at(-1).add(block);
     JS
   end
 

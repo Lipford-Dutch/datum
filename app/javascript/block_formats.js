@@ -37,8 +37,31 @@ function crossesTable(selection) {
   return [ ...lines ].some(line => line.getParents().some(parent => lines.has(parent)))
 }
 
+// Whether one table is all that is selected, with two cells or more. Lexxy's Code
+// block moves the words of the cells into code beside those cells, inside the
+// table, where there can be no code: it is dropped, and the words with it. Lexxy
+// passes over a line above or below that has nothing in it selected, so such a
+// line does not count here. With words beside the table selected too, they all
+// become code, and nothing is lost.
+// Goes when Lexxy keeps the words: block_formats_test.rb fails then.
+function onlyTable(selection) {
+  const cells = selection.getNodes().filter(node => node.getType() === "tablecell"), table = cells[0]?.getParent().getParent()
+  if (cells.length < 2 || !cells.every(cell => table.isParentOf(cell))) return false
+  const beside = [ selection.anchor, selection.focus ].every(point => {
+    const node = point.getNode(), block = [ node, ...node.getParents() ].find(each => table.getParent().is(each.getParent()))
+    return block && Math.abs(block.getIndexWithinParent() - table.getIndexWithinParent()) <= 1
+  })
+  const [ selected, words ] = [ selection, table ].map(each => each.getTextContent().replace(/\s/g, ""))
+  return beside && selected === words
+}
+
 // An editor makes its contents anew each time it is put on the page.
 document.addEventListener("lexxy:initialize", ({ target: { contents } }) => {
+  const toggleCodeBlock = contents.toggleCodeBlock
+  contents.toggleCodeBlock = function (...given) {
+    const selection = Lexical.$getSelection()
+    if (!Lexical.$isRangeSelection(selection) || !onlyTable(selection)) toggleCodeBlock.apply(this, given)
+  }
   for (const format of FORMATS) {
     const change = contents[format]
     contents[format] = function (...given) {

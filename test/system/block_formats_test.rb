@@ -104,10 +104,36 @@ class BlockFormatsSystemTest < ApplicationSystemTestCase
     assert_text_in "td > blockquote > p", "oXne"
   end
 
+  # Lexxy deletes the words here (#256).
+  {
+    "a table alone, all selected" => [ TABLE ],
+    "a table below an empty line, all selected" => [ "<p><br></p>#{TABLE}" ],
+    "from the end of the line above a table to the start of the line below" => [ "<p>before</p>#{TABLE}<p>after</p>", "before", 6, "after", 0 ]
+  }.each do |name, (body, from, start, to, finish)|
+    test "Code block does nothing when only a table is selected: #{name}" do
+      edit body
+      from ? select_text(from, start, to, finish) : @editor.send_keys([ SELECT_ALL, "a" ])
+      assert wait_until { selection("selection?.getTextContent()").to_s.include?("two") }, "the editor did not hear the selection"
+      before = lines
+      choose_format "code"
+      assert_equal before, lines
+      assert_equal %w[ one two ], texts("td")
+    end
+  end
+
+  test "Code block turns a table and the text beside it into code, with every word" do
+    edit "<p>before</p>#{TABLE}<p>after</p>"
+    select_text "before", 0, "after", 5
+    choose_format "code"
+    assert_text_in "code", "beforeonetwoafter"
+    assert_empty texts("table")
+  end
+
   private
-    # A page that freezes would hold up the whole run, as the browser answers
-    # nothing then. Lexical looks up nodes in a Map for as long as it is stuck, so
-    # those stop working after a few seconds here, which ends it.
+    # A page that freezes would hold up the whole run. A script timeout does not
+    # end it: the browser cannot answer while the page is stuck, so the driver
+    # goes on waiting. Lexical looks up nodes in a Map for as long as it is stuck,
+    # so those stop working after a few seconds here, which ends it.
     def quote_or_time_out
       froze = page.evaluate_async_script(<<~JS, find(".page-form [name=quote]"))
         const [ quote, done ] = arguments, get = Map.prototype.get, end = performance.now() + 3000
