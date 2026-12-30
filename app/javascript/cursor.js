@@ -9,26 +9,51 @@
 
 const MOVES = new Set([ "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown" ])
 
-let before = null // where the cursor was, until the browser tells that it moved
+// After a click, or a key that may move the cursor: the editor it was in, and
+// where that editor last heard the cursor was. While the mouse button is down
+// each move of a drag is told, and more may come. It ends when the browser has
+// told the rest, at the next key, or when the focus leaves the editor, which it
+// also does when the page goes to the background.
+let watch = null
 
 const place = () => {
   const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()
   return [ anchorNode, anchorOffset, focusNode, focusOffset ]
 }
 
-const inEditor = event => event.target.closest?.("lexxy-editor")
+const editorOf = event => event.target.closest?.("lexxy-editor")
 
-document.addEventListener("selectionchange", () => { before = null })
+// The cursor moved within this editor, and the editor has not heard.
+function behind(editor) {
+  if (watch?.editor !== editor) return false
+  const now = place()
+  return now.some((part, index) => part !== watch.at[index]) && editor.contains(now[0]) && editor.contains(now[2])
+}
+
+document.addEventListener("selectionchange", () => {
+  if (watch?.dragging) watch.at = place()
+  else watch = null
+})
 
 document.addEventListener("mousedown", event => {
-  if (inEditor(event)) before ??= place()
+  const editor = editorOf(event)
+  if (!editor) watch = null
+  else if (watch?.editor === editor) watch.dragging = true
+  else watch = { editor, at: place(), dragging: true }
 }, true)
+
+document.addEventListener("mouseup", () => { if (watch) watch.dragging = false }, true)
+
+document.addEventListener("focusout", event => {
+  if (!watch?.editor.contains(event.relatedTarget)) watch = null
+})
 
 // Before the editor's own listener, which is on its text.
 document.addEventListener("keydown", event => {
-  if (event.isComposing || !inEditor(event)) return
-  if (before && place().some((part, index) => part !== before[index])) document.dispatchEvent(new Event("selectionchange"))
-  before = null
+  const editor = editorOf(event)
+  if (event.isComposing || !editor) return
+  if (behind(editor)) document.dispatchEvent(new Event("selectionchange"))
   // With Control or Command a letter can move it too, such as Control-E on a Mac.
-  if (MOVES.has(event.key) || event.ctrlKey || event.metaKey) before = place()
+  const moves = MOVES.has(event.key) || event.ctrlKey || event.metaKey
+  watch = moves ? { editor, at: place(), dragging: false } : null
 }, true)

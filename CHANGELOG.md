@@ -95,6 +95,8 @@ change what an earlier one did.
   page then would not save until Undo was pressed again.
 - **Signing in opens the page you asked for**, also when a picture was asked for
   in between.
+- **On a busy page, Backspace after dragging the mouse removes what is
+  selected**, no more and no less (#219).
 
 ## 0.6.0 (2026-12-29)
 
