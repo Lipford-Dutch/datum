@@ -7,79 +7,10 @@ that other apps (a CRM, a scheduler, agent tools) can read from and write to.
 For small teams who would otherwise pay per seat for a hosted tool.
 
 ## Status
-M0 done (2026-11-29): the Rails 8.1 app, CI, the design tokens, fonts and
-icons are in place and `scripts/accept.sh` passes. M1 done (2026-11-29):
-members, first-run setup, sign-in, invite and reset links, roles. M2 done
-(2026-11-29): pages, the sidebar tree, the Lexxy body, the trash and the one
-access check (`Access`). M3 done
-(2026-11-29): the formula engine in `lib/formula`, its reference in
-`docs/FORMULAS.md`. M4 done (2026-11-29): tables, fields and rows, the one
-write path (`Rows::Write`), table shape changes (`Fields::Shape`), reading
-rows (`Rows::Query`), the change log and the JSON the grid will use. M5 done
-(2026-11-29): saved views (`View`, `Views::Edit`) and the grid
-(`grid_controller.js`, `app/javascript/grid`), pasting through
-`Rows::Batch`. M9 done
-(2026-11-29): restricted pages, member shares and public links, all decided by
-`Access`, changed through `Sharing`. M10 done (2026-11-29): comments with mentions
-(`Comments::Write`, `Mentions`), the change log shown in an activity panel on
-every page (`Activity`), and in-app notifications (`Notifier`, the bell). M8 done
-(2026-11-29): the form layout (`View::Form`, `Forms::Submission`), public
-forms acting as themselves (`Access.new(nil, form:)`), views embedded in page
-bodies (`Embeds`, `EmbedsHelper`), and the layout registry
-(`View::Layouts`). M6 done
-(2026-11-29): link fields with partners and the links table
-(`Rows::Write::Links`), lookups, rollups and formula fields worked out in the
-write path's hook (`Rows::Write::Recalc`, `app/models/computed`), and the
-formula editor. M7 done (2026-11-29): board and calendar views
-(`Views::Board`, `Views::Calendar`, `app/javascript/layouts`), registered in
-`View::Layouts`, and the workspace's first day of the week (`Workspace`).
-M11 done (2026-11-29): agents as members with tokens
-(`Member#agent?`, `Token`), the REST API at `/api/v1` (`app/models/api`,
-`docs/API.md`), webhooks (`Webhook`, `Delivery`, `Webhooks::Queue`) and the
-MCP server at `/mcp` (`Mcp::Server`).
-M14 done (2026-11-29): the phone layout below 960px (`phone.css`,
-`app/javascript/phone.js`), the grid as a list of rows on a phone
-(`grid/list.js`), and the installable web app (`PwaController`, the
-service worker, `bin/icons`).
-M13 done (2026-11-29): importing CSV, TSV and Excel files into a
-new table (`Import`, `Import::Run` as a `BulkTask` through `Rows::Write`), any
-view to CSV (`Export::View`), the whole workspace as files for owners
-(`WorkspaceExport`, `Export::Workspace`), and search over pages and rows with
-SQLite FTS5 (`Search`, `Search::Index`), filtered through `Access` in the query.
-M12 done (2026-11-29): rules, one trigger and one action each, on a
-"Rules" screen per table (`Rule`, `app/models/rules`, `Rules::Edit`), set
-off in the write path (`Rules::Fire`) and run as their own actor by
-`RunRulesJob`.
-M15 done (2026-11-30): the sample workspace (`Demo`, `bin/datum demo`), the
-workspace's time zone as a setting (`Workspace#time_zone`), views in the API
-(`Api::Views`), the visitor's address through trusted proxies only
-(`Datum::RemoteIp`, `Datum::Deployment`), backup and restore
-(`Datum::Backup`, `Datum::Restore`), the Docker image, `compose.yml` and
-`scripts/docker-check.sh`, `docs/INSTALL.md` and `docs/DEVELOPMENT.md`.
-Every row marked v1 in `docs/PLAN.md` §3 is built; version 0.1.0, released
-2026-12-05 (`v0.1.0`). `main` requires the `linux` check before a merge.
-Skeptical review round 1 (2026-12-05, main at `f151d0b`): fixed all nine bugs
-(#60–#68) and thirteen weaknesses; branch protection, CI triggers and macOS
-`continue-on-error` remain open for the maintainers.
-Total review (2026-12-10, main at `132f25e`): #72 fixed all fifteen findings.
-Usability, Safari and accessibility (2026-12-10, #73): reading and editing a
-page, per-field row autosave, the workspace's clock (`Clock`), upload limits.
-Version 0.3.0 (2026-12-22): a whole-app review (2026-12-21, #94 to #106) and its fix round,
-with public links for a single view (`Access::ViewLink`, `shares.view_guard`), a member's own
-view of a grid (`QueryParams#private_view`), Find as a find (`Rows::Matches`), rows selected by id
-(`Rows::Selection`), Duplicate table in the background (`Tables::Duplicate::Rows`) and agent parity.
-Version 0.4.0 (2026-12-24): agents read a background task (`Api::Tasks`, `GET /api/v1/tasks/:id`, MCP `read_task`, #120),
-a task stops when access ends while it runs and stays stopped (`BulkTask`), and a restricted table's link partner
-is named "Linked rows" (`Access.as_open_as?`, #144).
-Version 0.5.0 (2026-12-29): a session's cookie carries a secret (`Session.resume`), a restore ends every session and
-changes the events feed's `generation` (`Datum::Restore`, `Api::Events`, #151), rules are read only by whoever may edit
-the table (#150), and desktop packaging waits for acceptance (#155).
-Skeptical review round 2 (2026-12-21, main at `1bf1d99`, Linux, macOS and the desktop app): #124 to #137.
-The shape, stack, feature
-matrix and milestones are decided (`docs/PLAN.md`) and the risky parts are
-researched (`docs/RESEARCH.md`). Issues #4 to #19 are M0 to M15. "Done" for v1
-is every row marked v1 in `docs/PLAN.md` §3 passing `scripts/accept.sh` on
-Linux and macOS.
+Every row marked v1 in `docs/PLAN.md` §3 is built. "Done" is those rows
+passing `scripts/accept.sh` on Linux and macOS. `main` requires the `linux`
+check before a merge. What each version changed is in `CHANGELOG.md`; how each
+part works, and why, in `docs/PLAN.md` §4.
 
 ## GoC agent workflow
 
@@ -151,7 +82,7 @@ say how it is served behind a proxy or over HTTPS (M15, `docs/INSTALL.md`).
 - `docs/PLAN.md` — goal, decisions, feature matrix, architecture, data model, API contract, milestones.
 - `docs/API.md` — the REST API, MCP and webhooks reference; a test runs its examples.
 - `docs/RESEARCH.md` — the editor, grid and storage findings with measurements, and what was not checked.
-- `docs/DESIGN.md` — colors, type, spacing and wording rules. A starter until `tokens.css` exists.
+- `docs/DESIGN.md` — colors, type, spacing and wording rules; the values are in `tokens.css`.
 - `docs/adr/` — decisions that are hard to reverse.
 
 ## Conventions & Gotchas

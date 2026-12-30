@@ -1,10 +1,10 @@
 # Developing datum
 
 How to run datum from source, change it and prove the change. To run it for
-a team, use Docker instead: [INSTALL.md](INSTALL.md). Every command here is
-run by `scripts/accept.sh`: `bin/setup --skip-server` first; `bin/dev`, with
-`PORT` and a new `DATUM_DATA` folder, for each server it starts; then the
-gate below. `bin/datum demo` is run on a scratch database by
+a team, use Docker instead: [INSTALL.md](INSTALL.md). `scripts/accept.sh`
+runs the commands that set datum up, start it and check it:
+`bin/setup --skip-server` first; `bin/dev`, with `PORT` and a new
+`DATUM_DATA` folder, for each server it starts; then the gate below. `bin/datum demo` is run on a scratch database by
 `test/integration/bin_datum_demo_test.rb`.
 
 ## What you need
@@ -121,8 +121,7 @@ a time, and leave the whole suite to CI.
 
 ## Where things are
 
-`AGENTS.md` is the map: the commands, the conventions, and what each
-milestone added. `CONTEXT.md` holds the words to use, `docs/PLAN.md` the
+`AGENTS.md` has the commands and the conventions. `CONTEXT.md` holds the words to use, `docs/PLAN.md` the
 decisions and the architecture, `docs/API.md` the API.
 
 ## Docs

@@ -1435,8 +1435,7 @@ Rules that hold the design together:
   owners) are plain HTML: a token and a secret are shown once with Copy;
   the webhook page lists the last 50 deliveries, each attempt with its
   status or error, and "Send again".
-- **Search** answers 501 from `Api::Search#call`, the one marked place M13
-  fills.
+- **Search** is `Api::Search`, over the index M13 built.
 
 ### The phone and the installable app (settled in M14)
 
@@ -1775,7 +1774,7 @@ Rules that hold the design together:
   Rules are made and changed only through `Rules::Edit`, by members who may
   edit the table (Access inside an IMMEDIATE transaction read uncached);
   settings are checked by `Rules::Settings`, every problem a sentence. A
-  table has at most 100. Rules are not in the REST API or MCP in v1.
+  table has at most 100. The REST API and MCP reach them through `Api::Rules`.
 - **Triggers.** `created`; `changed` (a field, an operator its type declares
   for filters, a value); `date` (a date field and an offset in days).
   - *Becoming true.* A `changed` rule fires when a write makes its condition
@@ -2065,9 +2064,8 @@ Rules that hold the design together:
   a board's columns, a calendar's rows in a range, a view as CSV, and a
   form's public link on and off, all through `Views::Edit`,
   `Views::Board`, `Views::Calendar` and `Export::View`, fields named by key
-  or name as elsewhere. No MCP tool was added for them. Rules have no API in
-  v1 (M12), so the walk-through adds its rule on the rule screen with the
-  owner's session, then marks a job Done through the API and reads the
+  or name as elsewhere. The walk-through adds its rule on the rule screen with
+  the owner's session, then marks a job Done through the API and reads the
   owner's notification.
 - **The acceptance's time** (about 350 s on this machine before M15): the
   system tests run beside the unit tests and the live checks rather than
@@ -2279,6 +2277,16 @@ A sketch; each milestone settles its own tables.
 | `views` | A table's views: name, layout, position, filters, sorts, group_by, hidden_fields, field_order, field_widths, frozen_fields (M5); a form's `form_settings` (JSON) and `form_token_digest` (its public link, null when off) (M8); card_fields, hidden_columns, collapsed_columns, date_field, end_date_field (M7) |
 | `workspaces` | The workspace's settings, one row: week_start (M7); time_zone, today_on (the date the time-reading formulas were last worked out for) and demo (what the sample workspace made, M15) |
 | `changes` | The change log: page, field key, old value, new value (JSON), member or form, time. On a table, field definitions |
+| `imports` | M13: a file being imported: member, parent, the table made (no foreign key: a cancelled import removes it), its BulkTask, file name and format, state, the preview's choices (`settings` JSON), the first rows (`preview`), progress (`total`, `rows_done`, `imported`), the report (`report`, `refused_count`), `message`. The file is an Active Storage attachment, purged once done |
+| `workspace_exports` | M13: an owner's export of the whole workspace: state, the one-time link (`token_digest`, `expires_at`, `used_at`, `revoked_at`), the zip as an attachment. `kind` (#54): `files`, or `backup`, whose tar waits in `tmp/exports` instead |
+| `search_index` | M13: a contentless FTS5 virtual table, one entry per page keyed by its id: `title`, `body`. Holds no text, only the index |
+| `comments` | Comments on a page: member, rich text body (mentions are attachments naming members), `edited_at`, `deleted_at` |
+| `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; a rule's names its rule and run (M12); removed after 90 days |
+| `shares` | A page shared with a member at a level, or a public link (token digest, `revoked_at`); `pages.restricted` says which pages the member shares decide |
+| `rules` | A table's rules: trigger, action, their settings, maker, on or off and why, rate limit, last run and error, counters (M12) |
+| `rule_runs` | Each time a rule was set off: row, depth, state (queued, running, ran, skipped, failed), sentence, delivery; kept 30 days (M12) |
+| `rule_dates` | The date values a "date arrives" rule fired for, one per rule, row and value (M12) |
+| `webhooks`, `deliveries`, `delivery_attempts` | Where to send row events (URL, sealed secret, tables, events, `allow_private`, when it began failing, when it was switched off and why); each event to send (its frozen payload, state, next try); each try with its status or error (M11) |
 
 **Who made a change (M8).** A change is made by a member (`member_id`) or by
 a public form (`form_id`, the form view), never neither: `member_id` may be
@@ -2295,16 +2303,6 @@ live signal has `by: null`, and notifications from it have no actor. A
 member's form is logged as that member. M12's rules added their own actor
 column the same way: `rule_id`, no foreign key, and the constraint takes
 any of the three.
-| `imports` | M13: a file being imported: member, parent, the table made (no foreign key: a cancelled import removes it), its BulkTask, file name and format, state, the preview's choices (`settings` JSON), the first rows (`preview`), progress (`total`, `rows_done`, `imported`), the report (`report`, `refused_count`), `message`. The file is an Active Storage attachment, purged once done |
-| `workspace_exports` | M13: an owner's export of the whole workspace: state, the one-time link (`token_digest`, `expires_at`, `used_at`, `revoked_at`), the zip as an attachment. `kind` (#54): `files`, or `backup`, whose tar waits in `tmp/exports` instead |
-| `search_index` | M13: a contentless FTS5 virtual table, one entry per page keyed by its id: `title`, `body`. Holds no text, only the index |
-| `comments` | Comments on a page: member, rich text body (mentions are attachments naming members), `edited_at`, `deleted_at` |
-| `notifications` | What a member is told in the app: kind (mention, comment, person, rule), page, actor, comment or change, message, `read_at`; a rule's names its rule and run (M12); removed after 90 days |
-| `shares` | A page shared with a member at a level, or a public link (token digest, `revoked_at`); `pages.restricted` says which pages the member shares decide |
-| `rules` | A table's rules: trigger, action, their settings, maker, on or off and why, rate limit, last run and error, counters (M12) |
-| `rule_runs` | Each time a rule was set off: row, depth, state (queued, running, ran, skipped, failed), sentence, delivery; kept 30 days (M12) |
-| `rule_dates` | The date values a "date arrives" rule fired for, one per rule, row and value (M12) |
-| `webhooks`, `deliveries`, `delivery_attempts` | Where to send row events (URL, sealed secret, tables, events, `allow_private`, when it began failing, when it was switched off and why); each event to send (its frozen payload, state, next try); each try with its status or error (M11) |
 
 ## 6. HTTP API and MCP contract
 
@@ -2313,29 +2311,10 @@ by key or by name; answers give both. The version is in the path. Settled in
 M11, with `docs/API.md` as the reference (every route there, every example
 run by a test).
 
-```
-GET    /api/v1/pages                    the pages the token may see (?parent_id= for one branch)
-GET    /api/v1/pages/:id                one page with its body
-POST   /api/v1/pages   PATCH /api/v1/pages/:id   DELETE /api/v1/pages/:id
-GET    /api/v1/pages/:id/comments   POST /api/v1/pages/:id/comments   (rows and tables are pages)
-GET    /api/v1/tables/:id               a table with its fields and views
-POST   /api/v1/tables/:id/fields   PATCH /api/v1/fields/:id   DELETE /api/v1/fields/:id
-GET    /api/v1/tables/:id/rows          ?view= &filter= &sort= &offset= &limit=
-POST   /api/v1/tables/:id/rows          one row, or up to 100, all or none
-GET    /api/v1/rows/:id   PATCH /api/v1/rows/:id   DELETE /api/v1/rows/:id
-GET    /api/v1/search?q=                Search#find (M13): pages and rows, filtered through Access, paged
-POST   /api/v1/tables/:id/views   GET|PATCH|DELETE /api/v1/views/:id     (M15)
-GET    /api/v1/views/:id/board   /calendar?from=&to=   /export          a board's columns, a calendar's rows, CSV
-POST   /api/v1/views/:id/form_link   DELETE /api/v1/views/:id/form_link   a form's public link
-POST   /mcp                             MCP over streamable HTTP
-GET    /up
-```
-
 Comments moved from `/api/rows/:id/comments` to `/api/v1/pages/:id/comments`:
 any page takes comments, and a row's id is a page id.
 
-MCP tools: `list_pages`, `read_page`, `read_table`, `list_rows`, `read_row`,
-`create_row`, `update_row`, `add_comment`, `search`.
+The MCP tools are listed in `docs/API.md` too.
 
 Webhook events: `row.created`, `row.updated`, `row.deleted`, each with the
 table, the row and its values, the fields that changed (old and new) and who

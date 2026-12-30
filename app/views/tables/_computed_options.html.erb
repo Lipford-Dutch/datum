@@ -33,7 +33,7 @@
 <% end %>
 <% if type.nil? || type == "formula" %>
   <div class="field" data-controller="formula-editor" data-formula-editor-table-value="<%= table.id %>" data-formula-editor-field-value="<%= field&.id %>">
-    <%# B29: the label names its input by the input's own id. %>
+    <%# The label names its input by the input's own id. %>
     <% formula_id = "#{scope.to_s.tr("[]", "_").squeeze("_")}formula#{field&.id}" %>
     <%= label_tag formula_id, "Formula" %>
     <%= text_area_tag "#{scope}[formula]", field&.value_type&.display, id: formula_id, rows: 3,
