@@ -110,14 +110,23 @@ class CursorSystemTest < ApplicationSystemTestCase
       JS
     end
 
-    # Presses the mouse at the start and drags to offset; the editor hears of it.
+    # Presses the mouse at the start and drags to offset; returns once the
+    # browser has told the editor of it. It tells of nothing, and this fails,
+    # when that is what was selected already.
     def drag_to(offset, press: true)
-      page.execute_script(<<~JS, @editor, offset, press)
-        const [ root, offset, press ] = arguments
+      page.evaluate_async_script(<<~JS, @editor, offset, press)
+        const [ root, offset, press, done ] = arguments
         if (press) root.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }))
         const text = document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode()
+        document.addEventListener("selectionchange", function told(event) {
+          if (!event.isTrusted) return // cursor.js sends its own
+          document.removeEventListener("selectionchange", told)
+          done()
+        })
         getSelection().setBaseAndExtent(text, 0, text, offset)
       JS
+    rescue Selenium::WebDriver::Error::ScriptTimeoutError
+      flunk "The browser told of no change after a drag to #{offset}."
     end
 
     # How often cursor.js spoke for the browser, whose own events are trusted.
