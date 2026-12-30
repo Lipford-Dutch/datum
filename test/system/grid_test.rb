@@ -603,9 +603,17 @@ class GridTest < ApplicationSystemTestCase
       [ line, cell["aria-colindex"].to_i ]
     end
 
+    # Waits for the row too: an added row is counted before it is read and made active.
     def assert_active(title, field_name)
       assert_selector ".grid-cell--active[aria-colindex='#{column_of(field_name)}']"
-      assert_equal title, find(".grid-cell--active").find(:xpath, "..").first(".grid-cell__title", minimum: 0)&.text.to_s
+      active = nil
+      settled { (active = active_title) == title }
+      assert_equal title, active
+    end
+
+    # The title of the active cell's row, read in the browser at one moment.
+    def active_title
+      page.evaluate_script("document.querySelector('.grid-cell--active')?.parentElement.querySelector('.grid-cell__title')?.textContent.trim() ?? ''")
     end
 
     # Moves to a row's field, opens its editor, types, and presses Enter.
