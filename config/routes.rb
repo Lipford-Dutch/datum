@@ -98,6 +98,7 @@ Rails.application.routes.draw do
       resources :rules, only: %i[ index create show update destroy ] do
         scope module: :rules do
           resource :switch, only: :update
+          resource :hold, only: :destroy
           resources :runs, only: :create
         end
       end

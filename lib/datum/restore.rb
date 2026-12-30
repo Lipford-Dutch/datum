@@ -22,7 +22,7 @@ module Datum
   # the data folder is refused. Then it runs the migrations (bin/rails
   # db:prepare), so a backup from an older version of datum is brought up to
   # this one; when they fail, the backup is already in place with its webhooks
-  # paused, and the message says what to run. Everyone is signed out, and
+  # paused and its rules' webhook calls held, and the message says what to run. Everyone is signed out, and
   # the events feed gets a new generation (Api::Events). Stop the app before restoring.
   # Returns the exit status.
   class Restore
@@ -30,7 +30,7 @@ module Datum
     LOST_AND_FOUND = "lost+found".freeze # a disk's own folder, not ours to move
     PAUSED_REASON = "Paused on restore. Switch it back on if this install should send to it.".freeze
     USAGE = "Usage: bin/datum restore <backup folder, or - for a tar archive on standard input> [--replace] [--keep-connections] " \
-            "(--replace deletes the data already in DATUM_DATA first; --keep-connections leaves active webhooks on)".freeze
+            "(--replace deletes the data already in DATUM_DATA first; --keep-connections leaves active webhooks and rules' webhook calls on)".freeze
 
     def initialize(argv, data: Datum.data_path, stdin: $stdin, stdout: $stdout, stderr: $stderr, migrate: nil, environment: nil)
       @argv, @data, @stdin, @stdout, @stderr = argv.dup, Pathname.new(data), stdin, stdout, stderr
@@ -123,14 +123,20 @@ module Datum
         if holds_data? && !replace
           return fail("#{@data} already holds data. Restore into an empty DATUM_DATA, or add --replace to delete what is there first")
         end
-        paused = 0
-        last_event = put_in_place(source, manifest, replace) { |database| paused = pause_webhooks(database) unless keep_connections }
+        paused = held = 0
+        last_event = put_in_place(source, manifest, replace) do |database|
+          paused, held = pause_webhooks(database), hold_rule_calls(database) unless keep_connections
+        end
         return not_up_to_date(keep_connections) unless bring_up_to_date(last_event)
 
         @stdout.puts "Restored the backup made by datum #{manifest["datum"]} on #{manifest["made_at"]} into #{@data}."
         @stdout.puts "Everyone is signed out: sign in again with the password from when the backup was made."
         if paused.positive?
           @stdout.puts "Paused #{paused} active #{paused == 1 ? "webhook" : "webhooks"} (pass --keep-connections to leave them on)."
+        end
+        if held.positive?
+          @stdout.puts "Held the webhook calls of #{held} #{held == 1 ? "rule" : "rules"}: #{held == 1 ? "it calls" : "they call"} nothing " \
+                       "until someone presses \"Turn calls back on\" on the rule's page (pass --keep-connections to leave them on)."
         end
         0
       rescue SystemCallError, SQLite3::Exception => error
@@ -148,7 +154,7 @@ module Datum
       end
 
       def not_up_to_date(keep_connections)
-        fail("the backup is in place with its webhooks #{keep_connections ? "as they were" : "paused"}, but its databases could not be brought up to date. " \
+        fail("the backup is in place with its webhooks #{keep_connections ? "and rules as they were" : "paused and its rules' webhook calls held"}, but its databases could not be brought up to date. " \
              "Keep datum stopped, run bin/rails db:prepare to see why, and start datum once that succeeds")
       end
 
@@ -228,6 +234,22 @@ module Datum
           )
         end
         database.execute("UPDATE webhooks SET disabled_at = ?, disabled_reason = ?, updated_at = ? WHERE disabled_at IS NULL", [ now, PAUSED_REASON, now ])
+        database.changes
+      end
+
+      # The rules that call a webhook call nothing until a person
+      # turns their calls back on (Rule#calls_held?); their waiting deliveries,
+      # the ones with no webhook, stop. Those switched off are held too, for
+      # when they are switched on. Answers how many it held.
+      def hold_rule_calls(database)
+        return 0 unless has?(database, "rules", "action_settings")
+
+        now = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S.%6N")
+        if has?(database, "deliveries")
+          database.execute("UPDATE deliveries SET state = 'stopped', next_attempt_at = NULL, updated_at = ? " \
+            "WHERE webhook_id IS NULL AND state IN ('pending', 'sending')", [ now ])
+        end
+        database.execute("UPDATE rules SET action_settings = json_set(action_settings, '$.calls_held', json('true')), updated_at = ? WHERE action = 'webhook'", [ now ])
         database.changes
       end
 

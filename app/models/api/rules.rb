@@ -93,7 +93,7 @@ class Api::Rules < Api::Base
       if rule.trigger == "changed" && rule.trigger_field && !sources.allowed?(rule.trigger_field)
         trigger_settings.delete("value")
       end
-      action_settings = rule.action_settings.deep_dup
+      action_settings = rule.action_settings.except("calls_held")
       {
         "id" => rule.id,
         "table_id" => rule.table_id,
@@ -102,6 +102,7 @@ class Api::Rules < Api::Base
         "trigger_settings" => trigger_settings,
         "action" => rule.action,
         "action_settings" => action_settings,
+        "calls_held" => rule.calls_held?, # read only: a person turns them back on, on the rule's screen
         "enabled" => rule.enabled?,
         "disabled_reason" => rule.disabled_reason,
         "runs_per_hour" => rule.runs_per_hour,

@@ -79,9 +79,9 @@ in, so back that up first, with the command above, while datum still runs.
 Without it, the restore refuses to write over an install that already
 has data.
 
-Restoring pauses any active webhooks, so a test restore does not send
-deliveries to live endpoints. If you are restoring the live install and want
-them left on, add `--keep-connections`.
+A restore also stops datum calling other programs until you
+[turn that back on](#turning-webhooks-and-rules-calls-back-on). If you are
+restoring the live install and want it left on, add `--keep-connections`.
 
 If the restore says that the databases could not be brought up to date, keep
 datum stopped and see why with this command. Start datum once it succeeds:
@@ -89,6 +89,24 @@ datum stopped and see why with this command. Start datum once it succeeds:
 ```sh
 docker compose run --rm datum bin/rails db:prepare
 ```
+
+### Turning webhooks and rules' calls back on
+
+After a restore nothing is sent to other programs until you say so, since the
+copy may not be the install that should send:
+
+- **Webhooks** are paused. Open each one under **Account**, **Webhooks**, and
+  press **Switch on**.
+- **Rules that call a webhook** have their calls held, the ones that are
+  switched off too. Other rules go on as before. The restore says how many it
+  held. Open the rule and press **Turn calls back on**. Saving the rule, or
+  switching it on, does not do it.
+
+A rule you make after the restore is not held: a new rule with the same URL
+calls it at once.
+
+Calls that were waiting when the backup was made are stopped, not sent later.
+To leave everything on, add `--keep-connections` to the `restore` line.
 
 ### On a new computer
 

@@ -12,7 +12,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     pages/embeds pages/views/submissions pages/views/form_links pages/views/public_links
     pages/fields/link_rows pages/formulas
     pages/views/boards pages/views/calendars pages/views/exports
-    pages/rules pages/rules/switches pages/rules/runs ].freeze
+    pages/rules pages/rules/switches pages/rules/holds pages/rules/runs ].freeze
   # Signed out, through a public link's token; never a member's controls.
   # #103: a view's link opens its view and the rows it keeps.
   PUBLIC_CONTROLLERS = %w[ public/pages public/files public/views public/views/rows ].freeze
@@ -33,7 +33,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     pages/views/submissions pages/views/form_links pages/views/public_links
     pages/fields/link_rows pages/formulas
     pages/views/boards pages/views/calendars pages/views/exports
-    pages/rules pages/rules/switches pages/rules/runs ].freeze
+    pages/rules pages/rules/switches pages/rules/holds pages/rules/runs ].freeze
   ROW_CONTROLLERS = %w[ pages/values ].freeze
   LISTINGS = %w[ home#show pages/trees#show pages/children#index trashes#show pages/shared_with_you#index ].freeze
   # Screens only an editor opens; a viewer gets 404 on them as on a write.

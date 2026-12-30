@@ -8,6 +8,7 @@
 # with its owner's, so a value they may not see is only a count.
 class Rules::Actions::Webhook
   EVENT = "rule.fired".freeze
+  HELD = "No call made: webhook calls are held since a restore. “Turn calls back on” resumes them.".freeze
 
   def initialize(rule, row, run)
     @rule = rule
@@ -17,6 +18,8 @@ class Rules::Actions::Webhook
 
   # [state, sentence]; raises Rules::Runner::Failed.
   def call
+    return [ "skipped", HELD ] if @rule.calls_held?
+
     url = settings["url"]
     allow_private = settings["allow_private"] == true
     uri, = Webhooks::Address.check(url, allow_private: allow_private)

@@ -150,7 +150,8 @@ as in [Development](DEVELOPMENT.md).
 2. Copy `datum-desktop.tar` to the server and restore it there as a new
    install, without `--replace`: see
    [Backup and restore](getting-started/backup.md#on-a-new-computer). As
-   with any restore, the server's webhooks start paused.
+   with any restore, the server's webhooks start paused and its rules'
+   webhook calls are held.
 
 The backup holds the databases and files, but not the app's secret key,
 which sits beside `data/` rather than in it. Members sign in on the server

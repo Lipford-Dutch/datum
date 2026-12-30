@@ -87,6 +87,12 @@ shown once when you save it.
 Addresses on datum's own computer or its private network are refused. An
 owner can tick **Allow private addresses** for a rule; an editor cannot.
 
+After a [restore](../getting-started/backup.md#turning-webhooks-and-rules-calls-back-on)
+a rule's webhook calls are held: each run is skipped and says why. A rule
+made after the restore is not held. Press **Turn calls back on** on the rule's page to call again.
+Whoever may change the rule may press it; if it may reach private addresses,
+only an owner may.
+
 !!! note "Not yet"
     - A rule has exactly one trigger and one action, with no conditions or
       steps. Use a webhook to hand anything larger to another program.

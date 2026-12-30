@@ -138,14 +138,47 @@ class BackupRestoreTest < ActiveSupport::TestCase
       restore = Datum::Restore.new([ @scratch.join("backup").to_s ], data: @scratch.join(how), stdout: StringIO.new, stderr: err, environment: "production", migrate: migrate)
       how == "killed" ? assert_raises(Interrupt) { restore.run } : assert_equal(1, restore.run)
       assert_equal [ Datum::Restore::PAUSED_REASON, "stopped", "stopped" ], webhook_in(how), how
-      assert_match "datum: the backup is in place with its webhooks paused, but its databases could not be brought up to date. " \
+      assert_match "datum: the backup is in place with its webhooks paused and its rules' webhook calls held, but its databases could not be brought up to date. " \
         "Keep datum stopped, run bin/rails db:prepare to see why, and start datum once that succeeds.\n", err.string unless how == "killed"
     end
 
     err = StringIO.new
     assert_equal 1, Datum::Restore.new([ @scratch.join("backup").to_s, "--keep-connections" ], data: @scratch.join("kept"), stdout: StringIO.new, stderr: err, environment: "production", migrate: -> { false }).run
     assert_equal [ nil, "pending", "sending" ], webhook_in("kept")
-    assert_match "the backup is in place with its webhooks as they were, but", err.string
+    assert_match "the backup is in place with its webhooks and rules as they were, but", err.string
+  end
+
+  test "a restore holds the calls of rules that call a webhook and stops their deliveries, unless --keep-connections is passed" do
+    settings = JSON.generate("url" => "https://a.example/hook", "allow_private" => false)
+    SQLite3::Database.new(@data.join("production.sqlite3").to_s) do |db|
+      db.execute("CREATE TABLE rules (id INTEGER PRIMARY KEY, action TEXT, action_settings TEXT, enabled INTEGER, updated_at TEXT)")
+      db.execute("CREATE TABLE deliveries (id INTEGER PRIMARY KEY, webhook_id INTEGER, state TEXT, next_attempt_at TEXT, updated_at TEXT)")
+      db.execute("INSERT INTO rules (id, action, action_settings, enabled) VALUES (1, 'webhook', ?, 1), (2, 'webhook', ?, 0), (3, 'notify', '{\"member\":1}', 1)", [ settings, settings ])
+      db.execute("INSERT INTO deliveries (id, state, next_attempt_at) VALUES (1, 'pending', '2026-12-02'), (2, 'sending', NULL), (3, 'delivered', NULL)")
+    end
+    assert_equal 0, backup(@scratch.join("backup")).first
+    read = ->(folder) do
+      SQLite3::Database.new(@scratch.join(folder, "production.sqlite3").to_s) do |db|
+        return_value = [ db.execute("SELECT action_settings, enabled FROM rules ORDER BY id").map { |text, on| [ JSON.parse(text), on ] },
+          db.execute("SELECT state, next_attempt_at FROM deliveries ORDER BY id") ]
+        break return_value
+      end
+    end
+
+    status, out, err = restore(@scratch.join("backup"), data: @scratch.join("held"))
+    assert_equal 0, status, err
+    assert_match "Held the webhook calls of 2 rules: they call nothing until someone presses \"Turn calls back on\" on the rule's page", out
+    rules, deliveries = read.("held")
+    held = JSON.parse(settings).merge("calls_held" => true)
+    assert_equal [ [ held, 1 ], [ held, 0 ], [ { "member" => 1 }, 1 ] ], rules
+    assert_equal [ [ "stopped", nil ], [ "stopped", nil ], [ "delivered", nil ] ], deliveries
+
+    status, out, err = restore(@scratch.join("backup"), "--keep-connections", data: @scratch.join("kept"))
+    assert_equal 0, status, err
+    assert_no_match(/Held/, out)
+    rules, deliveries = read.("kept")
+    assert_equal JSON.parse(settings), rules.first.first
+    assert_equal [ [ "pending", "2026-12-02" ], [ "sending", nil ], [ "delivered", nil ] ], deliveries
   end
 
   test "a restore that cannot pause the webhooks leaves the data as it was" do
