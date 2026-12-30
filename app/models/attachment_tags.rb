@@ -33,6 +33,13 @@ module AttachmentTags
     nil
   end
 
+  # The kind and id a signed id names, there or deleted since; nil for one not
+  # signed here.
+  def named(sgid)
+    named = SignedGlobalID.parse(sgid.to_s, for: ActionText::Attachable::LOCATOR_NAME)
+    [ named.model_name, named.model_id ] if named
+  end
+
   def write(node, found)
     node.remove_attribute("content")
     if found.is_a?(ActiveStorage::Blob)

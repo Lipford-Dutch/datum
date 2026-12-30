@@ -43,7 +43,8 @@ class UnsavedTextTest < ApplicationSystemTestCase
     assert_equal 1, @page.reload.body.embeds.count
   end
 
-  # Whatever the reason a save is refused: here, something copied from another app's editor.
+  # Whatever the reason a save is refused: here, something copied from another app's editor,
+  # when the question whether it may stay (outside_files.js) gets no answer.
   test "leaving a page by a link or by Back asks when its text would not save, and Cancel keeps it" do
     open_after_projects
     paste_and_type REFUSED
@@ -328,7 +329,15 @@ class UnsavedTextTest < ApplicationSystemTestCase
       JS
     end
 
+    def leave_question_unanswered
+      page.execute_script(<<~JS)
+        const send = window.fetch
+        window.fetch = (address, options) => String(address).includes("/attachable?") ? Promise.reject(new TypeError("offline")) : send(address, options)
+      JS
+    end
+
     def paste_and_type(html, form: ".page-form")
+      leave_question_unanswered if html == REFUSED
       editor = rich_text_editor(form)
       editor.click
       page.execute_script(<<~JS, editor, html)

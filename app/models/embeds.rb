@@ -37,12 +37,4 @@ module Embeds
 
     :hidden
   end
-
-  # A sentence refusing embeds the member may not view, or nil.
-  def self.refusal(member, views)
-    access = Access.new(member)
-    return if views.all? { access.allow?(:view, it.table) }
-
-    "This page would show a view of a table you cannot see. Remove it, and save."
-  end
 end

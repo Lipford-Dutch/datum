@@ -12,7 +12,11 @@
 # and address of what it refers to, and an embed keeps its reference alone
 # (no table name).
 class Page::Body::Attachments
-  KINDS = [ ActiveStorage::Blob, Member, View ].freeze
+  # Whether page's body could be saved with what this signed id names in it.
+  def self.savable?(page, sgid, session:)
+    tag = ActionText::HtmlConversion.create_element(ActionText::Attachment.tag_name, { "sgid" => sgid })
+    new(page, tag.to_html, session: session).problem.nil?
+  end
 
   def initialize(page, html, session:, member: session&.member)
     @page = page
@@ -25,26 +29,13 @@ class Page::Body::Attachments
 
   # A sentence refusing the body, or nil.
   def problem
-    stored = stored_sgids
-    @resolved.each do |node, found|
-      next if found.nil? && node["sgid"].present? && stored.include?(node["sgid"])
-      return unknown_message unless KINDS.any? { found.is_a?(it) }
-    end
-    return files_message unless files_usable?
+    return unknown_message unless files_and_views_usable?
 
-    Mentions.refusal(@page, mentions_added) || Embeds.refusal(@member, of_kind(View) - stored_of_kind(View))
+    Mentions.refusal(@page, mentions_added)
   end
 
   # The members newly mentioned, to notify once the body is saved.
   def mentions_added = of_kind(Member) - stored_of_kind(Member)
-
-  # Whether member may put this file in a body: uploaded in this session, or
-  # held by a page they may view.
-  def self.usable?(blob, member, session)
-    return true if session && blob.metadata[Page::Body::UPLOADED_IN] == session.id
-
-    Access.new(member).allow_file?(blob, held_only: true)
-  end
 
   # The body as it is stored: each tag as datum writes it, and nothing else
   # that loads something (BodyMarkup).
@@ -71,9 +62,25 @@ class Page::Body::Attachments
     # The body as it is stored now (not blank?: a body of attachments alone has no text).
     def stored = @page.body&.body
 
-    def files_usable? = of_kind(ActiveStorage::Blob).all? { self.class.usable?(it, @member, @session) }
+    # Each tag that does not name a member must name a file or a view they may
+    # use, or be in the stored body already (a file is asked about again, unless
+    # it was deleted). Each is looked up in the same way.
+    def files_and_views_usable?
+      access = Access.new(@member)
+      sgids, views = stored_sgids, stored_of_kind(View)
+      asked = @resolved.reject { |node, found| found.is_a?(Member) || views.include?(found) || (found.nil? && sgids.include?(node["sgid"])) }
+      asked.uniq { |node, _| node["sgid"] }.map { |node, found| usable?(access, node["sgid"], found) }.all?
+    end
 
-    def files_message = "This page refers to a file you cannot use here. Remove it, or upload the file again, and save."
+    def usable?(access, sgid, found)
+      kind, id = AttachmentTags.named(sgid)
+      return access.sees_view?(id) && found.is_a?(View) if kind == "View"
+
+      held = access.sees_file_held?(id)
+      found.is_a?(ActiveStorage::Blob) && (held || uploaded_here?(found))
+    end
+
+    def uploaded_here?(blob) = @session.present? && blob.metadata[Page::Body::UPLOADED_IN] == @session.id
 
     def unknown_message
       "This page holds something datum cannot keep here: images and files must be uploaded, and only members " \

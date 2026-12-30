@@ -107,33 +107,18 @@ class AttachmentAddressesTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "asked as JSON, it says whether the file could be saved in a page" do
-    get attached_file_path(sgid: @blob.attachable_sgid, format: :json)
-    assert_response :unauthorized
-
-    sign_in_as members(:editor)
-    get attached_file_path(sgid: @blob.attachable_sgid, format: :json)
-    assert_response :no_content
-
-    unheld = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("x"), filename: "unheld.png", content_type: "image/png")
-    [ "forged", members(:viewer).attachable_sgid, unheld.attachable_sgid ].each do |sgid|
-      get attached_file_path(sgid: sgid, format: :json)
-      assert_response :not_found
-    end
-    unheld.update!(metadata: unheld.metadata.merge(Page::Body::UPLOADED_IN => members(:editor).sessions.last.id))
-    get attached_file_path(sgid: unheld.attachable_sgid, format: :json)
-    assert_response :no_content
-
-    Sharing.new(members(:owner), pages(:projects)).restrict
-    get attached_file_path(sgid: @blob.attachable_sgid, format: :json)
-    assert_response :not_found
-  end
-
   test "signed out, a file's address leads to signing in, not back to a bare file" do
     get attached_file_path(sgid: @blob.attachable_sgid)
     assert_redirected_to new_session_path
     sign_in_as members(:editor)
     assert_redirected_to root_url
+  end
+
+  test "a page asked for before signing in is still the one opened after a file's address was asked for too" do
+    get page_path(@page)
+    get attached_file_path(sgid: @blob.attachable_sgid)
+    post session_path, params: { email: members(:editor).email, password: SessionTestHelper::PASSWORD }
+    assert_redirected_to page_url(@page)
   end
 
   private

@@ -7,7 +7,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   PAGE_CONTROLLERS = %w[ home pages pages/trees pages/children pages/bodies pages/moves pages/duplicates trashes trash/pages trash/restorations
     tables pages/fields pages/fields/retypes pages/fields/moves pages/rows pages/values
     pages/sharings pages/shares pages/public_links pages/shared_with_you
-    pages/comments pages/activities pages/mentions
+    pages/comments pages/activities pages/mentions pages/attachables
     pages/views pages/views/duplicates pages/views/moves pages/cells pages/fields/choices pages/clears pages/bulk_actions pages/tasks pages/tasks/resumptions
     pages/embeds pages/views/submissions pages/views/form_links pages/views/public_links
     pages/fields/link_rows pages/formulas

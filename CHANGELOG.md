@@ -88,6 +88,13 @@ change what an earlier one did.
   ends just as another starts.
 - **A restore makes sure its files are on the disk before it removes the old
   data.** A restore of thousands of files takes longer for it.
+- **A pasted mention or embedded view that cannot be used on a page is left
+  out**, with a message, and the text saves. Before, one copied from another
+  datum stopped the whole page from saving (#210).
+- **Undo no longer brings back a pasted file that was left out.** Before, the
+  page then would not save until Undo was pressed again.
+- **Signing in opens the page you asked for**, also when a picture was asked for
+  in between.
 
 ## 0.6.0 (2026-12-29)
 

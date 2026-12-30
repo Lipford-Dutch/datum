@@ -255,7 +255,7 @@ class RestrictedPagesTest < ActionDispatch::IntegrationTest
 
     patch page_body_path(handbook), params: { page: { body: body_with(secret), body_version: 0 } }, as: :json
     assert_response :unprocessable_entity
-    assert_equal "This page refers to a file you cannot use here. Remove it, or upload the file again, and save.", response.parsed_body["error"]
+    assert_match "datum cannot keep here", response.parsed_body["error"]
     assert handbook.reload.body.blank?
     get rails_blob_path(secret)
     assert_response :not_found
