@@ -219,11 +219,68 @@ class LeavingAViewTest < ApplicationSystemTestCase
       assert_selector "[data-reads]"
       page.execute_script("#{controller("calendar")}.layout.applyPrivate({ filters: [ { field: arguments[0], op: 'contains', value: 'x' } ] })", notes.key)
       assert_includes export_link, "contains"
+      hold_live "calendar", "layout"
       Fields::Shape.new(members(:owner), @jobs.table).retype(notes, type: "number")
       find("[data-calendar-target=next]").click
       assert_text "Private filters and sorts were reset."
       assert_equal page_view_export_path(@jobs.table, calendar), export_link
+      release_live "calendar", "layout"
+      assert_text "Private filters and sorts were reset."
       assert_equal 200, page.evaluate_async_script("fetch(arguments[0]).then(answer => arguments[1](answer.status))", export_link)
+    end
+  end
+
+  test "a filter that no longer fits a changed field is reset with a word, on a board, a calendar and a phone's list" do
+    due = add_field(@jobs.table, "Due", "date")
+    views = Views::Edit.new(members(:owner), @jobs.table)
+    board = views.create("layout" => "board", "name" => "By status").view
+    calendar = views.create("layout" => "calendar", "name" => "By day", "date_field" => due.key).view
+    [ [ board, "board", "layout", ApplicationSystemTestCase::DESKTOP, "[data-reads]" ],
+      [ calendar, "calendar", "layout", ApplicationSystemTestCase::DESKTOP, "[data-reads]" ],
+      [ calendar, "calendar", "layout", PHONE, "[data-reads]" ],
+      [ @jobs.table.default_view, "grid", "grid", PHONE, ".row-card" ] ].each.with_index do |(view, name, held_in, size, ready), index|
+      viewport(*size)
+      notes = add_field(@jobs.table, "Notes #{index}", "text")
+      visit page_view_path(@jobs.table, view)
+      assert_selector ready
+      assert_no_text "were reset."
+      page.execute_script("#{controller(name)}.#{held_in}.applyPrivate({ filters: [ { field: arguments[0], op: 'contains', value: 'x' } ] })", notes.key)
+      assert_includes export_link, "contains"
+      Fields::Shape.new(members(:owner), @jobs.table).retype(notes, type: "number")
+      assert_text "Some of your own changes to this view no longer fit its fields and were reset."
+      assert_equal page_view_export_path(@jobs.table, view), export_link
+    end
+  end
+
+  test "saving a view with changes of your own in it does not say that any were reset" do
+    due = add_field(@jobs.table, "Due", "date")
+    views = Views::Edit.new(members(:owner), @jobs.table)
+    board = views.create("layout" => "board", "name" => "By status").view
+    calendar = views.create("layout" => "calendar", "name" => "By day", "date_field" => due.key).view
+    [ [ board, "#{controller("board")}.layout", ApplicationSystemTestCase::DESKTOP, "[data-reads]" ],
+      [ calendar, "#{controller("calendar")}.layout", ApplicationSystemTestCase::DESKTOP, "[data-reads]" ],
+      [ @jobs.table.default_view, "#{controller("grid")}.grid", PHONE, ".row-card" ] ].each do |view, open, size, ready|
+      viewport(*size)
+      visit page_view_path(@jobs.table, view)
+      assert_selector ready
+      page.execute_script(<<~JS, @jobs.price.key)
+        const open = #{open}, say = open.say
+        window.sentences = []
+        open.say = function (text, ...rest) { window.sentences.push(text); return say.call(this, text, ...rest) }
+        open.applyPrivate({ filters: [ { field: arguments[0], op: ">", value: 500 } ], sorts: [ { field: arguments[0], direction: "desc" } ] })
+      JS
+      assert_includes export_link, "filters"
+      if view != @jobs.table.default_view # a phone's list has no settings to save but these
+        saved = page.evaluate_async_script("#{open}.saveView({ card_fields: [ arguments[0] ] }).then(answer => arguments[1](answer.ok))", @jobs.status.key)
+        assert saved, "the card fields were not saved"
+        assert_equal [ @jobs.status.key ], view.reload.card_fields
+        assert_includes export_link, "filters", "the member's own filter stays"
+      end
+      page.execute_script("#{open}.savePrivate()")
+      assert_text "Saved for everyone."
+      assert_equal 1, view.reload.filters.size
+      assert_equal page_view_export_path(@jobs.table, view), export_link
+      assert_equal [ "Saving for everyone…", "Saved for everyone." ], page.evaluate_script("window.sentences")
     end
   end
 
@@ -255,6 +312,20 @@ class LeavingAViewTest < ApplicationSystemTestCase
   end
 
   private
+    # What the table's stream says waits, and is then heard, with what it reads.
+    def hold_live(name, held_in)
+      page.execute_script("const open = #{controller(name)}.#{held_in}; window.said = []; open.heard = signal => window.said.push(signal)")
+    end
+
+    def release_live(name, held_in)
+      settled { page.evaluate_script("window.said.some(signal => signal.event === 'fields')") }
+      assert page.evaluate_async_script(<<~JS), "the field's change was not heard"
+        const open = #{controller(name)}.#{held_in}, heard = window.said.some(signal => signal.event === "fields")
+        delete open.heard
+        open.reloadShape().then(() => arguments[0](heard))
+      JS
+    end
+
     def controller(name) = "window.Stimulus.controllers.find(c => c.identifier === '#{name}')"
 
     # Answers whose URL holds part wait until release.

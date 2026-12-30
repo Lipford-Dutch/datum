@@ -70,7 +70,7 @@ have taken away. When your filter leaves no rows, the empty grid offers
 Your changes last while the browser tab stays open, through reloads; a new
 tab starts from the saved view. If the table changes so that one of your
 changes no longer fits (its field was deleted, or its type changed), your
-changes are reset and the grid says so. Viewers change a view this way too;
+changes are reset and a message says so. Viewers change a view this way too;
 they have no **Save for everyone**. In a grid, rows, totals, Find, a
 selection, the row panel's **Previous** and **Next**, and **Export this view
 to CSV** all follow the view as you have it. The API and agents always read

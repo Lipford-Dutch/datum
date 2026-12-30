@@ -131,9 +131,7 @@ export class RowList {
     }
     if (this.fields.length === 0 && this.source.fields) {
       this.fields = this.source.fields
-      this.privateView.sync(this.privateView.saved, this.fields)
-      this.view = this.privateView.effective
-      this.updateExport()
+      this.syncSavedView(this.privateView.saved)
       this.toolbar.render()
     }
     this.display = new Display(this.source.total, this.source.groups, new Set())
