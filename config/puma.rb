@@ -46,6 +46,12 @@ end
 # In other environments, only set the PID file if requested.
 pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
 
+# The server starts here in every way it is run: say what an earlier restore left.
+require_relative "../lib/datum/data_path"
+require_relative "../lib/datum/restore/swap"
+left = Datum::Restore::Swap.leftovers(Datum.data_path)
+warn "datum: #{left}." if left
+
 # #134: once this server has started, background tasks a stopped server left
 # unfinished go on at once (ResumeTasksJob.at_boot): one server owns a data
 # folder, so any lease it finds was held by a server that is gone. Here and
@@ -56,12 +62,6 @@ pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
 # starts without Puma's launcher, never fire after_booted). In cluster mode
 # without preloading the app is not loaded here, and the every-minute
 # ResumeTasksJob (config/recurring.yml) picks the tasks up instead.
-# The server starts here in every way it is run: say what an earlier restore left.
-require_relative "../lib/datum/data_path"
-require_relative "../lib/datum/restore/swap"
-left = Datum::Restore::Swap.leftovers(Datum.data_path)
-warn "datum: #{left}." if left
-
 after_booted do
   if defined?(Rails) && Rails.application&.initialized?
     Rails.application.executor.wrap { ResumeTasksJob.at_boot }

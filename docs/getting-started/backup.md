@@ -124,7 +124,32 @@ Anything put in the data folder after the restore stopped is set aside, and the
 command says where. So is the restored copy, if any of it was already in place.
 
 If the command says that it changed nothing, keep the whole data folder as it
-is, and restore your backup into a new, empty one.
+is, and restore your backup into a new, empty one. With Docker the data folder
+is a volume, so give datum a new volume:
+
+1. In the `datum` folder, make a file named `compose.override.yml` with these
+   lines. If you already have that file, add them to it:
+
+    ```yaml
+    volumes:
+      datum-data:
+        name: datum-data-2
+    ```
+
+2. Restore your backup, without `--replace`:
+
+    ```sh
+    docker compose run --rm -T datum bin/datum restore - < backups/datum-2026-11-30-020000.tar
+    ```
+
+3. Start datum with `up`, not `start`, so that it uses the new volume:
+
+    ```sh
+    docker compose up -d
+    ```
+
+Keep `compose.override.yml`: without it, datum goes back to the old volume. The
+old volume stays as it was, under its old name in `docker volume ls`.
 
 A stopped restore can also leave copies in `restore-staging` in the data
 folder. datum does not use them. It names them when it starts, and at the next
