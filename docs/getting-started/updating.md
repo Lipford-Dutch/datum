@@ -127,14 +127,16 @@ bin/dev
 ## From source
 
 If you run datum from source (see [Development](../DEVELOPMENT.md)), stop
-it and back up with `bin/datum backup <folder>`. Check your copy and switch to
-the latest release with the `git` steps [above](#with-docker), then in the same
-folder:
+it, back up with `bin/datum backup <folder>`, then:
 
-```sh
-bin/setup --skip-server
-bin/dev
-```
+1. Check your copy and switch to the latest release with the `git` steps
+   [above](#with-docker).
+2. In the same folder, run:
+
+    ```sh
+    bin/setup --skip-server
+    bin/dev
+    ```
 
 `bin/setup` installs any new gems and brings the databases up to date.
 
