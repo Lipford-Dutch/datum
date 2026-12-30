@@ -31,7 +31,8 @@ read and change the same data through an API, webhooks and an MCP server.
     Put datum on a computer with Docker, open it in a browser, and create
     the owner's account.
 
-    [Install](INSTALL.md) · [First run](getting-started/first-run.md)
+    [Install](INSTALL.md) · [First run](getting-started/first-run.md) ·
+    [Your first table](getting-started/first-table.md)
 
 - **Or use the desktop app**
 

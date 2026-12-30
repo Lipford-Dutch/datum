@@ -108,6 +108,8 @@ You cannot change your own email or role. An owner changes roles.
 
 ## Next steps
 
+- [Build your first table](first-table.md): a list of jobs, a filtered view and
+  a board, in a few minutes.
 - Set the workspace's time zone and first day of the week: **Workspace**,
   in the account menu (see [Settings](../reference/settings.md#in-the-app)).
 - [Invite your team](../members/index.md#inviting-someone).
