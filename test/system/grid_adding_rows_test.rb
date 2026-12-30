@@ -97,7 +97,7 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     assert_equal 1200, value_of(@jobs.roof, @jobs.price)
   end
 
-  test "a paste while a row is being added goes to that row" do
+  test "a paste while a row is being added goes to that row; several lines, and values past the last field, are given back" do
     open_grid
     hold "rows.json"
     choose @jobs.roof, @jobs.name
@@ -106,17 +106,24 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     let_go
     assert_rows %w[Roof Gate Fence]
     assert_equal [ 1200, 75, 450.5 ], live_rows.map { value_of(it, @jobs.price) }
-  end
 
-  test "several lines pasted while a row is being added are given back, and change no row" do
-    open_grid
     hold "rows.json"
-    choose @jobs.roof, @jobs.name
+    choose @jobs.fence, @jobs.name
     send_keys [ :shift, :enter ]
-    paste "Gate\nShed"
+    paste "Barn\nShed"
     let_go
-    assert_returned [ "Several lines were pasted before the new row was there. Paste them again.", "Gate Shed" ]
-    assert_rows [ "Roof", "", "Fence" ]
+    assert_returned [ "Several lines were pasted before the new row was there. Paste them again.", "Barn Shed" ]
+    assert_rows [ "Roof", "Gate", "Fence", "" ]
+    click_on "Dismiss this message"
+
+    hold "rows.json"
+    choose @jobs.fence, @jobs.price
+    send_keys [ :shift, :enter ]
+    paste "80\tDone\textra"
+    let_go
+    assert_returned [ "Not saved: these pasted values are past the last field.", "extra" ]
+    wait_for { live_rows.size == 5 && value_of(live_rows.fourth, @jobs.status) == @jobs.done }
+    assert_equal 80, value_of(live_rows.fourth, @jobs.price)
   end
 
   test "a click on another cell while a row is being added wins: that cell stays the active one, and what was typed is saved in the new row" do
@@ -171,28 +178,6 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     assert_equal [ "Roof", "", "Fence" ], live_rows.map { it.title.to_s }
   end
 
-  test "a row that takes too long gives the text back; it still shows when it comes" do
-    open_grid
-    hold "rows.json"
-    choose @jobs.roof, @jobs.name
-    send_keys [ :shift, :enter ], "Gate"
-    assert_returned [ LATE, "Gate" ]
-    send_keys "house", :enter
-    let_go
-    assert_selector "[role=row][data-row]", count: 3
-    assert_rows [ "Roof", "", "Fence" ]
-    assert_returned [ LATE, "Gate" ]
-
-    # With nothing typed, the sentence goes once the row shows.
-    hold "rows.json"
-    choose @jobs.roof, @jobs.name
-    send_keys [ :shift, :enter ]
-    assert_status LATE
-    let_go
-    assert_selector "[role=row][data-row]", count: 4
-    assert_no_status
-  end
-
   test "a row that is added but cannot be read says that, not that a filter hides it" do
     open_grid
     choose @jobs.roof, @jobs.name
@@ -216,17 +201,6 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     assert_rows %w[Roof Gate Fence Late]
   end
 
-  test "leaving the page while a row is being added gives the text back there" do
-    open_grid
-    hold "rows.json"
-    choose @jobs.roof, @jobs.name
-    send_keys [ :shift, :enter ], "Gate"
-    page.execute_script("Turbo.visit(arguments[0])", page_path(pages(:handbook)))
-    assert_selector ".toast", text: "Not saved: the grid was closed before the new row was there. Your text: “Gate”"
-    assert_button "Copy your text"
-    assert_rows [ "Roof", "", "Fence" ]
-  end
-
   test "keys typed after Duplicate row go to the copy" do
     open_grid
     hold "rows.json"
@@ -240,22 +214,21 @@ class GridAddingRowsTest < ApplicationSystemTestCase
   end
 
   # Each edit begins while the value typed first is still on its way.
-  { "text" => [ :name, "Gaet", "Gate", [ :tab, [ :shift, :tab ], "Ga" ], [ "te" ] ],
-    "a number" => [ :price, "57", 75, [ [ :shift, :tab ], :right, "7" ], [ "5" ] ],
-    "text opened with F2" => [ :name, "Shed", "Sheds", [ :tab, [ :shift, :tab ], :f2 ], [ :end, "s" ] ] }.each do |what, (name, first, last, before, after)|
-    test "a correction typed as the row arrives takes the place of what was typed first: #{what}" do
-      field = @jobs.public_send(name)
-      open_grid
+  test "a correction typed as the row arrives takes the place of what was typed first: text, a number, text opened with F2" do
+    open_grid
+    [ [ @jobs.name, "Gaet", "Gate", [ :tab, [ :shift, :tab ], "Ga" ], [ "te" ] ],
+      [ @jobs.price, "57", 75, [ [ :shift, :tab ], :right, "7" ], [ "5" ] ],
+      [ @jobs.name, "Shed", "Sheds", [ :tab, [ :shift, :tab ], :f2 ], [ :end, "s" ] ] ].each.with_index(3) do |(field, first, last, before, after), rows|
       hold "rows.json"
       choose @jobs.roof, field
       send_keys [ :shift, :enter ], first, *before
       let_go holding: "/cells"
       assert_selector ".grid-editor input"
-      assert_equal first, find(".grid-editor input").value if what.end_with?("F2")
+      assert_equal first, find(".grid-editor input").value if before.last == :f2
       send_keys(*after, :enter)
       assert_no_selector ".grid-editor"
       let_go
-      wait_for { added_below_roof?(3) && value_of(live_rows.second, field) == last }
+      wait_for { added_below_roof?(rows) && value_of(live_rows.second, field) == last }
       assert_no_selector ".grid-problem"
       assert_no_selector ".grid-returned__line"
     end
@@ -313,96 +286,100 @@ class GridAddingRowsTest < ApplicationSystemTestCase
 
   # Each field type in the same four moments as its keys can come: typed
   # before the row is there; typed again before it is there; edited once, and
-  # twice, while the first value is being saved. held: typed while the row is
-  # on its way, each time then Tab and back. cell: the same in the cell, as
-  # in a row that was there all along, which must come to the same values.
+  # twice, while the first value is being saved. Several fields share each
+  # row, left to right. held: typed while the row is on its way, each time
+  # then Tab and back. cell: the same in the cell, as in a row that was there
+  # all along, which must come to the same values.
   back = [ :tab, [ :shift, :tab ] ]
   up = [ :enter, :up ]
   tick = [ :enter, *back ]
+  colors = { "choices" => %w[Red Blue Green] }
   {
-    "text" => { values: %w[Gaet Gate Gale] },
-    "long_text" => { held: [ [ "Gaet", [ :shift, :enter ], "one" ], [ "Gate", [ :shift, :enter ], "two" ] ],
-      cell: [ [ "Gaet", [ :shift, :enter ], "one", *back ], [ "Gate", [ :shift, :enter ], "two", *back ], [ "Gale", *back ] ], values: [ "Gaet\none", "Gate\ntwo", "Gale" ] },
-    "number" => { held: [ %w[1,057.5], %w[75] ], cell: [ [ "1,057.5", *back ], [ "75", *back ], [ "80", *back ] ], values: [ 1057.5, 75, 80 ] },
-    "currency" => { held: [ %w[$1.005], %w[75] ], cell: [ [ "$1.005", *back ], [ "75.555", *back ], [ "80", *back ] ], values: [ 1.01, 75.56, 80 ], again: 75 },
-    "percent" => { held: [ %w[57%], %w[75] ], cell: [ [ "57%", *back ], [ "75", *back ], [ "80", *back ] ], values: [ 57, 75, 80 ] },
-    "url" => { values: %w[https://a.example https://b.example https://c.example] },
-    "email" => { values: %w[a@example.com b@example.com c@example.com] },
-    "phone" => { values: %w[555-0101 555-0102 555-0103] },
-    "date" => { held: [ %w[2027-03-05], %w[2027-04-06] ], cell: [ [ "03052027", *back ], [ "04062027", *back ], [ "05072027", *back ] ], values: %w[2027-03-05 2027-04-06 2027-05-07] },
-    "date with a time" => { type: "date", options: { "include_time" => true }, held: [ [ "2027-03-05 14:02" ], [ "2027-04-06 15:03" ] ],
-      cell: [ [ "03052027", :right, "020200PM", *back ], [ "04062027", :right, "030300PM", *back ], [ "05072027", :right, "040400PM", *back ] ],
-      values: %w[2027-03-05T14:02:00Z 2027-04-06T15:03:00Z 2027-05-07T16:04:00Z] },
-    "checkbox" => { held: [ [ :space ], [ :space ] ], cell: [ [ :space ], [ :space ], [ :space ] ], values: [ true, nil, true ] },
-    "single_select" => { options: { "choices" => %w[Red Blue Green] }, held: [ %w[Red], %w[Blue] ], cell: [ [ "Red", *up ], [ "Blue", *up ], [ "Green", *up ] ], values: [ "Red", "Blue", "Green" ] },
-    "multi_select" => { options: { "choices" => %w[Red Blue Green] }, held: [ %w[Red], %w[Blue] ], cell: [ [ "Red", *tick ], [ "Blue", *tick ], [ "Red", *tick ] ], values: [ %w[Red], %w[Red Blue], %w[Blue] ] },
-    "person" => { held: [ %w[Owner], %w[Editor] ], cell: [ [ "Owner", *up ], [ "Editor", *up ], [ "Owner", *up ] ], values: [ "Olive Owner", "Eddie Editor", "Olive Owner" ] },
-    "link" => { held: [ %w[Oak], %w[Elm] ], cell: [ [ "Oak", :option, *tick ], [ "Elm", :option, *tick ], [ "Oak", :option, *tick ] ], values: [ %w[Oak], %w[Oak Elm], %w[Elm] ] },
-    "link to one row" => { type: "link", options: { "many" => false }, held: [ %w[Oak], %w[Elm] ], cell: [ [ "Oak", :option, *tick ], [ "Elm", :option, *tick ], [ "Oak", :option, *tick ] ], values: [ %w[Oak], %w[Elm], %w[Oak] ] }
-  }.each do |name, plan|
-    test "what is typed around a new row's arrival comes to what it does in any row: #{name}" do
-      values = plan[:values]
-      held = plan[:held] || values.first(2).map { [ it ] }
-      cell = plan[:cell] || values.map { [ it, *back ] }
-      options = plan[:options] || {}
-      if name.start_with?("link")
-        trees = create_jobs_table(title: "Trees", names: %w[Oak Elm])
-        options = options.merge("table" => trees.table.id)
+    "words and numbers" => {
+      "text" => { values: %w[Gaet Gate Gale] },
+      "long_text" => { held: [ [ "Gaet", [ :shift, :enter ], "one" ], [ "Gate", [ :shift, :enter ], "two" ] ],
+        cell: [ [ "Gaet", [ :shift, :enter ], "one", *back ], [ "Gate", [ :shift, :enter ], "two", *back ], [ "Gale", *back ] ], values: [ "Gaet\none", "Gate\ntwo", "Gale" ] },
+      "number" => { held: [ %w[1,057.5], %w[75] ], cell: [ [ "1,057.5", *back ], [ "75", *back ], [ "80", *back ] ], values: [ 1057.5, 75, 80 ] },
+      "currency" => { held: [ %w[$1.005], %w[75] ], cell: [ [ "$1.005", *back ], [ "75.555", *back ], [ "80", *back ] ], values: [ 1.01, 75.56, 80 ], again: 75 },
+      "percent" => { held: [ %w[57%], %w[75] ], cell: [ [ "57%", *back ], [ "75", *back ], [ "80", *back ] ], values: [ 57, 75, 80 ] }
+    },
+    "addresses and dates" => {
+      "url" => { values: %w[https://a.example https://b.example https://c.example] },
+      "email" => { values: %w[a@example.com b@example.com c@example.com] },
+      "phone" => { values: %w[555-0101 555-0102 555-0103] },
+      "date" => { held: [ %w[2027-03-05], %w[2027-04-06] ], cell: [ [ "03052027", *back ], [ "04062027", *back ], [ "05072027", *back ] ], values: %w[2027-03-05 2027-04-06 2027-05-07] },
+      "date with a time" => { type: "date", options: { "include_time" => true }, held: [ [ "2027-03-05 14:02" ], [ "2027-04-06 15:03" ] ],
+        cell: [ [ "03052027", :right, "020200PM", *back ], [ "04062027", :right, "030300PM", *back ], [ "05072027", :right, "040400PM", *back ] ],
+        values: %w[2027-03-05T14:02:00Z 2027-04-06T15:03:00Z 2027-05-07T16:04:00Z] }
+    },
+    "boxes, choices, members and links" => {
+      "checkbox" => { held: [ [ :space ], [ :space ] ], cell: [ [ :space ], [ :space ], [ :space ] ], values: [ true, nil, true ] },
+      "single_select" => { options: colors, held: [ %w[Red], %w[Blue] ], cell: [ [ "Red", *up ], [ "Blue", *up ], [ "Green", *up ] ], values: %w[Red Blue Green] },
+      "multi_select" => { options: colors, held: [ %w[Red], %w[Blue] ], cell: [ [ "Red", *tick ], [ "Blue", *tick ], [ "Red", *tick ] ], values: [ %w[Red], %w[Red Blue], %w[Blue] ] },
+      "person" => { held: [ %w[Owner], %w[Editor] ], cell: [ [ "Owner", *up ], [ "Editor", *up ], [ "Owner", *up ] ], values: [ "Olive Owner", "Eddie Editor", "Olive Owner" ] },
+      "link" => { held: [ %w[Oak], %w[Elm] ], cell: [ [ "Oak", :option, *tick ], [ "Elm", :option, *tick ], [ "Oak", :option, *tick ] ], values: [ %w[Oak], %w[Oak Elm], %w[Elm] ] },
+      "link to one row" => { type: "link", options: { "many" => false }, held: [ %w[Oak], %w[Elm] ], cell: [ [ "Oak", :option, *tick ], [ "Elm", :option, *tick ], [ "Oak", :option, *tick ] ], values: [ %w[Oak], %w[Elm], %w[Oak] ] }
+    }
+  }.each do |kind, plans|
+    test "what is typed around a new row's arrival comes to what it does in any row: #{kind}" do
+      trees = create_jobs_table(title: "Trees", names: %w[Oak Elm]) if plans["link"]
+      fields = plans.to_h do |name, plan|
+        type = plan[:type] || name
+        options = plan[:options] || {}
+        options = options.merge("table" => trees.table.id) if type == "link"
+        [ name, add_field(@jobs.table, "It: #{name}", type, options) ]
       end
-      field = add_field(@jobs.table, "It", plan[:type] || name, options)
       add_field(@jobs.table, "Next", "text")
+      held = plans.map { |_, plan| plan[:held] || plan[:values].first(2).map { [ it ] } }
+      cell = plans.map { |_, plan| plan[:cell] || plan[:values].map { [ it, *back ] } }
       open_grid
       rows = 2
-      come_to = lambda do |value, moment|
-        rows += 1
-        settled { added_below_roof?(rows) && nothing_on_its_way? && named_value(live_rows.second, field) == value }
-        assert_equal [ rows, value ], [ live_rows.size, named_value(live_rows.second, field) ], moment
+      # In each field, then Tab to the next, and back to the first.
+      type_across = ->(keys) { press(*keys.flat_map { [ *it, :tab ] }[..-2], *[ [ :shift, :tab ] ] * (keys.size - 1)) }
+      come_to = lambda do |moment, &value|
+        wanted = plans.to_h { |name, plan| [ name, value.call(plan) ] }
+        now = -> { fields.transform_values { |field| named_value(live_rows.second, field) } }
+        settled { added_below_roof?(rows) && nothing_on_its_way? && now.call == wanted }
+        assert_equal [ rows, wanted ], [ live_rows.size, now.call ], moment
         assert_no_selector ".grid-problem", wait: 0
         assert_no_selector ".grid-returned__line", wait: 0
         assert_no_selector ".grid-editor", wait: 0
       end
       begin_row = lambda do
         hold "rows.json"
-        choose @jobs.roof, field
+        choose @jobs.roof, fields.values.first
         send_keys [ :shift, :enter ]
+        rows += 1
       end
 
       begin_row.call
       let_go
-      settled { added_below_roof?(3) }
+      settled { added_below_roof?(rows) }
       assert_no_status
-      cell.zip(values) do |keys, value|
-        press(*keys)
-        settled { nothing_on_its_way? && named_value(live_rows.second, field) == value }
-        assert value == named_value(live_rows.second, field), "in a row that was there: #{named_value(live_rows.second, field).inspect}"
+      3.times do |turn|
+        type_across.call(cell.map { it[turn] })
+        come_to.call("in a row that was there, turn #{turn + 1}") { |plan| plan[:values][turn] }
       end
-      rows += 1
 
       begin_row.call
-      send_keys(*held.first, *back)
+      type_across.call(held.map { [ *it.first, *back ] })
       let_go
-      come_to.call values.first, "typed before"
+      come_to.call("typed before") { |plan| plan[:values].first }
 
       begin_row.call
-      send_keys(*held.first, *back, *held.second, *back)
+      type_across.call(held.map { [ *it.first, *back, *it.second, *back ] })
       let_go
-      come_to.call plan[:again] || values.second, "typed again before"
+      come_to.call("typed again before") { |plan| plan[:again] || plan[:values].second }
 
-      begin_row.call
-      send_keys(*held.first, *back)
-      let_go holding: "/cells"
-      assert_no_status
-      press(*cell.second)
-      let_go
-      come_to.call values.second, "edited once while the first is saved"
-
-      begin_row.call
-      send_keys(*held.first, *back)
-      let_go holding: "/cells"
-      assert_no_status
-      press(*cell.second, *cell.third)
-      let_go
-      come_to.call values.third, "edited twice while the first is saved"
+      [ [ "once", [ 1 ] ], [ "twice", [ 1, 2 ] ] ].each do |times, turns|
+        begin_row.call
+        type_across.call(held.map { [ *it.first, *back ] })
+        let_go holding: "/cells"
+        assert_no_status
+        type_across.call(cell.map { |edits| edits.values_at(*turns).flatten(1) })
+        let_go
+        come_to.call("edited #{times} while the first is saved") { |plan| plan[:values][turns.last] }
+      end
     end
   end
 
@@ -432,6 +409,38 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     send_keys :delete, "New", :enter
     let_go
     wait_for { added_below_roof?(3) && nothing_on_its_way? && live_rows.second.title == "New" }
+    assert_no_selector ".grid-problem"
+  end
+
+  test "in a row that was there all along, too, a second value typed while the first is being saved is kept and stays in sight" do
+    back = [ :tab, [ :shift, :tab ] ]
+    open_grid
+    hold "/values"
+    choose @jobs.roof, @jobs.price
+    send_keys "75.555", *back, "80", *back # the first is saved as 75.56
+    let_go
+    wait_for { nothing_on_its_way? && value_of(@jobs.roof, @jobs.price) == 80 }
+
+    hold "/cells"
+    choose @jobs.roof, @jobs.name
+    paste "Gate"
+    send_keys "Shed", *back
+    let_go
+    wait_for { nothing_on_its_way? && @jobs.roof.reload.title == "Shed" }
+
+    hold "/values"
+    choose @jobs.fence, @jobs.name
+    send_keys "Barn", *back, "Yard", *back
+    assert_active "Yard", @jobs.name
+    page.execute_script(<<~JS)
+      const shown = window.shown = []
+      const look = () => { const cell = document.querySelector(".grid-cell--active"); if (cell && shown.at(-1) !== cell.innerText.trim()) shown.push(cell.innerText.trim()) }
+      look()
+      new MutationObserver(look).observe(document.querySelector(".grid-viewport"), { childList: true, subtree: true, characterData: true })
+    JS
+    let_go
+    wait_for { nothing_on_its_way? && @jobs.fence.reload.title == "Yard" }
+    assert_equal [ "Yard" ], page.evaluate_script("window.shown")
     assert_no_selector ".grid-problem"
   end
 
@@ -641,6 +650,8 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     page.execute_script("import('toast').then(({ toast }) => toast('Another message.'))")
     assert_selector ".toast", text: "Another message."
     assert_selector ".toast", text: "“Gate Shed”", normalize_ws: true
+    assert_button "Copy your text"
+    assert_rows [ "Roof", "", "Fence", "" ]
   end
 
   test "access that ends gives back both the open edit's text and the new row's" do
@@ -716,13 +727,41 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     assert_rows %w[Roof 日本 Fence]
   end
 
+  test "a row that takes too long gives the text back; it still shows when it comes" do
+    open_grid
+    late = late_on_demand
+    hold "rows.json"
+    choose @jobs.roof, @jobs.name
+    send_keys [ :shift, :enter ], "Gate"
+    late.call
+    assert_returned [ LATE, "Gate" ]
+    send_keys "house", :enter
+    let_go
+    assert_selector "[role=row][data-row]", count: 3
+    assert_rows [ "Roof", "", "Fence" ]
+    assert_returned [ LATE, "Gate" ]
+
+    # With nothing typed, the sentence goes once the row shows.
+    hold "rows.json"
+    choose @jobs.roof, @jobs.name
+    send_keys [ :shift, :enter ]
+    assert_status ADDING
+    late.call
+    assert_status LATE
+    let_go
+    assert_selector "[role=row][data-row]", count: 4
+    assert_no_status
+  end
+
   test "a word that is never finished does not hold the keys for ever" do
     open_grid
+    late = late_on_demand
     hold "rows.json"
     choose @jobs.roof, @jobs.name
     send_keys [ :shift, :enter ]
     compose "にほ"
-    assert_returned [ "#{LATE} The last word was not finished, so check it.", "にほ" ], wait: 15
+    2.times { late.call } # for the row, then for the word
+    assert_returned [ "#{LATE} The last word was not finished, so check it.", "にほ" ]
     assert_no_selector "textarea[aria-label='New row']", visible: :all
   end
 
@@ -741,18 +780,6 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     wait_for { added_below_roof?(3) && value_of(live_rows.second, tags) == [ red, blue ] }
     assert_not value_of(live_rows.second, paid)
     assert value_of(@jobs.roof, paid)
-  end
-
-  test "pasted values past the last field are given back" do
-    open_grid
-    hold "rows.json"
-    choose @jobs.roof, @jobs.price
-    send_keys [ :shift, :enter ]
-    paste "75\tDone\textra"
-    let_go
-    assert_returned [ "Not saved: these pasted values are past the last field.", "extra" ]
-    wait_for { added_below_roof?(3) && value_of(live_rows.second, @jobs.status) == @jobs.done }
-    assert_equal 75, value_of(live_rows.second, @jobs.price)
   end
 
   private
@@ -783,6 +810,26 @@ class GridAddingRowsTest < ApplicationSystemTestCase
           }
         }
       JS
+    end
+
+    # The grid waits five seconds for a row, or a word: here, until it is
+    # called. Answers what ends the wait that is on.
+    def late_on_demand
+      page.execute_script(<<~JS)
+        const set = window.setTimeout, clear = window.clearTimeout, waits = new Map()
+        window.setTimeout = (done, ms, ...rest) => {
+          if (ms !== 5000) return set(done, ms, ...rest)
+          const id = set(() => {}, 0)
+          waits.set(id, done)
+          return id
+        }
+        window.clearTimeout = id => { waits.delete(id); clear(id) }
+        window.waits = waits
+      JS
+      lambda do
+        settled { page.evaluate_script("window.waits.size").positive? }
+        page.execute_script("const [ [ id, done ] ] = window.waits; window.waits.delete(id); done()")
+      end
     end
 
     # An input method's unfinished word.
@@ -889,8 +936,11 @@ class GridAddingRowsTest < ApplicationSystemTestCase
       Page.find(row.id).value(field)
     end
 
+    # Once is enough: the footer reads its summaries a moment after a save, so
+    # nothing_on_its_way? may be over by a second look.
     def wait_for
-      settled { yield }
-      assert yield, "rows are #{live_rows.map { it.title.to_s }}"
+      met = false
+      settled { met = yield }
+      assert met, "rows are #{live_rows.map { it.title.to_s }}"
     end
 end
