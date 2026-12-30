@@ -70,6 +70,18 @@ class AskBeforeScriptsTest < ApplicationSystemTestCase
     assert_text "No rules on Jobs yet."
   end
 
+  test "with scripts off, the page says why its buttons stay grey" do
+    sign_in_as members(:owner)
+    visit members_path
+    assert_no_text "Scripts are off"
+    page.driver.browser.execute_cdp("Emulation.setScriptExecutionDisabled", value: true)
+    page.visit members_path
+    assert_text "Scripts are off in this browser, so buttons that ask before they act stay grey."
+    assert_button "Deactivate Eddie Editor", disabled: true
+  ensure
+    page.driver.browser.execute_cdp("Emulation.setScriptExecutionDisabled", value: false)
+  end
+
   private
     # Opens path with its scripts kept away and presses, with the mouse and
     # with the keyboard, everything on it that asks first.

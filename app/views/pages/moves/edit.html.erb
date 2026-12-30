@@ -26,19 +26,19 @@
       </div>
     <% end %>
     <% confirmed = @sharing_notice.any? ? { sharing_confirmed: 1 } : {} %>
-    <% confirm = @sharing_notice.any? ? { data: { turbo_confirm: @sharing_notice.join(" ") } } : {} %>
+    <% question = @sharing_notice.join(" ").presence %>
     <div class="dialog__row">
       <%= button_to "Move here, last", page_move_path(@page), method: :patch, class: "button button--primary",
-            params: { parent_id: @within&.id, before_id: "", **confirmed }, form: confirm,
+            params: { parent_id: @within&.id, before_id: "", **confirmed }, form: { data: { turbo_confirm: question } },
             aria: { label: "Move #{here}, last", describedby: ("move-sharing-notice" if @sharing_notice.any?) } %>
       <%= button_to "Move here, first", page_move_path(@page), method: :patch, class: "button",
-            params: { parent_id: @within&.id, before_id: "first", **confirmed }, form: confirm,
+            params: { parent_id: @within&.id, before_id: "first", **confirmed }, form: { data: { turbo_confirm: question } },
             aria: { label: "Move #{here}, first", describedby: ("move-sharing-notice" if @sharing_notice.any?) } %>
     </div>
     <% if @links_notice %>
       <div class="dialog__row">
         <%= button_to "Move here, last, and switch the links off", page_move_path(@page), method: :patch, class: "button",
-              params: { parent_id: @within&.id, before_id: "", switch_off_links: 1, **confirmed }, form: confirm,
+              params: { parent_id: @within&.id, before_id: "", switch_off_links: 1, **confirmed }, form: { data: { turbo_confirm: question } },
               aria: { describedby: "move-sharing-notice" } %>
       </div>
     <% end %>

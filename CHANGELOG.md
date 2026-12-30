@@ -31,6 +31,9 @@ change what an earlier one did.
   them on. The API and MCP show it as `calls_held` (read only).
 - **Backups made at the same moment no longer stop each other**, such as the
   nightly one and one made in the app.
+- **A button that asks "are you sure?" is greyed out until it can ask.** On a
+  slow connection that is the few seconds before the page's scripts are ready
+  (#188).
 
 ## 0.6.0 (2026-12-29)
 
