@@ -19,7 +19,7 @@ export class TextEditor extends Editor {
     this.input.className = "grid-editor__input"
     this.input.autocomplete = "off"
     this.input.setAttribute("aria-label", this.field.name)
-    this.input.value = this.initial ?? cellFor(this.field).input(this.value, this.field, this.ctx) ?? ""
+    this.input.value = this.initial ?? this.text ?? cellFor(this.field).input(this.value, this.field, this.ctx) ?? ""
     this.input.addEventListener("keydown", event => this.finishingKeys(event))
     this.element.append(this.input)
   }

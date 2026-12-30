@@ -5,6 +5,12 @@ import { fromTsv } from "grid/tsv"
 // input method has not finished when it has.
 const HOLD_FOR = 5000
 
+// How many letters of what is typed show after "Adding a row…".
+const SHOWN = 40
+
+// The editors that open with the field's text in them.
+const WITH_TEXT = [ "text", "long_text", "number" ]
+
 export const AFTER = "Not saved: this was typed after you left the new row, before it was there."
 const SEVERAL = "Several lines were pasted before the new row was there. Paste them again."
 const TOO_MANY = "Not saved: these pasted values are past the last field."
@@ -20,7 +26,7 @@ const TOO_MANY = "Not saved: these pasted values are past the last field."
 //
 // rows: the rows being typed, the first being the one on its way. Each has
 // values ({ field key => { text, pasted } }), the field typed in now, whether
-// that is open for typing (editing), and once it was left, done: which way
+// that is open for typing (editing, and the text it opened with: opened), and once it was left, done: which way
 // ({ step: lines, to: "first" or "last" field }). lost: what has no row to go
 // to, [{ sentence, text }].
 export class HeldKeys {
@@ -64,12 +70,32 @@ export class HeldKeys {
     return this.fields.findIndex(field => field.key === this.last.field.key)
   }
 
-  // What was typed for the row being typed in, in the order of its fields.
+  // What was typed for the row being typed in: the field typed in now is
+  // last, and a long text loses its start, so the newest letters are seen.
   get typed() {
     const { field, values, done } = this.last
     const texts = Object.fromEntries(Object.entries(values).map(([ key, { text } ]) => [ key, text ]))
-    if (!done && this.box.value) texts[field.key] = this.box.value
-    return this.fields.map(({ key }) => texts[key]?.trim()).filter(Boolean).join(" · ")
+    if (!done && (this.box.value || this.last.opened)) texts[field.key] = this.box.value
+    const others = this.fields.filter(({ key }) => key !== field.key)
+    const all = [ ...[ ...others, field ].map(({ key }) => texts[key]?.trim()).filter(Boolean).join(" · ") ]
+    return all.length > SHOWN ? `…${all.slice(-SHOWN).join("")}` : all.join("")
+  }
+
+  // Opens the field typed in now, as F2 does in the grid: with what was
+  // typed in it before, selected.
+  open(editor) {
+    const { last } = this
+    last.editing = true
+    if (last.done || this.box.value || !WITH_TEXT.includes(editor)) return
+    last.opened = last.values[last.field.key]?.text ?? ""
+    this.box.value = last.opened
+    this.box.select()
+  }
+
+  // Whether the text the field was opened with is as it was, still selected.
+  get untouched() {
+    const { value, selectionStart, selectionEnd } = this.box
+    return value === (this.last.opened ?? "") && selectionStart === 0 && selectionEnd === value.length
   }
 
   show() {
@@ -105,7 +131,7 @@ export class HeldKeys {
     const act = action => { event.preventDefault(); action() }
 
     switch (event.key) {
-      case "Escape": return act(() => { this.box.value = ""; last.editing = false })
+      case "Escape": return act(() => { this.box.value = ""; last.editing = false; last.opened = undefined })
       case "Tab": return act(() => this.go(event.shiftKey ? -1 : 1, { leaves: true }))
       case "ArrowRight": return still && act(() => this.go(1))
       case "ArrowLeft": return still && act(() => this.go(-1))
@@ -113,7 +139,10 @@ export class HeldKeys {
       case "End": return still && act(() => this.go(Infinity))
       case "ArrowDown": case "PageDown": return lines || act(() => this.finish(1))
       case "ArrowUp": case "PageUp": return lines || act(() => this.finish(-1))
-      case "F2": return act(() => { last.editing = true })
+      case "F2": return act(() => {
+        if (editor !== "toggle") this.open(editor)
+        else if (!last.done) this.box.value += " "
+      })
       case "Delete": case "Backspace": return still && act(() => { if (!last.done) last.values[last.field.key] = { text: "" } })
       case "Enter":
         // In a long text Shift+Enter is a new line, as in its editor.
@@ -122,7 +151,7 @@ export class HeldKeys {
           if (event.repeat) return
           if (event.shiftKey) return this.another()
           if (editor === "toggle" && !last.done) this.box.value += " " // turns it over, as Space does
-          else if (still && !last.done) last.editing = true // opens the cell
+          else if (still && !last.done) this.open(editor)
           else this.finish(1)
         })
     }
@@ -132,7 +161,9 @@ export class HeldKeys {
   take() {
     const text = this.box.value
     this.box.value = ""
-    if (text === "") return
+    const { opened } = this.last
+    this.last.opened = undefined
+    if (text === "" && !opened) return // opened and emptied: the field is emptied
     if (this.last.done) this.lost.push({ sentence: AFTER, text })
     else this.last.values[this.last.field.key] = { text }
   }

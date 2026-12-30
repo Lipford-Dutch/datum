@@ -51,10 +51,10 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     assert_typed "Gat · 75"
     send_keys :escape
     assert_typed "Gat"
-    send_keys "x" * 200
-    assert page.evaluate_script(<<~JS), "a long text is cut on its line"
-      (typed => typed.scrollWidth > typed.clientWidth && typed.clientHeight === document.querySelector("[data-grid-target=status]").clientHeight &&
-        getComputedStyle(typed).textOverflow === "ellipsis")(document.querySelector("[data-grid-target=typed]"))
+    send_keys "x" * 60, "the end"
+    assert_typed "…#{"x" * 33}the end" # the last 40 letters
+    assert page.evaluate_script(<<~JS), "it stays on its line"
+      document.querySelector("[data-grid-target=typed]").clientHeight === document.querySelector("[data-grid-target=status]").clientHeight
     JS
     assert_equal ADDING, find("[role=status][data-grid-target=status]").text # nothing more to announce
     assert_selector "[data-grid-target=typed][aria-hidden=true]"
@@ -237,6 +237,92 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     let_go
     assert_rows %w[Roof Gate Fence]
     assert_equal 1200, value_of(live_rows.second, @jobs.price)
+  end
+
+  # Each edit begins while the value typed first is still on its way.
+  { "text" => [ :name, "Gaet", "Gate", [ :tab, [ :shift, :tab ], "Ga" ], [ "te" ] ],
+    "a number" => [ :price, "57", 75, [ [ :shift, :tab ], :right, "7" ], [ "5" ] ],
+    "text opened with F2" => [ :name, "Shed", "Sheds", [ :tab, [ :shift, :tab ], :f2 ], [ :end, "s" ] ] }.each do |what, (name, first, last, before, after)|
+    test "a correction typed as the row arrives takes the place of what was typed first: #{what}" do
+      field = @jobs.public_send(name)
+      open_grid
+      hold "rows.json"
+      choose @jobs.roof, field
+      send_keys [ :shift, :enter ], first, *before
+      let_go holding: "/cells"
+      assert_selector ".grid-editor input"
+      assert_equal first, find(".grid-editor input").value if what.end_with?("F2")
+      send_keys(*after, :enter)
+      assert_no_selector ".grid-editor"
+      let_go
+      wait_for { added_below_roof?(3) && value_of(live_rows.second, field) == last }
+      assert_no_selector ".grid-problem"
+      assert_no_selector ".grid-returned__line"
+    end
+  end
+
+  test "F2 on a field typed in before opens it with its text, before the row is there too" do
+    open_grid
+    hold "rows.json"
+    choose @jobs.roof, @jobs.name
+    send_keys [ :shift, :enter ], "Shed", :tab, [ :shift, :tab ], :f2
+    assert_typed "Shed"
+    send_keys :end, "s", :tab, "7", :tab, [ :shift, :tab ], :f2, :backspace
+    assert_typed "Sheds"
+    send_keys :tab
+    let_go
+    wait_for { added_below_roof?(3) && live_rows.second.title == "Sheds" }
+    assert_nil live_rows.second.values[@jobs.price.key]
+    assert_no_selector ".grid-returned__line"
+  end
+
+  test "a correction left with Escape leaves what was typed first, and an edit begun after the row came starts from it too" do
+    open_grid
+    hold "rows.json"
+    choose @jobs.roof, @jobs.name
+    send_keys [ :shift, :enter ], "Gate", :tab, [ :shift, :tab ], "Sh"
+    let_go holding: "/cells"
+    assert_selector ".grid-editor input"
+    send_keys :escape
+    assert_no_selector ".grid-editor"
+    send_keys :f2
+    assert_equal "Gate", find(".grid-editor input").value
+    send_keys :escape, "Shed", :enter
+    let_go
+    wait_for { added_below_roof?(3) && live_rows.second.title == "Shed" }
+    assert_no_selector ".grid-problem"
+  end
+
+  test "a checkbox and a date changed as the row arrives start from what was typed first" do
+    paid = add_field(@jobs.table, "Paid", "checkbox")
+    due = add_field(@jobs.table, "Due", "date")
+    open_grid
+    hold "rows.json"
+    choose @jobs.roof, paid
+    send_keys [ :shift, :enter ], :f2, :tab, "2026-03-05", [ :shift, :tab ]
+    let_go holding: "/cells"
+    assert_selector ".grid-cell--active[aria-colindex='#{column_of(paid)}']"
+    assert_no_status
+    send_keys :space, :tab, :f2
+    assert_no_selector ".grid-editor" # it opens once the server has read the date
+    let_go
+    assert_selector ".grid-editor input[type=date]"
+    assert_equal "2026-03-05", find(".grid-editor input").value
+    wait_for { added_below_roof?(3) && !value_of(live_rows.second, paid) && value_of(live_rows.second, due) == "2026-03-05" }
+    assert_no_selector ".grid-problem"
+  end
+
+  test "a correction still gives way to another member's change made after what was typed first" do
+    open_grid
+    hold "rows.json"
+    choose @jobs.roof, @jobs.name
+    send_keys [ :shift, :enter ], "Gaet", :tab, [ :shift, :tab ], "Ga"
+    let_go
+    wait_for { added_below_roof?(3) && live_rows.second.title == "Gaet" }
+    Rows::Write.new(members(:owner)).update(live_rows.second, { @jobs.name.key => "Theirs" })
+    send_keys "te", :enter
+    assert_selector ".grid-problem", text: "Someone else changed Name while you were editing."
+    assert_equal "Theirs", live_rows.second.title
   end
 
   test "Add a row takes the keys at once: what is typed names the row, and a second Enter adds no other" do
@@ -490,8 +576,11 @@ class GridAddingRowsTest < ApplicationSystemTestCase
       page.driver.browser.execute_cdp("Input.imeSetComposition", text: text, selectionStart: text.size, selectionEnd: text.size)
     end
 
-    def let_go
-      page.execute_script("window.letGo()")
+    # holding: what is held from now on instead.
+    def let_go(holding: nil)
+      page.execute_script("window.letGoFirst = window.letGo")
+      hold(holding) if holding
+      page.execute_script("window.letGoFirst()")
     end
 
     def choose(row, field)

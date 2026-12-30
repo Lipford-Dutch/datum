@@ -96,20 +96,29 @@ export default {
       return initial === undefined
     }
 
+    // The value typed for a new row is still on its way to this cell.
+    const filled = this.filling.get(`${row.id}:${field.key}`)
+    if (filled && type.editor === "date") {
+      // Only the server reads a typed date: the editor opens once it has.
+      const { r, c } = this.active
+      filled.saved.then(() => { if (!this.closed && !this.editor && this.active.r === r && this.active.c === c) this.startEdit(initial) })
+      return true
+    }
+
     const cell = this.activeCell()
     const column = this.columns.list[this.active.c]
     const Editor = editorFor(type.editor)
     const left = this.editorLeft(this.active.c)
     const line = this.active.r
     this.editing = {
-      rowId: row.id, key: field.key, field, start: row.values[field.key], row, line, c: this.active.c,
+      rowId: row.id, key: field.key, field, filled, start: row.values[field.key], row, line, c: this.active.c,
       below: this.rowAt(line + 1)?.id ?? null
     }
     try {
       this.editor = new Editor({
         layer: this.layer,
         box: { top: line * this.rowHeight, left, width: column.width, height: this.rowHeight },
-        field, value: row.values[field.key], initial, ctx: this.ctx,
+        field, value: filled ? filled.value : row.values[field.key], text: filled?.text, initial, ctx: this.ctx,
         onDone: result => this.finishEdit(result)
       })
       cell?.classList.add("grid-cell--editing")
@@ -127,12 +136,13 @@ export default {
 
   finishEdit(result) {
     const editing = this.editing
-    const { rowId, key, start, held } = editing
+    const { rowId, key, start, held, filled } = editing
     this.editor.destroy()
     this.editor = null
     this.editing = null
-    if (result.commit && JSON.stringify(stored(result.value)) !== JSON.stringify(stored(start))) {
-      const save = this.saveCell(rowId, key, result.raw, { start, shown: result.value, held })
+    const same = (one, other) => JSON.stringify(stored(one)) === JSON.stringify(stored(other))
+    if (result.commit && !(filled ? same(result.raw, filled.value) : same(result.value, start))) {
+      const save = this.saveCell(rowId, key, result.raw, { start, shown: result.value, held, filled })
       this.pendingSave = save
       save.then(() => { if (this.pendingSave === save) this.pendingSave = null })
     } else if (held !== undefined) {
@@ -159,14 +169,20 @@ export default {
   // Writes one cell, whether or not its row is still in the cache. start:
   // the value the member began from (sent as expected, so a change someone
   // else made first answers 409); shown: what the cell shows until the
-  // server answers.
-  async saveCell(rowId, key, raw, { start, shown, held, expected = true }) {
-    const before = this.source.find(rowId)?.values[key] ?? start
+  // server answers; filled: a new row's value that was on its way when the
+  // edit began (noteFilling), which it follows and starts from.
+  async saveCell(rowId, key, raw, { start, shown, held, filled, expected = true }) {
+    let before = this.source.find(rowId)?.values[key] ?? start
     this.refused.delete(`${rowId}:${key}`)
     this.applyValue(rowId, key, shown)
-    const body = { values: { [key]: raw } }
-    if (expected) body.expected = { [key]: stored(start) }
-    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, body)
+    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, async () => {
+      const first = await filled?.saved
+      if (first !== undefined) {
+        start = before = first
+        this.applyValue(rowId, key, shown)
+      }
+      return { values: { [key]: raw }, ...(expected && { expected: { [key]: stored(start) } }) }
+    })
     if (answer.ok) {
       this.applyRow(answer.data.row)
       this.soonSummaries()
@@ -233,8 +249,9 @@ export default {
     const row = this.rowAt(this.active.r)
     const field = this.activeField()
     if (!this.editable || !row || !field) return
-    const value = Boolean(row.values[field.key])
-    this.saveCell(row.id, field.key, !value, { start: value, shown: !value })
+    const filled = this.filling.get(`${row.id}:${field.key}`)
+    const value = Boolean(filled ? filled.value : row.values[field.key])
+    this.saveCell(row.id, field.key, !value, { start: value, shown: !value, filled })
   },
 
   // Sets one cached value and redraws its row.

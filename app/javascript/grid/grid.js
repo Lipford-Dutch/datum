@@ -64,6 +64,7 @@ export class Grid {
     this.rendered = new Map()
     this.collapsed = new Set()
     this.addings = new Set() // new rows on their way (held_keys.js); adding is the one that takes the keys
+    this.filling = new Map() // "row:key" => a new row's value on its way to the server (fillRow)
     this.refused = new Map() // "row:key" => sentence, from the last paste or clear
     this.findQuery = ""
     this.findOpen = false

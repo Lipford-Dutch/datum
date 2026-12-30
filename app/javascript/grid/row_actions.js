@@ -108,6 +108,7 @@ export default {
   showAdded(held, { id, line }) {
     const { left } = held
     const text = held.box.value
+    const { untouched } = held
     held.box.value = ""
     held.close()
     const row = held.rows.shift()
@@ -119,8 +120,8 @@ export default {
     else if (text && !types) row.values[row.field.key] = { text }
     if (!left) this.moveTo(line, c)
     this.fillRow(id, row.values)
-    if (types) this.startEdit(text)
-    else if (opens && !text) this.startEdit()
+    if (types) this.startEdit(untouched ? undefined : text)
+    else if (opens && !text && cellFor(row.field).editor !== "toggle") this.startEdit()
     else if (!left && row.done) this.goOnFrom(line, c, row.done)
     if (held.lost.length === 0) return
     held.lost.forEach(({ sentence, text }) => this.giveBack(sentence, text))
@@ -168,7 +169,9 @@ export default {
     unclear.forEach(({ sentence, text }) => this.giveBack(sentence, text))
     if (Object.keys(values).length === 0) return
     const texts = keys => keys.map(key => typed[key].text).filter(Boolean).join("\t")
+    const written = this.noteFilling(id, values, typed)
     const answer = await this.history.write("PATCH", `/pages/${this.tableId}/cells`, { rows: [ { id, values } ], add: [] })
+    written(answer)
     if (!answer.ok) return this.giveBack(refusal("Not saved:", answer), texts(Object.keys(values)))
     const { rows, refused } = answer.data
     if (!this.closed) {
@@ -180,6 +183,26 @@ export default {
       const lost = refused.some(({ field }) => !field) ? Object.keys(values) : refused.map(({ field }) => field)
       this.giveBack(`Not saved: ${[ ...new Set(refused.map(item => item.message)) ].join(" ")}`, texts(lost))
     }
+  },
+
+  // The values are on their way: an edit of one of these cells meanwhile
+  // starts from that value (startEdit, saveCell), not from the empty cell.
+  // Answers what to call with the server's answer. saved: the value as the
+  // server stored it, undefined when it took none.
+  noteFilling(id, values, typed) {
+    const done = Object.entries(values).map(([ key, value ]) => {
+      const cell = `${id}:${key}`
+      let settle
+      const filled = { value, text: typed[key].text, saved: new Promise(resolve => { settle = resolve }) }
+      this.filling.set(cell, filled)
+      return answer => {
+        this.filling.delete(cell)
+        const row = answer.ok && answer.data.rows.find(row => row.id === id)
+        const refused = answer.ok && answer.data.refused.some(item => item.row === id && (!item.field || item.field === key))
+        settle(row && !refused ? row.values[key] ?? null : undefined)
+      }
+    })
+    return answer => done.forEach(settle => settle(answer))
   },
 
   // Typed text as its field's editor would take it, { value } or { problem }.
