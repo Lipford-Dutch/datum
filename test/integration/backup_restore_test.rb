@@ -545,7 +545,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
     kill_restore_after(2)
     assert_unfinished
     assert_equal 0, restore_command("--undo").first
-    assert_equal %w[.last-restore restore-staging], @data.children.map { it.basename.to_s }.sort, "only the copy that had arrived, set aside"
+    assert_equal %w[.last-restore .restore-lock restore-staging], @data.children.map { it.basename.to_s }.sort, "only the copy that had arrived, set aside"
   end
 
   test "a restore interrupted between a move and the next line puts that move back" do
@@ -808,7 +808,7 @@ class BackupRestoreTest < ActiveSupport::TestCase
     status, _, err = restore(@scratch.join("backup"), "--replace", data: @data)
     assert_equal 1, status
     assert_equal %(datum: the backup could not be restored: the name "bad\\xFF.txt" in the data folder is not valid UTF-8. Nothing was changed. Rename it, then restore again.\n), err
-    assert_equal before, Dir.children(@data).sort_by(&:b)
+    assert_equal before, (Dir.children(@data) - [ ".restore-lock" ]).sort_by(&:b)
   end
 
   test "an undo changes nothing when an old database is nowhere to be found" do
@@ -1090,6 +1090,59 @@ class BackupRestoreTest < ActiveSupport::TestCase
     status, out, = backup(@scratch.join("whole"))
     assert_equal 0, status
     assert_match "Backed up 2 databases and 1 files", out
+  end
+
+  test "a second restore and an undo started while a restore runs change nothing and say so" do
+    two_databases_and_a_backup
+    running = "datum: another restore is running in #{@data}, so this one changed nothing. Wait until it has ended.\n"
+    restore_paused_after("production.sqlite3", last: true) do |finish|
+      held = contents(@data)
+      assert_equal [ 1, "", running ], restore(@scratch.join("backup"), "--replace", data: @data)
+      assert_equal [ 1, "", running ], restore_command("--undo")
+      assert_equal held, contents(@data)
+      finish.call
+    end
+    assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+  end
+
+  test "the file a restore locks stays in the data folder, is no data and is in no backup" do
+    two_databases_and_a_backup
+    lock = @data.join(Datum::Restore::Swap::LOCK)
+    assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+    inode = lock.stat.ino
+    assert_equal 0, restore(@scratch.join("backup"), "--replace", data: @data).first
+    assert_equal inode, lock.stat.ino, "a restore must not put another file in its place"
+    assert_equal 0, backup(@scratch.join("second")).first
+    assert_not @scratch.join("second", lock.basename).exist?
+
+    @data.children.each { FileUtils.rm_rf(it) unless it == lock }
+    assert_equal 0, restore(@scratch.join("backup"), data: @data).first, "a folder that holds only the lock is empty"
+  end
+
+  test "a restore that fails leaves no data folder where there was none, and an undo makes none" do
+    new = @scratch.join("new")
+    assert_equal 1, restore(@scratch.join("nothing"), data: new).first
+    assert_not new.exist?
+    err = StringIO.new
+    assert_equal 1, Datum::Restore.new([ "--undo" ], data: new, stdout: StringIO.new, stderr: err).run
+    assert_equal "datum: there is no unfinished restore in #{new}.\n", err.string
+    assert_not new.exist?
+  end
+
+  test "a restore names a data folder it cannot lock" do
+    skip "root opens everything" if Process.uid.zero?
+    two_databases_and_a_backup
+    lock = @data.join(Datum::Restore::Swap::LOCK)
+    lock.write("")
+    lock.chmod(0o000)
+    status, _, err = restore(@scratch.join("backup"), "--replace", data: @data)
+    assert_equal 1, status
+    assert_match "#{@data} cannot be locked for a restore, so nothing was changed: Permission denied", err
+  end
+
+  test "of restores started at the same moment one puts its backup in place, whole, and one that was killed keeps nobody out" do
+    said, status = Open3.capture2e(RbConfig.ruby, Rails.root.join("scripts/restores-at-once.rb").to_s)
+    assert status.success?, said
   end
 
   private

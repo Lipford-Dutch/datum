@@ -70,6 +70,8 @@ change what an earlier one did.
   seconds is asked about too (#191).
 - **A backup made while a restore runs stops and says so.** Make it again once
   the restore is over.
+- **One restore runs at a time.** A second one, or an undo, started meanwhile
+  says that another restore is running, and changes nothing.
 
 ## 0.6.0 (2026-12-29)
 

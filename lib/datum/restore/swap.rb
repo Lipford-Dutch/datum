@@ -54,8 +54,11 @@ module Datum
         nil
       end
 
+      # The file a restore keeps locked while it runs (Lock).
+      LOCK = ".restore-lock".freeze
+
       # What lies in the data folder that is not the data.
-      NOT_DATA = [ STAGING, LOST_AND_FOUND, MARK, "backup-staging" ].freeze
+      NOT_DATA = [ STAGING, LOST_AND_FOUND, MARK, LOCK, "backup-staging" ].freeze
 
       # What a restore that is over left in the staging folder, in a sentence,
       # or nil. It is only said, never deleted: it may be somebody's only copy.
