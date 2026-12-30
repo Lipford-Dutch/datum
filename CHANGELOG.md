@@ -9,6 +9,9 @@ change what an earlier one did.
 - **The desktop app accepts only its own launcher address for this system.**
   Any other address on the launcher's host name is not opened, in the window or
   in the browser.
+- **A calendar, a board and the list on a phone say when your own filter or
+  sort was reset** because a field changed, as the grid does. Before, it went
+  without a word (#185).
 
 ## 0.6.0 (2026-12-29)
 

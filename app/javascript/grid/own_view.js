@@ -1,13 +1,15 @@
 import { patchView } from "grid/view_patch"
+import { DROPPED } from "grid/private_view"
 
 // This member's own changes to a view, mixed into the phone's list (RowList)
 // and the board and calendar (LayoutHost), which each have readAgain(). The
 // grid keeps its own: it lays itself out again and keeps an open editor.
 export default {
   syncSavedView(savedView, fields = this.fields) {
-    this.privateView.sync(savedView, fields)
+    const dropped = this.privateView.sync(savedView, fields)
     this.view = this.privateView.effective
     this.updateExport()
+    if (dropped) this.say(DROPPED)
   },
 
   // The view's "Export this view to CSV" link exports it as this member has

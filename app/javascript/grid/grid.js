@@ -4,7 +4,7 @@ import { columnsFor, columnWindow } from "grid/columns"
 import { Toolbar } from "grid/toolbar"
 import { closePopup } from "grid/menu"
 import { listen } from "grid/live"
-import { PrivateView } from "grid/private_view"
+import { PrivateView, DROPPED } from "grid/private_view"
 import { get } from "grid/api"
 import { patchView } from "grid/view_patch"
 import { confirm } from "confirm"
@@ -30,7 +30,6 @@ import { ROW_HEIGHT, ROW_HEIGHTS, BUFFER } from "grid/constants"
 // The view settings the rows are read with: a change reads them again.
 const QUERY = [ "filters", "sorts", "group_by" ]
 const RESET = "Your own changes to this view were reset."
-const DROPPED = "Some of your own changes to this view no longer fit its fields and were reset."
 
 // The grid of one view. This class wires it together: the page structure,
 // the row source, the columns, and saving the view. The rest is in modules

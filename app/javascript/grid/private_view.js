@@ -24,6 +24,9 @@ const PART_OF = {
   group_by: "group_by", row_height: "row_height", field_widths: "field_widths", frozen_fields: "frozen_fields", summaries: "summaries"
 }
 
+// Said when sync answers that something was dropped.
+export const DROPPED = "Some of your own changes to this view no longer fit its fields and were reset."
+
 const storageKey = (memberId, tableId, viewId) => `datum.private_view.${memberId}.${tableId}.${viewId}`
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)))
 const sortedObject = value => Object.fromEntries(Object.entries(value && typeof value === "object" ? value : {}).filter(([ , v ]) => v !== null && v !== "none").sort(([ a ], [ b ]) => a.localeCompare(b)))
