@@ -55,6 +55,37 @@ class AttachmentAddressesSystemTest < ApplicationSystemTestCase
     assert_nothing_asked
   end
 
+  test "a file this workspace would not save is left out when pasted, and the words save" do
+    gone = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("x"), filename: "gone.png", content_type: "image/png")
+    deleted = gone.attachable_sgid
+    gone.destroy!
+    theirs = ActiveStorage::Blob.create_and_upload!(io: Rails.root.join("public/icon.png").open, filename: "theirs.png", content_type: "image/png")
+    private_page = Page.create!(title: "Private", created_by: members(:owner), body: %(<action-text-attachment sgid="#{theirs.attachable_sgid}"></action-text-attachment>))
+    Sharing.new(members(:owner), private_page).restrict
+    unheld = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("x"), filename: "unheld.png", content_type: "image/png")
+    data, signature = @blob.attachable_sgid.split("--")
+
+    visit page_path(@page)
+    { "another datum's" => "#{data}--#{signature.reverse}", "deleted" => deleted, "on a page they cannot see" => theirs.attachable_sgid, "from another session" => unheld.attachable_sgid }.each do |why, sgid|
+      [ "http://127.0.0.1:#{@earlier.addr[1]}/roof.png", "/rails/active_storage/blobs/redirect/x/roof.png" ].each_with_index do |address, index|
+        words = "#{why} #{index}"
+        paste %(<p>#{words}</p><action-text-attachment sgid="#{sgid}" content-type="image/png" filename="roof.png" url="#{address}"></action-text-attachment>)
+        assert_selector ".toast", text: "was left out"
+        assert_no_selector ".page-form lexxy-editor figure"
+        rich_text_editor(".page-form").send_keys " and on"
+        assert_selector ".save-status", text: /\ASaved\z/
+        settled { Page.find(@page.id).body.to_plain_text.include?("and on") }
+        stored = Page.find(@page.id).body
+        assert_includes stored.to_plain_text, words
+        assert_includes stored.to_plain_text, "and on"
+        assert_not_includes stored.body.to_html, "action-text-attachment"
+        find(".toast__close").click
+        rich_text_editor(".page-form").send_keys [ SELECT_ALL, "a" ], :backspace
+      end
+    end
+    assert_nothing_asked
+  end
+
   test "reading a page that links to pictures and video elsewhere asks nothing there, and keeps its words" do
     away = "http://127.0.0.1:#{@earlier.addr[1]}/roof"
     @page.update!(body: "<p>x</p>")

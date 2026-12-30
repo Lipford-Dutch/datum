@@ -10,13 +10,12 @@
 module AttachmentTags
   module_function
 
-  # html with each tag that names something written so.
+  # html with each tag that names something written so, and nothing else that
+  # a stored text may not carry (BodyMarkup).
   def rewrite(html)
     fragment = ActionText::Fragment.wrap(html.to_s)
-    fragment.find_all(ActionText::Attachment.tag_name).each do |node|
-      node.remove_attribute("content") # how it looks comes from datum's own view of it
-      write(node, resolve(node["sgid"])) if node["sgid"].present?
-    end
+    fragment.find_all(ActionText::Attachment.tag_name).each { write(it, resolve(it["sgid"])) if it["sgid"].present? }
+    BodyMarkup.clean(fragment.source)
     fragment.to_html
   end
 

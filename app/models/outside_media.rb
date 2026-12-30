@@ -23,7 +23,7 @@ module OutsideMedia
     fragment.css("[url]").each { it.remove_attribute("url") if outside?(it["url"], here) } # an attachment's tag, once drawn, needs none
     fragment.css("[content]").each { it.remove_attribute("content") }
     # The sanitiser lets no address into a style; one that came through goes with it.
-    fragment.css("[style]").each { it.remove_attribute("style") if it["style"].match?(/url|image|\\/i) }
+    fragment.css("[style]").each { it.remove_attribute("style") if it["style"].match?(BodyMarkup::FETCHES) }
     fragment
   end
 
