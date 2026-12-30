@@ -4,11 +4,34 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
-## Unreleased
+## 0.7.0 (2026-12-30)
 
-- **The desktop app accepts only its own launcher address for this system.**
-  Any other address on the launcher's host name is not opened, in the window or
-  in the browser.
+**Restores are safer, and text you type is harder to lose.** Updating signs
+nobody out.
+
+To update, make a backup and follow the
+[update guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/getting-started/updating.md).
+There is no step beyond the usual. Reload tabs that were open during the
+update. To go back to 0.6.0, follow
+[Going back](https://github.com/Lipford-Dutch/datum/blob/main/docs/getting-started/updating.md#going-back)
+there: everything entered since the update is lost.
+
+### Changed: read before updating
+
+- **A restore holds the calls of rules that call a webhook**, as it pauses
+  webhooks. Other rules go on as before. Press **Turn calls back on** on a
+  rule's page to call again, or restore with `--keep-connections` to leave
+  them on. The API and MCP show it as `calls_held` (read only).
+- **Page bodies, comments and forms' texts show only their own styles.** Of
+  the style names (`class`) in a saved or pasted text, a page now uses only
+  the ones datum writes: tables, lists, images side by side, files and
+  mentions. Any other is left out when the text is shown; its words stay, and
+  nothing stored is changed. A text pasted from another program may look
+  plainer than before.
+- **An older page no longer loads pictures from other sites.** Where one was
+  linked, the page says "A picture from another site is not shown here." The
+  text is unchanged. To show it, upload the picture. The API and MCP answer a
+  page's HTML the same way.
 - **The desktop app takes a server address only written out in full**, such as
   `https://datum.example.org` or `https://datum.example.org:8443`. A saved
   server whose address it no longer accepts stays in the list, marked to edit
@@ -16,49 +39,27 @@ change what an earlier one did.
   list and waits for you to choose. Every other saved server works as before.
   An address typed with another full stop, such as `。`, gets a hint to use a
   period.
-- **A calendar, a board and the list on a phone say when your own filter or
-  sort was reset** because a field changed, as the grid does. Before, it went
-  without a word (#185).
-- **Page bodies, comments and forms' texts show only their own styles.** Of
-  the style names (`class`) in a saved or pasted text, a page now uses only
-  the ones datum writes: tables, lists, images side by side, files and
-  mentions. Any other is left out when the text is shown; its words stay, and
-  nothing stored is changed. A text pasted from another program may look
-  plainer than before.
-- **A restore holds the calls of rules that call a webhook**, as it pauses
-  webhooks. Other rules go on as before. Press **Turn calls back on** on a
-  rule's page to call again, or restore with `--keep-connections` to leave
-  them on. The API and MCP show it as `calls_held` (read only).
-- **Backups made at the same moment no longer stop each other**, such as the
-  nightly one and one made in the app.
-- **A button that asks "are you sure?" is greyed out until it can ask.** On a
-  slow connection that is the few seconds before the page's scripts are ready
-  (#188).
-- **A list of saved servers the desktop app cannot read is kept.** The app
-  copies it as `server-profiles.json.bad`, beside the list, before it starts a
-  new one. Before, the next change to the list wrote over it. The copy is of
-  the last list it could not read.
+
+### Backups and restores
+
+- **One restore runs at a time.** A second one, or an undo, started meanwhile
+  says that another restore is running, and changes nothing.
 - **A restore stopped part way can be undone.** Until it is, datum does not
   start, and says what to run: `bin/datum restore --undo` puts back the data
   from before the restore.
-- **Pasting from a web page no longer loses what you write.** A picture or
-  video from another site is left out, with a message saying how to add it, and
-  the text saves. Before, one such picture stopped the whole page from saving.
-  The same goes for a file copied from another datum, one deleted since, and one
-  on a page you cannot see.
-- **Pictures stay when datum moves to another address**, such as from an IP
-  address to a domain, or from http to https. A picture uploaded before the
-  move is kept when it is copied to another page, and shows when an older page
-  is opened for editing.
-- **An older page no longer loads pictures from other sites.** Where one was
-  linked, the page says "A picture from another site is not shown here." The
-  text is unchanged. To show it, upload the picture. The API and MCP answer a
-  page's HTML the same way.
-- **A page's text is stored with only the markup datum uses.** Pictures and files
-  are kept as uploads, whichever way a page is saved: in the app, by the API or by
-  MCP.
-- **An older page holding a piece of pasted HTML opens through its public link**
-  again, with a sentence in that place. Before, the link answered with an error.
+- **A restore that cannot start says what to do**: which file datum must be able
+  to write to, or what to move out of its way.
+- **A restore makes sure its files are on the disk before it removes the old
+  data.** A restore of thousands of files takes longer for it.
+- **A backup made while a restore runs stops and says so.** Make it again once
+  the restore is over.
+- **Backups made at the same moment no longer stop each other**, such as the
+  nightly one and one made in the app.
+- **Backups made at the same time on Windows no longer stop each other** when one
+  ends just as another starts.
+
+### Writing and pages
+
 - **What you type while a page is still loading is saved.** Before, a title or a
   row's field typed before the page was ready was not saved, and leaving did not
   ask about it. Now leaving waits for it, and asks if that takes more than a few
@@ -68,51 +69,78 @@ change what an earlier one did.
   by a link, by Back or Forward, by a button such as Move to trash, by closing
   the tab, or by closing a row's side panel. A save that takes more than a few
   seconds is asked about too (#191).
-- **In a narrow window, the sidebar takes the keyboard focus even when it is
-  opened before its pages have loaded.** Before, the focus stayed on the button
-  (#213).
-- **A backup made while a restore runs stops and says so.** Make it again once
-  the restore is over.
-- **One restore runs at a time.** A second one, or an undo, started meanwhile
-  says that another restore is running, and changes nothing.
-- **A selected word is no longer lost on a busy page.** With a word selected,
-  moving the cursor off it and quickly pressing Enter or Backspace could remove
-  the word while the page was still busy.
-- **A restore that cannot start says what to do**: which file datum must be able
-  to write to, or what to move out of its way.
-- **The cursor stays in the field you moved to.** When news from another member
-  arrived just as you left a field, the cursor could jump back to it, and what
-  you typed next went into it: from a table's title, that renamed the table
-  (#216).
-- **Backups made at the same time on Windows no longer stop each other** when one
-  ends just as another starts.
-- **A restore makes sure its files are on the disk before it removes the old
-  data.** A restore of thousands of files takes longer for it.
+- **Pasting from a web page no longer loses what you write.** A picture or
+  video from another site is left out, with a message saying how to add it, and
+  the text saves. Before, one such picture stopped the whole page from saving.
+  The same goes for a file copied from another datum, one deleted since, and one
+  on a page you cannot see.
 - **A pasted mention or embedded view that cannot be used on a page is left
   out**, with a message, and the text saves. Before, one copied from another
   datum stopped the whole page from saving (#210).
 - **Undo no longer brings back a pasted file that was left out.** Before, the
   page then would not save until Undo was pressed again.
-- **Signing in opens the page you asked for**, also when a picture was asked for
-  in between.
-- **On a busy page, Backspace after dragging the mouse removes what is
-  selected**, no more and no less (#219).
+- **Pictures stay when datum moves to another address**, such as from an IP
+  address to a domain, or from http to https. A picture uploaded before the
+  move is kept when it is copied to another page, and shows when an older page
+  is opened for editing.
+- **A page's text is stored with only the markup datum uses.** Pictures and files
+  are kept as uploads, whichever way a page is saved: in the app, by the API or by
+  MCP.
+- **An older page holding a piece of pasted HTML opens through its public link**
+  again, with a sentence in that place. Before, the link answered with an error.
 - **Choosing a heading, Normal, a list or Quote leaves the cursor where it
   was**, or what you had selected. Before, the whole line was selected
   afterwards, and typing on replaced it (#214). It still is when what you
   selected starts or ends on an empty line.
-- **A change somebody makes while the grid is reading its rows shows.** Before,
-  the older value could stay on the screen, and "Rows have changed" could go
-  away before you pressed **Refresh** (#199). A field somebody adds also shows
-  when a row changes right after it, in the grid, on a phone and in the calendar
-  (#253).
+- **The cursor stays in the field you moved to.** When news from another member
+  arrived just as you left a field, the cursor could jump back to it, and what
+  you typed next went into it: from a table's title, that renamed the table
+  (#216).
+- **A selected word is no longer lost on a busy page.** With a word selected,
+  moving the cursor off it and quickly pressing Enter or Backspace could remove
+  the word while the page was still busy.
+- **On a busy page, Backspace after dragging the mouse removes what is
+  selected**, no more and no less (#219).
+
+### Tables
+
 - **What you type while a new row is being added goes to that row.** On a slow
   connection it could go into the row you were on and replace what was there.
   The grid says "Adding a row…" until the row shows. If the row is not added,
   is hidden by the view's filter or takes too long, you get your text back
   (#208).
+- **A change somebody makes while the grid is reading its rows shows.** Before,
+  the older value could stay on the screen, and "Rows have changed" could go
+  away before you pressed **Refresh** (#199). A field somebody adds also shows
+  when a row changes right after it, in the grid, on a phone and in the calendar
+  (#253).
+- **A calendar, a board and the list on a phone say when your own filter or
+  sort was reset** because a field changed, as the grid does. Before, it went
+  without a word (#185).
+
+### Buttons, menus and signing in
+
+- **A button that asks "are you sure?" is greyed out until it can ask.** On a
+  slow connection that is the few seconds before the page's scripts are ready
+  (#188).
 - **A double click on a question's button no longer also presses what is behind
-  it.**
+  it.** For half a second after a question is answered, buttons and links do
+  nothing. Text can be typed at once.
+- **In a narrow window, the sidebar takes the keyboard focus even when it is
+  opened before its pages have loaded.** Before, the focus stayed on the button
+  (#213).
+- **Signing in opens the page you asked for**, also when a picture was asked for
+  in between.
+
+### Desktop app
+
+- **The desktop app accepts only its own launcher address for this system.**
+  Any other address on the launcher's host name is not opened, in the window or
+  in the browser.
+- **A list of saved servers the desktop app cannot read is kept.** The app
+  copies it as `server-profiles.json.bad`, beside the list, before it starts a
+  new one. Before, the next change to the list wrote over it. The copy is of
+  the last list it could not read.
 
 ## 0.6.0 (2026-12-29)
 
