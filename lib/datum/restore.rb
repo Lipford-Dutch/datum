@@ -67,8 +67,10 @@ module Datum
       def migration = [ File.expand_path("../../bin/rails", __dir__), "db:prepare" ]
 
       # The migrations get the locked file too, so the lock lasts until they
-      # end even when this process is stopped before them. (Windows gives a
-      # process no files but the standard ones.)
+      # end even when this process is stopped before them. So a process a
+      # migration starts and leaves running has the lock too, and keeps every
+      # other restore out until it ends. (Windows gives a process no files but
+      # the standard ones.)
       def shared_lock = Gem.win_platform? ? {} : { @lock => @lock }
 
       # Runs the block while no other restore can run in the data folder.
@@ -229,7 +231,8 @@ module Datum
         end
         0
       rescue Swap::Broken, SystemCallError, SQLite3::Exception => error
-        fail("the backup could not be restored: #{error.message}")
+        undo = ". The data from before it is not all back. Run bin/datum restore --undo to put it back" if Swap.unfinished?(@data) && !error.is_a?(Swap::Broken)
+        fail("the backup could not be restored: #{error.message}#{undo}")
       end
 
       # Runs the migrations; false when they, or what follows them, fail.
@@ -399,6 +402,9 @@ module Datum
         swap.run
         swap.unsure ? mention_unsure(swap, "the data from before the restore") : FileUtils.rm_rf(replaced)
         last_event
+      rescue SystemCallError
+        mention_unsure(swap, "the restore's folder") if swap&.unsure # the old data is back, but for that
+        raise
       ensure
         @stderr.puts "datum: #{swap.aside_notice}" if swap&.aside_notice
         # A swap that could not be undone needs both folders for --undo.

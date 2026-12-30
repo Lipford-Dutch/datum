@@ -1167,6 +1167,30 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert err.end_with?("Move the folder #{lock} away, then try again.\n"), err
   end
 
+  test "a restore on a disk that never locks a file says so, not that another restore is running" do
+    two_databases_and_a_backup
+    lock, real = @data.join(Datum::Restore::Swap::LOCK).to_s, File.method(:open)
+    File.define_singleton_method(:open) do |path, *args, **options, &block|
+      raise Errno::EINVAL if path.to_s == lock
+
+      real.call(path, *args, **options, &block)
+    end
+    before = contents(@data)
+    status, _, err = restore(@scratch.join("backup"), "--replace", data: @data)
+    assert_equal [ 1, before ], [ status, contents(@data) ]
+    assert_equal "datum: #{@data} cannot be locked for a restore, so nothing was changed: Invalid argument. " \
+                 "Try again, or use a data folder on a disk that can lock files.\n", err
+  ensure
+    File.define_singleton_method(:open, real)
+  end
+
+  test "a backup of a data folder that is a file says so" do
+    file = @scratch.join("file").tap { it.write("") }
+    [ @scratch.join("backup").to_s, "-" ].each do |target|
+      assert_equal [ 1, "", "datum: #{file} is not a folder, so there is no datum data to back up.\n" ], backup(target, data: file)
+    end
+  end
+
   test "a restore whose own folder is in use when it fails leaves it, and one that finds it going makes it again" do
     new = @scratch.join("new")
     real = Dir.method(:rmdir)
@@ -1348,6 +1372,36 @@ class BackupRestoreTest < ActiveSupport::TestCase
     assert_equal "since", @data.join("since.txt").read
   end
 
+  test "a restore that fails, and whose last flush of putting the old data back fails too, says so and deletes nothing" do
+    make_ids
+    assert_equal 0, backup(@scratch.join("backup")).first
+    @data.join("since.txt").write("since")
+    rename, failed = File.method(:rename), false
+    status, _, err = last_flush_failing do
+      File.define_singleton_method(:rename) do |from, to|
+        if !failed && from.to_s.include?("/incoming")
+          failed = true
+          raise Errno::EIO
+        end
+        rename.call(from, to)
+      end
+      restore(@scratch.join("backup"), "--replace", data: @data)
+    ensure
+      File.define_singleton_method(:rename, rename)
+    end
+    assert_equal 1, status
+    assert_match(/^datum: the disk did not confirm the last step \(Input\/output error.*\), so the restore's folder was not deleted: it is in #{Regexp.escape(@data.join("restore-staging").to_s)}\. /, err)
+    assert_match(/^datum: the backup could not be restored: Input\/output error[^.]*\.$/, err)
+    assert_equal "since", @data.join("since.txt").read
+    assert @data.join("restore-staging").directory?
+
+    # The record is back after a power cut: undo can still be run.
+    @data.join("restore-staging/swap.json").write(@record)
+    status, _, err = restore_command("--undo")
+    assert_equal 0, status, err
+    assert_equal "since", @data.join("since.txt").read
+  end
+
   test "a restore that could not finish putting the old data back is still undone by --undo" do
     make_ids
     assert_equal 0, backup(@scratch.join("backup")).first
@@ -1360,7 +1414,9 @@ class BackupRestoreTest < ActiveSupport::TestCase
 
         sync.call(file)
       end
-      assert_equal 1, restore(@scratch.join("backup"), "--replace", data: @data).first
+      status, _, err = restore(@scratch.join("backup"), "--replace", data: @data)
+      assert_equal 1, status
+      assert_match(/^datum: the backup could not be restored: Input\/output error.*\. The data from before it is not all back\. Run bin\/datum restore --undo to put it back\.\n\z/, err)
     ensure
       Datum::Restore::Swap.define_singleton_method(:sync, sync)
     end

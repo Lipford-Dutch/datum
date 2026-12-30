@@ -51,6 +51,7 @@ module Datum
 
     def run
       return usage unless @argv.size == 1
+      return fail("#{@data} is not a folder, so there is no datum data to back up") if @data.exist? && !@data.directory?
 
       staging, mark = @data.join(Restore::STAGING), @data.join(Restore::Swap::MARK)
       closed = staging if closed? { staging.children.each(&:lstat) }

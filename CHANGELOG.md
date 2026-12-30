@@ -97,6 +97,9 @@ change what an earlier one did.
   in between.
 - **On a busy page, Backspace after dragging the mouse removes what is
   selected**, no more and no less (#219).
+- **A restore or a backup that cannot go on says more about what to do**: when
+  the data folder cannot be locked or is not a folder, when the disk did not
+  confirm that the old data is back, and when to run `bin/datum restore --undo`.
 
 ## 0.6.0 (2026-12-29)
 
