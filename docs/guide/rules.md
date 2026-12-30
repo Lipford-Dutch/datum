@@ -79,10 +79,14 @@ each run notifies, or sends its webhook, only once.
 
 ## Webhooks from a rule
 
-A "call a webhook" rule sends a signed POST (with an `X-Datum-Signature`
-header) to its URL, and tries again if it fails, like the workspace's
-[webhooks](../agents/webhooks.md). The rule gets its own signing secret,
-shown once when you save it.
+A "call a webhook" rule sends a signed POST to its URL, and tries again if it
+fails, like the workspace's [webhooks](../agents/webhooks.md). The rule gets
+its own signing secret, shown once when you save it.
+
+Under **Signing**, leave **Datum** unless the receiving program asks for
+**Standard Webhooks**. Changing a rule from Datum to Standard Webhooks makes a
+new secret, so give the receiving program the new one. See
+[Checking the signature](../agents/webhooks.md#checking-the-signature).
 
 Addresses on datum's own computer or its private network are refused. An
 owner can tick **Allow private addresses** for a rule; an editor cannot.

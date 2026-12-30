@@ -4,6 +4,11 @@ A backup is one file holding the whole workspace: every database, every
 uploaded file, and the secret key that keeps sign-ins and links working.
 Restoring it brings everything back as it was; everyone signs in again.
 
+!!! tip "Using the desktop app?"
+    For a **Local Workspace** in the desktop app, follow
+    [Backing up Local Workspace](../DESKTOP.md#backing-up-local-workspace).
+    The commands on this page are for a datum on a server.
+
 !!! warning "Keep backups private"
     A backup holds all your data and the install's secret key. Anyone with
     the file has the workspace. Store it where only you can read it, and

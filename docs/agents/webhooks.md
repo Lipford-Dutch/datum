@@ -23,6 +23,10 @@ them is counted, not named.
     - **Events**: `row.created`, `row.updated`, `row.deleted` (all ticked to
       start with).
     - **Tables**: **Every table**, or **Only these:** and tick them.
+    - **Signing**: how datum signs what it sends. Leave **Datum** unless the
+      receiving program asks for **Standard Webhooks** (see
+      [Checking the signature](#checking-the-signature)). The webhook's page
+      has no way to change this later: add a new webhook instead.
     - **Allow private addresses** (owners only): leave it off unless the
       program is on datum's own computer or network (see below).
 3. Press **Add webhook**.
@@ -41,6 +45,8 @@ X-Datum-Delivery: 41
 X-Datum-Timestamp: 1764425000
 X-Datum-Signature: sha256=5d0f…
 ```
+
+These are the headers with **Datum** signing. The body is the same with either.
 
 The body holds the event, the table, the row as the API reads it (for the
 owner who added the webhook), the fields that changed with their old and
@@ -63,6 +69,10 @@ read the feed as well and read the table again on any of those. A restored row i
 
 ## Checking the signature
 
+How to check depends on what you chose under **Signing**.
+
+### Datum
+
 `X-Datum-Signature` is `sha256=` and the hex HMAC-SHA256 of the request body,
 keyed with the secret. Compute it the same way and compare; refuse anything
 that does not match, is more than a few minutes old (`sent_at` in the body),
@@ -73,6 +83,26 @@ expected = "sha256=" + OpenSSL::HMAC.hexdigest("SHA256", secret, request.raw_pos
 ok = Rack::Utils.secure_compare(expected, request.headers["X-Datum-Signature"]) &&
      Time.iso8601(JSON.parse(request.raw_post)["sent_at"]) > 5.minutes.ago
 ```
+
+### Standard Webhooks
+
+[Standard Webhooks](https://www.standardwebhooks.com) is a format many
+programs already know how to check. If the receiving program supports it, paste
+in the secret, which starts `whsec_`, and there is nothing to write. datum
+sends these headers in place of the `X-Datum-` ones, apart from
+`X-Datum-Event`, which stays:
+
+```
+webhook-id: msg_41
+webhook-timestamp: 1764425000
+webhook-signature: v1,K5oZ…
+```
+
+To check it yourself, take `whsec_` off the secret and base64-decode the rest:
+that is the key. Sign the `webhook-id`, a period, the `webhook-timestamp`,
+another period and the request body, with HMAC-SHA256. `webhook-signature` is
+`v1,` and the result in base64. Refuse anything that does not match, is more
+than a few minutes old, or has a `webhook-id` you have seen before.
 
 ## Failures and retries
 
