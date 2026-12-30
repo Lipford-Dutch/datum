@@ -19,12 +19,20 @@ module AttachmentTags
     fragment.to_html
   end
 
-  # html with the mentions in it, and any other attachment as a bare tag: a
-  # comment holds no other, whatever the tag names.
+  # html with each mention as a tag that names it, and any other attachment as
+  # a bare tag: a comment holds no other, whatever the tag names. What each id
+  # names is read once, however often it is there.
   def mentions_only(html)
     fragment = ActionText::Fragment.wrap(html.to_s)
-    fragment.find_all(ActionText::Attachment.tag_name).each do |node|
-      node.replace(ActionText::HtmlConversion.create_element(node.name)) unless resolve(node["sgid"]).is_a?(Member)
+    found = Hash.new { |all, sgid| all[sgid] = resolve(sgid) }
+    fragment.find_all("#{ActionText::Attachment.tag_name}, #{ActionText::TrixAttachment::SELECTOR}").each do |node|
+      # Trix's form of a tag comes first, as in Action Text; one that says
+      # nothing makes no attachment.
+      trix = ActionText::TrixAttachment.new(node).attributes
+      next if trix.empty? && node.name != ActionText::Attachment.tag_name
+
+      sgid = trix.any? ? trix["sgid"] : node["sgid"]
+      node.replace(ActionText::HtmlConversion.create_element(ActionText::Attachment.tag_name, found[sgid].is_a?(Member) ? { "sgid" => sgid } : {}))
     end
     fragment.to_html
   end

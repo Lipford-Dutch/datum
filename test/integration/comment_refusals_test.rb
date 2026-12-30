@@ -11,9 +11,9 @@ class CommentRefusalsTest < ActionDispatch::IntegrationTest
   end
 
   test "a refused comment's form draws every attachment alike" do
-    [ "Look here ", "", "#{@mention} " ].each do |text|
+    [ "Look here ", "", "#{@mention} " ].product([ attachments, attachments.map { in_trix(it) } ]).each do |text, forms|
       sending.each do |way, send|
-        answers = attachments.map do |attachment|
+        answers = forms.map do |attachment|
           send.("<p>#{text}#{attachment}</p>")
           assert_response :unprocessable_entity
           assert_includes response.body, "Comments cannot hold files or images."
@@ -25,6 +25,32 @@ class CommentRefusalsTest < ActionDispatch::IntegrationTest
     end
     assert_equal [ @comment ], @page.comments.to_a
     assert_includes @comment.reload.body.to_s, "Before"
+  end
+
+  test "each attachment a comment names is read once" do
+    file = things(:open).first
+    [ 20, 1 + Comments::Write::MAXIMUM_BYTES / tag(file).bytesize ].each do |times|
+      [ tag(file), in_trix(tag(file)) ].each do |attachment|
+        sending.each do |way, send|
+          assert_equal 1, reads_of_files { send.("<p>#{attachment * times}</p>") }, "#{way}, #{times} times"
+          assert_response :unprocessable_entity
+          assert_includes response.body, times == 20 ? "Comments cannot hold files or images." : "The comment is too long to save"
+        end
+      end
+    end
+  end
+
+  test "a mention with something else inside its tag is kept as the mention" do
+    around = tag(members(:editor), attachments.first)
+    [ around, in_trix(around) ].each do |mention|
+      sending.each_value do |send|
+        send.("<p>Hi #{mention}</p>")
+        assert_response :success
+        get page_activity_path(@page)
+        assert_response :success
+        assert_equal [ members(:editor) ], @page.comments.order(:updated_at, :id).last.body.body.attachables
+      end
+    end
   end
 
   test "a refused comment's form keeps its mentions" do
@@ -41,8 +67,7 @@ class CommentRefusalsTest < ActionDispatch::IntegrationTest
         "an edit" => ->(body) { patch page_comment_path(@page, @comment, format: :turbo_stream), params: { comment: { body: body } } } }
     end
 
-    # A file, a view and a page, each of them open, restricted and deleted; and
-    # two tags that name nothing.
+    # Attachments of every kind.
     def attachments
       @attachments ||= %i[ open restricted deleted ].flat_map { |state| things(state).map { tag(it) }.tap { destroy_things if state == :deleted } } +
         [ %(<action-text-attachment sgid="made-up"></action-text-attachment>), %(<action-text-attachment content-type="image/png" url="https://outside.test/a.png"></action-text-attachment>) ]
@@ -60,5 +85,20 @@ class CommentRefusalsTest < ActionDispatch::IntegrationTest
 
     def destroy_things = @things.reverse_each(&:destroy!)
 
-    def tag(thing) = %(<action-text-attachment sgid="#{thing.to_sgid(for: ActionText::Attachable::LOCATOR_NAME)}" content-type="image/png" filename="a.png"></action-text-attachment>)
+    def tag(thing, inside = "") = %(<action-text-attachment sgid="#{sgid(thing)}" content-type="image/png" filename="a.png">#{inside}</action-text-attachment>)
+
+    # The same tag in the form Trix gives it.
+    def in_trix(tag)
+      node = Nokogiri::HTML5.fragment(tag).first_element_child
+      %(<figure data-trix-attachment="#{ERB::Util.html_escape({ sgid: node["sgid"], contentType: "image/png" }.compact.to_json)}">#{node.inner_html}</figure>)
+    end
+
+    def sgid(thing) = thing.to_sgid(for: ActionText::Attachable::LOCATOR_NAME).to_s
+
+    def reads_of_files(&)
+      reads = 0
+      count = ->(*, query) { reads += 1 if query[:sql].start_with?("SELECT") && query[:sql].include?(%("active_storage_blobs")) }
+      ActiveSupport::Notifications.subscribed(count, "sql.active_record", &)
+      reads
+    end
 end
