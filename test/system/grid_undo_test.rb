@@ -88,6 +88,33 @@ class GridUndoTest < ApplicationSystemTestCase
     end
   end
 
+  # The phone's list, the board and the calendar read the fields as the grid does.
+  { "list" => "grid", "board" => "layout", "calendar" => "layout" }.each do |kind, name|
+    test "a field added just before a row changes reaches the #{kind}" do
+      due = add_field(@jobs.table, "Due", "date")
+      owner = Rows::Write.new(members(:owner))
+      owner.update(@jobs.roof, { due.key => Clock.today.iso8601 })
+      settings = { "board" => { "group_by" => { "field" => @jobs.status.key, "direction" => "asc" } }, "calendar" => { "date_field" => due.key } }[kind]
+      sign_in_as members(:editor)
+      viewport(390, 844) unless settings
+      visit settings ? page_view_path(@jobs.table, Views::Edit.new(members(:owner), @jobs.table).create("layout" => kind, "name" => "Jobs", **settings).view) : page_path(@jobs.table)
+      assert_selector "[data-controller~=#{settings ? kind : "grid"}][data-live=connected]"
+      assert_text "Roof"
+      view = "window.Stimulus.controllers.find(c => c.identifier === '#{settings ? kind : "grid"}').#{name}"
+      hold_short_timers
+      added = add_field(@jobs.table, "Colour", "text")
+      wait_until("window.asked > 0")
+      asked = page.evaluate_script("window.asked")
+      owner.update(@jobs.fence, { @jobs.price.key => 5 })
+      wait_until("window.asked > #{asked}")
+      # In the middle of a drag, the board and the calendar wait for the drop.
+      page.execute_script("#{view}.dragging = true") if settings
+      page.execute_script("window.letTimersGo()")
+      page.execute_script("#{view}.dragging = false; #{view}.release()") if settings
+      wait_until("#{view}.fields.some(field => field.key === '#{added.key}')")
+    end
+  end
+
   test "a row filtered away while the rows are being read goes, and the grid offers to refresh" do
     @jobs.table.default_view.update!(filters: [ { field: @jobs.price.key, op: "<", value: 5000 } ])
     owner = Rows::Write.new(members(:owner))

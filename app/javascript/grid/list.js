@@ -74,6 +74,7 @@ export class RowList {
     this.resizing.disconnect()
     closePopup()
     clearTimeout(this.soonTimer)
+    clearTimeout(this.shapeTimer)
     this.listening?.then(subscription => subscription.unsubscribe())
   }
 
@@ -275,7 +276,7 @@ export class RowList {
     if (signal.event === "closed") return this.lost()
     if (signal.event === "task") return
     if (signal.event === "fields" || (signal.event === "view" && signal.view === this.view.id && signal.by !== this.memberId)) {
-      return this.soon(() => this.reloadShape())
+      return this.soonShape()
     }
     if (signal.event !== "view") this.soon(() => this.refreshVisible())
   }
@@ -283,6 +284,12 @@ export class RowList {
   soon(action) {
     clearTimeout(this.soonTimer)
     this.soonTimer = setTimeout(action, 150)
+  }
+
+  // A timer of its own, as in the grid (grid/changes.js).
+  soonShape() {
+    clearTimeout(this.shapeTimer)
+    this.shapeTimer = setTimeout(() => this.reloadShape(), 150)
   }
 
   async refreshVisible() {

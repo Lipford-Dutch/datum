@@ -68,6 +68,7 @@ export class LayoutHost {
     document.documentElement.classList.remove("has-layout")
     closePopup()
     clearTimeout(this.soonTimer)
+    clearTimeout(this.shapeTimer)
     this.listening?.then(subscription => subscription.unsubscribe())
   }
 
@@ -251,9 +252,9 @@ export class LayoutHost {
   heard(signal) {
     if (signal.event === "closed") return this.lost()
     if (signal.event === "task") return
-    if (signal.event === "fields") return this.soon(() => this.reloadShape())
+    if (signal.event === "fields") return this.soonShape()
     if (signal.event === "view") {
-      if (signal.view === this.view.id && signal.by !== this.memberId) this.soon(() => this.reloadShape())
+      if (signal.view === this.view.id && signal.by !== this.memberId) this.soonShape()
       return
     }
     if (this.alreadyShown(signal)) return
@@ -269,12 +270,22 @@ export class LayoutHost {
     return event === "changed" && Object.entries(changed).every(([ key, value ]) => sameValue(row.values[key], value))
   }
 
-  soon(action = () => this.load()) {
+  soon() {
     clearTimeout(this.soonTimer)
-    this.soonTimer = setTimeout(() => {
-      if (this.dragging || this.writing) this.held = action
-      else action()
-    }, 150)
+    this.soonTimer = setTimeout(() => this.whenFree("load"), 150)
+  }
+
+  // A timer of its own, as in the grid (grid/changes.js).
+  soonShape() {
+    clearTimeout(this.shapeTimer)
+    this.shapeTimer = setTimeout(() => this.whenFree("reloadShape"), 150)
+  }
+
+  // One read waits for a drop or a write; reading the shape loads the rows
+  // too, so it is never given up for load.
+  whenFree(read) {
+    if (!this.dragging && !this.writing) return this[read]()
+    if (this.held !== "reloadShape") this.held = read
   }
 
   // --- Reads and writes in order ---
@@ -302,7 +313,7 @@ export class LayoutHost {
     this.writing = true
     if (this.readToken) {
       this.readToken = null
-      this.held ||= () => this.load()
+      this.held ||= "load"
     }
   }
 
@@ -315,7 +326,7 @@ export class LayoutHost {
   release() {
     const held = this.held
     this.held = null
-    held?.()
+    if (held) this[held]()
   }
 
   lost() {
