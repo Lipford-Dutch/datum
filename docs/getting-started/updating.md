@@ -10,14 +10,35 @@ In the `datum` folder (the one with `compose.yml`):
 ```sh
 mkdir -p backups
 (umask 077 && docker compose exec -T datum bin/datum backup - > backups/datum-$(date +%Y-%m-%d-%H%M%S).tar)
-git pull
+git fetch --tags
+git checkout "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed 's|.*/||')"
 docker compose up -d --build
 ```
 
-The first line takes a [backup](backup.md). `git pull` fetches the new
-version, and `docker compose up -d --build` builds it and starts it in place
-of the old one. The rebuild does not touch the `datum-data` volume, where
+The first two lines take a [backup](backup.md). The `git` lines fetch the
+latest release and switch to it, and `docker compose up -d --build` builds it
+and starts it in place of the old one. The rebuild does not touch the `datum-data` volume, where
 your data lives.
+
+**If you used to update with `git pull`**, your copy can be newer than the
+latest release. Check before the `git checkout` line:
+
+```sh
+git describe --tags
+```
+
+A version alone, such as `v0.6.0`, is a release: go on. A version with more
+after it, such as `v0.6.0-32-g1665176`, is newer than that release. Wait until
+there is a release after the one it names, because an older version must never
+start on updated data.
+
+**If you downloaded a zip file**, take the backup, then download **Source code
+(zip)** from the
+[latest release](https://github.com/Lipford-Dutch/datum/releases/latest) and
+unpack it. Copy your `backups` folder into it, and your `.env` and
+`compose.override.yml` files if you made them. Give it the old folder's name
+and place, and run `docker compose up -d --build` in it. With another folder
+name, Docker starts with an empty workspace.
 
 ## Going back
 
@@ -94,7 +115,8 @@ If you run datum from source (see [Development](../DEVELOPMENT.md)), stop
 it, back up with `bin/datum backup <folder>`, then:
 
 ```sh
-git pull
+git fetch --tags
+git checkout "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed 's|.*/||')"
 bin/setup --skip-server
 bin/dev
 ```
