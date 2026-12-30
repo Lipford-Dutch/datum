@@ -126,6 +126,7 @@ class GridSelectionTest < ApplicationSystemTestCase
     assert_text "These rows have changed. Refresh and select again."
     assert_empty Page.rows.trashed.where(parent_id: @jobs.table.id)
 
+    assert_presses_work
     click_on "Refresh"
     assert_no_text "Rows have changed"
     find(cell_selector("Fence", "Price")).click

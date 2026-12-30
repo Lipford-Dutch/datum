@@ -111,6 +111,8 @@ change what an earlier one did.
   The grid says "Adding a row…" until the row shows. If the row is not added,
   is hidden by the view's filter or takes too long, you get your text back
   (#208).
+- **A double click on a question's button no longer also presses what is behind
+  it.**
 
 ## 0.6.0 (2026-12-29)
 

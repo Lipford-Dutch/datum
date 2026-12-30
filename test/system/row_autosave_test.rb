@@ -56,6 +56,7 @@ class RowAutosaveTest < ApplicationSystemTestCase
       assert_field "Price", with: "lots"
       assert_selector ".form-card__problem", text: "Price is not a number"
     end
+    assert_presses_work
     answer_confirm(with: "Close without saving") { click_on "Close" }
     assert_no_selector ".row-panel"
     assert_equal 1200, @jobs.roof.reload.value(@jobs.price).to_i
