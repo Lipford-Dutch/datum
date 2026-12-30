@@ -17,6 +17,9 @@ change what an earlier one did.
   so they stay paused when bringing the databases up to date fails. The
   message then says what to do: keep datum stopped, run
   `bin/rails db:prepare` to see why, and start datum once that succeeds.
+- **A table embedded in a public page reads like the table's own public page**:
+  dates as "Feb 8, 2027", choices as coloured chips, checkboxes as boxes, web
+  and email addresses as links, and files by name, to download.
 
 ## 0.5.0 (2026-12-29)
 

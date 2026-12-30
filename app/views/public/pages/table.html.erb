@@ -14,9 +14,7 @@
     <% reading = reading_for(@page, @rows.rows) %>
     <%# A link or computed field from a table this link does not reach is said once, here, and its cells stay empty. %>
     <% unshown = @fields.select { (it.link? || it.computed?) && !reading.sources.allowed?(it) } %>
-    <% if unshown.any? %>
-      <p class="muted label public-rows__note"><%= unshown.map(&:name).to_sentence %> <%= unshown.one? ? "comes from a table" : "come from tables" %> this link does not show.</p>
-    <% end %>
+    <%= render "public/pages/unshown", fields: unshown %>
     <div class="rows-scroll" tabindex="0" role="region" aria-label="Rows of <%= @page.name %>">
       <table class="rows-table public-rows">
         <thead>

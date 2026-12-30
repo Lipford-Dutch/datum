@@ -8,24 +8,21 @@
 <% rows = public_embed_rows(view) if state == :shown && !view.form? %>
 <% if rows %>
   <% fields = Computed::Sources.new(embed_access).public_fields(view.table) %>
+  <% reading = reading_for(view.table, rows.rows) %>
   <section class="embed" aria-label="<%= view.table.name %>, <%= view.name %>">
     <p class="embed__head"><%= link_to view.table.name, public_path_for(view.table) %> <span class="muted">· <%= view.name %></span></p>
+    <%= render "public/pages/unshown", fields: fields.select { (it.link? || it.computed?) && !reading.sources.allowed?(it) } %>
     <div class="rows-scroll" tabindex="0" role="region" aria-label="Rows of <%= view.table.name %>">
-      <table class="rows-table">
-        <thead><tr><% fields.each do |field| %><th scope="col"><%= field.name %></th><% end %></tr></thead>
+      <table class="rows-table public-rows">
+        <thead><tr><% fields.each do |field| %><th scope="col" class="<%= "rows-table__number" if public_number?(field) %>"><%= field.name %></th><% end %></tr></thead>
         <tbody>
           <% rows.rows.each do |row| %>
             <tr>
               <% fields.each do |field| %>
-                <% type = field.value_type %>
                 <% if field.primary? %>
                   <th scope="row"><%= link_to row.name, public_path_for(row) %></th>
-                <% elsif field.type == "attachment" %>
-                  <td><%= pluralize(Array(type.read(row)).size, "file") if type.read(row).present? %></td>
-                <% elsif field.link? || field.computed? %>
-                  <td><%= shown_value(field, row, rows: rows.rows, table: view.table) %></td>
                 <% else %>
-                  <td><%= type.format(type.read(row)) %></td>
+                  <td class="<%= "rows-table__number" if public_number?(field) %>"><%= public_value(field, row, reading) %></td>
                 <% end %>
               <% end %>
             </tr>
