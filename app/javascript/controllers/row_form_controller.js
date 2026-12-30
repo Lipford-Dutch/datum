@@ -4,6 +4,7 @@ import { element } from "grid/menu"
 import { guardLeaving } from "leaving"
 import { takeCarried } from "carry"
 import { tooLarge } from "uploads"
+import { typedEarly } from "typed_early"
 
 // A row's page, and the same in a side panel: each field saves on its own,
 // as a cell of the grid does, through the endpoint the grid writes with. A
@@ -37,6 +38,8 @@ export default class extends Controller {
     this.expected = this.expectedIn(this.element)
     this.drawn = new Map(this.fieldTargets.map(field => [ field.dataset.key, field.outerHTML ]))
     this.unguard = guardLeaving(this)
+    // Typed before this was ready: changes as any other.
+    typedEarly(this.element).forEach(field => this.change({ target: field }))
     this.takeCarried()
     this.goToProblem()
   }

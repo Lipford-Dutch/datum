@@ -10,7 +10,7 @@
 <% if editing %>
   <div data-controller="embed-picker">
   <%# The body saves on its own, from the version the editor started with. %>
-  <%= form_with model: page, url: page_body_path(page), method: :patch, class: "page-form body-editor",
+  <%= form_with model: page, url: page_body_path(page), method: :patch, class: "page-form body-editor", autocomplete: "off",
         data: { controller: "autosave", autosave_status_value: local_assigns[:own_status] ? "body-status" : "save-status",
                 action: "submit->autosave#submit lexxy:change->autosave#change lexxy:upload-end->autosave#change" } do |form| %>
     <div class="body-head">

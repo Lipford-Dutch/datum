@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
 import { guardLeaving, soon } from "leaving"
+import { typedEarly, writtenEarly } from "typed_early"
 
 // Saves a form shortly after a change, without reloading the page, and says
 // whether it saved. One save at a time; a change during a save saves again.
@@ -15,6 +16,8 @@ import { guardLeaving, soon } from "leaving"
 // from. When someone else saved first the server answers 409: the member's
 // text stays in the editor, saving stops, and they choose to load the other
 // version or keep theirs (which saves over it, knowingly).
+const TEXT = "input[type=text], textarea"
+
 export default class extends Controller {
   static targets = [ "version", "conflict" ]
   static values = { delay: { type: Number, default: 500 }, status: String }
@@ -22,6 +25,7 @@ export default class extends Controller {
   connect() {
     this.changes = 0
     this.unguard = guardLeaving(this)
+    this.takeEarly()
   }
 
   disconnect() {
@@ -37,6 +41,14 @@ export default class extends Controller {
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.save(), this.delayValue)
     this.show("Not saved yet")
+  }
+
+  // Typed before this was ready (typed_early.js): a change as any other.
+  takeEarly() {
+    const early = typedEarly(this.element)
+    const choice = early.find(field => !field.matches(TEXT))
+    if (choice) this.redraw({ target: choice })
+    else if (early.length || writtenEarly(this.element)) this.change()
   }
 
   submit(event) {
@@ -87,7 +99,7 @@ export default class extends Controller {
   // M13): the whole form is sent the ordinary way and drawn again. A text
   // input's change event is its own save's, not this.
   redraw(event) {
-    if (event.target.matches("input[type=text], textarea")) return
+    if (event.target.matches(TEXT)) return
 
     this.abandon()
     this.element.requestSubmit()

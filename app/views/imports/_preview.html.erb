@@ -25,7 +25,7 @@
 
 <%# Text saves as it is typed (autosave), so a reload or a rotation keeps it;
     a select or box submits the form, which draws the preview again. %>
-<%= form_with model: import, url: import_path(import), method: :patch, scope: :import, class: "import-preview section",
+<%= form_with model: import, url: import_path(import), method: :patch, scope: :import, class: "import-preview section", autocomplete: "off",
       data: { controller: "autosave", autosave_status_value: "import-save-status", action: "change->autosave#redraw" } do |form| %>
   <div class="import-preview__settings">
     <% unless import.appending? %>
