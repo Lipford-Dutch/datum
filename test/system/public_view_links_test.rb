@@ -84,6 +84,7 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     end
     assert_equal "compact", @grid.reload.row_height, "cancelled: nothing saved"
     assert_button "Save for everyone"
+    assert_presses_work
 
     answer_confirm("This view has a public link", with: "Save for everyone") { click_on "Save for everyone" }
     assert_text "Saved for everyone."
@@ -104,6 +105,7 @@ class PublicViewLinksTest < ApplicationSystemTestCase
     end
     assert_text "The view is not saved: Its public link stays as it was."
     assert_empty @board.reload.hidden_columns
+    assert_presses_work
 
     find("button[aria-label='Options for the column Done']").click
     answer_confirm("This view has a public link", with: "Save for everyone") { within("[role=menu]") { click_on "Hide" } }

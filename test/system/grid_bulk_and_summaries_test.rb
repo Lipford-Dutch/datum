@@ -51,6 +51,7 @@ class GridBulkAndSummariesTest < ApplicationSystemTestCase
     assert @jobs.fence.reload.trashed?
 
     # Undo restores both rows.
+    assert_presses_work
     within(".toast") { click_on "Undo" }
     assert_text "2 rows are restored."
     assert_selector "[role=row][data-row]", count: 3

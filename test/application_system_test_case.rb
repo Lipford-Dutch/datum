@@ -210,12 +210,18 @@ module SystemSignIn
   # block has asked it, with the button that says action.
   def answer_confirm(text = nil, with:)
     yield
+    assert_presses_work # when one question was answered to ask this one
     within("dialog.dialog--confirm[open]") do
       assert_text text if text
       click_on with
     end
     assert_no_selector "dialog.dialog--confirm", visible: :all # gone, not only hidden
+    assert_presses_work
   end
+
+  # For half a second after a question is answered, the page ignores presses
+  # (confirm.js). A test that presses something next waits here first.
+  def assert_presses_work = assert_no_selector("html[data-answered]")
 
   # Waits, up to Capybara's wait, until the block is true (layout after a
   # resize, which Chrome finishes on its own time).
