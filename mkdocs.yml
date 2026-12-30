@@ -110,6 +110,7 @@ nav:
       - Trash: guide/trash.md
       - On a phone: guide/phone.md
       - Agents: guide/agents.md
+  - When something is wrong: troubleshooting.md
   - Members and roles:
       - members/index.md
       - Restricted pages and sharing: members/sharing.md

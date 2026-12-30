@@ -43,6 +43,7 @@ you may not use are not shown. See [Roles reference](../members/roles.md).
 | Let Claude or another assistant read and change my tables | [Agents](agents.md) |
 | Work with the keyboard alone | [Keyboard shortcuts](shortcuts.md) |
 | Invite people, or keep a page private | [Members and roles](../members/index.md), [Restricted pages and sharing](../members/sharing.md) |
+| Put right something that is not working | [When something is wrong](../troubleshooting.md) |
 | Set the time zone or the first day of the week | [Settings](../reference/settings.md#in-the-app) (owners, on **Workspace**) |
 
 ## Things that hold everywhere
