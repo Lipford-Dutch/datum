@@ -14,6 +14,12 @@
 class Page::Body::Attachments
   KINDS = [ ActiveStorage::Blob, Member, View ].freeze
 
+  # Whether page's body could be saved with what this signed id names in it.
+  def self.savable?(page, sgid, session:)
+    tag = ActionText::HtmlConversion.create_element(ActionText::Attachment.tag_name, { "sgid" => sgid })
+    new(page, tag.to_html, session: session).problem.nil?
+  end
+
   def initialize(page, html, session:, member: session&.member)
     @page = page
     @session = session
@@ -37,14 +43,6 @@ class Page::Body::Attachments
 
   # The members newly mentioned, to notify once the body is saved.
   def mentions_added = of_kind(Member) - stored_of_kind(Member)
-
-  # Whether member may put this file in a body: uploaded in this session, or
-  # held by a page they may view.
-  def self.usable?(blob, member, session)
-    return true if session && blob.metadata[Page::Body::UPLOADED_IN] == session.id
-
-    Access.new(member).allow_file?(blob, held_only: true)
-  end
 
   # The body as it is stored: each tag as datum writes it, and nothing else
   # that loads something (BodyMarkup).
@@ -71,7 +69,13 @@ class Page::Body::Attachments
     # The body as it is stored now (not blank?: a body of attachments alone has no text).
     def stored = @page.body&.body
 
-    def files_usable? = of_kind(ActiveStorage::Blob).all? { self.class.usable?(it, @member, @session) }
+    def files_usable?
+      access = Access.new(@member)
+      of_kind(ActiveStorage::Blob).all? do |blob|
+        uploaded_here = @session && blob.metadata[Page::Body::UPLOADED_IN] == @session.id
+        uploaded_here || access.allow_file?(blob, held_only: true)
+      end
+    end
 
     def files_message = "This page refers to a file you cannot use here. Remove it, or upload the file again, and save."
 

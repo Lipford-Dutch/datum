@@ -11,11 +11,15 @@ import { toast } from "toast"
 // copied from (datum may have had another one then): it is kept, and shown
 // from here. Whether this member may save it here only the server knows: another
 // datum's file has a signed id too, and one of ours may be deleted, or on a page
-// they cannot see. So it is asked, and a file it would refuse is left out as
-// well. A picture stored without a signed id goes, and nothing is said:
+// they cannot see. A mention and an embedded view are the same. So it is asked,
+// and what it would refuse is left out as well. A picture stored without a signed id goes, and nothing is said:
 // nobody pasted it.
-const { $getEditor, $getNodeByKey, $hasUpdateTag, PASTE_TAG } = Lexical
+const { $getEditor, $getNodeByKey, $hasUpdateTag, $nodesOfType, PASTE_TAG } = Lexical
 const LEFT_OUT = "A picture or video from another site was left out. To add it, save it to your device, then upload it here."
+const WORDS = {
+  "application/vnd.actiontext.mention": "A mention was left out, because it cannot be used here. To mention someone, type @.",
+  "application/vnd.datum.view": "An embedded view was left out, because it cannot be used here."
+}
 
 // Something dropped from outside the editor (Lexxy's own drags move what is there).
 let dropping = false
@@ -43,7 +47,7 @@ function drawsOutside(html) {
 }
 
 // Whether a signed id names a file stored in a datum. Only read here, not
-// checked: the server does that (leaveOutIfRefused).
+// checked: the server does that (Refusals).
 function namesFile(sgid) {
   try {
     const { _rails } = JSON.parse(atob(sgid.split("--")[0].replaceAll("-", "+").replaceAll("_", "/")))
@@ -63,42 +67,77 @@ function showFromHere(node) {
   file.previewSrc = file.previewStatusUrl = null
 }
 
-const leftOut = () => toast(LEFT_OUT)
+const wordsFor = node => WORDS[node.contentType] || LEFT_OUT
 
-// Takes the file out again when the server says it could not be saved here.
-// No answer, or signed out, says nothing about the file: it stays. Undo does
-// not bring it back (history-merge).
-async function leaveOutIfRefused(editor, key, sgid) {
-  const answer = await fetch(`/attached_file.json?${new URLSearchParams({ sgid })}`, { credentials: "same-origin" }).catch(() => null)
-  if (answer?.status !== 404) return
-  editor.update(() => {
-    const node = $getNodeByKey(key)
-    if (!node) return
-    node.remove()
-    queueMicrotask(leftOut)
-  }, { tag: "history-merge" })
+// What one editor may not keep, by signed id. The server is asked once, as
+// something is pasted; what it refuses is taken out then, and again whenever
+// Undo or Redo brings it back, which would stop the page from saving.
+class Refusals {
+  constructor(editor, url) {
+    this.editor = editor
+    this.url = url
+    this.asked = new Set()
+    this.refused = new Set()
+  }
+
+  // No answer, or signed out, says nothing about it: it stays.
+  async ask(node) {
+    const { sgid } = node
+    if (!this.url || this.asked.has(sgid)) return
+    this.asked.add(sgid)
+    const words = wordsFor(node)
+    const address = new URL(this.url, location.href)
+    address.searchParams.set("sgid", sgid)
+    const answer = await fetch(address, { headers: { Accept: "application/json" }, credentials: "same-origin" }).then(response => response.ok ? response.json() : null).catch(() => null)
+    if (answer?.savable !== false) return this.asked.delete(sgid)
+    this.refused.add(sgid)
+    this.editor.update(() => {
+      const nodes = KINDS.flatMap(kind => $nodesOfType(kind)).filter(each => each.sgid === sgid)
+      nodes.forEach(each => each.remove())
+      if (nodes.length) queueMicrotask(() => toast(words))
+    }, { tag: "history-merge" })
+  }
+
+  // Back by Undo or Redo: nothing new to say, it was said when it was left out.
+  returned(mutations) {
+    if (!this.refused.size || ![ ...mutations.values() ].includes("created")) return
+    this.editor.update(() => {
+      for (const [ key, mutation ] of mutations) {
+        const node = mutation === "created" && $getNodeByKey(key)
+        if (node && this.refused.has(node.sgid)) node.remove()
+      }
+    }, { tag: "history-merge" })
+  }
 }
+
+const KINDS = [ ActionTextAttachmentNode, CustomActionTextAttachmentNode ]
 
 class OutsideFiles extends Extension {
   get lexicalExtension() {
-    const asked = new Set() // keys of the files asked about
+    const url = this.editorElement.dataset.attachableUrl
+    let refusals
     const check = node => {
       const brought = ($hasUpdateTag(PASTE_TAG) || dropping) && !$getNodeByKey(node.getKey(), $getEditor().getEditorState())
       if (node.uploadError || (node.sgid && !brought)) return
-      const file = node instanceof ActionTextAttachmentNode && node.sgid && namesFile(node.sgid)
-      if (file && !asked.has(node.getKey())) {
-        asked.add(node.getKey())
-        leaveOutIfRefused($getEditor(), node.getKey(), node.sgid)
+      if (node.sgid && refusals.refused.has(node.sgid)) {
+        const words = wordsFor(node)
+        node.remove()
+        return queueMicrotask(() => toast(words))
       }
+      if (node.sgid) refusals.ask(node)
       if (node.sgid && !loadsOutside(node)) return
-      if (file) return showFromHere(node)
+      if (node instanceof ActionTextAttachmentNode && node.sgid && namesFile(node.sgid)) return showFromHere(node)
       node.remove()
-      if (brought) queueMicrotask(leftOut)
+      if (brought) queueMicrotask(() => toast(LEFT_OUT))
     }
     return this.defineExtension({
       name: "datum/outside-files",
       register(editor) {
-        const stop = [ ActionTextAttachmentNode, CustomActionTextAttachmentNode ].map(kind => editor.registerNodeTransform(kind, check))
+        refusals = new Refusals(editor, url)
+        const stop = KINDS.flatMap(kind => [
+          editor.registerNodeTransform(kind, check),
+          editor.registerMutationListener(kind, mutations => refusals.returned(mutations), { skipInitialization: true })
+        ])
         return () => stop.forEach(each => each())
       }
     })

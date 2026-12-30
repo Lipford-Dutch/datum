@@ -31,7 +31,7 @@
       </div>
     </div>
     <%= form.rich_text_area :body, value: editor_body(page.body), class: "lexxy-content page-body", placeholder: "Write here…", autofocus: params[:edit] == "body",
-          aria: { label: "Body" }, data: { embed_picker_target: "editor" } do %>
+          aria: { label: "Body" }, data: { embed_picker_target: "editor", attachable_url: page_attachable_path(page) } do %>
       <lexxy-prompt trigger="@" name="mention" src="<%= page_mentions_path(page) %>" remote-filtering
                     empty-results="No member who can see this page matches"></lexxy-prompt>
     <% end %>

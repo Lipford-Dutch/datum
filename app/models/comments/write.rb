@@ -50,6 +50,13 @@ class Comments::Write
     end
   end
 
+  # Whether a comment on page (or comment, being edited) may hold what this
+  # signed id names: a mention of someone who can see the page, nothing else.
+  def takes?(page, sgid, comment: nil)
+    found = AttachmentTags.resolve(sgid)
+    found.is_a?(Member) && Mentions.refusal(page, [ found ] - (comment&.mentioned || [])).nil?
+  end
+
   # The author or an owner. The body is removed; the comment keeps its place.
   def delete(comment)
     in_transaction(comment.page) do
