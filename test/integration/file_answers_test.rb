@@ -51,6 +51,13 @@ class FileAnswersTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a file is looked up by index, whatever the number of pages" do
+    top = Page.create!(title: "Top", created_by: members(:owner))
+    Page.insert_all!(3000.times.map { { parent_id: top.id, title: "Page #{it}", kind: "page", position: it, created_by_id: members(:owner).id } })
+    asking = { @open => Access.new(members(:viewer)), @under_link => Access.new(nil, link: Share.find_link(@page_token)), @shown => Access.new(nil, link: Share.find_link(@view_token)) }
+    asking.each { |file, access| assert_no_table_scan(matching: /active_storage_attachments/) { assert access.allow_file?(file) } }
+  end
+
   private
     def files = [ @open, @private, @shared, @trashed, @under_link, @cut_off, @loose, @gone, @shown, @other_field, @left_out, @row_notes, @hidden_row ]
 
@@ -121,7 +128,8 @@ class FileAnswersTest < ActionDispatch::IntegrationTest
       answers = urls.map do |url|
         asked = []
         ActiveSupport::Notifications.subscribed(->(event) { asked << event.payload[:sql].gsub(/\d+/, "N") unless event.payload[:name] == "SCHEMA" }, "sql.active_record") { assert_equal :not_found, ask(url), way }
-        [ asked, response.headers.to_h.except("x-request-id", "x-runtime", "X-Request-Id", "X-Runtime", "etag", "ETag") ]
+        # Tests draw Rails' own error page, which repeats the address asked for.
+        [ asked, response.headers.to_h.transform_keys(&:downcase).except("x-request-id", "x-runtime", "etag", "content-length") ]
       end
       assert_equal 1, answers.map(&:first).uniq.size, way
       assert_equal 1, answers.map(&:last).uniq.size, way

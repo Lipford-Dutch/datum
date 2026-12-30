@@ -182,15 +182,16 @@ class Access
   # May see this stored file: it is held (in a body, or a row's attachment
   # field) by a page this member or link may view. A file held by nothing
   # yet (just uploaded) only by a member who may add pages.
+  # blob: nil when none was found.
   def allow_file?(blob)
     checked!
-    return false unless blob
+    id = { blob_id: blob&.id || 0 }
+    paths = open_paths(Page.sanitize_sql([ HOLDING, id ]))
+    return view_link.shows_file?(id[:blob_id], paths) if view_link
 
-    holders = holders_of(blob)
-    return allow?(:edit, nil) if holders.empty?
-    return holders.any? { it.is_a?(Page) && it.row? && allow?(:view, it) && view_link.shows_file?(it, blob) } if view_link
-
-    holders.any? { it.is_a?(Page) && allow?(:view, it) }
+    held = Page.connection.select_value(Page.sanitize_sql([ "#{HELD} SELECT 1 FROM held LIMIT 1", id ])).present?
+    seen = views_any?(paths)
+    blob.present? && (seen || (!held && allow?(:edit, nil)))
   end
 
   # Whether a page this member may view holds the stored file with this id:
@@ -329,17 +330,16 @@ class Access
       { member_id: member.id, levels: level == :edit ? %w[edit] : Share::LEVELS }
     end
 
-    # The records holding a blob; a resized image is held through the original.
-    def holders_of(blob)
-      records = blob.attachments.map(&:record)
-      records = records.flat_map { it.is_a?(ActiveStorage::VariantRecord) ? it.blob.attachments.map(&:record) : it }
-      records.map { it.is_a?(ActionText::RichText) ? it.record : it }
-    end
-
     # Whether this member may view any of the pages whose ids this SQL finds.
     def sees_any?(ids)
       checked!
-      paths = Page.paths_of(ids).select { |path| whole?(path) && path.none?(&:trashed?) }
+      views_any?(open_paths(ids))
+    end
+
+    # The paths of these pages that are not in the trash.
+    def open_paths(ids) = Page.paths_of(ids).select { |path| whole?(path) && path.none?(&:trashed?) }
+
+    def views_any?(paths)
       deciders = paths.filter_map { |path| path.find(&:restricted?)&.id }
       shared = shares(:view).where(page_id: deciders.presence || [ 0 ]).pluck(:page_id)
       paths.any? { grants?(:view, it, deciders.index_with { |id| id.in?(shared) }) }
