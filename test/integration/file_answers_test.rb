@@ -58,6 +58,19 @@ class FileAnswersTest < ActionDispatch::IntegrationTest
     asking.each { |file, access| assert_no_table_scan(matching: /active_storage_attachments/) { assert access.allow_file?(file) } }
   end
 
+  test "a file that many pages hold takes work for each page, and no more" do
+    work = [ 50, 200 ].map do |count|
+      file = blob("held.png")
+      count.times { Sharing.new(members(:owner), page(file)).restrict }
+      access = Access.new(members(:viewer))
+      calls = 0
+      counting = TracePoint.new(:call, :c_call, :b_call) { calls += 1 }
+      ActiveRecord::Base.uncached { counting.enable(target_thread: Thread.current) { assert_not access.allow_file?(file) } }
+      calls
+    end
+    assert_operator work.last, :<, work.first * 5, "50 pages, then 200: #{work}"
+  end
+
   private
     def files = [ @open, @private, @shared, @trashed, @under_link, @cut_off, @loose, @gone, @shown, @other_field, @left_out, @row_notes, @hidden_row ]
 

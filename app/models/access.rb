@@ -340,9 +340,10 @@ class Access
     def open_paths(ids) = Page.paths_of(ids).select { |path| whole?(path) && path.none?(&:trashed?) }
 
     def views_any?(paths)
-      deciders = paths.filter_map { |path| path.find(&:restricted?)&.id }
-      shared = shares(:view).where(page_id: deciders.presence || [ 0 ]).pluck(:page_id)
-      paths.any? { grants?(:view, it, deciders.index_with { |id| id.in?(shared) }) }
+      deciders = paths.filter_map { |path| path.find(&:restricted?)&.id }.uniq
+      shared = shares(:view).where(page_id: deciders.presence || [ 0 ]).pluck(:page_id).to_set
+      memo = deciders.index_with { shared.include?(it) }
+      paths.any? { grants?(:view, it, memo) }
     end
 
     def checked!
