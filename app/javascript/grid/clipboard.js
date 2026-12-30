@@ -159,7 +159,12 @@ export default {
     if (selection.problem) return this.say(selection.problem)
     const before = places.filter(place => this.source.loaded(place)).map(place => this.source.row(place)).filter(Boolean)
       .map(row => [ row.id, keys.map(key => [ key, row.values[key] ]) ])
-    const notes = before.map(([ id ]) => keys.map(key => this.noteSaving(id, key, null)))
+    const lists = keys.filter(key => [ "link", "attachment" ].includes(this.fields.find(field => field.key === key)?.type))
+    const notes = before.map(([ id ]) => keys.map(key => {
+      if (!lists.includes(key)) return this.noteSaving(id, key, null)
+      this.applyValue(id, key, null)
+      return this.noteSaving(id, key)
+    }))
     this.say("Clearing…")
     const answer = await this.history.write("POST", `/pages/${this.tableId}/clear`, { ...selection, fields: keys })
     const not = (answer.data?.refused || []).map(cell => cell.field)

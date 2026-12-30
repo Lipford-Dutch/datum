@@ -14,6 +14,10 @@ import { stored } from "grid/editing"
 // grid has shown, or what the server made of this person's own change. The
 // server's answer can hold what someone else wrote (in a cell it refused, or
 // had nothing to change in), and that must never be taken for seen.
+//
+// Linked rows and files stay out of this: their editors change one entry at a
+// time, and add or remove it by what their list shows. They are noted without
+// shown, only for a fill to wait for (shownAsSaved).
 const same = (one, other) => JSON.stringify(stored(one)) === JSON.stringify(stored(other))
 
 export default {
@@ -26,8 +30,9 @@ export default {
     const from = async theirs => {
       const value = await saved
       if (value !== undefined) return value
-      if (shown === undefined || !same(theirs, shown)) return theirs
-      return after ? after.from(start) : start // it began from a value that was never saved
+      // Begun from a value that was never saved, or, past a refused paste, from the change before it.
+      if (shown !== undefined && same(theirs, shown)) return after ? after.from(start) : start
+      return shown === undefined && after && same(theirs, after.shown) ? after.from(theirs) : theirs
     }
     const saving = { rowId, key, shown, saved, from }
     this.saving.set(`${rowId}:${key}`, saving)

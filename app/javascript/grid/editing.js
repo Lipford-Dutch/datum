@@ -109,7 +109,7 @@ export default {
       this.editor = new Editor({
         layer: this.layer,
         box: { top: line * this.rowHeight, left, width: column.width, height: this.rowHeight },
-        field, value: row.values[field.key], after: this.editing.after, initial, ctx: this.ctx,
+        field, value: row.values[field.key], initial, ctx: this.ctx,
         onDone: result => this.finishEdit(result)
       })
       cell?.classList.add("grid-cell--editing")
@@ -361,27 +361,14 @@ export default {
   },
 
   // The link editor: one row added or removed ({ add: [id] } or { remove:
-  // [id] }, or a function that says so once it is this write's turn), changed
-  // on the server in the list as it is there. Answers { ok, value, error }.
+  // [id] }), changed on the server in the list as it is there. Answers { ok, value, error }.
   async saveLinks(field, ops) {
     const rowId = this.editing?.rowId
     if (!rowId) return { ok: false, error: "This row is no longer here." }
-    const start = this.source.find(rowId)?.values[field.key] ?? null, after = this.savingAt(rowId, field.key)
-    const saved = this.noteSaving(rowId, field.key, undefined, { start, after })
-    let seen, sent
-    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, async () => {
-      seen = after ? await after.from(start) : start
-      sent = typeof ops === "function" ? await ops() : ops
-      return { values: { [field.key]: sent } }
-    })
-    if (!answer.ok) {
-      saved()
-      return { ok: false, error: answer.errors.join(" ") }
-    }
-    // Rows someone else linked meanwhile are in the answer, not yet seen.
-    const now = answer.data.row.values[field.key] ?? null
-    const known = [ ...(seen?.rows || []).map(row => row.id), ...(sent.add || []) ]
-    saved(now?.rows ? { ...now, rows: now.rows.filter(row => known.includes(row.id)) } : now)
+    const saved = this.noteSaving(rowId, field.key) // a fill from this cell waits for it
+    const answer = await this.history.write("PATCH", `/pages/${rowId}/values`, { values: { [field.key]: ops } })
+    saved(answer.ok ? answer.data.row.values[field.key] ?? null : undefined)
+    if (!answer.ok) return { ok: false, error: answer.errors.join(" ") }
     this.applyRow(answer.data.row)
     return { ok: true, value: answer.data.row.values[field.key] }
   },

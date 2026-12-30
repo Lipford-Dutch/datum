@@ -318,12 +318,13 @@ class GridAddingRowsTest < ApplicationSystemTestCase
       "single_select" => { options: colors, held: [ %w[Red], %w[Blue] ], cell: [ [ "Red", *up ], [ "Blue", *up ], [ "Green", *up ] ], values: %w[Red Blue Green] },
       "multi_select" => { options: colors, held: [ %w[Red], %w[Blue] ], cell: [ [ "Red", *tick ], [ "Blue", *tick ], [ "Red", *tick ] ], values: [ %w[Red], %w[Red Blue], %w[Blue] ] },
       "person" => { held: [ %w[Owner], %w[Editor] ], cell: [ [ "Owner", *up ], [ "Editor", *up ], [ "Owner", *up ] ], values: [ "Olive Owner", "Eddie Editor", "Olive Owner" ] },
-      "link" => { held: [ %w[Oak], %w[Elm] ], cell: [ [ "Oak", :option, *tick ], [ "Elm", :option, *tick ], [ "Oak", :option, *tick ] ], values: [ %w[Oak], %w[Oak Elm], %w[Elm] ] },
+      "link" => { held: [ %w[Oak], %w[Elm] ], cell: [ [ "Oak", :option, *tick ], [ "Elm", :option, *tick ], [ "Fir", :option, *tick ] ], values: [ %w[Oak], %w[Oak Elm], %w[Oak Elm Fir] ] },
       "link to one row" => { type: "link", options: { "many" => false }, held: [ %w[Oak], %w[Elm] ], cell: [ [ "Oak", :option, *tick ], [ "Elm", :option, *tick ], [ "Oak", :option, *tick ] ], values: [ %w[Oak], %w[Elm], %w[Oak] ] }
     }
   }.each do |kind, plans|
     test "what is typed around a new row's arrival comes to what it does in any row: #{kind}" do
       trees = create_jobs_table(title: "Trees", names: %w[Oak Elm]) if plans["link"]
+      Rows::Write.new(members(:owner)).create(trees.table, { trees.name.key => "Fir" }) if trees
       fields = plans.to_h do |name, plan|
         type = plan[:type] || name
         options = plan[:options] || {}
@@ -493,19 +494,102 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     assert_kept_theirs @jobs.fence
   end
 
-  test "a row picked in a list while another is being linked is linked, also when another member linked it meanwhile" do
+  # Linked rows, tags and files are lists: what another member did to them
+  # between two changes of mine, the second made before it could be seen.
+  test "a linked row picked while another is being saved is added or taken out by what the list showed, whatever another member did" do
     trees = create_jobs_table(title: "Trees", names: %w[Oak Elm])
     link = add_field(@jobs.table, "Tree", "link", { "table" => trees.table.id })
-    elm = trees.table.live_rows.find_by!(title: "Elm")
+    oak, elm = trees.roof, trees.fence
     open_grid
-    hold "/values"
+    pick = ->(name) { press :enter, name, :option, :enter, :escape }
+    # They take Oak out as I take it out; it stays out.
+    change @jobs.roof, link => [ oak.id ]
     choose @jobs.roof, link
-    press "Oak", :option, :enter, :escape, "Elm", :option
-    change @jobs.roof, link => { "add" => [ elm.id ] }
-    send_keys :enter
+    assert_selector ".grid-cell--active", text: "Oak"
+    hold "/values"
+    pick.call "Elm"
+    pick.call "Oak"
+    change @jobs.roof, link => { "remove" => [ oak.id ] }
+    let_go
+    wait_for { nothing_on_its_way? && named_value(@jobs.roof, link) == %w[Elm] }
+
+    # They take Elm out, and I have seen it: picking it adds it.
+    hold "/values"
+    pick.call "Oak"
+    change @jobs.roof, link => { "remove" => [ elm.id ] }
+    assert_no_selector ".grid-cell--active", text: "Elm"
+    pick.call "Elm"
     let_go
     wait_for { nothing_on_its_way? && named_value(@jobs.roof, link).sort == %w[Elm Oak] }
-    assert_equal %w[Elm Oak], named_value(@jobs.roof, link).sort
+
+    # They add Elm as I add it: it is there once.
+    change @jobs.fence, link => []
+    choose @jobs.fence, link
+    hold "/values"
+    pick.call "Oak"
+    press :enter, "Elm", :option
+    change @jobs.fence, link => { "add" => [ elm.id ] }
+    send_keys :enter, :escape
+    let_go
+    wait_for { nothing_on_its_way? && named_value(@jobs.fence, link).sort == %w[Elm Oak] }
+    assert_no_selector ".grid-problem"
+  end
+
+  test "a tag ticked or unticked while another is being saved gives way to another member's change not seen yet" do
+    tags = add_field(@jobs.table, "Tags", "multi_select", { "choices" => %w[Oak Elm Fir] })
+    oak, elm, = tags.value_type.choices.pluck("id")
+    open_grid
+    pick = ->(name) { send_keys :enter, name, :enter, *BACK }
+    { @jobs.roof => [ "Oak", [ elm ], %w[Elm] ], @jobs.fence => [ "Elm", [ oak, elm ], %w[Oak Elm] ] }.each do |row, (mine, theirs, left)|
+      change row, tags => [ oak ]
+      choose row, tags
+      assert_selector ".grid-cell--active", text: "Oak"
+      hold "/values"
+      pick.call "Fir"
+      pick.call mine
+      change row, tags => theirs
+      let_go
+      assert_selector ".grid-problem", text: "Someone else changed Tags while you were editing."
+      wait_for { nothing_on_its_way? }
+      assert_equal left, named_value(row, tags)
+      send_keys :escape
+    end
+  end
+
+  test "a file taken out while another is being taken out stays out, and one added stays, whatever another member did" do
+    plans = add_field(@jobs.table, "Plans", "attachment")
+    file = ->(name) { Rack::Test::UploadedFile.new(StringIO.new(name), "text/plain", original_filename: name) }
+    names = -> { Array(value_of(@jobs.roof, plans)).map { ActiveStorage::Blob.find_signed(it).filename.to_s } }
+    change @jobs.roof, plans => %w[one.txt two.txt].map(&file)
+    open_grid
+    choose @jobs.roof, plans
+    # They take one.txt out as I take it out.
+    hold "/values"
+    send_keys :enter
+    within(".grid-editor--files") { click_on "Remove one.txt" }
+    change @jobs.roof, plans => [ value_of(@jobs.roof, plans).last ]
+    let_go
+    wait_for { nothing_on_its_way? && names.call == %w[two.txt] }
+    within(".grid-editor--files") { assert_no_text "one.txt" }
+
+    # They add a file of the same name as mine: the list I sent is kept, as before.
+    hold "/values"
+    find(".grid-editor--files input[type=file]", visible: :all).set(Rails.root.join("public/icon.png").to_s)
+    change @jobs.roof, plans => [ *value_of(@jobs.roof, plans), file.call("icon.png") ]
+    let_go
+    wait_for { nothing_on_its_way? && names.call == %w[two.txt icon.png] }
+  end
+
+  test "past a refused paste, an edit starts from the change before it" do
+    open_grid
+    hold "/values"
+    choose @jobs.fence, @jobs.price
+    send_keys "60.555", *BACK
+    paste "lots"
+    send_keys "80", *BACK
+    let_go
+    wait_for { nothing_on_its_way? && value_of(@jobs.fence, @jobs.price) == 80 }
+    assert_no_selector ".grid-problem"
   end
 
   test "what is said about a value that was not saved goes when a later one is" do
@@ -1026,12 +1110,14 @@ class GridAddingRowsTest < ApplicationSystemTestCase
       end
     end
 
-    # Keys, with :option for a list's first match to be there.
+    # Keys, with :option for the text before it to be what a list picks: the
+    # list shows every row until the server has answered for the text.
     def press(*keys)
+      before = nil
       keys.chunk_while { |*pair| pair.exclude?(:option) }.each do |part|
-        next send_keys(*part) unless part == [ :option ]
+        next send_keys(*(before = part)) unless part == [ :option ]
 
-        assert_selector ".grid-editor__option--active:not(.grid-editor__option--add)", count: 1
+        assert_selector ".grid-editor__option--active", text: before.last, exact_text: true
       end
     end
 
