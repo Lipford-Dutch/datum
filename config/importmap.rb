@@ -23,5 +23,7 @@ pin "confirm" # questions in a <dialog>
 pin "toast" # what was just done, with a way to undo it
 pin "uploads" # the largest file taken, checked before it is sent
 pin "web_address" # what a value opens: a page, an email or a call
+pin "leaving" # nothing unsaved is left without asking
+pin "outside_files" # pictures pasted from other sites, left out of an editor
 pin "row_forms" # leaving a row open in a side panel, its changes saved first
 pin "carry" # a side panel's unsaved row text, carried to the row's page when the layout changes
