@@ -7,6 +7,7 @@ Bundler.require(*Rails.groups)
 require_relative "../lib/formula"
 require_relative "../lib/datum/version"
 require_relative "../lib/datum/data_path"
+require_relative "../lib/datum/restore/swap"
 require_relative "../lib/datum/public_form_limit"
 require_relative "../lib/datum/time_zone"
 require_relative "../lib/datum/api_limits"
@@ -18,6 +19,9 @@ require_relative "../lib/datum/deployment"
 require_relative "../lib/datum/remote_ip"
 require_relative "../lib/datum/https_redirect"
 require_relative "../lib/datum/discovery"
+
+# Before anything opens or makes a database: not on half the data.
+Datum::Restore::Swap.refuse_unfinished(Datum.data_path)
 
 module Datum
   class Application < Rails::Application

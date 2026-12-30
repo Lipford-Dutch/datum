@@ -38,6 +38,9 @@ change what an earlier one did.
   copies it as `server-profiles.json.bad`, beside the list, before it starts a
   new one. Before, the next change to the list wrote over it. The copy is of
   the last list it could not read.
+- **A restore stopped part way can be undone.** Until it is, datum does not
+  start, and says what to run: `bin/datum restore --undo` puts back the data
+  from before the restore.
 
 ## 0.6.0 (2026-12-29)
 

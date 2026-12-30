@@ -37,6 +37,8 @@ USAGE = <<~TEXT
                      migrations [--replace: delete what is there first]
                      [--keep-connections: leave active webhooks on];
                      DIR - reads a tar archive from standard input
+    restore --undo   Put back the data from before a restore that was
+                     stopped part way
     help             Show this help
 TEXT
 

@@ -6,6 +6,7 @@ require "tmpdir"
 require "rubygems/package"
 require "sqlite3"
 require_relative "version"
+require_relative "restore/swap"
 require_relative "data_path"
 
 module Datum
@@ -42,6 +43,10 @@ module Datum
 
     def run
       return usage unless @argv.size == 1
+      return fail(Restore::Swap::UNFINISHED) if Restore::Swap.unfinished?(@data)
+
+      left = Restore::Swap.leftovers(@data)
+      @stderr.puts "datum: #{left}." if left
 
       clear_stale_staging
       return stream if @argv.first == "-"

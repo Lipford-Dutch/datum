@@ -108,6 +108,33 @@ calls it at once.
 Calls that were waiting when the backup was made are stopped, not sent later.
 To leave everything on, add `--keep-connections` to the `restore` line.
 
+### If a restore was stopped part way
+
+If the computer goes off during a restore, datum may not start, and says that
+a restore was stopped before it finished. Put back the data from before the
+restore:
+
+```sh
+docker compose stop datum
+docker compose run --rm datum bin/datum restore --undo
+```
+
+Then restore again, or start datum as it was. Your backup file is not touched.
+Anything put in the data folder after the restore stopped is set aside, and the
+command says where. So is the restored copy, if any of it was already in place.
+
+If the command says that it changed nothing, keep the whole data folder as it
+is, and restore your backup into a new, empty one.
+
+A stopped restore can also leave copies in `restore-staging` in the data
+folder. datum does not use them. It names them when it starts, and at the next
+backup or restore, and never deletes them itself. When no restore is running
+and you need nothing in there, delete the folder:
+
+```sh
+docker compose run --rm datum rm -r /data/restore-staging
+```
+
 ### On a new computer
 
 1. Fetch datum and build it, but do not start it yet:
