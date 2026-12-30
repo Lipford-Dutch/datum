@@ -30,14 +30,9 @@ module EmbedsHelper
   end
 
   # A body as the editor opens it: how an attachment looks comes from datum's
-  # own view of it (Lexxy asks for that), never from the stored markup.
-  EditorBody = Struct.new(:body)
-
-  def editor_body(rich_text)
-    return unless (body = rich_text&.body)
-
-    EditorBody.new(body.fragment.update { |source| source.css(ActionText::Attachment.tag_name).each { it.remove_attribute("content") } })
-  end
+  # own view of it (Lexxy asks for that), never from the stored markup, and
+  # where a file is comes from the file (AttachmentTags).
+  def editor_body(rich_text) = AttachmentTags.for_editor(rich_text)
 
   # A form's introduction or message: plain text in paragraphs, with the
   # simple markup typed into it and only the classes a body may hold.

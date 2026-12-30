@@ -22,7 +22,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
     members/reset_links members/removals accounts accounts/passwords rails/health
     notifications notifications/bells notifications/readings workspaces
     accounts/agents accounts/agents/deactivations accounts/agents/tokens webhooks webhooks/resends
-    pwa imports imports/starts imports/cancellations imports/reports exports exports/downloads searches demos discovery ].freeze # M14: the manifest, service worker and offline page, the same for everyone (web_app_test.rb); M15: the sample workspace, owners only (demos_controller_test.rb); v0.2.0: public zero-PII discovery
+    pwa imports imports/starts imports/cancellations imports/reports exports exports/downloads searches demos discovery attached_files ].freeze # M14: the manifest, service worker and offline page, the same for everyone (web_app_test.rb); M15: the sample workspace, owners only (demos_controller_test.rb); v0.2.0: public zero-PII discovery; attached_files: a file by its signed id, through Access (attachment_addresses_test.rb)
   # M11: signed in by an agent's token, never a session: test/integration/api_routes_access_test.rb.
   TOKEN_CONTROLLERS = %w[ api/v1/pages api/v1/pages/bodies api/v1/tables api/v1/tables/duplicates api/v1/fields api/v1/rows api/v1/rows/batches api/v1/comments api/v1/searches mcp
     api/v1/views api/v1/views/boards api/v1/views/calendars api/v1/views/exports api/v1/views/form_links api/v1/views/rows api/v1/me api/v1/views/public_links

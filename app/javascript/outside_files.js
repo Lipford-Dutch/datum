@@ -7,10 +7,10 @@ import { toast } from "toast"
 // the member is told how to add it. A pasted picture that brings its own file
 // is uploaded, and has a signed id, as every kept file has.
 //
-// What the text held when it was opened is known by its signed id and stays,
-// also when it is cut and pasted (its address may name a host datum had
-// before). One stored without a signed id goes, and nothing is said: nobody
-// pasted it.
+// One of datum's own files is known by its signed id, whatever address it was
+// copied from (datum may have had another one then): it is kept, and shown
+// from here. A picture stored without a signed id goes, and nothing is said:
+// nobody pasted it.
 const { $getEditor, $getNodeByKey, $hasUpdateTag, PASTE_TAG } = Lexical
 const LEFT_OUT = "A picture or video from another site was left out. To add it, save it to your device, then upload it here."
 
@@ -39,17 +39,33 @@ function drawsOutside(html) {
   return [ ...body.querySelectorAll("[src], [poster]") ].some(each => outside(each.getAttribute("src")) || outside(each.getAttribute("poster")))
 }
 
+// Whether a signed id names a file stored in datum. Only read here, not
+// checked: the server does that when it is asked for the file, and on saving.
+function namesFile(sgid) {
+  try {
+    const { _rails } = JSON.parse(atob(sgid.split("--")[0].replaceAll("-", "+").replaceAll("_", "/")))
+    return _rails.data.startsWith("gid://datum/ActiveStorage::Blob/")
+  } catch {
+    return false
+  }
+}
+
 const loadsOutside = node => node instanceof CustomActionTextAttachmentNode
   ? drawsOutside(node.innerHtml)
   : [ node.src, node.previewSrc, node.previewStatusUrl ].some(outside)
 
+function showFromHere(node) {
+  const file = node.getWritable()
+  file.src = `/attached_file?${new URLSearchParams({ sgid: node.sgid, ...(node.previewable && { preview: 1 }) })}`
+  file.previewSrc = file.previewStatusUrl = null
+}
+
 class OutsideFiles extends Extension {
   get lexicalExtension() {
-    const known = new Set()
     const check = node => {
       const brought = ($hasUpdateTag(PASTE_TAG) || dropping) && !$getNodeByKey(node.getKey(), $getEditor().getEditorState())
-      if (node.uploadError) return
-      if (node.sgid && (!brought || known.has(node.sgid) || !loadsOutside(node))) return known.add(node.sgid)
+      if (node.uploadError || (node.sgid && !(brought && loadsOutside(node)))) return
+      if (node instanceof ActionTextAttachmentNode && node.sgid && namesFile(node.sgid)) return showFromHere(node)
       node.remove()
       if (brought) queueMicrotask(() => toast(LEFT_OUT))
     }

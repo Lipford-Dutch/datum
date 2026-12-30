@@ -42,6 +42,7 @@ Rails.application.routes.draw do
   get "tree" => "pages/trees#show", as: :page_tree
   get "tree/children" => "pages/children#index", as: :root_page_children
   get "tree/shared" => "pages/shared_with_you#index", as: :shared_with_you # M9: pages the tree cannot reach
+  get "attached_file" => "attached_files#show", as: :attached_file # a file by its attachment's signed id
   resources :tables, only: :create
   resources :pages, only: %i[ show create update destroy ] do
     scope module: :pages do

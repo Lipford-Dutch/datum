@@ -8,8 +8,9 @@
 # refused with a sentence. A reference already in the stored body whose
 # thing was deleted since stays, so the page can still be edited.
 #
-# The stored tag is normalised: it always carries the content type of what
-# it refers to, and an embed keeps its reference alone (no table name).
+# The stored tag is normalised (AttachmentTags): it carries the content type
+# and address of what it refers to, and an embed keeps its reference alone
+# (no table name).
 class Page::Body::Attachments
   KINDS = [ ActiveStorage::Blob, Member, View ].freeze
 
@@ -19,7 +20,7 @@ class Page::Body::Attachments
     @member = member || session&.member
     @fragment = ActionText::Fragment.wrap(html.to_s)
     @nodes = @fragment.find_all(ActionText::Attachment.tag_name)
-    @resolved = @nodes.to_h { [ it, resolve(it["sgid"]) ] }
+    @resolved = @nodes.to_h { [ it, AttachmentTags.resolve(it["sgid"]) ] }
   end
 
   # A sentence refusing the body, or nil.
@@ -37,30 +38,16 @@ class Page::Body::Attachments
   # The members newly mentioned, to notify once the body is saved.
   def mentions_added = of_kind(Member) - stored_of_kind(Member)
 
-  # The body as it is stored: each tag with its proper content type.
+  # The body as it is stored: each tag as datum writes it.
   def to_html
     @resolved.each do |node, found|
-      case found
-      when ActiveStorage::Blob then node["content-type"] = found.content_type.to_s
-      when Member, View then node["content-type"] = found.attachable_content_type
-      end
-      next unless found.is_a?(View)
-
-      node.remove_attribute("content")
-      node.children.remove
+      AttachmentTags.write(node, found)
+      node.children.remove if found.is_a?(View)
     end
     @fragment.to_html
   end
 
   private
-    def resolve(sgid)
-      return if sgid.blank?
-
-      GlobalID::Locator.locate_signed(sgid.to_s, for: ActionText::Attachable::LOCATOR_NAME)
-    rescue ActiveRecord::RecordNotFound
-      nil
-    end
-
     def of_kind(kind) = @resolved.values.grep(kind).uniq
 
     def stored_of_kind(kind) = stored ? stored.attachables.grep(kind).uniq : []

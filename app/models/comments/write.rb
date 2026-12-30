@@ -20,6 +20,7 @@ class Comments::Write
   end
 
   def create(page, html)
+    html = AttachmentTags.rewrite(html)
     in_transaction(page) do
       problems = check(page, html)
       next Result.new(comment: Comment.new(page: page, body: html), problems: problems) if problems.any?
@@ -34,6 +35,7 @@ class Comments::Write
   # Only the author, and not once it is deleted. A mention added in the edit
   # notifies; one already there does not again.
   def update(comment, html)
+    html = AttachmentTags.rewrite(html)
     in_transaction(comment.page) do
       comment.reload
       deny! unless comment.member_id == member.id && !comment.deleted?
