@@ -2076,7 +2076,8 @@ Rules that hold the design together:
   process, and `accept.sh` stops them, and everything they started, after
   1,200 seconds with a sentence (`with_limit`, a Ruby watchdog, as macOS has
   no `timeout`; `test/lib/accept_time_limit_test.rb`): a slower gate rather
-  than one that can hang. No test was dropped. `bin/setup --skip-server`
+  than one that can hang. On CI's Mac they are split over two jobs, one
+  process in each (#227, `SYSTEM_HALF`). No test was dropped. `bin/setup --skip-server`
   and `bin/dev` replace the script's own `bundle install` and `rails
   server`, so the commands in `DEVELOPMENT.md` are the ones it runs;
   `bin/dev` prepares the databases of the folder it is pointed at. M15
