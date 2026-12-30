@@ -19,8 +19,8 @@ export default {
       case "recalculated": return this.heardRecalculated(signal)
       case "created": return this.soon(() => this.refreshVisible().then(() => this.heardNewRows(signal)))
       case "trashed": case "restored": case "moved": return this.soon(() => this.refreshVisible())
-      case "fields": return this.soon(() => this.reloadShape())
-      case "view": if (signal.view === this.view.id && signal.by !== this.memberId) this.soon(() => this.reloadShape())
+      case "fields": return this.soonShape()
+      case "view": if (signal.view === this.view.id && signal.by !== this.memberId) this.soonShape()
         return
       case "closed": return this.lost()
     }
@@ -33,6 +33,7 @@ export default {
     if (this.closed) return
     this.closed = true
     clearTimeout(this.soonTimer)
+    clearTimeout(this.shapeTimer)
     const text = this.editor?.typed()
     this.editor?.destroy()
     this.editor = null
@@ -57,7 +58,17 @@ export default {
   // Several signals in a burst (a paste) make one read.
   soon(action) {
     clearTimeout(this.soonTimer)
-    this.soonTimer = setTimeout(action, 150)
+    this.soonTimer = setTimeout(() => {
+      this.soonTimer = null
+      action()
+    }, 150)
+  },
+
+  // The fields and the view have a timer of their own: reading the rows alone
+  // must not take the place of reading them.
+  soonShape() {
+    clearTimeout(this.shapeTimer)
+    this.shapeTimer = setTimeout(() => this.reloadShape(), 150)
   },
 
   heardChange(change) {
@@ -68,8 +79,9 @@ export default {
   applyChange({ row: id, changed, by, reread }) {
     const keys = Object.keys(changed)
     const row = this.source.find(id)
-    // Values from another table are not in the signal: read the row again (M6).
-    if (reread && row) this.soon(() => this.refreshVisible())
+    // Values from another table are not in the signal: read the row again (M6),
+    // unless a read is waiting already.
+    if (reread && row && !this.soonTimer) this.soon(() => this.refreshVisible())
     if (row) {
       const flash = []
       let redraw = false

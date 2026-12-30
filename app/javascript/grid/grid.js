@@ -102,6 +102,7 @@ export class Grid {
     this.resizing.disconnect()
     clearTimeout(this.taskTimer)
     clearTimeout(this.soonTimer)
+    clearTimeout(this.shapeTimer)
     clearTimeout(this.summaryTimer)
     clearTimeout(this.findTimer)
     clearTimeout(this.findRefresh)
