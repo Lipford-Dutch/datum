@@ -92,30 +92,42 @@ function staysAfter(form) {
 
 // Turbo does not ask before a visit by Back or Forward, and the address has
 // changed already: step back to where the member was, and go on from there.
-let returning = false
+// Several steps pressed at once arrive one after the other, or as one, so
+// where the browser is now is read again until it is back.
+let returning = null
 let passing = false
 let wanted = 0
 
+const away = state => state?.turbo?.restorationIndex - Turbo.navigator.history.currentIndex || 0
+
+function comeBack() {
+  const steps = away(window.history.state)
+  if (steps) {
+    window.history.go(-steps)
+    returning = setTimeout(comeBack, 250)
+    return
+  }
+  returning = null
+  const go = wanted
+  leaveFor(() => {
+    passing = true
+    window.history.go(go)
+  })
+}
+
 takeBackGesture(event => {
-  const steps = event.state?.turbo?.restorationIndex - Turbo.navigator.history.currentIndex
-  if (!steps) {
-    if (!returning) return false
-    returning = false
-    const go = wanted
-    leaveFor(() => {
-      passing = true
-      window.history.go(go)
-    })
-    return true
+  const steps = away(event.state)
+  if (!returning) {
+    if (!steps) return false
+    if (passing) {
+      passing = false
+      return false
+    }
+    if (!onward && !unsavedIn(document).length) return false
+    wanted = steps
   }
-  if (passing) {
-    passing = false
-    return false
-  }
-  if (!returning && !onward && !unsavedIn(document).length) return false
-  if (!returning) wanted = steps
-  returning = true
-  window.history.go(-steps)
+  clearTimeout(returning)
+  returning = setTimeout(comeBack, 20)
   return true
 })
 
