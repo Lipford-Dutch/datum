@@ -15,69 +15,103 @@ let count = 0
 // The press that answers a question answers it and nothing else. The dialog is
 // gone at the first click, so for QUIET ms after it every press on the page is
 // ignored: the rest of a double click or a double tap, wherever it lands, and
-// Enter or Space held or pressed again. A press begun in that time is ignored
-// until it is let go, however long that is, and then the time starts again.
-// It is kept on the window, so it goes on when Turbo changes the page. Text
-// can be typed at once: other keys work, and a text field takes its spaces and
-// the press that puts the cursor in it. A click made by a script works too.
-// The page says data-answered meanwhile.
+// Enter or Space held or pressed again. Text can be typed at once: other keys
+// work, and a text field takes its spaces and the press that puts the cursor
+// in it (inText).
+//
+// A press is taken or ignored as it begins, and all of it goes the same way,
+// wherever it is let go: the page never hears half of one. While one that is
+// ignored is held the time stands still, and it starts again when it ends.
+//
+// It is kept on the window, so it goes on when Turbo changes the page. A
+// script's click is not a press. The page says data-answered meanwhile.
 const QUIET = 500 // ms, as long as systems take two clicks for one double click
-const PRESSES = [ "pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend", "pointercancel", "touchcancel",
-  "click", "dblclick", "auxclick", "keydown", "keypress", "keyup" ]
-const TEXT = "textarea, [contenteditable]:not([contenteditable=false]), " +
-  "input:not([type=button], [type=submit], [type=reset], [type=image], [type=file], [type=checkbox], [type=radio], [type=range], [type=color])"
+const ENDS = [ "pointerup", "mouseup", "touchend", "pointercancel", "touchcancel", "keyup" ]
+const PRESSES = [ "pointerdown", "mousedown", "touchstart", "click", "dblclick", "auxclick", "contextmenu", "keydown", "keypress", ...ENDS ]
+const PLAIN = [ "text", "email", "url", "tel", "password", "textarea" ] // fields where a press only places the cursor
 const NEAR = 30 // px a hand moves between two clicks
+const taken = new Map() // whether the page takes a press, by its key or its pointer
+const held = new Set() // the ignored ones not let go yet
+let pointer = null // the last pointer pressed: the mouse's and a touch's own events do not say theirs
 let quiet = null
-let down = false // an ignored press is not let go yet
 let answeredAt = null
 
-// held: the key that answered is still down. at: where the pointer answered.
-function ignorePresses(held, at) {
-  clearTimeout(quiet)
+// key: the key that answered, when it is still down. at: where the pointer answered.
+function ignorePresses(key, at) {
   answeredAt = at
   document.documentElement.toggleAttribute("data-answered", true)
   PRESSES.forEach(type => window.addEventListener(type, ignore, { capture: true, passive: false }))
-  window.addEventListener("blur", released) // a press can end in another window
-  down = held
-  if (!held) released()
+  window.addEventListener("blur", letGoOfAll) // a press can end in another window
+  clearTimeout(quiet)
+  if (key) hold(key)
+  else letGo()
 }
 
-function released() {
-  down = false
+function hold(id) {
+  taken.set(id, false)
+  held.add(id)
+  clearTimeout(quiet)
+}
+
+function letGo(id) {
+  held.delete(id)
+  if (held.size > 0) return
   clearTimeout(quiet)
   quiet = setTimeout(() => {
     PRESSES.forEach(type => window.removeEventListener(type, ignore, { capture: true }))
-    window.removeEventListener("blur", released)
+    window.removeEventListener("blur", letGoOfAll)
     document.documentElement.removeAttribute("data-answered")
+    taken.clear()
+    pointer = null
   }, QUIET)
+}
+
+function letGoOfAll() {
+  held.clear()
+  letGo()
 }
 
 function ignore(event) {
   if (!event.isTrusted) return
-  const key = event instanceof KeyboardEvent
-  if (key && event.key !== "Enter" && event.key !== " ") return
-  const typing = event.key !== "Enter" && inText(event)
-  if ([ "keyup", "pointerup", "pointercancel" ].includes(event.type) && (down || !typing)) released()
-  if (typing) return
-  if (event.cancelable && event.type !== "touchstart") event.preventDefault() // a touch may still scroll
-  event.stopImmediatePropagation()
-  // A Mac does not say when a key pressed with Command is let go.
-  if (event.type === "keydown" && !event.metaKey) pressed()
-  if (event.type === "pointerdown" && event.button === 0) {
-    pressed()
+  const { type } = event
+  const key = event instanceof KeyboardEvent ? event.key : null
+  if (key && key !== "Enter" && key !== " ") return
+  if (type === "contextmenu" && event.button !== 2 && !held.has(pointer)) return // asked for with a key
+  if (type === "pointerdown") {
+    pointer = event.pointerId
+    begin(pointer, inText(event))
     // A new press, somewhere else: what is typed next is not for what had the focus.
-    if (!answeredAt || Math.hypot(event.clientX - answeredAt.x, event.clientY - answeredAt.y) > NEAR) document.activeElement?.blur()
+    if (!taken.get(pointer) && !(answeredAt && Math.hypot(event.clientX - answeredAt.x, event.clientY - answeredAt.y) <= NEAR)) document.activeElement?.blur()
+  } else if (type === "keydown" && !(event.repeat && taken.has(key))) {
+    begin(key, key === " " && inText(event), event.metaKey)
   }
+  const id = key ?? (type.startsWith("pointer") ? event.pointerId : pointer)
+  // One that began before the answer still ends.
+  if (taken.get(id) ?? ENDS.includes(type)) return
+  if ([ "keyup", "pointerup", "pointercancel" ].includes(type)) letGo(id)
+  if (event.cancelable && type !== "touchstart") event.preventDefault() // a touch may still scroll
+  event.stopImmediatePropagation()
 }
 
-function pressed() {
-  down = true
-  clearTimeout(quiet)
+// A Mac does not say when a key pressed with Command is let go.
+function begin(id, takes, silent = false) {
+  held.delete(id)
+  if (takes || silent) taken.set(id, takes)
+  else hold(id)
 }
 
+// Only these take text at once; every other control waits, a new kind too. A
+// search field has a button of its own to clear it and a field with a list
+// opens it, so they take spaces but no presses. The grid's active cell is
+// contenteditable as well, but nobody is editing it yet.
 function inText(event) {
   const target = event.composedPath()[0]
-  return target instanceof Element && Boolean(target.closest(TEXT)) && !target.closest("button, a, summary, [role=button]")
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+    if (event instanceof KeyboardEvent) return PLAIN.includes(target.type) || target.type === "search"
+    return PLAIN.includes(target.type) && !target.matches("[list], [role=combobox]")
+  }
+  return target instanceof HTMLElement && target.isContentEditable && Boolean(target.closest("lexxy-editor")) &&
+    !target.closest("a, button, [role=button], [role=checkbox]")
 }
 
 export function confirm(text, { action = "Continue", danger = true, opened = null, answered = null } = {}) {
@@ -106,14 +140,14 @@ export function confirm(text, { action = "Continue", danger = true, opened = nul
       answered?.(value === "yes")
       resolve(value === "yes")
     }
-    let held = false // Enter answers as it goes down, Space as it comes up
+    let down = null // Enter answers as it goes down, Space as it comes up
     let at = null
-    dialog.addEventListener("keydown", event => { if (event.key === "Enter") held = !event.metaKey })
-    dialog.addEventListener("keyup", event => { if (event.key === "Enter") held = false })
+    dialog.addEventListener("keydown", event => { if (event.key === "Enter") down = event.metaKey ? null : "Enter" })
+    dialog.addEventListener("keyup", event => { if (event.key === "Enter") down = null })
     dialog.addEventListener("click", event => { at = event.detail > 0 ? { x: event.clientX, y: event.clientY } : null })
     dialog.addEventListener("submit", event => {
       event.preventDefault()
-      ignorePresses(held, at)
+      ignorePresses(down, at)
       close(event.submitter?.value)
     })
     dialog.addEventListener("cancel", event => {

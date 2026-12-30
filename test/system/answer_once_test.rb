@@ -61,11 +61,7 @@ class AnswerOnceTest < ApplicationSystemTestCase
   test "Space pressed again right after Cancel does not ask again" do
     ask
     count_questions
-    space = { key: " ", code: "Space", windowsVirtualKeyCode: 32 }
-    2.times do
-      cdp("Input.dispatchKeyEvent", type: "keyDown", text: " ", **space)
-      cdp("Input.dispatchKeyEvent", type: "keyUp", **space)
-    end
+    2.times { send_space }
     assert_no_selector "dialog.dialog--confirm", visible: :all
     assert_presses_work
     assert_equal 0, page.evaluate_script("window.asked")
@@ -77,11 +73,60 @@ class AnswerOnceTest < ApplicationSystemTestCase
     put_button_behind "Cancel"
     x, y = place_of("Cancel")
     press_at x, y
+    hear_presses
     mouse "mousePressed", x, y
     assert_page_stays_quiet
     mouse "mouseReleased", x, y
     assert_presses_work
     assert_equal 0, page.evaluate_script("window.pressed")
+    assert_empty heard
+  end
+
+  test "a press goes one way from its start to its end, wherever it is let go" do
+    visit root_path
+    put_on_page "<div><input id='control' style='width: 100px'><button id='other' style='display: block; margin-top: 60px'>Go</button></div>"
+    { %w[#control #other] => %w[pointerdown mousedown pointerup mouseup click], %w[#other #control] => [] }.each do |(from, to), whole|
+      answer_by_script
+      hear_presses
+      mouse "mousePressed", *place_in_page(from)
+      mouse "mouseMoved", *place_in_page(to)
+      mouse "mouseReleased", *place_in_page(to)
+      assert_presses_work
+      assert_equal whole, heard, "from #{from} to #{to}"
+    end
+  end
+
+  test "a double click on Cancel in the grid, the second click moving, does nothing, then or later" do
+    jobs = create_jobs_table
+    Rows::Write.new(members(:owner)).create_rows(jobs.table, Array.new(5) { { jobs.name.key => "Job #{it}", jobs.price.key => 100 + it } })
+    viewport 1200, 700, touch: false
+    visit page_path(jobs.table)
+    assert_selector "[data-live=connected]"
+    price = column "Price"
+    cell = ->(name) { find("[role=row][data-row='#{jobs.table.live_rows.find { |row| row.title == name }.id}'] [aria-colindex='#{price}']") }
+    prices = -> { jobs.table.live_rows.map { it.value(jobs.price)&.to_f } }
+    before = prices.call
+    cell.call("Job 0").click
+    page.execute_script(<<~JS, Array.new(400) { "7" }.join("\n"))
+      const data = new DataTransfer()
+      data.setData("text/plain", arguments[0])
+      document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+    JS
+    assert_selector "dialog.dialog--confirm[open]", text: "new rows"
+    sent
+    put_question_over ".grid-fill-handle"
+    x, y = place_of("Cancel")
+    press_at x, y
+    sleep 0.08
+    mouse "mousePressed", x, y, 2
+    mouse "mouseMoved", x, y + 7, 2
+    mouse "mouseReleased", x, y + 7, 2
+    assert_presses_work
+    cell.call("Job 3").click
+    cell.call("Job 4").click
+    assert_no_selector ".grid-cell--fill"
+    assert_equal before, prices.call
+    assert_empty sent
   end
 
   test "Enter held on Cancel answers once and does not ask again; other keys and later presses work" do
@@ -119,15 +164,59 @@ class AnswerOnceTest < ApplicationSystemTestCase
 
   test "text can be typed right after an answer, spaces too, and Enter does not send it" do
     ask
-    page.execute_script("const box = document.createElement('input'); box.id = 'typed'; box.style.cssText = 'position: fixed; z-index: 1000; top: 0; left: 0'; document.body.append(box)")
+    put_on_page "<input>"
     press_at(*place_of("Cancel"))
-    press_at 10, 10 # in the field: the cursor goes there
+    press_at(*place_in_page("#control")) # the cursor goes there
     send_keys "a b c ", :enter
     pause = Time.current
     send_keys " " while page.has_selector?("html[data-answered]", wait: 0) && pause > 5.seconds.ago
     assert_no_selector "html[data-answered]", wait: 0 # the spaces did not make it longer
-    assert_equal "a b c", find("#typed").value.strip
+    assert_equal "a b c", find("#control").value.strip
     assert_empty sent
+  end
+
+  test "the page's editor takes text right after an answer, spaces too, and its links and cards wait" do
+    view = create_jobs_table.table.views.first
+    pages(:handbook).update!(body: %(<p>Some words</p><p><a href="https://example.com/">A link</a></p><action-text-attachment sgid="#{view.attachable_sgid}"></action-text-attachment>))
+    visit page_path(pages(:handbook), edit: "body")
+    editor = ".page-form lexxy-editor [contenteditable=true]"
+    { "#{editor} p" => true, "#{editor} a" => false, "#{editor} .embed-card" => false }.each do |part, takes|
+      assert_selector part, match: :first
+      assert_equal [ takes, false ], press_and_space_after_answer(part, space: false), part
+    end
+    answer_by_script
+    find("#{editor} p", match: :first).click
+    send_keys :end, " a b c"
+    assert_selector editor, text: "Some words a b c"
+  end
+
+  test "only plain text fields take a press or a space right after an answer, of every kind of control" do
+    both, typed_only = %w[text email url tel password], %w[search]
+    types = both + typed_only + %w[button checkbox color date datetime-local file image month number radio range reset submit time week]
+    controls = types.to_h { |type| [ "<input type='#{type}'>", [ both.include?(type), (both + typed_only).include?(type) ] ] }
+    controls["<textarea></textarea>"] = [ true, true ]
+    controls["<input list='some'>"] = controls["<input role='combobox'>"] = [ false, true ]
+    [ "<button>Go</button>", "<a href='#here'>Go</a>", "<select><option>Go</option></select>", "<details><summary id='control'>Go</summary></details>", "<label tabindex='0'>Go</label>",
+      "<div contenteditable='true'>Go</div>", "<div role='checkbox' tabindex='0'>Go</div>", "<div role='option' tabindex='0'>Go</div>", "<div tabindex='0'>Go</div>", "<made-up tabindex='0'>Go</made-up>" ].each { controls[it] = [ false, false ] }
+    visit root_path
+    controls.each do |html, takes|
+      put_on_page html
+      assert_equal takes, press_and_space_after_answer("#control"), html
+    end
+  end
+
+  test "a press on a number field right after an answer does nothing" do
+    visit root_path
+    put_on_page "<input type='number' value='5' style='width: 100px; height: 40px'>"
+    find("#control").hover # the arrows show under the pointer
+    answer_by_script
+    x, y = place_in_page("#control")
+    mouse "mouseMoved", x + 42, y - 8
+    press_at x + 42, y - 8
+    assert_presses_work
+    assert_equal "5", find("#control").value
+    press_at x + 42, y - 8
+    assert_equal "6", find("#control").value, "the press was on the arrow"
   end
 
   test "a cell of the grid takes text right after an answer, and none after a press elsewhere that was ignored" do
@@ -153,6 +242,27 @@ class AnswerOnceTest < ApplicationSystemTestCase
     assert_no_selector ".grid-editor", wait: 0
     assert_nil jobs.roof.reload.values[note.key]
     assert_empty sent
+  end
+
+  test "Space pressed again right after an answer in the grid does nothing" do
+    jobs = open_jobs last: { "Note" => "text" }
+    find("[role=row][data-row='#{jobs.roof.id}'] [aria-colindex='#{column "Note"}']").click
+    ask_to_clear
+    2.times { send_space }
+    assert_presses_work
+    assert_no_selector ".grid-editor", wait: 0
+    assert_nil jobs.roof.reload.values[jobs.table.fields.find_by!(name: "Note").key]
+  end
+
+  test "a double click right after an answer in the grid does nothing" do
+    jobs = open_jobs last: { "Note" => "text" }
+    find("[role=row][data-row='#{jobs.roof.id}'] [aria-colindex='#{column "Note"}']").click
+    ask_to_clear
+    cell = place_in_page(".grid-cell--active")
+    press_at(*place_of("Cancel"))
+    2.times { |n| press_at(*cell, count: n + 1) }
+    assert_presses_work
+    assert_no_selector ".grid-editor", wait: 0
   end
 
   test "pressing on and on does not lock the page: it works again after a pause" do
@@ -204,6 +314,67 @@ class AnswerOnceTest < ApplicationSystemTestCase
         (() => { const button = [...document.querySelectorAll("dialog.dialog--confirm button")].find(b => b.textContent === #{name.to_json})
           const box = button.getBoundingClientRect(); return [ box.x + box.width / 2, box.y + box.height / 2 ] })()
       JS
+    end
+
+    # A control in the corner of the page, above everything, as #control.
+    def put_on_page(html)
+      page.execute_script(<<~JS, html)
+        document.getElementById("place")?.remove()
+        const place = Object.assign(document.createElement("div"), { id: "place", innerHTML: arguments[0] })
+        place.style.cssText = "position: fixed; z-index: 1000; top: 0; left: 0"
+        document.body.append(place)
+        if (!document.getElementById("control")) place.firstElementChild.id = "control"
+      JS
+    end
+
+    # What the page hears of the presses from now on.
+    def hear_presses
+      page.execute_script(<<~JS)
+        window.heard = []
+        window.hearing ||= [ "pointerdown", "mousedown", "pointerup", "mouseup", "click" ].forEach(type => document.addEventListener(type, () => window.heard.push(type), true)) || true
+      JS
+    end
+
+    def heard = page.evaluate_script("window.heard")
+
+    # Moves the question so that its Cancel is over a part of the page.
+    def put_question_over(part)
+      from, to = place_of("Cancel"), place_in_page(part)
+      page.execute_script("document.querySelector('dialog.dialog--confirm').style.transform = `translate(${arguments[0]}px, ${arguments[1]}px)`", to[0] - from[0], to[1] - from[1])
+      assert_equal to.map(&:round), place_of("Cancel").map(&:round)
+    end
+
+    # Asks with nothing behind it, and answers Cancel with the pointer.
+    def answer_by_script
+      page.execute_script("import('confirm').then(module => module.confirm('Go on?'))")
+      assert_selector "dialog.dialog--confirm[open]"
+      press_at(*place_of("Cancel"))
+    end
+
+    # Whether the first part takes a press, and a Space, right after an answer.
+    def press_and_space_after_answer(part, space: true)
+      page.execute_script(<<~JS, part)
+        window.took = { pointerdown: false, keydown: false }
+        for (const type in took) document.querySelector(arguments[0]).addEventListener(type, () => took[type] = true)
+      JS
+      answer_by_script
+      press_at(*place_in_page(part))
+      if space
+        page.execute_script("document.querySelector(arguments[0]).focus()", part)
+        send_space
+      end
+      assert_presses_work
+      page.evaluate_script("[ took.pointerdown, took.keydown ]")
+    end
+
+    def place_in_page(part)
+      page.evaluate_script("(box => [ box.x + box.width / 2, box.y + box.height / 2 ])(document.querySelector(#{part.to_json}).getBoundingClientRect())")
+    end
+
+    def send_space
+      space = { key: " ", code: "Space", windowsVirtualKeyCode: 32 }
+      cdp("Input.dispatchKeyEvent", type: "keyDown", text: " ", **space)
+      cdp("Input.dispatchKeyEvent", type: "keyUp", **space)
     end
 
     # A button of the page exactly behind the question's, that counts its
