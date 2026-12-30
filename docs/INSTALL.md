@@ -40,8 +40,9 @@ command, and edit a small text file. Every command here is run by
 
 ## Install and first run
 
-Fetch the latest release of datum and start it. The first command finds the
-latest release and puts it in a new folder named `datum`:
+Fetch the latest release of datum and start it. The first command asks GitHub
+which release is the latest and fetches that one into a new folder named
+`datum`:
 
 ```sh
 git clone --branch "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed 's|.*/||')" https://github.com/Lipford-Dutch/datum.git

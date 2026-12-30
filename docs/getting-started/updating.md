@@ -15,8 +15,8 @@ git checkout "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/L
 docker compose up -d --build
 ```
 
-The first two lines take a [backup](backup.md). The `git` lines fetch the
-latest release and switch to it, and `docker compose up -d --build` builds it
+The first two lines take a [backup](backup.md). The `git` lines ask
+GitHub which release is the latest and switch to that one, and `docker compose up -d --build` builds it
 and starts it in place of the old one. The rebuild does not touch the `datum-data` volume, where
 your data lives.
 
@@ -36,9 +36,10 @@ start on updated data.
 (zip)** from the
 [latest release](https://github.com/Lipford-Dutch/datum/releases/latest) and
 unpack it. Copy your `backups` folder into it, and your `.env` and
-`compose.override.yml` files if you made them. Give it the old folder's name
-and place, and run `docker compose up -d --build` in it. With another folder
-name, Docker starts with an empty workspace.
+`compose.override.yml` files if you made them. Rename the old folder, for
+example to `datum-old`, give the new one the old name and place, and run
+`docker compose up -d --build` in it. With another folder name, Docker starts
+with an empty workspace. Keep the old folder until the new one runs.
 
 ## Going back
 

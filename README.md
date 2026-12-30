@@ -45,12 +45,13 @@ by stage, tasks on a calendar and a form for new leads.
 With Docker:
 
 ```sh
-git clone https://github.com/Lipford-Dutch/datum.git
+git clone --branch "$(curl -Ls -o /dev/null -w '%{url_effective}' https://github.com/Lipford-Dutch/datum/releases/latest | sed 's|.*/||')" https://github.com/Lipford-Dutch/datum.git
 cd datum
 docker compose up -d --build
 ```
 
-then open <http://localhost:3000>. The full documentation, including a
+The first command asks GitHub which release is the latest and fetches that one.
+Then open <http://localhost:3000>. The full documentation, including a
 user guide for your team, is at <https://lipfordutch.com/datum/docs/>. The
 [install guide](docs/INSTALL.md)
 covers HTTPS, backups, updates and a lost password, for someone who is not a
