@@ -31,7 +31,7 @@ const PRESSES = [ "pointerdown", "mousedown", "touchstart", "click", "dblclick",
 const PLAIN = [ "text", "email", "url", "tel", "password", "textarea" ] // fields where a press only places the cursor
 const NEAR = 30 // px a hand moves between two clicks
 const taken = new Map() // whether the page takes a press, by its key or its pointer
-const held = new Set() // the ignored ones not let go yet
+const held = new Map() // the ignored ones not let go yet, each with its kind: mouse, pen, touch or key
 let pointer = null // the last pointer pressed: the mouse's and a touch's own events do not say theirs
 let quiet = null
 let answeredAt = null
@@ -47,9 +47,9 @@ function ignorePresses(key, at) {
   else letGo()
 }
 
-function hold(id) {
+function hold(id, kind = "key") {
   taken.set(id, false)
-  held.add(id)
+  held.set(id, kind)
   clearTimeout(quiet)
 }
 
@@ -78,14 +78,16 @@ function ignore(event) {
   if (key && key !== "Enter" && key !== " ") return
   if (type === "contextmenu" && event.button !== 2 && !held.has(pointer)) return // asked for with a key
   if (type === "pointerdown") {
+    // The first of its kind to be down: one of that kind still held was let go without a word.
+    if (event.isPrimary) held.forEach((kind, id) => { if (kind === event.pointerType) letGo(id) })
     pointer = event.pointerId
-    begin(pointer, inText(event))
+    begin(pointer, inText(event), { kind: event.pointerType })
     // A new press, somewhere else: what is typed next is not for what had the focus.
     if (!taken.get(pointer) && !(answeredAt && Math.hypot(event.clientX - answeredAt.x, event.clientY - answeredAt.y) <= NEAR)) document.activeElement?.blur()
   } else if (type === "keydown" && !(event.repeat && taken.has(key))) {
-    begin(key, key === " " && inText(event), event.metaKey)
+    begin(key, key === " " && inText(event), { silent: event.metaKey })
   }
-  const id = key ?? (type.startsWith("pointer") ? event.pointerId : pointer)
+  const id = key ?? (type.startsWith("pointer") || taken.has(event.pointerId) ? event.pointerId : pointer) // a click may say its own
   // One that began before the answer still ends.
   if (taken.get(id) ?? ENDS.includes(type)) return
   if ([ "keyup", "pointerup", "pointercancel" ].includes(type)) letGo(id)
@@ -94,10 +96,10 @@ function ignore(event) {
 }
 
 // A Mac does not say when a key pressed with Command is let go.
-function begin(id, takes, silent = false) {
-  held.delete(id)
+function begin(id, takes, { kind, silent = false } = {}) {
+  if (held.has(id)) letGo(id) // its last release never arrived
   if (takes || silent) taken.set(id, takes)
-  else hold(id)
+  else hold(id, kind)
 }
 
 // Only these take text at once; every other control waits, a new kind too. A

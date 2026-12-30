@@ -90,6 +90,47 @@ class AnswerOnceTest < ApplicationSystemTestCase
     end
   end
 
+  test "a press whose release never arrives does not keep the next click from working" do
+    visit root_path
+    put_on_page "<div><input id='control' style='width: 100px'><button id='other' style='display: block; margin-top: 60px'>Go</button></div>"
+    answer_by_script
+    mouse "mousePressed", *place_in_page("#other")
+    press_at(*place_in_page("#control"))
+    assert_presses_work
+    hear_presses
+    press_at(*place_in_page("#other"))
+    assert_includes heard, "click"
+  end
+
+  test "a press held with one device stays ignored when another device presses, and so does its click" do
+    visit root_path
+    cdp("Emulation.setTouchEmulationEnabled", enabled: true)
+    put_on_page "<div><input id='control' style='width: 100px'><button id='other' style='display: block; margin: 60px 0'>Go</button><button id='more'>More</button></div>"
+    place = %w[#control #other #more].index_with { place_in_page(it) }
+    page.execute_script("window.clicks = []; for (const id of [ 'other', 'more' ]) document.getElementById(id).addEventListener('click', () => clicks.push(id))")
+    %w[mouse pen touch].permutation(2).each do |held, second|
+      answer_by_script
+      device held, :down, place["#other"]
+      device second, :down, place["#more"]
+      device second, :up, place["#more"]
+      assert_page_stays_quiet
+      device held, :up, place["#other"]
+      assert_presses_work
+      assert_empty page.evaluate_script("clicks"), "#{held} held, #{second} pressed"
+    end
+    %w[mouse pen].each do |second|
+      answer_by_script
+      device "touch", :down, place["#other"]
+      device second, :down, place["#control"]
+      device "touch", :up, place["#other"]
+      device second, :up, place["#control"]
+      assert_presses_work
+      assert_empty page.evaluate_script("clicks"), "a finger's click while the #{second} is in a field"
+    end
+  ensure
+    cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+  end
+
   test "a double click on Cancel in the grid, the second click moving, does nothing, then or later" do
     jobs = create_jobs_table
     Rows::Write.new(members(:owner)).create_rows(jobs.table, Array.new(5) { { jobs.name.key => "Job #{it}", jobs.price.key => 100 + it } })
@@ -427,6 +468,15 @@ class AnswerOnceTest < ApplicationSystemTestCase
     end
 
     def mouse(type, x, y, count = 1) = cdp("Input.dispatchMouseEvent", type: type, x: x, y: y, button: "left", clickCount: count)
+
+    # A mouse, a pen or a finger, pressed or let go.
+    def device(kind, way, at)
+      if kind == "touch"
+        cdp("Input.dispatchTouchEvent", type: way == :down ? "touchStart" : "touchEnd", touchPoints: way == :down ? [ { x: at[0], y: at[1] } ] : [])
+      else
+        cdp("Input.dispatchMouseEvent", type: way == :down ? "mousePressed" : "mouseReleased", x: at[0], y: at[1], button: "left", clickCount: 1, pointerType: kind)
+      end
+    end
 
     def tap_twice
       cdp("Emulation.setTouchEmulationEnabled", enabled: true)
