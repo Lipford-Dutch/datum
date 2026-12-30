@@ -97,6 +97,10 @@ change what an earlier one did.
   in between.
 - **On a busy page, Backspace after dragging the mouse removes what is
   selected**, no more and no less (#219).
+- **Choosing a heading, Normal, a list or Quote leaves the cursor where it
+  was**, or what you had selected. Before, the whole line was selected
+  afterwards, and typing on replaced it (#214). It still is when what you
+  selected starts or ends on an empty line.
 
 ## 0.6.0 (2026-12-29)
 

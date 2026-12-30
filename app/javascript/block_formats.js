@@ -1,0 +1,46 @@
+import { Lexical } from "lexxy"
+
+// Choosing a heading, Normal, a list or Quote changes whole lines. Lexxy 1.0.4
+// selects those lines to do it and leaves them selected, so the next letter
+// typed replaced them (#214). Here the cursor, or what was selected before, is
+// put back afterwards.
+//
+// A line that becomes a heading or an item is a new line in the editor, and
+// what was in it moves there. So an end of the selection in a text is found
+// again by the text, and one beside a mention, say, by what it stood after, or
+// before. When either end is not found, as on an empty line, what Lexxy leaves
+// selected stays.
+//
+// Goes when Lexxy puts it back itself: block_formats_test.rb fails then.
+const FORMATS = [ "applyHeadingFormat", "applyParagraphFormat", "applyUnorderedListFormat", "applyOrderedListFormat", "toggleBlockquote" ]
+
+// Answers how to put this end of the selection back, or null when it cannot be.
+// Lexxy moves the point itself, so all of it is read here.
+function remember(point) {
+  const { offset, type } = point, node = point.getNode()
+  if (type === "text") return () => node.isAttached() && offset <= node.getTextContentSize() ? [ node.getKey(), offset, "text" ] : null
+  const before = node.getChildAtIndex(offset - 1), after = node.getChildAtIndex(offset)
+  return () => {
+    if (before?.isAttached()) return [ before.getParent().getKey(), before.getIndexWithinParent() + 1, "element" ]
+    if (after?.isAttached()) return [ after.getParent().getKey(), after.getIndexWithinParent(), "element" ]
+    return null
+  }
+}
+
+// An editor makes its contents anew each time it is put on the page.
+document.addEventListener("lexxy:initialize", ({ target: { contents } }) => {
+  for (const format of FORMATS) {
+    const change = contents[format]
+    contents[format] = function (...given) {
+      const selection = Lexical.$getSelection()
+      const ends = Lexical.$isRangeSelection(selection) ? [ selection.anchor, selection.focus ].map(remember) : []
+      const before = selection?.clone()
+      change.apply(this, given)
+      const [ anchor, focus ] = ends.map(end => end())
+      if (!anchor || !focus) return
+      before.anchor.set(...anchor)
+      before.focus.set(...focus)
+      Lexical.$setSelection(before)
+    }
+  }
+})
