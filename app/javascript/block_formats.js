@@ -27,13 +27,24 @@ function remember(point) {
   }
 }
 
+// Whether a selection crosses a table's edge, or takes in a whole table. Every
+// cell is a top level of its own, so the lines in it are selected beside the
+// table they are in. Lexxy's Quote moves them all: it empties the table, or puts
+// a cell inside a quote inside that same cell, which freezes the page (#256).
+// Goes when Lexxy leaves such lines where they are: block_formats_test.rb fails then.
+function crossesTable(selection) {
+  const lines = new Set(selection.getNodes().map(node => node.getTopLevelElement()).filter(Boolean))
+  return [ ...lines ].some(line => line.getParents().some(parent => lines.has(parent)))
+}
+
 // An editor makes its contents anew each time it is put on the page.
 document.addEventListener("lexxy:initialize", ({ target: { contents } }) => {
   for (const format of FORMATS) {
     const change = contents[format]
     contents[format] = function (...given) {
-      const selection = Lexical.$getSelection()
-      const ends = Lexical.$isRangeSelection(selection) ? [ selection.anchor, selection.focus ].map(remember) : []
+      const selection = Lexical.$getSelection(), ranged = Lexical.$isRangeSelection(selection)
+      if (format === "toggleBlockquote" && ranged && crossesTable(selection)) return
+      const ends = ranged ? [ selection.anchor, selection.focus ].map(remember) : []
       const before = selection?.clone()
       change.apply(this, given)
       const [ anchor, focus ] = ends.map(end => end())

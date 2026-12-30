@@ -72,7 +72,59 @@ class BlockFormatsSystemTest < ApplicationSystemTestCase
     assert_text_in "ul > li", "wordX next"
   end
 
+  TABLE = "<table><tbody><tr><td><p>one</p></td><td><p>two</p></td></tr></tbody></table>"
+
+  # Lexxy freezes the page on the first three, and empties the table on the others (#256).
+  {
+    "a table alone, all selected" => [ TABLE ],
+    "a table first, all selected" => [ "#{TABLE}<p>after</p>" ],
+    "out of a cell to the text below" => [ "#{TABLE}<p>after</p>", "two", "after" ],
+    "from the text above into a table" => [ "<p>before</p>#{TABLE}", "before", "one" ],
+    "from the text above through a table" => [ "<p>before</p>#{TABLE}", "before", "two" ],
+    "from the text above a table to the text below" => [ "<p>before</p>#{TABLE}<p>after</p>", "before", "after" ]
+  }.each do |name, (body, from, to)|
+    test "Quote does nothing across a table's edge: #{name}" do
+      edit body
+      from ? select_across(from, to) : @editor.send_keys([ SELECT_ALL, "a" ])
+      assert wait_until { selection("selection?.getTextContent()").to_s.include?(to || "two") }, "the editor did not hear the selection"
+      before = lines
+      quote_or_time_out
+      assert_equal before, lines
+      assert_equal %w[ one two ], texts("td")
+    end
+  end
+
+  test "Quote inside one cell quotes the line there" do
+    edit "#{TABLE}<p>after</p>"
+    select_text "one", 1
+    choose_format "quote"
+    assert_text_in "td > blockquote > p", "one"
+    assert_equal %w[ one two ], texts("td")
+    type "X"
+    assert_text_in "td > blockquote > p", "oXne"
+  end
+
   private
+    # A page that freezes would hold up the whole run, as the browser answers
+    # nothing then. Lexical looks up nodes in a Map for as long as it is stuck, so
+    # those stop working after a few seconds here, which ends it.
+    def quote_or_time_out
+      froze = page.evaluate_async_script(<<~JS, find(".page-form [name=quote]"))
+        const [ quote, done ] = arguments, get = Map.prototype.get, end = performance.now() + 3000
+        let froze = false
+        Map.prototype.get = function (key) {
+          if (performance.now() < end) return get.call(this, key)
+          froze = true
+          throw new Error("Quote froze the page")
+        }
+        try { quote.click() } finally { setTimeout(() => { Map.prototype.get = get; done(froze) }, 100) }
+      JS
+      assert_not froze, "Quote froze the page"
+    end
+
+    # Every element in the text with what is in it, without its classes.
+    def lines = page.evaluate_script("[...arguments[0].querySelectorAll('*')].map(line => [ line.localName, line.textContent ])", @editor)
+
     def edit(body)
       pages(:handbook).update!(body:)
       visit page_path(pages(:handbook), edit: "body")
@@ -91,6 +143,16 @@ class BlockFormatsSystemTest < ApplicationSystemTestCase
         const texts = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT), found = {}
         while (texts.nextNode()) found[texts.currentNode.data] = texts.currentNode
         const [ from, to ] = [ found[given[0]], found[given[1]] ]
+      JS
+    end
+
+    # The editor widens a selection that ends in a table to the whole of it, so
+    # its ends are not the ones given here.
+    def select_across(from, to)
+      page.execute_script(<<~JS, @editor, from, to)
+        const [ editor, from, to ] = arguments, texts = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT), found = {}
+        while (texts.nextNode()) found[texts.currentNode.data] = texts.currentNode
+        getSelection().setBaseAndExtent(found[from], 1, found[to], to.length)
       JS
     end
 

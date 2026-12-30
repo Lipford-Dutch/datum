@@ -4,6 +4,12 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
+## Unreleased
+
+- **Quote no longer freezes the page or empties a table** when what is selected
+  crosses a table's edge or takes in a whole table. It does nothing there; inside
+  one cell it quotes as before (#256).
+
 ## 0.7.0 (2026-12-30)
 
 **Restores are safer, and text you type is harder to lose.** Updating signs
