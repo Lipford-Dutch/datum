@@ -80,6 +80,10 @@ change what an earlier one did.
   the word while the page was still busy.
 - **A restore that cannot start says what to do**: which file datum must be able
   to write to, or what to move out of its way.
+- **The cursor stays in the field you moved to.** When news from another member
+  arrived just as you left a field, the cursor could jump back to it, and what
+  you typed next went into it: from a table's title, that renamed the table
+  (#216).
 
 ## 0.6.0 (2026-12-29)
 
