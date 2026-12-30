@@ -72,6 +72,14 @@ to **Local Workspace**. Switching servers does not copy or sync data. Datum
 stops the local server when you connect to a remote one or quit, and starts
 it again when you return.
 
+A saved server is refused when the app no longer accepts its address, for
+example one not written out in full (`https://127.1`). Datum never opens it, but
+keeps it in the list with a note, so you can see which server it was and its
+name and address are not lost. Click **Edit** to correct the address, or
+**Remove** to forget it. If it was the server in use, Datum opens on the list
+and starts nothing until you choose a server, even after you correct or remove
+the refused one.
+
 If the connection check fails, choose **Retry**, **Switch Server…** or
 **Use Local Workspace**. Datum checks TCP reachability for HTTPS and leaves
 certificate validation to the webview. For plain HTTP it checks for an HTTP
