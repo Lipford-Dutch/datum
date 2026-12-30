@@ -9,8 +9,9 @@
 #   bash scripts/desktop-smoke.sh [resources dir]
 #
 # The resources dir holds ruby/ and app/ (default desktop/src-tauri/resources).
-# Every file it writes goes to a scratch folder it removes, except what Rails
-# leaves under the app's own tmp/, log/ and storage/, which it removes too.
+# Every file it writes goes to a scratch folder it removes. The resources are
+# inside the installed app, and on macOS its signature covers them, so the smoke
+# fails if any of them is added, changed or removed.
 # Runs on Linux, macOS (bash 3.2) and Git Bash on Windows.
 set -euo pipefail
 # The step's own output, kept: bash 3.2 (macOS) runs the EXIT trap with the
@@ -39,7 +40,10 @@ LOG="$SCRATCH/server.log"
 RUNNER_OUT="$SCRATCH/runner.log"
 mkdir -p "$DATA" "$TMP_DIR/bootsnap"
 BEFORE="$SCRATCH/before.txt"
-(cd "$APP_DIR" && find tmp log storage -mindepth 1 2>/dev/null | sort) > "$BEFORE"
+# An installed app has none of these that is empty.
+(cd "$APP_DIR" && { find tmp log storage -mindepth 1 2>/dev/null || true; } | sort) > "$BEFORE"
+bundled() { (cd "$RES_DIR" && { find . -type f -exec cksum {} +; find . ! -type f; } | LC_ALL=C sort); }
+bundled > "$SCRATCH/bundled-before.txt"
 
 # The bundled Ruby runs with its own folder and the system's on PATH only, as
 # on a computer that has never had Ruby, Homebrew or a compiler: a library it
@@ -118,7 +122,7 @@ PORT=$(free_port)
 SECRET=$(ruby_within 60 -rsecurerandom -e 'puts SecureRandom.hex(64)' | tr -d '\r')
 
 # configure_rails_cmd's environment, one for one (PATH as above).
-export RAILS_ENV=production RACK_ENV=production
+export RAILS_ENV=production RACK_ENV=production DATUM_DESKTOP=1
 export DATUM_DATA DATUM_URL="http://127.0.0.1:$PORT"
 DATUM_DATA=$(native "$DATA")
 export SECRET_KEY_BASE="$SECRET"
@@ -227,6 +231,16 @@ end
 kinds = SolidQueue::Process.uncached { SolidQueue::Process.pluck(:kind) }
 abort "smoke: no Solid Queue processes registered" if kinds.empty?
 puts "smoke: Solid Queue processes: #{kinds.tally.map { |k, n| "#{k} x#{n}" }.join(", ")}"
+
+# An export and a backup, which the workers write to a folder of their own.
+member = Member.create!(name: "Smoke", email: "smoke@example.org", role: "owner", password: SecureRandom.hex)
+exports = WorkspaceExport::KINDS.map { |kind| WorkspaceExport.start(member, kind: kind) }
+deadline = Time.now + 90
+until WorkspaceExport.uncached { exports.each(&:reload) }.all?(&:ready?)
+  abort "smoke: not made within 90 seconds: #{exports.map { |export| "#{export.kind} #{export.state}" }.join(", ")}" if Time.now > deadline
+  sleep 1
+end
+puts "smoke: made an export and a backup"
 RUBY
 run_script "$SCRATCH/job.rb"
 
@@ -262,5 +276,12 @@ abort "smoke: Solid Queue processes still registered after the stop: #{left.join
 puts "smoke: no Solid Queue processes left registered"
 RUBY
 run_script "$SCRATCH/after.rb"
+bundled > "$SCRATCH/bundled-after.txt"
+if ! diff "$SCRATCH/bundled-before.txt" "$SCRATCH/bundled-after.txt" > "$SCRATCH/bundled.diff"; then
+  echo "smoke: the app changed its own files:" >&2
+  head -n 40 "$SCRATCH/bundled.diff" >&2
+  exit 1
+fi
+step "the app's own $(grep -vc '^\.' "$SCRATCH/bundled-after.txt") files are as they were"
 step "PASS"
 finished=yes

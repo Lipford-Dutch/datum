@@ -31,8 +31,10 @@ threads threads_count, threads_count
 # Specifies the `port` that Puma will listen on to receive requests; default is 3000.
 port ENV.fetch("PORT", 3000)
 
-# Allow puma to be restarted by `bin/rails restart` command.
-plugin :tmp_restart
+# Allow puma to be restarted by `bin/rails restart` command. It writes
+# tmp/restart.txt in the app's folder as it starts, which in the desktop app is
+# inside the signed Datum.app: macOS then finds the app changed.
+plugin :tmp_restart unless ENV["DATUM_DESKTOP"]
 
 # Run the Solid Queue supervisor inside of Puma for single-server deployments:
 # a forked process, or threads in the server where Ruby cannot fork (Windows).

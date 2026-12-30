@@ -141,6 +141,7 @@ there: everything entered since the update is lost.
   copies it as `server-profiles.json.bad`, beside the list, before it starts a
   new one. Before, the next change to the list wrote over it. The copy is of
   the last list it could not read.
+- **The Mac app no longer changes its own files when it starts.**
 
 ## 0.6.0 (2026-12-29)
 
