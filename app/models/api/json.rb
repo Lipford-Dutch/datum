@@ -112,13 +112,17 @@ class Api::Json
 
     def time(value) = value&.utc&.iso8601
 
+    # Read as in datum itself: sanitised, and a sentence in place of what is on
+    # another site (OutsideMedia), so a program that draws it asks for nothing.
     def body_html(page)
       content = page.body&.body
       return "" unless content
 
-      content.render_attachments do |attachment|
-        ERB::Util.html_escape("[#{placeholder(attachment.attachable)}]")
-      end.to_html
+      named = content.render_attachments { |attachment| ERB::Util.html_escape("[#{placeholder(attachment.attachable)}]") }
+      html = ApplicationController.helpers.sanitize_action_text_content(named).to_str
+      return html unless html.match?(OutsideMedia::MAY_HOLD)
+
+      OutsideMedia.hide(Nokogiri::HTML5.fragment(html), here: @base_url).to_html
     end
 
     def placeholder(attachable)

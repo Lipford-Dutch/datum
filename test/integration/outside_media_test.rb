@@ -61,7 +61,46 @@ class OutsideMediaTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "example.invalid"
   end
 
+  test "HTML kept as an attachment is a sentence through a public link, and the page opens" do
+    read(%(<p>Plan</p><action-text-attachment content-type="text/html" content="&lt;b&gt;Old&lt;/b&gt;&lt;img src='#{AWAY}.png'&gt;"></action-text-attachment><p>After</p>))
+    token = Sharing.new(members(:owner), @page).create_link.token
+    delete session_path
+    get public_link_page_path(token: token)
+    assert_response :success
+    assert_select ".page-body .embed__placeholder", text: "This is no longer available."
+    assert_select ".page-body", text: /Plan.*After/m
+    assert_not_includes response.body, "example.invalid"
+  end
+
+  test "the API and MCP answer a body the same way" do
+    read(%(<p>Plan <a href="#{AWAY}">there</a></p><img src="#{AWAY}.png"><video src="#{AWAY}.mp4"></video><svg><image href="#{AWAY}.png"/></svg><link rel="stylesheet" href="#{AWAY}.css"><p style="background: url(#{AWAY}.png)">After</p>))
+    _, secret = create_agent(members(:editor))
+    headers = { "Authorization" => "Bearer #{secret}" }
+    [ body_from_api(headers), body_from_mcp(headers) ].each do |body|
+      drawn = Nokogiri::HTML5.fragment(body["html"])
+      assert_equal AWAY, drawn.at_css("a")["href"], "a link stays"
+      drawn.at_css("a").remove
+      assert_not_includes drawn.to_html, "example.invalid"
+      assert_includes body["text"], OutsideMedia::PICTURE
+      assert_includes body["text"], OutsideMedia::OTHER
+      assert_match(/Plan there.*After/m, body["text"])
+    end
+  end
+
   private
+    def body_from_api(headers)
+      get "/api/v1/pages/#{@page.id}", headers: headers
+      assert_response :success
+      response.parsed_body.dig("data", "body")
+    end
+
+    def body_from_mcp(headers)
+      post "/mcp", params: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_page", arguments: { id: @page.id } } },
+        headers: headers.merge("Accept" => "application/json, text/event-stream"), as: :json
+      assert_response :success
+      response.parsed_body.dig("result", "structuredContent", "data", "body")
+    end
+
     # The body as it is drawn, stored as it is without the editor.
     def read(html)
       @page.update!(body: "<p>x</p>") unless @page.rich_text_body

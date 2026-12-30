@@ -221,7 +221,7 @@ curl -s "$DATUM/api/v1/pages?limit=2" -H "Authorization: Bearer $TOKEN"
 
 ### GET /api/v1/pages/:id
 
-One page (or table, or row) with its body as HTML and as text. A mention, a file and an embedded view each read as a short placeholder in brackets (`[@Sam]`, `[file: plan.pdf]`, `[view: Open orders of Orders]`, or `[a table you cannot see]`).
+One page (or table, or row) with its body as HTML and as text. A mention, a file and an embedded view each read as a short placeholder in brackets (`[@Sam]`, `[file: plan.pdf]`, `[view: Open orders of Orders]`, or `[a table you cannot see]`). A picture, video or sound on another site, which an older page may hold, reads as a sentence saying it is not shown.
 
 ```sh
 curl -s "$DATUM/api/v1/pages/$PAGE" -H "Authorization: Bearer $TOKEN"
