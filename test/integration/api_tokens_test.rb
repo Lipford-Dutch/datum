@@ -72,6 +72,7 @@ class ApiTokensTest < ActionDispatch::IntegrationTest
 
   test "past the limit for a token the answer is 429 with Retry-After, for that token only" do
     _, other = create_agent(members(:owner), name: "Other bot")
+    freeze_time # the limit is counted by the minute, which could turn between two requests
     with_env("DATUM_API_RATE_LIMIT" => "3") do
       3.times { api(:get, "/api/v1/pages", token: @token) && assert_response(:success) }
       body = api(:get, "/api/v1/pages", token: @token)
