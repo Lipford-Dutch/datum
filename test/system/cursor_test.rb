@@ -1,0 +1,108 @@
+require "application_system_test_case"
+
+# A browser moves the cursor at once and tells the editor a moment later. On a
+# busy page the next key can come in between (cursor.js).
+class CursorSystemTest < ApplicationSystemTestCase
+  setup do
+    sign_in_as members(:editor)
+    visit page_path(pages(:handbook), edit: "body")
+    @editor = rich_text_editor(".page-form")
+    @editor.click
+    assert_lines ""
+  end
+
+  test "Enter goes where the cursor was just moved, and leaves the word that was selected" do
+    select_word
+    keys_before_the_editor_hears "ArrowRight", 4, "Enter"
+    assert_lines "word", " next"
+  end
+
+  test "Backspace goes where the cursor was just moved, and leaves the word that was selected" do
+    select_word
+    keys_before_the_editor_hears "ArrowRight", 4, "Backspace"
+    assert_lines "wor next"
+  end
+
+  test "a click counts as moving the cursor too" do
+    select_word
+    keys_before_the_editor_hears "click", 4, "Backspace"
+    assert_lines "wor next"
+  end
+
+  test "a selection just made longer with Shift goes whole" do
+    select_word
+    keys_before_the_editor_hears "ArrowRight", 6, "Backspace", from: 0
+    assert_lines "ext"
+  end
+
+  test "the comment editor knows too" do
+    @editor = rich_text_editor(".comment-form")
+    @editor.click
+    select_word
+    keys_before_the_editor_hears "ArrowRight", 4, "Backspace"
+    assert_lines "wor next"
+  end
+
+  test "the editor is told once, only when the cursor has moved, and nothing else changes" do
+    select_word
+    assert_equal 0, times_told { keys_before_the_editor_hears "ArrowLeft", 0, "Shift", from: 4 }, "the cursor stayed"
+    assert_equal 0, times_told { keys_before_the_editor_hears "Shift", 2, "Shift" }, "no key or click moved it"
+    assert_equal 0, times_told { keys_before_the_editor_hears "ArrowRight", 3, "Shift", composing: true }, "an input method is writing"
+
+    assert_equal 1, times_told { keys_before_the_editor_hears "ArrowRight", 4, "Shift" }
+    assert_equal [ 4, 4 ], page.evaluate_script("[ getSelection().anchorOffset, getSelection().focusOffset ]")
+    assert_editor_selection ""
+    assert_lines "word next"
+  end
+
+  private
+    def select_word
+      @editor.send_keys("word next", *[ :left ] * " next".size, *[ [ :shift, :left ] ] * "word".size)
+      assert_editor_selection "word"
+    end
+
+    # The first key or click moves the browser's cursor to offset (or selects
+    # from from to it), and the second comes before the browser has told the
+    # editor: all in one task.
+    def keys_before_the_editor_hears(move, offset, key, from: offset, composing: false)
+      page.execute_script(<<~JS, @editor, move, offset, key, from, composing)
+        const [ root, move, offset, key, from, isComposing ] = arguments
+        const press = name => root.dispatchEvent(new KeyboardEvent("keydown", { key: name, code: name, isComposing, bubbles: true, cancelable: true }))
+        if (move === "click") root.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }))
+        else press(move)
+        const text = document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode()
+        getSelection().setBaseAndExtent(text, from, text, offset)
+        press(key)
+      JS
+    end
+
+    # How often cursor.js spoke for the browser, whose own events are trusted.
+    def times_told
+      page.execute_script("window.told = 0; document.addEventListener('selectionchange', window.count = event => { if (!event.isTrusted) window.told++ })")
+      yield
+      page.evaluate_script("(document.removeEventListener('selectionchange', window.count), window.told)")
+    end
+
+    def assert_editor_selection(text)
+      assert wait_until { page.evaluate_script(<<~JS, @editor) == text }
+        (editor => {
+          const state = editor.closest("lexxy-editor").editor.getEditorState()
+          return state.read(() => state._selection?.getTextContent())
+        })(arguments[0])
+      JS
+    end
+
+    def assert_lines(*expected)
+      wait_until { lines == expected }
+    ensure
+      assert_equal expected, lines
+    end
+
+    def lines = page.evaluate_script("[...arguments[0].querySelectorAll(':scope > p')].map(line => line.textContent)", @editor)
+
+    def wait_until
+      deadline = Capybara.default_max_wait_time.seconds.from_now
+      sleep 0.05 until (met = yield) || Time.current > deadline
+      met
+    end
+end

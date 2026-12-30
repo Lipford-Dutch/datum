@@ -72,6 +72,9 @@ change what an earlier one did.
   the restore is over.
 - **One restore runs at a time.** A second one, or an undo, started meanwhile
   says that another restore is running, and changes nothing.
+- **A selected word is no longer lost on a busy page.** With a word selected,
+  moving the cursor off it and quickly pressing Enter or Backspace could remove
+  the word while the page was still busy.
 
 ## 0.6.0 (2026-12-29)
 
