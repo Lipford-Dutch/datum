@@ -37,6 +37,8 @@ change what an earlier one did.
 - The clean-up of the desktop app's earlier exports folder never removes the one in
   use, however the two are written, and stays when datum cannot tell.
 - A comment you are editing stays when the activity list changes.
+- Leaving a comment you have not posted, or changes to one you have not saved,
+  asks first.
 
 ## 0.7.0 (2026-12-30)
 

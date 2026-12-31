@@ -89,6 +89,49 @@ class UnsavedTextTest < ApplicationSystemTestCase
     assert_no_selector ".row-panel"
   end
 
+  # Answered with the mouse, the question takes the cursor out of the field.
+  test "after Cancel by mouse a page's title is typed on where the cursor was" do
+    open_after_projects
+    refuse_saves
+    find_field("Title").click
+    page.driver.browser.action.send_keys(:end, " and more", :left, :left).perform
+    answer_confirm("Leave without saving?", with: "Cancel") { page.go_back }
+    page.driver.browser.action.send_keys("X").perform
+    assert_field "Title", with: "Handbook and moXre"
+    page.execute_script("document.activeElement.setSelectionRange(0, 8, 'backward')")
+    answer_confirm("Leave without saving?", with: "Cancel") { page.go_back }
+    assert_equal [ 0, 8, "backward" ], page.evaluate_script("(f => [ f.selectionStart, f.selectionEnd, f.selectionDirection ])(document.activeElement)")
+    page.driver.browser.action.send_keys("Guide").perform
+    assert_field "Title", with: "Guide and moXre"
+  end
+
+  test "after Cancel by mouse a row's field is typed on where the cursor was" do
+    jobs = create_jobs_table
+    notes, mail, day = add_field(jobs.table, "Remarks", "long_text"), add_field(jobs.table, "Mail", "email"), add_field(jobs.table, "Day", "date")
+    sign_in_as members(:editor)
+    visit page_path(jobs.table)
+    find("[role=row]", text: "Roof").hover
+    click_on "Open Roof"
+    assert_selector ".row-panel form#row_values"
+    refuse_saves
+    step = -> { page.driver.browser.action.key_down(:alt).send_keys(:down).key_up(:alt).perform }
+    { jobs.price => [ "12", "172" ], notes => [ "Two words", "Two word7s" ], mail => [ "ab@example.test", "ab@example.tes7t" ] }.each do |field, (text, typed)|
+      input = find(".row-panel [name='values[#{field.key}]']")
+      input.set(text)
+      page.driver.browser.action.send_keys(:end, :left).perform
+      answer_confirm("Close without saving?", with: "Cancel", &step)
+      page.driver.browser.action.send_keys("7").perform
+      assert_equal typed, input.value, field.name
+    end
+    input = find(".row-panel [name='values[#{day.key}]']")
+    input.click
+    page.driver.browser.action.send_keys("11102026").perform
+    assert_equal "2026-11-10", input.value
+    answer_confirm("Close without saving?", with: "Cancel", &step)
+    page.driver.browser.action.send_keys("2025").perform # the year had the cursor
+    assert_equal "2025-11-10", input.value
+  end
+
   test "a save that never answers is not waited for without an end" do
     open_after_projects
     hold_saves
@@ -325,6 +368,13 @@ class UnsavedTextTest < ApplicationSystemTestCase
         const send = window.fetch
         const held = new Promise(resolve => { window.releaseSaves = resolve })
         window.fetch = (address, options) => String(address).endsWith("/body") ? held.then(() => send(address, options)) : send(address, options)
+      JS
+    end
+
+    def refuse_saves
+      page.execute_script(<<~JS)
+        const send = window.fetch
+        window.fetch = (address, options) => (options?.method || "GET").toUpperCase() === "GET" ? send(address, options) : Promise.reject(new TypeError("offline"))
       JS
     end
 

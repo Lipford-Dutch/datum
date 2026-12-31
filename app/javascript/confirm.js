@@ -116,6 +116,30 @@ function inText(event) {
     !target.closest("a, button, [role=button], [role=checkbox]")
 }
 
+// A click on an answer takes the cursor out of a field or an editor. The browser
+// gives the focus back to it, but not the cursor, and typing would go nowhere.
+// A date keeps its place by itself. An e-mail field does not say where its
+// cursor was, but has it again when it gets the focus anew.
+function cursorNow() {
+  const field = document.activeElement
+  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+    const { selectionStart, selectionEnd, selectionDirection } = field
+    return () => {
+      if (document.activeElement !== field) return
+      if (selectionStart !== null) return field.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
+      if (field.type !== "email") return
+      field.blur()
+      field.focus({ preventScroll: true })
+    }
+  }
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()
+  return () => {
+    const editor = document.activeElement
+    if (!anchorNode || !editor?.isContentEditable || !editor.contains(anchorNode) || !editor.contains(focusNode)) return
+    getSelection().setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset)
+  }
+}
+
 export function confirm(text, { action = "Continue", danger = true, opened = null, answered = null } = {}) {
   const end = text.indexOf("? ")
   const question = end < 0 ? text : text.slice(0, end + 1)
@@ -128,6 +152,7 @@ export function confirm(text, { action = "Continue", danger = true, opened = nul
       element("button", { className: "button", value: "", autofocus: true, text: "Cancel" }),
       element("button", { className: `button ${danger ? "button--danger" : "button--primary"}`, value: "yes", text: action })))
   document.body.append(dialog)
+  const back = cursorNow()
   return new Promise(resolve => {
     // Turbo would send the form itself; it only closes the dialog.
     dialog.querySelector("form").dataset.turbo = "false"
@@ -139,6 +164,7 @@ export function confirm(text, { action = "Continue", danger = true, opened = nul
       open = false
       dialog.close(value)
       dialog.remove()
+      back()
       answered?.(value === "yes")
       resolve(value === "yes")
     }

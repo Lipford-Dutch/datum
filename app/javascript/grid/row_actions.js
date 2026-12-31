@@ -347,6 +347,7 @@ export default {
       const next = this.source.row(target)
       if (!next) return
       await this.openRow(next.id, { keepFocus: true })
+      if (this.openRowId !== next.id) return // the member stayed with the row
       const line = this.lineOfRow(next.id)
       if (line !== null) {
         this.active = { r: line, c: this.active.c }
