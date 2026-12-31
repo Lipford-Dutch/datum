@@ -42,6 +42,8 @@ change what an earlier one did.
 - A workspace setting changed right after the page opens is saved.
 - A value the browser puts back in a field by itself, after Back or a reload, is
   not saved.
+- Sign-in, first setup, joining and choosing a new password: the form is empty
+  when you come back to it.
 
 ## 0.7.0 (2026-12-30)
 

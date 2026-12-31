@@ -13,6 +13,7 @@ import "cursor"
 import "block_formats"
 import "comment_edits"
 import "leaving" // here and not only with the forms' controllers, which may come late
+import "signed_out"
 
 // Questions (data-turbo-confirm) are asked in datum's own dialog.
 Turbo.config.forms.confirm = confirmForTurbo
