@@ -164,7 +164,9 @@ class PagesTest < ApplicationSystemTestCase
     click_on "Move to…"
     within("dialog") do
       click_on "Projects"
+      a_moment_later
       click_on "Plans"
+      a_moment_later
       click_on "Move into Plans, first"
     end
 

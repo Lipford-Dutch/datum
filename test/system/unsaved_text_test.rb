@@ -244,8 +244,10 @@ class UnsavedTextTest < ApplicationSystemTestCase
     answer_confirm("Leave without saving?", with: "Cancel") { click_on "Copy the rest" }
     assert_equal "stopped", BulkTask.last.state
     find("#fields > summary").send_keys(:enter)
+    a_moment_later
     find("summary[aria-label='Change Price']").send_keys(:enter)
     assert_button "Move Price down"
+    a_moment_later
     answer_confirm("Leave without saving?", with: "Cancel") { find_button("Move Price down").send_keys(:enter) }
     assert_equal jobs.table.fields.order(:position).map(&:id), jobs.table.fields.reload.order(:position).map(&:id)
     assert_selector ".page-form lexxy-editor", text: "typed after"

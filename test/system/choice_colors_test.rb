@@ -61,8 +61,10 @@ class ChoiceColorsSystemTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
     find("#fields > summary", text: "Fields").send_keys(:enter)
+    a_moment_later
     find("summary[aria-label='Change Status']").send_keys(:enter)
     choices = find("details.choices summary", text: "Choices of Status")
+    a_moment_later
     choices.send_keys(:enter)
     select = find_field("Color of Done")
     assert_equal "red", select.value

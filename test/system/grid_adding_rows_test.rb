@@ -730,8 +730,10 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     let_go
     assert_rows %w[Roof Fence Gate]
 
+    a_moment_later
     hold "rows.json"
     find_button("Add a row").send_keys(:enter)
+    a_moment_later
     send_keys :enter
     let_go
     assert_rows [ "Roof", "Fence", "Gate", "" ]
@@ -876,6 +878,7 @@ class GridAddingRowsTest < ApplicationSystemTestCase
     JS
     page.visit page_path(@jobs.table)
     assert_selector ".grid-viewport[role=grid]"
+    assert_presses_work
     click_on "Add a row"
     assert_status "Not added: Jobs is full."
   ensure

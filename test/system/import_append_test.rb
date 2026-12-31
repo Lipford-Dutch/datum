@@ -45,6 +45,7 @@ class ImportAppendSystemTest < ApplicationSystemTestCase
 
     uncheck "Add these choices"
     assert_text "Unticked, these values are left blank and listed in the report."
+    a_moment_later
     check "Add these choices"
     assert_no_text "Unticked"
     perform_enqueued_jobs(only: BulkTaskJob) do

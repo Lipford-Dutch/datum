@@ -326,7 +326,8 @@ export class Grid {
       add.type = "button"
       add.className = "button button--primary"
       add.textContent = "Add the first row"
-      add.addEventListener("click", () => this.addRow())
+      add.dataset.sends = ""
+      add.addEventListener("click", () => this.addRow(add))
       this.empty.append(add)
     }
     if (!this.empty.isConnected) this.viewport.after(this.empty)

@@ -223,6 +223,26 @@ module SystemSignIn
   # (confirm.js). A test that presses something next waits here first.
   def assert_presses_work = assert_no_selector("html[data-answered]")
 
+  # Sets the clock the page reads from its events: a press after this is no
+  # second press of a double click (double_press.js), however soon the test
+  # makes it. Lasts until the page is loaded anew.
+  def a_moment_later
+    page.execute_script(<<~JS)
+      window.eventTime ||= Object.getOwnPropertyDescriptor(Event.prototype, "timeStamp").get
+      window.eventsAhead = (window.eventsAhead || 0) + 1000
+      Object.defineProperty(Event.prototype, "timeStamp", {
+        configurable: true, get() { return window.eventTime.call(this) + window.eventsAhead }
+      })
+    JS
+  end
+
+  # A page opened within half a second of a press takes none at first
+  # (layouts/shared/_press_script).
+  def visit(...)
+    super
+    assert_presses_work
+  end
+
   # Waits, up to Capybara's wait, until the block is true (layout after a
   # resize, which Chrome finishes on its own time).
   def settled(seconds = Capybara.default_max_wait_time)

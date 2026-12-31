@@ -24,6 +24,7 @@ class PublicViewLinksTest < ApplicationSystemTestCase
       within("#view-link-#{view.id}") do
         assert_text "What a visitor sees" if view == @grid
         assert_text "Anyone with the link can see these rows and fields" if view == @grid
+        a_moment_later
         click_on "Create a public link"
       end
       # Wait for this view's Public mark before reading the label, so

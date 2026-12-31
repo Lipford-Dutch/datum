@@ -3,6 +3,7 @@ import { cellFor } from "grid/cells"
 import { applySettings } from "grid/view_settings"
 import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
+import { sentBy } from "sends"
 import { patchView } from "grid/view_patch"
 import ownView from "grid/own_view"
 import { closePopup, element } from "grid/menu"
@@ -152,8 +153,8 @@ export class LayoutHost {
   }
 
   // Adds a row with values; answers it, or says why not and answers null.
-  async addRow(values) {
-    const answer = await send("POST", `/pages/${this.tableId}/rows`, { values })
+  async addRow(values, button) {
+    const answer = await sentBy(button, send("POST", `/pages/${this.tableId}/rows`, { values }))
     if (answer.ok) return answer.data.row
     this.say(`Not added: ${answer.errors.join(" ")}`)
     return null

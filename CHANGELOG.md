@@ -21,6 +21,8 @@ change what an earlier one did.
   too much** (#245).
 - **In the grid, a change to a cell's files no longer undoes another one made
   while it is being saved**, by you or by somebody else (#234).
+- A double click acts once: its second click no longer lands on what the first
+  one drew under the pointer, and a button does not send twice.
 
 ## 0.7.0 (2026-12-30)
 

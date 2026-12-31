@@ -366,8 +366,8 @@ export class Board extends LayoutHost {
     const list = element("ol", { className: "board-column__cards", "aria-labelledby": headingId }, ...this.listItems(column))
     const section = element("section", { className: "board-column", "data-column": column.id, "data-collapsed": "false", "data-name": column.name, "aria-labelledby": headingId }, head, list)
     if (this.editable) {
-      section.append(element("button", { type: "button", className: "button button--quiet board-column__add", "aria-label": `Add a row to ${column.name}`,
-        onclick: () => now() && this.addTo(now()) }, "Add a row"))
+      section.append(element("button", { type: "button", className: "button button--quiet board-column__add", "aria-label": `Add a row to ${column.name}`, "data-sends": "",
+        onclick: ({ currentTarget }) => now() && this.addTo(now(), currentTarget) }, "Add a row"))
     }
     return section
   }
@@ -822,11 +822,11 @@ export class Board extends LayoutHost {
   // Its place in the view's order may be further down the column than is
   // loaded, so it is pinned at the foot of the loaded part (keepPinned).
   // Closing the row's panel brings focus back to its card.
-  async addTo(column) {
+  async addTo(column, button) {
     this.unpin()
     const whole = !this.sorted && (column.rows?.length || 0) >= column.count
     this.startWrite()
-    const row = await this.addRow(column.id === NO_VALUE ? {} : { [this.groupKey]: column.id })
+    const row = await this.addRow(column.id === NO_VALUE ? {} : { [this.groupKey]: column.id }, button)
     if (row) {
       if (whole) column.rows = [ ...(column.rows || []), row ]
       else this.pinned = { row, column: column.id }

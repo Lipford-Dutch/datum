@@ -522,9 +522,9 @@ export class Calendar extends LayoutHost {
       body.append(list)
       if (this.editable && this.fixedDates) body.append(element("p", { className: "muted label", text: this.fixedNote }))
       if (this.editable && !this.fixedDates) {
-        body.append(element("button", { type: "button", className: "button", text: "Add a row on this day", onclick: () => {
+        body.append(element("button", { type: "button", className: "button", "data-sends": "", text: "Add a row on this day", onclick: ({ currentTarget }) => {
           popup.close({ refocus: false })
-          this.addOn(day)
+          this.addOn(day, currentTarget)
         } }))
       }
     } })
@@ -629,12 +629,12 @@ export class Calendar extends LayoutHost {
   }
 
   // A new row on day, opened beside the calendar to name it.
-  async addOn(day) {
+  async addOn(day, button) {
     if (!this.editable) return
     if (this.fixedDates) return this.say(this.fixedNote)
     closePopup()
     this.startWrite()
-    const row = await this.addRow({ [this.startField.key]: valueOn(this.startField, null, day) })
+    const row = await this.addRow({ [this.startField.key]: valueOn(this.startField, null, day) }, button)
     if (row) {
       this.rows = [ ...this.rows, row ]
       this.draw()

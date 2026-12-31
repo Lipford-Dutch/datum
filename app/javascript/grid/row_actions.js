@@ -3,6 +3,7 @@ import { cellFor } from "grid/cells"
 import { HeldKeys, AFTER } from "grid/held_keys"
 import { typedValue, textOf } from "grid/typed"
 import { send } from "grid/api"
+import { sentBy } from "sends"
 import { BLOCK } from "grid/rows"
 import { toast } from "toast"
 import { leaveRow } from "row_forms"
@@ -69,14 +70,15 @@ export default {
   // typed from now until the row is there is held (held_keys.js) and goes to
   // it then; Shift+Enter meanwhile adds one more below. When there is no row
   // to show, or it takes too long, the member has their text back.
-  async addAndShow({ values = {}, before = null, field, edit = false }) {
+  async addAndShow({ values = {}, before = null, field, edit = false, button = null }) {
     if (this.adding && !this.adding.left) return
     closePopup()
     const held = this.adding = new HeldKeys(this, { field, edit, had: values })
     this.addings.add(held)
     this.say(ADDING)
     while (held.rows.length) {
-      const adding = this.addRowWith(values, before)
+      const adding = this.addRowWith(values, before, button)
+      button = null // The rows typed after this one are not its.
       const added = await Promise.race([ adding, held.late ])
       await held.word()
       if (added.id && !added.sentence && held.rows.length === 1) await held.date()
@@ -199,8 +201,8 @@ export default {
   // Adds the row, puts it in its place (unless the view has a sort) and reads
   // the rows around it. Answers { id, line }, or { sentence } saying why
   // there is no line to show.
-  async addRowWith(values, before) {
-    const answer = await send("POST", `/pages/${this.tableId}/rows`, { values })
+  async addRowWith(values, before, button = null) {
+    const answer = await sentBy(button, send("POST", `/pages/${this.tableId}/rows`, { values }))
     if (!answer.ok) return { sentence: refusal("Not added:", answer) }
     const id = answer.data.row.id
     if (before && this.sortable) await send("PATCH", `/pages/${id}/move`, { before_id: before })
@@ -226,12 +228,12 @@ export default {
   },
 
   // "Add a row": a new row at the end, its first cell ready to type in.
-  async addRow() {
+  async addRow(button) {
     if (this.columns.list.length === 0) { // pressed before the first rows came
-      const { sentence } = await this.addRowWith({}, null)
+      const { sentence } = await this.addRowWith({}, null, button)
       return sentence && this.say(sentence)
     }
-    return this.addAndShow({ field: this.columns.list[0].field, edit: true })
+    return this.addAndShow({ field: this.columns.list[0].field, edit: true, button })
   },
 
   // Shift+Enter: a new row just below the active one.
