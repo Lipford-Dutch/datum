@@ -62,7 +62,6 @@ class BlockFormatsSystemTest < ApplicationSystemTestCase
     choose_format "quote"
     assert_text_in "blockquote > p", "word next"
 
-    page.execute_script("document.querySelector('.body-editor').requestSubmit()")
     assert_selector "#save-status", text: "Saved"
     assert_equal before + 1, page.evaluate_script("Number(document.querySelector(\".body-editor input[name='page[body_version]']\").value)")
 
