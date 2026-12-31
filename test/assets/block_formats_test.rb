@@ -1,7 +1,9 @@
 require "test_helper"
 
 # block_formats.js puts the selection back after a format changes whole lines,
-# until Lexxy does (#214). When this fails, Lexxy has changed.
+# until Lexxy does (#214). It also keeps Quote from a selection that crosses a
+# table's edge, and Code block from a table alone, until Lexxy can take them
+# (#256). When this fails, Lexxy has changed.
 class BlockFormatsTest < ActiveSupport::TestCase
   LEXXY = Lexxy::Engine.root.join("app/assets/javascript/lexxy.js").read
 
@@ -58,9 +60,64 @@ class BlockFormatsTest < ActiveSupport::TestCase
     JS
   end
 
+  test "Lexxy's Quote moves the lines in a table's cells along with the table" do
+    if_fixed = "If Lexxy's Quote now takes a table whole, without a freeze, take crossesTable out of block_formats.js, " \
+      "and have the tests of a table's edge in test/system/block_formats_test.rb expect the quote. If not, bring this test up to date."
+    assert_unchanged "toggleBlockquote", <<-JS, if_fixed
+    const topLevelElements = this.#topLevelElementsInSelection(selection);
+
+    const allQuoted = topLevelElements.length > 0 && topLevelElements.every(Mt$2);
+
+    if (allQuoted) {
+      topLevelElements.forEach(node => this.#unwrap(node));
+    } else {
+      topLevelElements.filter(Mt$2).forEach(node => this.#unwrap(node));
+
+      this.#splitListsAroundSelectedItems(selection);
+      $expandSelectionToLineBreaksAndSplitAtEdges(selection);
+      const elements = this.#topLevelElementsInSelection(selection);
+    JS
+    assert_unchanged "#topLevelElementsInSelection", <<-JS, if_fixed
+  #topLevelElementsInSelection(selection) {
+    const elements = new Set();
+    for (const node of selection.getNodes()) {
+      const topLevel = node.getTopLevelElement();
+      if (topLevel) elements.add(topLevel);
+    }
+    return Array.from(elements)
+  }
+    JS
+  end
+
+  test "Lexxy's Code block puts the code beside the last thing selected, also inside a table" do
+    if_fixed = "If Lexxy's Code block now keeps the words of a table that is all that is selected, take onlyTable and cellToCell out of block_formats.js, " \
+      "and have its tests in test/system/block_formats_test.rb expect the code. If not, bring this test up to date."
+    assert_unchanged "toggleCodeBlock", <<-JS, if_fixed
+      $expandSelectionToLineBreaksAndSplitAtEdges(selection);
+      for (const blocks of this.#blockLevelElementRunsInSelection(selection)) {
+        this.#convertToCodeBlock(this.#outermostElements(blocks));
+      }
+    }
+  }
+
+  #convertToCodeBlock(elements) {
+    const codeNode = I$1("plain");
+    elements.at(-1).insertAfter(codeNode);
+    codeNode.selectEnd();
+    this.insertAtCursor(...elements);
+  }
+    JS
+    assert_unchanged "#blockLevelElementRunsInSelection", <<-JS, if_fixed
+    for (const node of selection.getNodes()) {
+      const block = dl(node, (parent) => Wi(parent) && !parent.isInline());
+      if (block) {
+        runs.at(-1).add(block);
+    JS
+  end
+
   private
     # Not assert_includes, which prints all of Lexxy.
-    def assert_unchanged(name, source)
-      assert LEXXY.include?(source), "#{name} changed in lexxy.js. #{WHAT_TO_DO}"
+    def assert_unchanged(name, source, what_to_do = WHAT_TO_DO)
+      assert LEXXY.include?(source), "#{name} changed in lexxy.js. #{what_to_do}"
     end
 end

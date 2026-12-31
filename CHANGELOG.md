@@ -4,6 +4,13 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
+## Unreleased
+
+- **Quote and Code block no longer freeze the page, empty a table or delete its
+  words.** Quote does nothing when what is selected crosses a table's edge or
+  takes in a whole table, and Code block does nothing when only a table is
+  selected. Inside one cell both work as before (#256).
+
 ## 0.7.0 (2026-12-30)
 
 **Restores are safer, and text you type is harder to lose.** Updating signs
