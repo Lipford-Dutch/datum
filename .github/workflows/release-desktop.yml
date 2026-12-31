@@ -500,6 +500,12 @@ jobs:
           rm -rf src-tauri/target/release/bundle src-tauri/target/release/resources
           tauri build --bundles deb,appimage -- --locked
 
+      - name: Start the finished Linux packages
+        timeout-minutes: 30
+        run: |
+          bundle="$PWD/desktop/src-tauri/target/release/bundle"
+          bash scripts/desktop-linux.sh "$bundle"/deb/*.deb "$bundle"/appimage/*.AppImage
+
       - name: Package & upload Linux builds
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

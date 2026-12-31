@@ -27,6 +27,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "linux": {
+      "deb": {
+        "depends": ["tzdata"]
+      }
+    },
     "resources": [
       "resources/**/*"
     ],

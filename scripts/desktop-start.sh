@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Run as a new desktop user under Xvfb. The first launch prepares a workspace.
+set -euo pipefail
+port_file="$HOME/.local/share/com.lipforddutch.datum/local-port"
+"$1" >"$HOME/desktop.log" 2>&1 &
+pid=$!
+cleanup() {
+  kill "$pid" 2>/dev/null || true
+  cat "$HOME/desktop.log" >&2
+}
+trap cleanup EXIT
+
+alive() {
+  kill -0 "$pid" 2>/dev/null || { echo "Desktop exited early" >&2; exit 1; }
+}
+
+ready() {
+  [[ -s "$port_file" ]] || return 1
+  local base path status
+  base="http://127.0.0.1:$(cat "$port_file")"
+  for path in /up /; do
+    status=$(curl -sL --max-time 5 -o "$HOME/page" -w '%{http_code}' "$base$path") || return 1
+    if [[ "$status" != 200 ]]; then
+      echo "$path returned HTTP $status" >&2
+      exit 1
+    fi
+  done
+  grep -q 'Set up datum' "$HOME/page" || { echo "Missing setup page" >&2; exit 1; }
+}
+
+until ready; do
+  alive
+  if (( SECONDS >= 120 )); then
+    echo "Timed out waiting for the local server" >&2
+    exit 1
+  fi
+  sleep 1
+done
+sleep 5
+alive
+ready || { echo "Local server stopped answering" >&2; exit 1; }
+alive
+echo "Desktop started and stayed open"
