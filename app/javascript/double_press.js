@@ -10,8 +10,9 @@
 // each time.
 //
 // Turning pages is the exception: Next pressed twice quickly means two pages on.
-// So is a control with data-quick-press, which takes every press even if its
-// label changes, as long as it is still the same element. Only for a control
+// So is a control with data-quick-press or an editor toolbar's button
+// (type=button), which takes every press even if its label or the form's hidden
+// fields change, as long as it is still the same element. Only for a control
 // that changes the screen and sends nothing.
 //
 // TIME is the usual double click time of Windows and macOS, counted from when
@@ -123,7 +124,7 @@ function nearFor(pointerType) {
 
 // A page redrawn has new elements: a button in it that looks the same is another.
 function same(thing) {
-  return (other) => (other.control === thing.control && (other.does === thing.does || thing.control?.matches("[data-quick-press]"))) || (thing.turns && other.turns === thing.turns)
+  return (other) => (other.control === thing.control && (other.does === thing.does || thing.control?.matches("[data-quick-press], lexxy-toolbar button[type=button]"))) || (thing.turns && other.turns === thing.turns)
 }
 
 function thingAt(element) {
