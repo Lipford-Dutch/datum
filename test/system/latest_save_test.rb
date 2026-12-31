@@ -48,6 +48,24 @@ class LatestSaveTest < ApplicationSystemTestCase
     assert_equal "New handbook", pages(:handbook).reload.title
   end
 
+  test "saving the title brings back the reason the body was not saved" do
+    type_more
+    page.execute_script(<<~JS)
+      const send = window.fetch
+      window.fetch = (url, options) => String(url).endsWith("/body") ? Promise.reject(new TypeError("offline")) : send(url, options)
+      document.querySelector(".body-editor").requestSubmit()
+      document.querySelector(".page-head__title").dataset.autosaveDelayValue = "60000"
+    JS
+    problem = "Not saved. Check the connection and try again."
+    assert_selector "#save-status", exact_text: problem
+
+    fill_in "Title", with: "New handbook"
+    assert_selector "#save-status", exact_text: "Not saved yet"
+    page.execute_script("document.querySelector('.page-head__title').requestSubmit()")
+    assert_selector "#save-status", exact_text: problem
+    assert_equal "New handbook", pages(:handbook).reload.title
+  end
+
   private
     # Keep the next timer out of the way until the first answer has been read.
     def type_more

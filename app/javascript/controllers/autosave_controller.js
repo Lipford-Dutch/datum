@@ -156,9 +156,11 @@ export default class extends Controller {
         this.pending = false
         this.save()
       } else if (saved && connected.has(this)) {
-        // The title and body share a status. Either can have another edit waiting.
-        const busy = [ ...connected ].some(form => form.statusValue === this.statusValue && form.unsaved)
-        if (!busy) this.show("Saved")
+        // The title and body share a status. A successful save can uncover a failed one.
+        const unsaved = [ ...connected ].filter(form => form.statusValue === this.statusValue && form.unsaved)
+        const failed = unsaved.find(form => !form.waiting && !form.timer && form.problems)
+        if (failed) this.show(failed.problems)
+        else if (!unsaved.some(form => form.waiting)) this.show(unsaved.length ? "Not saved yet" : "Saved")
       }
     }
   }
