@@ -74,7 +74,8 @@ runs:
           --exclude='site' \
           --exclude='backups' \
           ./ "$RES_DIR/app/"
-        mkdir -p "$RES_DIR/app/tmp" "$RES_DIR/app/log" "$RES_DIR/app/storage"
+        mkdir -p "$RES_DIR/app/tmp" "$RES_DIR/app/log" "$RES_DIR/app/storage" "$RES_DIR/app/docs"
+        cp docs/FORMULAS.md "$RES_DIR/app/docs/" # the formula editor's help
 
         RUBY_BIN="$(pwd)/$RES_DIR/ruby/bin"
         export PATH="$RUBY_BIN:$PATH"
@@ -89,4 +90,4 @@ runs:
         # OpenSSL, so it links no library the user's computer may lack (#131).
         PUMA_DISABLE_SSL=1 "$RUBY_BIN/bundle" install --jobs 4 --retry 3
         SECRET_KEY_BASE_DUMMY=1 RAILS_ENV=production "$RUBY_BIN/ruby" bin/rails assets:precompile
-        rm -rf tmp/cache log/* storage/*.sqlite3*
+        rm -rf tmp/cache tmp/local_secret.txt log/* storage/*.sqlite3*

@@ -29,6 +29,8 @@ class WorkspaceExport < ApplicationRecord
   # its own folder (config/puma.rb), so there it is the app's folder for
   # temporary files.
   TMP = (ENV["DATUM_DESKTOP"] ? Pathname(Dir.tmpdir) : Rails.root.join("tmp")).join("exports")
+  # Where the desktop app kept them up to 0.6.0. On Windows an update leaves it.
+  OLD_TMP = Rails.root.join("tmp", "exports")
 
   belongs_to :member
   has_one_attached :archive
@@ -52,6 +54,7 @@ class WorkspaceExport < ApplicationRecord
     where.not(id: usable.select(:id)).or(where(state: "failed")).find_each(&:remove_file)
     # A file being written changes as it grows; one untouched this long was left.
     Dir.glob(TMP.join("*.{zip,part}")).each { |path| File.delete(path) if File.mtime(path) < STALE.ago }
+    FileUtils.rm_rf(OLD_TMP) unless OLD_TMP == TMP
   end
 
   def backup? = kind == "backup"

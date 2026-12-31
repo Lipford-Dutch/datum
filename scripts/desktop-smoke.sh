@@ -27,6 +27,8 @@ case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) WINDOWS=1 ;; esac
 if [ -n "$WINDOWS" ]; then RUBY="$RUBY_DIR/ruby.exe"; else RUBY="$RUBY_DIR/ruby"; fi
 [ -x "$RUBY" ] || { echo "smoke: no bundled Ruby at $RUBY" >&2; exit 1; }
 [ -f "$APP_DIR/bin/rails" ] || { echo "smoke: no bundled app at $APP_DIR" >&2; exit 1; }
+LEFT=$(cd "$APP_DIR" && find tmp log storage -type f 2>/dev/null || true)
+[ -z "$LEFT" ] || { echo "smoke: the app is packaged with files the build left:" $LEFT >&2; exit 1; }
 
 # A path as the bundled Ruby reads it: Windows form under Git Bash.
 native() { if [ -n "$WINDOWS" ]; then cygpath -w "$1"; else printf '%s\n' "$1"; fi; }
@@ -42,7 +44,13 @@ mkdir -p "$DATA" "$TMP_DIR/bootsnap"
 BEFORE="$SCRATCH/before.txt"
 # An installed app has none of these that is empty.
 (cd "$APP_DIR" && { find tmp log storage -mindepth 1 2>/dev/null || true; } | sort) > "$BEFORE"
-bundled() { (cd "$RES_DIR" && { find . -type f -exec cksum {} +; find . ! -type f; } | LC_ALL=C sort); }
+# Each file's checksum, and the mode, path and link target of everything.
+bundled() {
+  (cd "$RES_DIR" && {
+    find . -type f -exec cksum {} +
+    find . -exec env LC_ALL=C ls -ldn {} + | awk '{ $1 = substr($1, 1, 10); $2 = $3 = $4 = $5 = $6 = $7 = $8 = ""; print }'
+  } | LC_ALL=C sort)
+}
 bundled > "$SCRATCH/bundled-before.txt"
 
 # The bundled Ruby runs with its own folder and the system's on PATH only, as
@@ -241,6 +249,19 @@ until WorkspaceExport.uncached { exports.each(&:reload) }.all?(&:ready?)
   sleep 1
 end
 puts "smoke: made an export and a backup"
+
+# Every file the app's code names by its path in the app is packaged.
+named = Rails.root.glob("{app,lib,config}/**/*.{rb,erb}").flat_map do |file|
+  text = file.read
+  text.scan(/Rails\.root\.join\("([^"#]+)"\)/).map { |(path)| Rails.root.join(path) } +
+    text.scan(/File\.expand_path\("(\.[^"#]*)", __dir__\)/).map { |(path)| file.dirname.join(path) }
+end
+# These hold what the app writes, and a require names a file without its .rb.
+named.reject! { |path| path.cleanpath.relative_path_from(Rails.root).to_s.match?(%r{\A(tmp|storage)(/|\z)}) }
+missing = named.uniq.reject { |path| path.exist? || File.exist?("#{path}.rb") }
+abort "smoke: the app reads files that are not packaged: #{missing.map(&:cleanpath).join(", ")}" if missing.any?
+abort "smoke: the formula editor has no help" if Computed::Help.functions.empty?
+puts "smoke: the #{named.uniq.size} files the app's code names are packaged"
 RUBY
 run_script "$SCRATCH/job.rb"
 
@@ -282,6 +303,6 @@ if ! diff "$SCRATCH/bundled-before.txt" "$SCRATCH/bundled-after.txt" > "$SCRATCH
   head -n 40 "$SCRATCH/bundled.diff" >&2
   exit 1
 fi
-step "the app's own $(grep -vc '^\.' "$SCRATCH/bundled-after.txt") files are as they were"
+step "the app's own $(grep -c '^[0-9]' "$SCRATCH/bundled-after.txt") files are as they were"
 step "PASS"
 finished=yes
