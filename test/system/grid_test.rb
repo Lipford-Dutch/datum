@@ -277,6 +277,27 @@ class GridTest < ApplicationSystemTestCase
     assert_equal %w[ bay.txt fir.txt yew.txt ], files_of(@jobs.roof, photos)
   end
 
+  test "the panel shows files only, and changes them beside something in the list that is no file (#281)" do
+    photos = open_files "Roof", holding: %w[ oak.txt ash.txt ] do |held|
+      @jobs.roof.update_columns(vals: @jobs.roof.reload.values.merge(held => [ 5, *@jobs.roof.values[held] ]).to_json)
+    end
+    before = @jobs.roof.reload.values[photos.key]
+    within(".grid-editor--files") { assert_selector "li", count: 2 }
+    add_file "yew.txt"
+    within(".grid-editor--files") do
+      assert_link "yew.txt"
+      click_on "Remove oak.txt"
+      assert_no_link "oak.txt"
+      click_on "Close"
+    end
+    assert_equal %w[ ash.txt yew.txt ], files_of(@jobs.roof, photos)
+    [ 4, 3 ].each do |entries|
+      send_keys [ :control, "z" ]
+      wait_for { @jobs.roof.reload.values[photos.key].size == entries }
+    end
+    assert_equal before, @jobs.roof.reload.values[photos.key]
+  end
+
   test "the grid's roles, names and counts follow the ARIA grid pattern" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
@@ -605,6 +626,7 @@ class GridTest < ApplicationSystemTestCase
     def open_files(row, holding: [])
       add_field(@jobs.table, "Photos", "attachment").tap do |photos|
         Rows::Write.new(members(:owner)).update(@jobs.roof, { photos.key => holding.map { upload(it) } }) if holding.any?
+        yield photos.key if block_given?
         sign_in_as members(:editor)
         visit page_path(@jobs.table)
         enter_grid

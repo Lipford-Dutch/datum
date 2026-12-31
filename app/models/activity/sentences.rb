@@ -166,7 +166,7 @@ class Activity::Sentences
     end
 
     def files(value)
-      ids = Array(value)
+      ids = Array(value).grep(String)
       names = ids.first(3).filter_map { ActiveStorage::Blob.find_signed(it)&.filename&.to_s }
       names << "#{ids.size - 3} more" if ids.size > 3
       names.any? ? names.join(", ") : ActionController::Base.helpers.pluralize(ids.size, "file")

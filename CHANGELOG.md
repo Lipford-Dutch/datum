@@ -30,6 +30,8 @@ change what an earlier one did.
   moved to.
 - The clean-up of old exports and backups goes on when a file goes away while it
   runs (#265).
+- Files can be added to and removed from a cell whose stored list also holds
+  something that is not text, and a formula reads the files in it (#281).
 
 ## 0.7.0 (2026-12-30)
 

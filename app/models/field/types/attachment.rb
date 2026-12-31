@@ -7,19 +7,22 @@
 #
 # A submitted value is a list (replacing the list), or { add: [files],
 # remove: [signed ids] } (as the grid sends it), changed in the list as it is
-# now, so what someone else did to it meanwhile stays (#234).
+# now, so what someone else did to it meanwhile stays (#234). Something in the
+# stored list that is not text is no file: it is not shown, and stays where it is.
 class Field::Types::Attachment < Field::Type
   MAXIMUM = 20
 
   def self.sortable? = false
 
   def cast(raw, row: nil, from: nil)
-    raw = changes?(raw) ? changed_list(raw, row ? Array(row.values[key]) : []) : raw.values if raw.is_a?(Hash)
+    current = row ? Array(row.values[key]) : []
+    raw = changes?(raw) ? changed_list(raw, current) : raw.values if raw.is_a?(Hash)
     items = given(raw)
     return nil if items.empty?
     invalid "can hold at most #{MAXIMUM} files" if items.size > MAXIMUM
 
-    items.map { signed_id(it, row, from) }.uniq
+    no_files = current.grep_v(String)
+    items.map { it.in?(no_files) ? it : signed_id(it, row, from) }.uniq
   end
 
   def format(value) = blobs(value).map { it.filename.to_s }.join(", ")
@@ -27,7 +30,7 @@ class Field::Types::Attachment < Field::Type
   def json(value) = value || []
 
   # The row form sends the signed ids of the files it keeps.
-  def input(value) = Array(value)
+  def input(value) = Array(value).grep(String)
 
   def convert(_value, from:) = nil
 

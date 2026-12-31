@@ -198,6 +198,31 @@ class FieldTypesTest < ActiveSupport::TestCase
     assert_nil row.reload.values[files.key]
   end
 
+  test "files are added and removed beside something in the list that is no file, which stays, and undone (#281)" do
+    files = add_field(@table, "Photos", "attachment")
+    names = add_field(@table, "Names", "formula", { "formula" => "{Photos}" })
+    file = ->(name) { Rack::Test::UploadedFile.new(StringIO.new(name), "text/plain", original_filename: name) }
+    row = @write.create(@table, files.key => [ file.("oak"), file.("ash") ]).row
+    oak, ash = row.values[files.key]
+    before = [ 5, oak, nil, { "a" => 1 }, ash ]
+    row.update_columns(vals: row.values.merge(files.key => before).to_json)
+    row.reload
+
+    edits = nil
+    assert @write.update(row, { files.key => { "add" => [ file.("yew") ], "remove" => [ oak ] } }) { edits = it }.ok?
+    after = row.reload.values[files.key]
+    assert_equal [ 5, nil, { "a" => 1 }, ash ], after.first(4)
+    assert_equal "ash, yew", files.value_type.format(after)
+    assert_equal %w[ ash yew ], row.files.map { it.filename.to_s }.sort
+    assert_equal "ash, yew", names.value_type.format(row.values[names.key])
+
+    undone = Rows::Batch.new(@owner, @table).call(rows: [ { "id" => row.id, "values" => { files.key => edits[files.key].first }, "expected" => { files.key => edits[files.key].last } } ])
+    assert_empty undone.problems
+    assert_equal before, row.reload.values[files.key]
+
+    assert_equal [ "Photos has a file that could not be found." ], @write.update(row, { files.key => [ 6, ash ] }).problems, "nothing of the kind is added"
+  end
+
   test "autonumber, created time and updated time are set by datum and refused when submitted" do
     number = add_field(@table, "No", "autonumber")
     created = add_field(@table, "Added", "created_time")
