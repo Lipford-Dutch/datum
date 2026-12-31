@@ -190,8 +190,8 @@ bin/rails db:test:prepare
 # beside the unit tests and the live checks, in a data folder of their own;
 # their report is printed, and decides, at the end, with how long they took.
 # Past SYSTEM_LIMIT seconds they are stopped and the run fails, rather than
-# hanging (PR #34's hung worker).
-SYSTEM_LIMIT=1200
+# hanging (PR #34's hung worker). CI gives its Macs, which are slower, more.
+SYSTEM_LIMIT="${SYSTEM_LIMIT:-1200}"
 system_data="$scratch/system"
 mkdir -p "$system_data"
 (

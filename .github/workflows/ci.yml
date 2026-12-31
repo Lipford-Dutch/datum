@@ -74,7 +74,7 @@ jobs:
       matrix:
         half: [1, 2]
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install libvips
@@ -86,6 +86,7 @@ jobs:
         run: bash scripts/accept.sh
         env:
           SYSTEM_HALF: ${{ matrix.half }}
+          SYSTEM_LIMIT: 1800 # seconds
       # M15: what a failing system test saw, to look at without a Mac.
       - name: Screenshots of failing system tests
         if: failure()
