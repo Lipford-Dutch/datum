@@ -7,11 +7,11 @@
   <h2 id="dates-heading" class="section__title">Dates and times</h2>
   <%= render "workspaces/setting", label: "Save the first day of the week" do |form| %>
     <%= form.label :week_start, "Weeks in calendars start on" %>
-    <%= form.select :week_start, Workspace::DAYS.each_with_index.to_a, {}, class: "input" %>
+    <%= form.select :week_start, Workspace::DAYS.each_with_index.to_a, {}, class: "input", autocomplete: "off" %>
   <% end %>
   <%= render "workspaces/setting", label: "Save the time zone" do |form| %>
     <%= form.label :time_zone, "Time zone, for every date and time" %>
-    <%= form.select :time_zone, options_for_select(Workspace.zone_choices(@workspace.zone_name), @workspace.zone_name), {}, class: "input" %>
+    <%= form.select :time_zone, options_for_select(Workspace.zone_choices(@workspace.zone_name), @workspace.zone_name), {}, class: "input", autocomplete: "off" %>
   <% end %>
 </section>
 

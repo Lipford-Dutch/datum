@@ -12,6 +12,9 @@
 <%# The phone's keyboard follows the type (M14). A form (it has a prefix) may fill in the sender's own
     address, phone and website; a row page is about someone else, so it never autofills them. %>
 <% filled = in_form ? { "email" => "email", "phone" => "tel", "url" => "url" }[field.type] : "off" %>
+<%# Each field of a row says it, not only their form: a browser may go by either when it puts old values back (typed_early.js). %>
+<% own = in_form ? {} : { autocomplete: "off" } %>
+<% extra.merge!(own) %>
 <% case field.type %>
 <% when "autonumber", "created_time", "updated_time" %>
   <% formatted = type.format(type.read(row)) %>
@@ -46,7 +49,7 @@
         <div class="row-value__choices">
           <% type.choices.each do |choice| %>
             <div class="field--check">
-              <%= check_box_tag "#{name}[]", choice["id"], chosen.include?(choice["id"]) || chosen.include?(choice["name"]), id: "#{id}_#{choice["id"]}" %>
+              <%= check_box_tag "#{name}[]", choice["id"], chosen.include?(choice["id"]) || chosen.include?(choice["name"]), id: "#{id}_#{choice["id"]}", **own %>
               <%= label_tag "#{id}_#{choice["id"]}", choice_chip(choice) %>
             </div>
           <% end %>
@@ -65,7 +68,7 @@
       <% kept = @submitted&.key?(field.key) ? type.blobs(Array(value).grep(String)) : type.blobs(type.read(row)) %>
       <% kept.each_with_index do |blob, index| %>
         <div class="field--check">
-          <%= check_box_tag "#{name}[]", blob.signed_id, true, id: "#{id}_#{index}" %>
+          <%= check_box_tag "#{name}[]", blob.signed_id, true, id: "#{id}_#{index}", **own %>
           <%= label_tag "#{id}_#{index}", "Keep #{blob.filename}" %>
           <%= link_to "Download", rails_blob_path(blob, disposition: "attachment"), aria: { label: "Download #{blob.filename}" } %>
         </div>

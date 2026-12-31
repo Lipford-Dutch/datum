@@ -20,7 +20,7 @@
             <% Array(value && value["rows"]).each do |linked| %>
               <% title = linked["title"].presence || "Untitled" %>
               <span class="link-chip field--check">
-                <%= check_box_tag "#{name}[]", linked["id"], true, id: "#{id}_#{linked["id"]}", class: "link-chip__check" %>
+                <%= check_box_tag "#{name}[]", linked["id"], true, id: "#{id}_#{linked["id"]}", class: "link-chip__check", autocomplete: "off" %>
                 <%= label_tag "#{id}_#{linked["id"]}", title, class: "link-chip__label" %>
                 <%= link_to page_path(linked["id"]), class: "link-chip__open", aria: { label: "Open #{title}" }, title: "Open #{title}" do %>
                   <%= icon "maximize-2", class_name: "icon link-chip__icon" %>

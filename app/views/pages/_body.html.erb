@@ -10,7 +10,7 @@
 <% if editing %>
   <div data-controller="embed-picker">
   <%# The body saves on its own, from the version the editor started with. %>
-  <%= form_with model: page, url: page_body_path(page), method: :patch, class: "page-form body-editor", autocomplete: "off",
+  <%= form_with model: page, url: page_body_path(page), method: :patch, class: "page-form body-editor", html: { autocomplete: "off" },
         data: { controller: "autosave", autosave_status_value: local_assigns[:own_status] ? "body-status" : "save-status",
                 action: "submit->autosave#submit lexxy:change->autosave#change lexxy:upload-end->autosave#change" } do |form| %>
     <div class="body-head">
@@ -22,7 +22,7 @@
               data: { turbo_frame: frame, action: "autosave#finish" } %>
       </div>
     </div>
-    <%= form.hidden_field :body_version, data: { autosave_target: "version" } %>
+    <%= form.hidden_field :body_version, autocomplete: "off", data: { autosave_target: "version" } %>
     <div class="conflict" role="alert" hidden data-autosave-target="conflict">
       <p class="conflict__message">Someone else changed this page while you were writing. Your text is still here and is not saved.</p>
       <div class="conflict__actions">
