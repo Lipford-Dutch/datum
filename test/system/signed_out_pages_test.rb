@@ -29,8 +29,33 @@ class SignedOutPagesTest < ApplicationSystemTestCase
     switch_to_window(page.windows.first)
   end
 
-  # Case 5b: Tab left open with Member A's typed text -> Member A signs out & Member B signs in in tab 2 -> return to tab 1
+  # Case 5b: Tab left open on a restricted page with Member A's typed text -> Member A signs out & Member B signs in in tab 2 -> return to tab 1
   test "returning to a tab left open after sign-out and another member signing in shows nothing of the first member" do
+    vault = Page.add(created_by: @owner, title: "Owner vault")
+    vault.update!(restricted: true, body: PRIVATE)
+
+    sign_in_as @owner
+    load_in_full page_path(vault)
+    assert_text PRIVATE
+    type_comment(TYPED, on: vault)
+    tab1 = page.current_window
+
+    tab2 = open_new_window
+    within_window(tab2) do
+      visit page_path(@projects)
+      assert_selector "#sidebar_tree a"
+      sign_out
+      sign_in_as @editor
+      assert_selector "summary[aria-label='Account menu']"
+    end
+
+    switch_to_window(tab1)
+    assert_no_text PRIVATE
+    assert_no_text TYPED
+    assert_no_text @owner.name
+  end
+
+  test "returning to a tab left open on an unrestricted page after sign-out and another member signing in drops the first member's draft and session" do
     sign_in_as @owner
     load_in_full page_path(@handbook)
     assert_text PRIVATE
@@ -40,14 +65,15 @@ class SignedOutPagesTest < ApplicationSystemTestCase
     tab2 = open_new_window
     within_window(tab2) do
       visit page_path(@projects)
+      assert_selector "#sidebar_tree a"
       sign_out
       sign_in_as @editor
       assert_selector "summary[aria-label='Account menu']"
     end
 
     switch_to_window(tab1)
-    assert_no_text PRIVATE
     assert_no_text TYPED
+    assert_no_selector "summary[aria-label='Account menu']", text: @owner.name
   end
 
   test "returning to a tab left open after the session ended on the server reloads to sign-in" do
@@ -199,6 +225,26 @@ class SignedOutPagesTest < ApplicationSystemTestCase
       })()
     JS
     refute blocked, "leaving.js blocked beforeunload while page was put-away"
+  end
+
+  test "returning to a tab while sign-out is navigating to sign-in does not cancel it with a reload" do
+    sign_in_as @owner
+    load_in_full page_path(@handbook)
+    assert_text PRIVATE
+
+    # Pin the interleaving where sign-out starts location.replace("/session/new") and
+    # visibilitychange fires before that navigation commits, while /session/check answers "no"
+    # faster than GET /session/new -> 302 -> /. Without a leaving guard, stillSignedIn()
+    # calls location.reload() and cancels the navigation, landing back on /pages/handbook.
+    answer_the_check_with 'Promise.resolve(new Response("no"))'
+    page.execute_script(<<~JS)
+      window.__beforeReload = true
+      window.dispatchEvent(new StorageEvent("storage", { key: "datum:signed-in", newValue: "nobody" }))
+      document.dispatchEvent(new Event("visibilitychange"))
+    JS
+    wait_for_reload
+    assert_current_path root_path
+    assert_no_text PRIVATE
   end
 
   test "when the shared store cannot be written, every return hides until the server answers" do
@@ -483,8 +529,8 @@ class SignedOutPagesTest < ApplicationSystemTestCase
       PRIVATE
     end
 
-    def type_comment(text)
-      editor = rich_text_editor("#comment_form_#{@handbook.id}")
+    def type_comment(text, on: @handbook)
+      editor = rich_text_editor("#comment_form_#{on.id}")
       editor.click
       browser.action.send_keys(text).perform
       assert_text text

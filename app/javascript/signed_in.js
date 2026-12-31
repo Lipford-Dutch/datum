@@ -13,10 +13,19 @@ const NEUTRAL = "datum" // the title of a hidden page, as in _signed_in_script
 const LIMIT = 5000 // ms the server has to confirm whether a page may be shown again
 const root = document.documentElement
 let asking = false
+let leaving = false
 let visibleAt = -Infinity
 
 const meta = (name) => document.head.querySelector(`meta[name="${name}"]`)
 const member = () => meta("signed-in-as")?.content
+
+function leave(url) {
+  if (leaving) return
+  leaving = true
+  window.putAway()
+  if (url) window.location.replace(url)
+  else window.location.reload()
+}
 
 function tell(whom) {
   try { window.localStorage.setItem(SHARED, whom) } catch {
@@ -36,10 +45,7 @@ export function isForThisPage(response) {
   const whom = response.headers.get("X-Signed-In-As")
   if (!member() || !whom || whom === member()) return true
   if (whom === "nobody") saySignedOut()
-  else {
-    window.putAway()
-    window.location.reload()
-  }
+  else leave()
   return false
 }
 
@@ -59,7 +65,7 @@ document.addEventListener("turbo:before-fetch-response", (event) => {
 
 // A page drawn while hidden stays hidden and re-checks the server.
 document.addEventListener("turbo:render", () => {
-  if (!root.classList.contains("put-away")) return
+  if (leaving || !root.classList.contains("put-away")) return
   root.dataset.title = document.title
   document.title = NEUTRAL
   showAgain()
@@ -74,9 +80,9 @@ document.addEventListener("turbo:submit-end", ({ target, detail: { success } }) 
   if (success && target.matches("[data-signs-out]")) tell("nobody")
 })
 window.addEventListener("storage", ({ key, newValue }) => {
-  if (![ SHARED, null ].includes(key) || !member() || newValue === member()) return
+  if (leaving || ![ SHARED, null ].includes(key) || !member() || newValue === member()) return
   window.putAway()
-  if (newValue === "nobody") return window.location.replace(meta("signed-in-as").dataset.signIn)
+  if (newValue === "nobody") return leave(meta("signed-in-as").dataset.signIn)
   cameBack()
 })
 
@@ -85,7 +91,9 @@ window.addEventListener("pagehide", ({ persisted }) => {
   if (persisted) window.putAway()
 })
 window.addEventListener("pageshow", async ({ persisted }) => {
-  if (persisted && root.classList.contains("put-away") && await showAgain()) renewToken()
+  if (!persisted) return
+  leaving = false
+  if (root.classList.contains("put-away") && await showAgain()) renewToken()
 })
 
 if (root.classList.contains("put-away")) showAgain()
@@ -94,12 +102,12 @@ else if (meta("just-signed-out")) tell("nobody")
 
 // One question at a time: a page shown again also restores its title and focus.
 async function showAgain() {
-  if (asking) return false
+  if (leaving || asking) return false
 
   asking = true
   const yes = await stillSignedIn()
   asking = false
-  if (!yes) return false
+  if (leaving || !yes) return false
 
   tell(member())
   document.querySelector(".put-away-note")?.remove()
@@ -113,11 +121,12 @@ async function showAgain() {
 // If not still signed in, leave for sign-in, or show the notice if unreachable.
 async function stillSignedIn() {
   const answer = await askServer()
+  if (leaving) return false
   if (answer === "yes") return true
 
   window.putAway()
   if (answer === null) sayUnknown()
-  else window.location.reload()
+  else leave()
   return false
 }
 
@@ -155,7 +164,7 @@ async function renewToken() {
 // first unless the shared value names its member: not if it names another one,
 // is missing, or cannot be read.
 async function cameBack(event) {
-  if (document.hidden || asking || !member()) return
+  if (leaving || document.hidden || asking || !member()) return
   if (heard() !== member()) window.putAway()
   if (root.classList.contains("put-away")) {
     if (await showAgain()) renewToken()
@@ -168,10 +177,10 @@ async function cameBack(event) {
   asking = true
   const answer = await askServer()
   asking = false
+  if (leaving) return
   if (root.classList.contains("put-away")) return cameBack()
   if (answer !== "no" || document.querySelector(".signed-out-note")) return
-  window.putAway()
-  window.location.reload()
+  leave()
 }
 window.addEventListener("focus", cameBack)
 document.addEventListener("visibilitychange", cameBack)
