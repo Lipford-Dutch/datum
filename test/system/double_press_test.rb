@@ -116,6 +116,37 @@ class DoublePressTest < ApplicationSystemTestCase
     end
   end
 
+  # The calendar's button goes with its panel when it is pressed.
+  SENDERS.except("a calendar's Add a row on this day").each do |name, open|
+    test "a button never answered takes presses again when the page gives up, and a late answer makes nothing more: #{name}" do
+      selector = open.call(self)
+      assert_selector selector
+      spot = aim(selector, :mouse)
+      hold_answers
+      time_is_up = five_seconds_on_demand
+      press_in_time do
+        press spot, :mouse
+        page.execute_script("window.at += 4000")
+        press spot, :mouse
+        assert_equal 1, page.evaluate_script("late.sent")
+        time_is_up.call
+        assert_text "The new row is taking too long." if name == "the grid's Add a row"
+        page.execute_script("window.at += 1000")
+        spot = aim(selector, :mouse)
+        press spot, :mouse
+        settled { page.evaluate_script("late.sent === 2") }
+        assert_equal 2, page.evaluate_script("late.sent")
+        assert_equal "waiting", page.evaluate_script("document.querySelector(arguments[0]).dataset.sends", selector)
+        settled { page.evaluate_script("late.arrived === 2") }
+        both = kept
+        page.execute_script("late.answer()")
+        settled { page.evaluate_script("late.answered === 2") }
+        assert_equal both, kept, "a late answer made something more"
+        assert_equal name == "Add field in the grid" ? 1 : 2, made # a second field of that name is refused
+      end
+    end
+  end
+
   test "what was refused can be sent again at once" do
     spot = open_grid
     press_in_time do
@@ -265,13 +296,14 @@ class DoublePressTest < ApplicationSystemTestCase
     # answered waits for late.answer(), which can say it was refused.
     def hold_answers
       page.execute_script(<<~JS)
-        window.late = { sent: 0, answered: 0, answer(status) { this.status = status; this.go() } }
+        window.late = { sent: 0, arrived: 0, answered: 0, answer(status) { this.status = status; this.go() } }
         const go = new Promise(resolve => { late.go = resolve })
         const real = window.fetch
         window.fetch = async (url, options = {}) => {
           if (options.method !== "POST") return real(url, options)
           late.sent++
           const response = await real(url, options)
+          late.arrived++
           await go
           late.answered++
           const { status } = late
@@ -279,6 +311,16 @@ class DoublePressTest < ApplicationSystemTestCase
           return status ? new Response("{}", { status }) : response
         }
       JS
+    end
+
+    # Ends every wait of five seconds when called, instead of after them.
+    def five_seconds_on_demand
+      page.execute_script(<<~JS)
+        const set = window.setTimeout, waits = []
+        window.setTimeout = (run, ms, ...rest) => ms === 5000 ? (waits.push(run), -1) : set(run, ms, ...rest)
+        window.endWaits = () => waits.splice(0).forEach(run => run())
+      JS
+      -> { page.execute_script("endWaits()") }
     end
 
     # Where it is, scrolled into view and, for a key, with the focus.

@@ -1,10 +1,11 @@
 import { cellFor } from "grid/cells"
 import { fromTsv } from "grid/tsv"
 import { picks, picked, pasteEntry, clearedEntry, isTicked, textOf } from "grid/typed"
+import { PATIENCE } from "sends"
 
 // How long keys are held for a row that has not come, and for a word an
 // input method has not finished when it has.
-const HOLD_FOR = 5000
+const HOLD_FOR = PATIENCE
 
 // How many letters of what is typed show after "Adding a row…".
 const SHOWN = 40

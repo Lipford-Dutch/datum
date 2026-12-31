@@ -11,6 +11,7 @@ class RulesTest < ApplicationSystemTestCase
     click_on "Rules"
     assert_heading :h1, "Rules"
     assert_text "No rules on Jobs yet."
+    assert_presses_work
 
     select "Status", from: "The field"
     operators = find_field("Changes how").all("option").map(&:text)
