@@ -34,6 +34,8 @@ change what an earlier one did.
   something that is not text, and a formula reads the files in it (#281).
 - **On a busy page, a toolbar button goes where the cursor was just moved.**
   Before, it changed the word that had been selected.
+- The clean-up of the desktop app's earlier exports folder never removes the one in
+  use, however the two are written, and stays when datum cannot tell.
 
 ## 0.7.0 (2026-12-30)
 

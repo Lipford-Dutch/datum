@@ -54,7 +54,7 @@ class WorkspaceExport < ApplicationRecord
     where.not(id: usable.select(:id)).or(where(state: "failed")).find_each(&:remove_file)
     # A file being written changes as it grows; one untouched this long was left.
     Dir.glob(TMP.join("*.{zip,part}")).each { |path| delete_if_there(path) { File.mtime(path) < STALE.ago } }
-    FileUtils.rm_rf(OLD_TMP) unless OLD_TMP == TMP
+    remove_earlier_folder
   end
 
   # Deletes path (when the block says so). An export that ends, a download or
@@ -64,6 +64,34 @@ class WorkspaceExport < ApplicationRecord
   rescue Errno::ENOENT
     nil
   end
+
+  # Removes the folder the desktop app used before, unless it is the one in
+  # use, or one of them is inside the other, however the two are written (a
+  # link, other capitals).
+  def self.remove_earlier_folder
+    return unless OLD_TMP.exist?
+
+    FileUtils.rm_rf(OLD_TMP) unless within?(TMP, OLD_TMP) || within?(OLD_TMP, TMP)
+  end
+
+  # Whether path is folder or lies in it. path may not be made yet: then its
+  # nearest parent that is there decides. A path that leads nowhere, in a
+  # circle or where datum may not look could be anywhere: true, and the
+  # folder stays.
+  def self.within?(path, folder)
+    path.ascend.find { made?(it) }.realpath.ascend.any? { File.identical?(it, folder) }
+  rescue SystemCallError
+    true
+  end
+
+  # A link is there wherever it leads.
+  def self.made?(path)
+    path.lstat
+    true
+  rescue Errno::ENOENT
+    false
+  end
+  private_class_method :remove_earlier_folder, :within?, :made?
 
   def backup? = kind == "backup"
 
