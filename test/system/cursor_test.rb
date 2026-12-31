@@ -43,6 +43,15 @@ class CursorSystemTest < ApplicationSystemTestCase
     assert_lines " next"
   end
 
+  test "a key pressed during a drag, such as Shift, does not end it" do
+    @editor.send_keys("word next")
+    drag_to 9
+    assert_editor_selection "word next"
+    @editor.send_keys(:shift)
+    keys_before_the_editor_hears nil, 4, "Backspace", from: 0
+    assert_lines " next"
+  end
+
   test "a drag is watched no longer once the focus leaves the editor or the mouse is let go" do
     body, comment = @editor, rich_text_editor(".comment-form")
     @editor.send_keys("word next")
