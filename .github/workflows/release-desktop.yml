@@ -124,6 +124,7 @@ jobs:
           codesign --verify --deep --strict "$app"
           /bin/bash scripts/desktop-smoke.sh "$app/Contents/Resources/resources"
           codesign --verify --deep --strict "$app"
+          mkdir -p "$app/Contents/Resources/resources/app/tmp"
           touch "$app/Contents/Resources/resources/app/tmp/restart.txt"
           if codesign --verify --deep --strict "$app"; then echo "the check does not notice a file added" >&2; exit 1; fi
           rm -rf "$RUNNER_TEMP/unchanged"
@@ -351,7 +352,8 @@ jobs:
           Get-ChildItem -Force | Where-Object { $excludeDirs -notcontains $_.Name -and $_.Name -notlike ".venv*" } | ForEach-Object {
             Copy-Item -Path $_.FullName -Destination (Join-Path $appDir $_.Name) -Recurse -Force
           }
-          New-Item -ItemType Directory -Force -Path (Join-Path $appDir "tmp"), (Join-Path $appDir "log"), (Join-Path $appDir "storage") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $appDir "tmp"), (Join-Path $appDir "log"), (Join-Path $appDir "storage"), (Join-Path $appDir "docs") | Out-Null
+          Copy-Item "docs\FORMULAS.md" (Join-Path $appDir "docs") # the formula editor's help
 
           # Use setup-ruby's Ruby 3.4.13 + MSYS2 DevKit to compile native gems into vendor/bundle
           # (identical 3.4.13 x64-mingw-ucrt ABI as the clean bundled rubyinstaller-3.4.13-1-x64.7z)
@@ -370,7 +372,7 @@ jobs:
           $env:RAILS_ENV = "production"
           ruby bin\rails assets:precompile
           if ($LASTEXITCODE -ne 0) { throw "assets:precompile failed" }
-          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "tmp\cache", "log\*", "storage\*.sqlite3*"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "tmp\cache", "tmp\local_secret.txt", "log\*", "storage\*.sqlite3*"
           Pop-Location
 
       - name: Start the bundled server and run one job

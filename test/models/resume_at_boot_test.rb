@@ -27,6 +27,15 @@ class ResumeAtBootTest < ActiveSupport::TestCase
     assert_nil @task.lease_token
   end
 
+  test "files of exports no longer to be downloaded are removed as soon as Puma has booted" do
+    export = WorkspaceExport.create!(member: members(:owner), state: "running")
+    export.update_column(:updated_at, (WorkspaceExport::STALE + 1.minute).ago)
+    puma = Puma::Configuration.new({}, { config_files: [ Rails.root.join("config/puma.rb").to_s ] })
+    puma.load
+    perform_enqueued_jobs { puma.events.fire_after_booted! }
+    assert_equal "failed", export.reload.state
+  end
+
   test "a runner, like a console or a rake task, loads the app and queues nothing" do
     script = %(puts ActiveJob::Base.queue_adapter.enqueued_jobs.map { it["job_class"] }.inspect)
     out, status = Open3.capture2e({ "RAILS_ENV" => "test" }, "bin/rails", "runner", script, chdir: Rails.root.to_s)

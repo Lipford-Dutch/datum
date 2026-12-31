@@ -41,8 +41,7 @@ class QueueModeTest < ActiveSupport::TestCase
     # The options config/puma.rb gives Puma, read without booting it.
     def puma_options(env)
       saved = ENV.to_h
-      ENV.update(env)
-      ENV.delete("SOLID_QUEUE_IN_PUMA") unless env.key?("SOLID_QUEUE_IN_PUMA")
+      ENV.update({ "SOLID_QUEUE_IN_PUMA" => nil, "DATUM_DESKTOP" => nil }.merge(env))
       config = Puma::Configuration.new({}, { config_files: [ Rails.root.join("config/puma.rb").to_s ] }, ENV.to_h)
       config.clamp
       config.options

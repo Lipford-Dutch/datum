@@ -143,6 +143,20 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
     assert_not File.exist?(leftover), "what a lost export left half written is removed"
   end
 
+  test "the clean up empties the desktop app's earlier folder, and leaves the folder in use" do
+    Dir.mktmpdir do |dir|
+      now, before = %w[now before].map { Pathname(dir).join(it).tap(&:mkdir) }
+      [ now, before ].each { it.join("backup-1.tar").write("a backup") }
+      stub_const(WorkspaceExport, :TMP, now) do
+        stub_const(WorkspaceExport, :OLD_TMP, now) { WorkspaceExport.remove_old }
+        assert before.join("backup-1.tar").exist?
+        stub_const(WorkspaceExport, :OLD_TMP, before) { WorkspaceExport.remove_old }
+      end
+      assert_not before.exist?
+      assert now.join("backup-1.tar").exist?
+    end
+  end
+
   test "an export that fails says so and leaves no file behind" do
     export = WorkspaceExport.start(members(:owner))
     Export::Workspace.define_method(:write_with_failure) { |*| raise "disk full" }

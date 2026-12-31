@@ -66,7 +66,10 @@ warn "datum: #{left}." if left
 # ResumeTasksJob (config/recurring.yml) picks the tasks up instead.
 after_booted do
   if defined?(Rails) && Rails.application&.initialized?
-    Rails.application.executor.wrap { ResumeTasksJob.at_boot }
+    Rails.application.executor.wrap do
+      ResumeTasksJob.at_boot
+      RemoveOldExportsJob.perform_later # an hourly job, and a desktop app may not be open that long
+    end
   end
 rescue StandardError => error
   warn "datum: could not start unfinished tasks again at boot: #{error.class}: #{error.message}"
