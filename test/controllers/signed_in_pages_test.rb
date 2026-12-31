@@ -147,6 +147,23 @@ class SignedInPagesTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_url
   end
 
+  test "a signed-out GET with Accept */* still returns to that page after sign-in, even with /session/check and a frame request in between" do
+    handbook = pages(:handbook)
+    editor = members(:editor)
+
+    get page_path(handbook), headers: { "Accept" => "*/*" }
+    assert_redirected_to new_session_path
+
+    # Neither /session/check nor a Turbo-Frame request in between may overwrite the return address.
+    get check_session_path, params: { member: editor.id }
+    assert_response :success
+    get search_path(frame: 1, q: "Handbook"), headers: { "Accept" => "text/html", "Turbo-Frame" => "search_results" }
+    assert_redirected_to new_session_path
+
+    post session_path, params: { email: editor.email, password: SessionTestHelper::PASSWORD }
+    assert_redirected_to page_path(handbook)
+  end
+
   test "after_authentication_url only ever redirects to a path on this site" do
     controller = SessionsController.new
     assert controller.send(:safe_return_path?, "/pages/1")

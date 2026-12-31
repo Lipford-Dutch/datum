@@ -71,7 +71,7 @@ module Authentication
     def page_visit?
       accept = request.headers["Accept"].to_s
       request.get? && !request.xhr? && request.headers["Turbo-Frame"].blank? && !prefetch? &&
-        accept.include?("text/html") && !accept.include?("turbo-stream")
+        (request.format.html? || request.format.to_s == "*/*") && !accept.include?("turbo-stream")
     end
 
     # Turbo sends X-Sec-Purpose; browsers send Sec-Purpose.
