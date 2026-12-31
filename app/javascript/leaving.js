@@ -2,10 +2,11 @@ import { Turbo } from "@hotwired/turbo-rails"
 import { confirm } from "confirm"
 import { takeBackGesture } from "history_guard"
 import { typedEarly, writtenEarly } from "typed_early"
+import { commentsHere } from "comment_forms"
 
 // Nothing typed is lost on the way out. What saves on its own (a page's
-// title and body, a row's fields), and a comment until it is sent, guards
-// itself here while it is on the page. Leaving, by a link, by Back or Forward, by a button that sends the page
+// title and body, a row's fields) guards itself here while it is on the page,
+// and so does a comment until it is sent (comment_forms.js). Leaving, by a link, by Back or Forward, by a button that sends the page
 // elsewhere, or by closing a side panel, first waits a moment for what is
 // still to save, and asks once when something would not or takes too long.
 // Closing or reloading the tab asks in the browser's own words.
@@ -46,7 +47,7 @@ function early() {
   }))
 }
 
-const unsavedIn = place => [ ...guards, ...early() ].filter(guard => guard.unsaved && place.contains(guard.element))
+const unsavedIn = place => [ ...guards, ...early(), ...commentsHere() ].filter(guard => guard.unsaved && place.contains(guard.element))
 
 const why = guard => guard.waiting ? "Still saving: datum has not answered yet." : guard.problems || "Not saved yet."
 

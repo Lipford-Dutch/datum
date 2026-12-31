@@ -1,10 +1,25 @@
 require "application_system_test_case"
 
 # A comment written or edited and not sent yet asks before it is left
-# (comment_form_controller.js, leaving.js).
+# (comment_forms.js, leaving.js).
 class UnsentCommentsTest < ApplicationSystemTestCase
   LAYOUTS = %w[grid board calendar].freeze
+  # Controllers come one by one after the page, the editor before them all: with
+  # these not there yet, a comment is as safe as with them.
+  CONTROLLERS = { "" => nil, ", before the controllers come" => %r{/controllers/(?!grid|board|calendar)\w+_controller} }.freeze
   KINDS = { "a new comment" => "Your comment is not posted.", "an edit" => "Your changes to a comment are not saved." }.freeze
+
+  # Answers "not found" for the asset files whose path matches.
+  module Missing
+    class << self
+      attr_accessor :pattern
+    end
+
+    def call(env)
+      Missing.pattern&.match?(env["PATH_INFO"]) ? [ 404, {}, [] ] : super
+    end
+  end
+  Propshaft::Server.prepend(Missing)
 
   setup do
     @jobs = create_jobs_table
@@ -51,8 +66,31 @@ class UnsentCommentsTest < ApplicationSystemTestCase
     end
   end
 
-  KINDS.each do |kind, said|
-    test "#{kind} on a page asks before a link, Back and closing the tab" do
+  LAYOUTS.product(KINDS.to_a).each do |layout, (kind, said)|
+    test "#{kind} in a row's panel asks before the controllers come: #{layout}" do
+      without CONTROLLERS.values.last
+      open_middle_row layout
+      here = row_shown
+      write kind
+      { "the next row" => -> { alt :down }, "Next" => -> { click_on "Next row" }, "Close" => -> { within(".row-panel__head") { click_on "Close" } } }.each do |way, go|
+        go.call
+        assert_question "Close without saving? #{said}", way
+        answer "Cancel"
+        assert_equal here, row_shown, way
+        assert_match(/a draft\z/, editor(kind).text, way)
+        editor(kind).click
+      end
+      alt :down
+      assert_question "Close without saving? #{said}", "going on"
+      answer "Close without saving"
+      settled { row_shown != here }
+      assert_not_equal here, row_shown
+    end
+  end
+
+  KINDS.to_a.product(CONTROLLERS.to_a).each do |(kind, said), (when_, missing)|
+    test "#{kind} on a page asks before a link, Back and closing the tab#{when_}" do
+      without missing
       visit page_path(pages(:projects))
       within("#sidebar_tree") { click_on "Handbook" }
       assert_current_path page_path(@page)
@@ -78,15 +116,50 @@ class UnsentCommentsTest < ApplicationSystemTestCase
     end
   end
 
-  test "nothing written, only spaces, and an edit untouched or typed back ask nothing" do
-    { "a new comment" => [ "", "   " ], "an edit" => [ "", "xy" ] }.each do |kind, words|
-      words.each do |typed|
+  # The browser puts the fields of a form back by itself, after a reload and on
+  # Back to a page it loads again. It does not do so for the editor, which
+  # opens with the server's text: nothing to ask about until it is written in.
+  test "what the browser puts back after a reload or on Back is not a comment being written" do
+    { "a reload" => -> { page.refresh },
+      "Back" => -> { page.execute_script("location.href = arguments[0]", page_path(pages(:projects))); assert_field "Title", with: "Projects"; page.go_back } }.each do |way, go|
+      KINDS.each do |kind, said|
         visit page_path(@page)
-        open_editor kind
-        editor(kind).click
-        page.driver.browser.action.send_keys(:end, typed).perform
-        typed.strip.size.times { page.driver.browser.action.send_keys(:backspace).perform }
-        assert_leaves "#{kind}, #{typed.inspect}"
+        write kind
+        here = page.evaluate_script("window.here = performance.timeOrigin")
+        go.call
+        assert_field "Title", with: "Handbook"
+        assert_not_equal here, page.evaluate_script("performance.timeOrigin"), "#{way}: the page was not loaded again"
+        assert_nil page.evaluate_script("window.here"), "#{way}: the browser kept the page"
+        open_editor(kind).click
+        kind == "an edit" ? assert_selector("lexxy-editor", text: "First words") : assert_selector(".comment", text: "First words")
+        assert_no_selector "lexxy-editor", text: "a draft"
+        assert_leaves "#{kind}, #{way}"
+
+        visit page_path(@page)
+        write kind
+        go.call
+        assert_field "Title", with: "Handbook"
+        write kind
+        within("#sidebar_tree") { click_on "Projects" }
+        assert_question "Leave without saving? #{said}", "#{kind}, written after #{way}"
+        answer "Leave"
+        assert_current_path page_path(pages(:projects))
+      end
+    end
+  end
+
+  CONTROLLERS.each do |when_, missing|
+    test "nothing written, only spaces, and an edit untouched or typed back ask nothing#{when_}" do
+      without missing
+      { "a new comment" => [ "", "   " ], "an edit" => [ "", "xy" ] }.each do |kind, words|
+        words.each do |typed|
+          visit page_path(@page)
+          open_editor kind
+          editor(kind).click
+          page.driver.browser.action.send_keys(:end, typed).perform
+          typed.strip.size.times { page.driver.browser.action.send_keys(:backspace).perform }
+          assert_leaves "#{kind}, #{typed.inspect}"
+        end
       end
     end
   end
@@ -104,6 +177,19 @@ class UnsentCommentsTest < ApplicationSystemTestCase
       assert_includes opened, "First words"
       assert_not_includes opened, "action-text-attachment", held
       assert_leaves held
+
+      without CONTROLLERS.values.last
+      visit page_path(@page)
+      open_editor "an edit"
+      assert_leaves "#{held}, before the controllers come"
+      visit page_path(@page)
+      open_editor("an edit").click
+      page.driver.browser.action.send_keys("x").perform
+      within("#sidebar_tree") { click_on "Projects" }
+      assert_question "Leave without saving? #{KINDS["an edit"]}", "#{held}, one letter written"
+      answer "Leave"
+      assert_current_path page_path(pages(:projects))
+      without nil
 
       { "the next row" => -> { alt :down }, "Close" => -> { within(".row-panel__head") { click_on "Close" } } }.each do |way, go|
         open_middle_row "grid"
@@ -181,6 +267,31 @@ class UnsentCommentsTest < ApplicationSystemTestCase
     assert_question "Leave without saving? Your changes to a comment are not saved.", "refused"
   end
 
+  # The form comes back with a new editor, which opens a frame later.
+  KINDS.each do |kind, said|
+    test "#{kind} refused asks from the moment it is back" do
+      visit page_path(@page)
+      write kind
+      page.execute_script("document.querySelector('.lexxy-editor__content:focus').closest('lexxy-editor').value = `<p>${'long '.repeat(30000)}</p>`")
+      page.execute_script(<<~JS)
+        new MutationObserver((_, observer) => {
+          const editor = document.querySelector(".comment-form:has([role=alert]) lexxy-editor")
+          if (!editor) return
+          observer.disconnect()
+          window.open = Boolean(editor.querySelector("[data-lexical-editor]"))
+          document.querySelector("#sidebar_tree a[href='#{page_path(pages(:projects))}']").click()
+        }).observe(document.body, { childList: true, subtree: true })
+      JS
+      within(kind == "an edit" ? "#comment_#{@comment.id}" : "#comment_form_#{@page.id}") { find("[type=submit]").click }
+      assert_question "Leave without saving? #{said}", "refused"
+      assert_equal false, page.evaluate_script("window.open"), "the editor was open already"
+      answer "Cancel"
+      assert_current_path page_path(@page)
+      assert_selector ".comment-form [role=alert]", text: "long"
+      assert_match(/\Along long/, editor(kind).text)
+    end
+  end
+
   test "with a field unsaved too, one question names the field's reason" do
     open_middle_row "grid"
     write "a new comment"
@@ -194,7 +305,16 @@ class UnsentCommentsTest < ApplicationSystemTestCase
     answer "Close without saving"
   end
 
+  teardown { without nil if Missing.pattern }
+
   private
+    # The pages opened from here on do without the scripts that match.
+    def without(pattern)
+      Missing.pattern = pattern
+      page.driver.browser.execute_cdp("Network.enable")
+      page.driver.browser.execute_cdp("Network.setCacheDisabled", cacheDisabled: pattern.present?)
+    end
+
     def open_middle_row(layout)
       view = Views::Edit.new(members(:owner), @jobs.table).create({ "layout" => layout, "name" => "Another", "date_field" => (@day.key if layout == "calendar") }.compact).view
       visit page_view_path(@jobs.table, view, **(layout == "calendar" ? { month: "2026-11" } : {}))
@@ -210,7 +330,9 @@ class UnsentCommentsTest < ApplicationSystemTestCase
 
     def place = page.has_selector?(".row-panel", wait: 0) ? ".row-panel " : ""
 
+    # Until the page's scripts are there, Edit is a plain link to a page of its own.
     def open_editor(kind)
+      settled { page.evaluate_script("Boolean(window.Turbo)") }
       find("#{place}##{comment_here} a", text: "Edit").click if kind == "an edit"
       editor(kind)
     end
@@ -220,7 +342,8 @@ class UnsentCommentsTest < ApplicationSystemTestCase
 
     def answer(with) = answer_confirm(with: with) { nil }
 
-    def editor(kind) = find("#{place}#{kind == "an edit" ? "##{comment_here}" : ".activity > .comment-form"} lexxy-editor .lexxy-editor__content")
+    # Drawn a frame before it takes typing, which data-lexical-editor says.
+    def editor(kind) = find("#{place}#{kind == "an edit" ? "##{comment_here}" : ".activity > .comment-form"} lexxy-editor .lexxy-editor__content[data-lexical-editor]")
 
     def write(kind)
       open_editor(kind).click

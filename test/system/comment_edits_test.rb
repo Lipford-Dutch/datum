@@ -18,8 +18,9 @@ class CommentEditsTest < ApplicationSystemTestCase
     assert_equal comment_id(@first), page.evaluate_script("document.activeElement.closest('turbo-frame').id")
     page.driver.browser.action.send_keys("er").perform
     assert_draft @first, "First words and a drafter"
-    page.driver.browser.action.key_down(SELECT_ALL).send_keys("z").key_up(SELECT_ALL).perform
-    assert_no_draft_text @first, "draft"
+    # How much one undo takes back goes by how fast it was typed, so once for each letter at most.
+    " and a drafter".size.times { page.driver.browser.action.key_down(SELECT_ALL).send_keys("z").key_up(SELECT_ALL).perform }
+    assert_selector "##{comment_id(@first)} lexxy-editor .lexxy-editor__content", text: "First words", exact_text: true
     page.driver.browser.action.send_keys(" and a draft").perform
     within("##{comment_id(@first)}") { click_on "Save" }
     assert_selector "##{comment_id(@first)} .comment__body", text: "First words and a draft"
@@ -45,7 +46,7 @@ class CommentEditsTest < ApplicationSystemTestCase
     page.driver.browser.action.send_keys(:tab).perform
     assert_selector "#activity .activity__entry", text: "to $77.00"
     assert_draft @first
-    box = find("#activity > .comment-form lexxy-editor [contenteditable]")
+    box = find("#activity > .comment-form lexxy-editor [contenteditable][data-lexical-editor]")
     box.click
     box.send_keys("Another of mine")
     click_on "Comment"
@@ -117,14 +118,13 @@ class CommentEditsTest < ApplicationSystemTestCase
     def start_editing(comment, open: true)
       open_page if open && page.current_path != page_path(@roof)
       within("##{comment_id(comment)}") { click_on "Edit" }
-      editor = find("##{comment_id(comment)} lexxy-editor [contenteditable]")
+      editor = find("##{comment_id(comment)} lexxy-editor [contenteditable][data-lexical-editor]")
       editor.click
       editor.send_keys(:end, " and a draft")
       assert_draft comment
     end
 
     def assert_draft(comment, text = "and a draft") = assert_selector("##{comment_id(comment)} lexxy-editor", text: text)
-    def assert_no_draft_text(comment, text) = assert_no_selector("##{comment_id(comment)} lexxy-editor", text: text)
 
     def asked_again
       settled { page.evaluate_script("window.loads > 0") }
