@@ -23,6 +23,9 @@ change what an earlier one did.
   while it is being saved**, by you or by somebody else (#234).
 - A double click acts once: its second click no longer lands on what the first
   one drew under the pointer, and a button does not send twice.
+- A comment is refused with a sentence instead of an error when an attachment in
+  it is described by a list, a number, a string or `true` instead of names and
+  values (#285).
 
 ## 0.7.0 (2026-12-30)
 

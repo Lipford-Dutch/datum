@@ -40,6 +40,29 @@ class CommentRefusalsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a file is read once, whatever the number of ids that name it" do
+    file = things(:open).first
+    tags = 20.times.map { |day| tag(file, sgid: file.to_sgid(for: ActionText::Attachable::LOCATOR_NAME, expires_in: (day + 1).days)) }
+    assert_equal 20, tags.uniq.size
+    [ tags, tags.map { in_trix(it) } ].each do |attachments|
+      sending.each { |way, send| assert_equal 1, reads_of_files { send.("<p>#{attachments.join}</p>") }, way }
+    end
+  end
+
+  test "an attachment whose description cannot be read is refused as any other (#285)" do
+    odd = [ "[1]", "5", '"a"', "true" ].flat_map do |json|
+      [ %(data-trix-attachment='#{json}'), %(data-trix-attachment='{"sgid":"#{sgid(members(:editor))}"}' data-trix-attributes='#{json}') ]
+    end
+    odd.each do |attributes|
+      sending.each do |way, send|
+        send.("<p>Look here</p><figure #{attributes}></figure>")
+        assert_response :unprocessable_entity, "#{way}, #{attributes}"
+        assert_includes response.body, "Comments cannot hold files or images."
+      end
+    end
+    assert_equal [ @comment ], @page.comments.to_a
+  end
+
   test "a mention with something else inside its tag is kept as the mention" do
     around = tag(members(:editor), attachments.first)
     [ around, in_trix(around) ].each do |mention|
@@ -85,7 +108,7 @@ class CommentRefusalsTest < ActionDispatch::IntegrationTest
 
     def destroy_things = @things.reverse_each(&:destroy!)
 
-    def tag(thing, inside = "") = %(<action-text-attachment sgid="#{sgid(thing)}" content-type="image/png" filename="a.png">#{inside}</action-text-attachment>)
+    def tag(thing, inside = "", sgid: sgid(thing)) = %(<action-text-attachment sgid="#{sgid}" content-type="image/png" filename="a.png">#{inside}</action-text-attachment>)
 
     # The same tag in the form Trix gives it.
     def in_trix(tag)
