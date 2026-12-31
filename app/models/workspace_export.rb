@@ -29,7 +29,7 @@ class WorkspaceExport < ApplicationRecord
   # its own folder (config/puma.rb), so there it is the app's folder for
   # temporary files.
   TMP = (ENV["DATUM_DESKTOP"] ? Pathname(Dir.tmpdir) : Rails.root.join("tmp")).join("exports")
-  # Where the desktop app kept them up to 0.6.0. On Windows an update leaves it.
+  # Where the desktop app kept them up to 0.6.0.
   OLD_TMP = Rails.root.join("tmp", "exports")
 
   belongs_to :member
