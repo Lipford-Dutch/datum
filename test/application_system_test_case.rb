@@ -130,6 +130,7 @@ end
 
 # Select All in a text box: Command-A on macOS, where Control-A moves to the
 # start of the line (M15: the macOS run typed into the middle of the text).
+# Undo goes by the same key.
 SELECT_ALL = RUBY_PLATFORM.include?("darwin") ? :command : :control
 
 # Signing in through the real form.

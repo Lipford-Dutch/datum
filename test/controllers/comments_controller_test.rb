@@ -92,6 +92,59 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#comment_#{comment.id} .comment__deleted", Comment::DELETED
   end
 
+  test "a comment on its own answers as its editor does wherever the page may not be seen" do
+    comment = comment!(members(:editor), @row, "<p>Private talk</p>")
+    both = [ page_comment_path(@row, comment), edit_page_comment_path(@row, comment) ]
+    refused = lambda do |paths, status|
+      paths.each do |path|
+        get path
+        assert_response status, path
+        assert_no_match "Private talk", response.body
+      end
+    end
+
+    refused.(both, :redirect) # signed out
+    assert_redirected_to new_session_path
+    link = Sharing.new(members(:owner), @jobs.table).create_link
+    get public_page_path(@row, token: link.token)
+    assert_response :success
+    refused.(both, :redirect) # the same visitor, through a public link
+
+    reset!
+    sign_in_as members(:editor)
+    get both.first
+    assert_response :success
+    both.product([ "application/json", "text/vnd.turbo-stream.html" ]).each do |path, type|
+      get path, headers: { "Accept" => type }
+      assert_response :not_acceptable, "#{path} #{type}"
+    end
+    [ @jobs.fence, @jobs.table, pages(:handbook) ].each do |other| # its number under another page
+      refused.([ page_comment_path(other, comment), edit_page_comment_path(other, comment) ], :not_found)
+    end
+    refused.([ page_comment_path(@row, comment.id + 1000), edit_page_comment_path(@row, comment.id + 1000) ], :not_found)
+
+    Sharing.new(members(:owner), @jobs.table).restrict # its author has lost the table
+    refused.(both, :not_found)
+  end
+
+  test "a comment on its own says what the list says of it, to a viewer too, and deleted as well" do
+    comment = comment!(members(:editor), @row, "<p>In the list</p>")
+    [ :editor, :viewer, :owner ].each do |name|
+      sign_in_as members(name)
+      2.times do |deleted|
+        Comments::Write.new(members(:owner)).delete(comment) if deleted == 1 && name == :owner
+        get page_activity_path(@row)
+        listed = css_select("#comment_#{comment.id}").first
+        get page_comment_path(@row, comment)
+        shown = Nokogiri::HTML5.fragment(response.body)
+        [ listed, shown ].each { |part| part.css("input[name=authenticity_token]").each(&:remove) }
+        assert_equal listed.to_html.squish, shown.to_html.squish
+      end
+    end
+    assert_no_match "In the list", response.body
+    assert_match Comment::DELETED, response.body
+  end
+
   test "a member who cannot view the page cannot read, add, or be offered on its comments" do
     comment!(members(:owner), @row, "<p>Private talk</p>")
     Sharing.new(members(:owner), @jobs.table).restrict

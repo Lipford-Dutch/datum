@@ -59,7 +59,9 @@ class CommentsWriteTest < ActiveSupport::TestCase
     assert comment.deleted?
     assert_not_includes comment.body.to_s, "Secret plans"
     assert_equal [ comment ], @page.comments.to_a, "it keeps its place in the list"
-    assert_raises(Access::Denied) { Comments::Write.new(members(:editor)).update(comment, "<p>Back</p>") }
+    refused = Comments::Write.new(members(:editor)).update(comment, "<p>Back</p>")
+    assert_equal [ "This comment was deleted, so your changes are not saved. Copy what you want to keep." ], refused.problems
+    assert_not_includes Comment.find(comment.id).body.to_s, "Back"
 
     own = comment!(members(:viewer), @page)
     assert Comments::Write.new(members(:viewer)).delete(own).ok?

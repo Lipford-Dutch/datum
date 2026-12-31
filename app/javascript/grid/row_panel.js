@@ -23,7 +23,10 @@ export function panelParts(controller) {
 // (showRow), what is typed on does nothing, here or on the page.
 export function panelKey(event, view) {
   if (event.defaultPrevented) return
-  if (event.key === "Escape") return view.closeRow?.()
+  if (event.key === "Escape") {
+    event.preventDefault() // or it would close the question it asks, too
+    return view.closeRow?.()
+  }
   const typed = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
   if (typed && event.target === view.el.panelTitle) return event.stopPropagation()
   const by = panelStep(event)
@@ -69,6 +72,7 @@ export function showRow(el, id, title, failed) {
     el.shownRow = id
     name()
     panel.scrollTop = 0 // each row starts at the top
+    if (el.status?.textContent === ROW_UNREAD) el.status.replaceChildren() // no longer so
   }
   const refused = event => {
     if (event.target !== fresh || el.comingFrame !== fresh) return

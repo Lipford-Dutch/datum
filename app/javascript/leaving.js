@@ -4,16 +4,16 @@ import { takeBackGesture } from "history_guard"
 import { typedEarly, writtenEarly } from "typed_early"
 
 // Nothing typed is lost on the way out. What saves on its own (a page's
-// title and body, a row's fields) guards itself here while it is on the page.
-// Leaving, by a link, by Back or Forward, by a button that sends the page
+// title and body, a row's fields), and a comment until it is sent, guards
+// itself here while it is on the page. Leaving, by a link, by Back or Forward, by a button that sends the page
 // elsewhere, or by closing a side panel, first waits a moment for what is
 // still to save, and asks once when something would not or takes too long.
 // Closing or reloading the tab asks in the browser's own words.
 //
 // A guard has: element; unsaved, whether anything is not saved yet; waiting,
 // whether a save is on its way; save(); settle(), which saves what is left
-// and answers whether all of it is; problems, why it is not; and abandon(),
-// to leave it behind.
+// and answers whether all of it is; problems, why it is not; abandon(), to
+// leave it behind; and slight, for one not named while another is unsaved.
 const PATIENCE = 3000 // ms to wait for a save before asking
 const guards = new Set()
 
@@ -49,7 +49,12 @@ function early() {
 const unsavedIn = place => [ ...guards, ...early() ].filter(guard => guard.unsaved && place.contains(guard.element))
 
 const why = guard => guard.waiting ? "Still saving: datum has not answered yet." : guard.problems || "Not saved yet."
-const reasons = place => [ ...new Set(unsavedIn(place).map(why)) ].join(" ")
+
+function reasons(place) {
+  const unsaved = unsavedIn(place)
+  const first = unsaved.filter(guard => !guard.slight)
+  return [ ...new Set((first.length ? first : unsaved).map(why)) ].join(" ")
+}
 
 // What a promise answers, or undefined when it has not in a few seconds.
 export function soon(promise) {

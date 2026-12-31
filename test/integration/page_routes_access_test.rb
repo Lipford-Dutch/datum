@@ -43,7 +43,7 @@ class PageRoutesAccessTest < ActionDispatch::IntegrationTest
   VIEWER_WRITES = %w[ pages/comments#create ].freeze
   # Name a comment, and the page's id names none: 404 for anyone.
   # The rows a link field can name: Price is not a link field, so 404 for anyone (M6).
-  COMMENT_SCREENS = %w[ pages/comments#edit pages/fields/link_rows#index ].freeze
+  COMMENT_SCREENS = %w[ pages/comments#show pages/comments#edit pages/fields/link_rows#index ].freeze
   # For a browser, the rows' JSON endpoint sends it to the table page.
   REDIRECTS = %w[ pages/rows#index ].freeze
 
