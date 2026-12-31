@@ -4,48 +4,70 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
-## Unreleased
+## 0.7.1 (2026-12-31)
 
-### Fixed
+**Fixes to 0.7.0**, many of them for writing and comments.
+
+To update, make a backup and follow the
+[update guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/getting-started/updating.md).
+There is no step beyond the usual, and nobody is signed out. Reload tabs that
+were open during the update. To go back to 0.7.0, follow
+[Going back](https://github.com/Lipford-Dutch/datum/blob/main/docs/getting-started/updating.md#going-back)
+there: everything entered since the update is lost.
+
+### Writing and comments
 
 - **Quote and Code block no longer freeze the page, empty a table or delete its
   words.** Quote does nothing when what is selected crosses a table's edge or
   takes in a whole table, and Code block does nothing when only a table is
   selected. Inside one cell both work as before (#256).
+- A comment you are editing stays when the activity list changes.
+- Leaving a comment you have not posted, or changes to one you have not saved,
+  asks first.
+- **Editing an old comment that holds a file or an embedded view says, before you
+  type, that saving removes it** (#282). Cancel keeps it.
+- **On a busy page, pressing Shift during a drag no longer makes Backspace remove
+  too much** (#245).
+- **On a busy page, a toolbar button goes where the cursor was just moved.**
+  Before, it changed the word that had been selected.
+- A comment naming something that is no attachment is refused with a sentence
+  instead of an error (#240).
+- A comment is refused with a sentence instead of an error when an attachment in
+  it is described by a list, a number, a string or `true` instead of names and
+  values (#285).
+
+### Tables and rows
+
+- The row panel no longer shows an earlier row's late answer over the row you
+  moved to.
+- A double click acts once: its second click no longer lands on what the first
+  one drew under the pointer, and a button does not send twice.
+- Escape no longer closes a question it has just opened, and after **Cancel** by
+  mouse the cursor is back where it was.
+- **In the grid, a change to a cell's files no longer undoes another one made
+  while it is being saved**, by you or by somebody else (#234).
+- Files can be added to and removed from a cell whose stored list also holds
+  something that is not text, and a formula reads the files in it (#281).
+
+### Forms, settings and signing in
+
+- A value the browser puts back in a field by itself, after Back or a reload, is
+  not saved.
+- A workspace setting changed right after the page opens is saved.
+- Sign-in, first setup, joining and choosing a new password: the form is empty
+  when you come back to it.
+
+### Desktop app and exports
+
 - **The desktop app's formula editor now lists the fields and functions**
   (#290).
 - The desktop app removes export and backup files an earlier version kept in
   its own folder.
-- A file the app does not use is no longer shipped.
-- **On a busy page, pressing Shift during a drag no longer makes Backspace remove
-  too much** (#245).
-- **In the grid, a change to a cell's files no longer undoes another one made
-  while it is being saved**, by you or by somebody else (#234).
-- A double click acts once: its second click no longer lands on what the first
-  one drew under the pointer, and a button does not send twice.
-- A comment is refused with a sentence instead of an error when an attachment in
-  it is described by a list, a number, a string or `true` instead of names and
-  values (#285).
-- The row panel no longer shows an earlier row's late answer over the row you
-  moved to.
+- The clean-up of the desktop app's earlier exports folder never removes the one in
+  use, however the two are written, and leaves the folder when datum cannot tell.
 - The clean-up of old exports and backups goes on when a file goes away while it
   runs (#265).
-- Files can be added to and removed from a cell whose stored list also holds
-  something that is not text, and a formula reads the files in it (#281).
-- **On a busy page, a toolbar button goes where the cursor was just moved.**
-  Before, it changed the word that had been selected.
-- The clean-up of the desktop app's earlier exports folder never removes the one in
-  use, however the two are written, and stays when datum cannot tell.
-- A comment you are editing stays when the activity list changes.
-- Leaving a comment you have not posted, or changes to one you have not saved,
-  asks first.
-- A workspace setting changed right after the page opens is saved.
-- A value the browser puts back in a field by itself, after Back or a reload, is
-  not saved.
-- Sign-in, first setup, joining and choosing a new password: the form is empty
-  when you come back to it.
-- **Editing an old comment that holds a file or an embedded view says, before you
-  type, that saving removes it** (#282). Cancel keeps it.
+- A file the app does not use is no longer shipped.
 
 ## 0.7.0 (2026-12-30)
 
