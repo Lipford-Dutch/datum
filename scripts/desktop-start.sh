@@ -1,14 +1,23 @@
 #!/usr/bin/env bash
 # Run as a new desktop user under Xvfb. The first launch prepares a workspace.
 set -euo pipefail
+# Bash 3.2 can report success on an unset variable when an EXIT trap runs.
+finished=""
+pid=""
+cleanup() {
+  local status=$?
+  if [[ -n "$pid" ]]; then
+    kill "$pid" 2>/dev/null || true
+    cat "$HOME/desktop.log" >&2 || true
+  fi
+  [[ -n "$finished" || "$status" -ne 0 ]] || status=1
+  exit "$status"
+}
+trap cleanup EXIT
+
 port_file="$HOME/.local/share/com.lipforddutch.datum/local-port"
 "$1" >"$HOME/desktop.log" 2>&1 &
 pid=$!
-cleanup() {
-  kill "$pid" 2>/dev/null || true
-  cat "$HOME/desktop.log" >&2
-}
-trap cleanup EXIT
 
 alive() {
   kill -0 "$pid" 2>/dev/null || { echo "Desktop exited early" >&2; exit 1; }
@@ -41,3 +50,4 @@ alive
 ready || { echo "Local server stopped answering" >&2; exit 1; }
 alive
 echo "Desktop started and stayed open"
+finished=yes
