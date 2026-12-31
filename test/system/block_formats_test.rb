@@ -47,6 +47,30 @@ class BlockFormatsSystemTest < ApplicationSystemTestCase
     end
   end
 
+  test "a second press on a format button still works after a save updates body_version" do
+    edit "<p>word next</p>"
+    select_text "word next", 4
+    before = page.evaluate_script("Number(document.querySelector(\".page-form input[name='page[body_version]']\").value)")
+
+    a_moment_later
+    page.execute_script(<<~JS)
+      window.at = performance.now() + window.eventsAhead
+      window.addEventListener("pointerdown", () => { window.at += 250 }, true)
+      Object.defineProperty(Event.prototype, "timeStamp", { configurable: true, get() { return window.at } })
+    JS
+
+    choose_format "quote"
+    assert_text_in "blockquote > p", "word next"
+
+    assert_selector "#save-status", text: "Saved"
+    assert_equal before + 1, page.evaluate_script("Number(document.querySelector(\".body-editor input[name='page[body_version]']\").value)")
+
+    choose_format "quote"
+    assert_text_in ":scope > p", "word next"
+    type "X"
+    assert_text_in ":scope > p", "wordX next"
+  end
+
   { "heading-large" => "h2", "unordered-list" => "ul > li" }.each do |format, tag|
     test "a cursor right after a mention stays there: #{format}" do
       edit "<p>ask #{mention(members(:viewer))}</p>"
