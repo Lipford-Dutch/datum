@@ -7,7 +7,7 @@ import { sentBy } from "sends"
 import { BLOCK } from "grid/rows"
 import { toast } from "toast"
 import { leaveRow } from "row_forms"
-import { focusClose, showPlace } from "grid/row_panel"
+import { emptyPanel, focusClose, ROW_UNREAD, showPlace, showRow } from "grid/row_panel"
 import { addressOf, VERB } from "web_address"
 
 const ADDING = "Adding a row…"
@@ -316,17 +316,16 @@ export default {
   // no panel (embedded in a page) opens the row as its page.
   async openRow(id, { keepFocus = false } = {}) {
     if (this.el.panel && !this.el.panel.hidden && !(await leaveRow(this.el.panelFrame))) return
-    const { panel, panelFrame, panelLink, panelTitle } = this.el
+    const { panel } = this.el
     if (!panel) return window.Turbo ? window.Turbo.visit(`/pages/${id}`) : window.location.assign(`/pages/${id}`)
     const row = this.source.find(id)
     this.openRowId = id
-    panelTitle.textContent = row?.title || "Untitled"
-    panelLink.href = `/pages/${id}`
-    panelFrame.src = `/pages/${id}`
-    // Each row starts at the top of the panel, also once its page has come.
-    panel.scrollTop = 0
-    panelFrame.loaded?.then(() => { if (this.openRowId === id) panel.scrollTop = 0 })
     panel.hidden = false
+    showRow(this.el, id, row?.title, shown => {
+      if (shown) this.openRowId = shown
+      this.updatePanelNav()
+      this.say(ROW_UNREAD)
+    })
     this.element.classList.add("grid--panel-open")
     this.updatePanelNav()
     if (!keepFocus) this.el.panelClose.focus()
@@ -370,11 +369,10 @@ export default {
   },
 
   hideRow() {
-    const { panel, panelFrame } = this.el
+    const { panel } = this.el
     if (!panel || panel.hidden) return
     panel.hidden = true
-    panelFrame.removeAttribute("src")
-    panelFrame.replaceChildren()
+    emptyPanel(this.el)
     this.element.classList.remove("grid--panel-open")
   }
 }

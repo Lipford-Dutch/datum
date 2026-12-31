@@ -9,7 +9,7 @@ import ownView from "grid/own_view"
 import { closePopup, element } from "grid/menu"
 import { phone } from "phone"
 import { leaveRow, settleRow } from "row_forms"
-import { focusClose, showPlace } from "grid/row_panel"
+import { emptyPanel, focusClose, ROW_UNREAD, showPlace, showRow } from "grid/row_panel"
 
 // The settings that add or take out one item of a list (View::LIST_CHANGES),
 // applied here as the server applies them, so the change shows at once.
@@ -177,11 +177,12 @@ export class LayoutHost {
     if (this.media.matches) return window.Turbo.visit(`/pages/${row.id}`)
     const opener = document.activeElement
     if (!this.el.panel.hidden && !(await leaveRow(this.el.panelFrame))) return
-    const { panel, panelFrame, panelLink, panelTitle } = this.el
-    panelTitle.textContent = row.title || "Untitled"
-    panelLink.href = `/pages/${row.id}`
-    panelFrame.src = `/pages/${row.id}`
-    panel.hidden = false
+    this.el.panel.hidden = false
+    showRow(this.el, row.id, row.title, shown => {
+      if (shown) this.returnRow = shown
+      this.updatePanelNav()
+      this.say(ROW_UNREAD)
+    })
     if (!keepFocus) this.returnFocus = opener
     this.returnRow = row.id
     this.element.classList.add("layout--panel-open")
@@ -216,16 +217,9 @@ export class LayoutHost {
   // Closes the panel once its row's changes are saved.
   async closeRow() {
     if (this.el.panel.hidden || !(await leaveRow(this.el.panelFrame))) return
-    const { panel, panelFrame } = this.el
-    if (panel.hidden) return
-    panel.hidden = true
-    // A fresh, empty frame: a row page still on its way lands in the old one, not on this page.
-    const fresh = panelFrame.cloneNode(false)
-    fresh.removeAttribute("src")
-    fresh.removeAttribute("complete")
-    fresh.removeAttribute("busy")
-    panelFrame.replaceWith(fresh)
-    this.el.panelFrame = fresh
+    if (this.el.panel.hidden) return
+    this.el.panel.hidden = true
+    emptyPanel(this.el)
     this.element.classList.remove("layout--panel-open")
     // Back where it was, or to the row's card when the layout was drawn again meanwhile.
     const back = this.returnFocus?.isConnected ? this.returnFocus : this.element.querySelector(`[data-row="${this.returnRow}"]`)
