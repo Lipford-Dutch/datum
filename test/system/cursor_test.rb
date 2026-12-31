@@ -86,6 +86,17 @@ class CursorSystemTest < ApplicationSystemTestCase
     assert_lines "wor next"
   end
 
+  { "bold" => "strong", "unordered-list" => "li" }.each do |button, tag|
+    test "a toolbar button goes where the cursor was just moved: #{button}" do
+      select_word
+      keys_before_the_editor_hears "ArrowRight", 4, find(".page-form [name=#{button}]")
+      page.driver.browser.action.send_keys("X").perform
+      wait_until { @editor.text == "wordX next" }
+      assert_equal "wordX next", @editor.text
+      assert_equal button == "bold" ? "X" : "wordX next", @editor.find(tag).text
+    end
+  end
+
   test "the editor is told once, only when the cursor has moved, and nothing else changes" do
     select_word
     assert_equal 0, times_told { keys_before_the_editor_hears "ArrowLeft", 0, "Shift", from: 4 }, "the cursor stayed"
@@ -105,8 +116,8 @@ class CursorSystemTest < ApplicationSystemTestCase
     end
 
     # The first key or click moves the browser's cursor to offset (or selects
-    # from from to it), and the second comes before the browser has told the
-    # editor: all in one task.
+    # from from to it), and the second, or the click of a button given instead,
+    # comes before the browser has told the editor: all in one task.
     def keys_before_the_editor_hears(move, offset, key, from: offset, composing: false, at: @editor, selected_in: at)
       page.execute_script(<<~JS, at, move, offset, key, from, composing, selected_in)
         const [ root, move, offset, key, from, isComposing, selectedIn ] = arguments
@@ -115,7 +126,8 @@ class CursorSystemTest < ApplicationSystemTestCase
         else if (move) press(move)
         const text = document.createTreeWalker(selectedIn, NodeFilter.SHOW_TEXT).nextNode()
         getSelection().setBaseAndExtent(text, from, text, offset)
-        press(key)
+        if (typeof key === "string") return press(key)
+        for (const name of [ "mousedown", "mouseup", "click" ]) key.dispatchEvent(new MouseEvent(name, { bubbles: true, cancelable: true }))
       JS
     end
 

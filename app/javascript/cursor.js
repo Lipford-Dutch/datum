@@ -3,9 +3,10 @@
 // the keys pressed meanwhile come first, and the editor takes them where the
 // cursor was: with a word selected, Right and then Enter or Backspace lost the
 // word. So when the cursor has moved and the editor has not heard, it is told
-// before the next key. That only makes the editor read the selection the browser
-// already has; it moves nothing. While an input method composes a word, the keys
-// are its own and nothing is done.
+// before the next key, or before the mouse is pressed on its toolbar. That only
+// makes the editor read the selection the browser already has; it moves nothing.
+// While an input method composes a word, the keys are its own and nothing is
+// done.
 
 const MOVES = new Set([ "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown" ])
 
@@ -38,6 +39,8 @@ document.addEventListener("selectionchange", () => {
 
 document.addEventListener("mousedown", event => {
   const editor = editorOf(event)
+  // A press on the text moves the cursor itself; one on the toolbar uses it.
+  if (editor && !event.target.isContentEditable && behind(editor)) document.dispatchEvent(new Event("selectionchange"))
   if (!editor) watch = null
   else if (watch?.editor === editor) watch.dragging = true
   else watch = { editor, at: place(), dragging: true }
