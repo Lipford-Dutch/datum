@@ -157,6 +157,51 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the clean up leaves the folder in use when the earlier one is the same place, or one is inside the other" do
+    { "the same through a link" => %w[ app/tmp/exports link/exports ],
+      "the earlier one is a link to it" => %w[ app/tmp/exports old ],
+      "in use inside the earlier one" => %w[ app/tmp/exports app/tmp ],
+      "in use inside the earlier one, through a link" => %w[ link/exports app/tmp ],
+      "the earlier one inside it" => %w[ app/tmp link/exports ] }.each do |how, (in_use, earlier)|
+      Dir.mktmpdir do |dir|
+        folder = Pathname(dir)
+        folder.join("app/tmp/exports").mkpath
+        folder.join("link").make_symlink(folder.join("app/tmp"))
+        folder.join("old").make_symlink(folder.join("app/tmp/exports"))
+        kept = folder.join("app/tmp/exports/backup-1.tar").tap { it.write("a backup") }
+        clean_up_with(folder.join(in_use), folder.join(earlier))
+        assert kept.exist?, how
+        assert folder.join(earlier).exist?, how
+      end
+    end
+  end
+
+  test "the clean up leaves the earlier folder when it cannot tell where the one in use is" do
+    { "a link that leads nowhere" => ->(folder) { folder.join("now").make_symlink(folder.join("earlier/exports/later")); folder.join("now") },
+      "inside a link that leads nowhere" => ->(folder) { folder.join("now").make_symlink(folder.join("earlier/later")); folder.join("now/exports") },
+      "links in a circle" => ->(folder) { folder.join("now").make_symlink(folder.join("now")); folder.join("now/exports") },
+      "a folder datum may not open" => ->(folder) { folder.join("now").tap(&:mkdir).chmod(0); folder.join("now/tmp/exports") } }.each do |how, make|
+      Dir.mktmpdir do |dir|
+        earlier = Pathname(dir).join("earlier/exports").tap(&:mkpath)
+        clean_up_with(make.(Pathname(dir)), earlier)
+        assert earlier.exist?, how
+      ensure
+        now = Pathname(dir).join("now")
+        now.chmod(0o700) unless now.symlink?
+      end
+    end
+  end
+
+  test "the clean up leaves the earlier folder when the one in use is to be made inside it, and removes one beside it" do
+    Dir.mktmpdir do |dir|
+      earlier = Pathname(dir).join("app/exports").tap(&:mkpath)
+      clean_up_with(earlier.join("tmp/exports"), earlier)
+      assert earlier.exist?
+      clean_up_with(Pathname(dir).join("app/exports-now"), earlier)
+      assert_not earlier.exist?
+    end
+  end
+
   test "the clean up passes over a file that goes away while it runs, and removes the others (#265)" do
     mtime = File.method(:mtime)
     { "before its age is read" => ->(path) { File.unlink(path) && mtime.(path) },
@@ -299,6 +344,12 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # Only the earlier folder's part of the clean up: on Linux the part before it
+    # stops with an error when the folder in use is behind links in a circle.
+    def clean_up_with(in_use, earlier)
+      stub_const(WorkspaceExport, :TMP, in_use) { stub_const(WorkspaceExport, :OLD_TMP, earlier) { WorkspaceExport.send(:remove_earlier_folder) } }
+    end
+
     # The clean up on a folder no other test process writes in. It is the
     # earlier folder too, or the clean up would remove the one they share.
     def in_a_folder_of_its_own
