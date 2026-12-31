@@ -26,6 +26,8 @@ change what an earlier one did.
 - A comment is refused with a sentence instead of an error when an attachment in
   it is described by a list, a number, a string or `true` instead of names and
   values (#285).
+- The row panel no longer shows an earlier row's late answer over the row you
+  moved to.
 
 ## 0.7.0 (2026-12-30)
 
