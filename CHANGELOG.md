@@ -28,6 +28,8 @@ change what an earlier one did.
   values (#285).
 - The row panel no longer shows an earlier row's late answer over the row you
   moved to.
+- The clean-up of old exports and backups goes on when a file goes away while it
+  runs (#265).
 
 ## 0.7.0 (2026-12-30)
 

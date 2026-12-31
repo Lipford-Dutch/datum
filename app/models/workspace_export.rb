@@ -53,8 +53,16 @@ class WorkspaceExport < ApplicationRecord
     where(state: %w[queued running]).where(updated_at: ...STALE.ago).find_each(&:stopped)
     where.not(id: usable.select(:id)).or(where(state: "failed")).find_each(&:remove_file)
     # A file being written changes as it grows; one untouched this long was left.
-    Dir.glob(TMP.join("*.{zip,part}")).each { |path| File.delete(path) if File.mtime(path) < STALE.ago }
+    Dir.glob(TMP.join("*.{zip,part}")).each { |path| delete_if_there(path) { File.mtime(path) < STALE.ago } }
     FileUtils.rm_rf(OLD_TMP) unless OLD_TMP == TMP
+  end
+
+  # Deletes path (when the block says so). An export that ends, a download or
+  # another clean up may have removed it meanwhile: then there is nothing to do.
+  def self.delete_if_there(path)
+    File.delete(path) if !block_given? || yield
+  rescue Errno::ENOENT
+    nil
   end
 
   def backup? = kind == "backup"
@@ -81,7 +89,7 @@ class WorkspaceExport < ApplicationRecord
     Rails.logger.error("Workspace export #{id} failed: #{error.class}: #{error.message}")
     update!(state: "failed", message: "The export could not be made. Try again.")
   ensure
-    File.delete(path) if path && File.exist?(path)
+    self.class.delete_if_there(path) if path
   end
 
   # An export whose process ended before it finished.

@@ -157,6 +157,28 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the clean up passes over a file that goes away while it runs, and removes the others (#265)" do
+    mtime = File.method(:mtime)
+    { "before its age is read" => ->(path) { File.unlink(path) && mtime.(path) },
+      "before it is removed" => ->(path) { mtime.(path).tap { File.unlink(path) } } }.each do |moment, vanish|
+      in_a_folder_of_its_own do |folder|
+        gone, left = %w[ a.zip b.part ].map { |name| make_old(folder.join(name).tap { it.write("half a zip") }) }
+        File.define_singleton_method(:mtime) { |path| path.to_s == gone.to_s ? vanish.(path) : mtime.(path) }
+        WorkspaceExport.remove_old
+        assert_equal [], folder.children, "gone #{moment}; #{left.basename} is removed all the same"
+      ensure
+        File.define_singleton_method(:mtime, mtime)
+      end
+    end
+  end
+
+  test "the clean up still fails for something it cannot remove" do
+    in_a_folder_of_its_own do |folder|
+      make_old(folder.join("a.zip").tap(&:mkdir))
+      assert_raises(Errno::EPERM, Errno::EISDIR) { WorkspaceExport.remove_old }
+    end
+  end
+
   test "an export that fails says so and leaves no file behind" do
     export = WorkspaceExport.start(members(:owner))
     Export::Workspace.define_method(:write_with_failure) { |*| raise "disk full" }
@@ -277,6 +299,17 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # The clean up on a folder no other test process writes in. It is the
+    # earlier folder too, or the clean up would remove the one they share.
+    def in_a_folder_of_its_own
+      Dir.mktmpdir do |dir|
+        folder = Pathname(dir)
+        stub_const(WorkspaceExport, :TMP, folder) { stub_const(WorkspaceExport, :OLD_TMP, folder) { yield folder } }
+      end
+    end
+
+    def make_old(path) = path.tap { it.utime(Time.now, Time.now - 2 * 3600) }
+
     def unzip(data)
       files = {}
       Zip::File.open_buffer(StringIO.new(data)) { |zip| zip.each { files[it.name] = it.get_input_stream.read.force_encoding("UTF-8") } }
