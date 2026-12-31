@@ -7,6 +7,7 @@ require "test_helper"
 class ComposeSettingsTest < ActiveSupport::TestCase
   NOT_FOR_DOCKER = {
     "DATUM_DATA" => "the image sets it to its volume, /data",
+    "DATUM_DESKTOP" => "the desktop app sets it for its own server",
     "DATUM_PROFILE" => "the bin/datum command line on a person's computer",
     "DATUM_PROFILES_PATH" => "the bin/datum command line on a person's computer",
     "DATUM_TOKEN" => "the bin/datum command line on a person's computer"

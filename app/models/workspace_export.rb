@@ -25,8 +25,10 @@ class WorkspaceExport < ApplicationRecord
   CHUNK = 64.kilobytes # a backup is sent this much at a time
   # An export with no progress this long was lost with its process.
   STALE = 10.minutes
-  # Where a zip is written before it is kept.
-  TMP = Rails.root.join("tmp", "exports")
+  # Where a zip is written before it is kept. The desktop app may not write in
+  # its own folder (config/puma.rb), so there it is the app's folder for
+  # temporary files.
+  TMP = (ENV["DATUM_DESKTOP"] ? Pathname(Dir.tmpdir) : Rails.root.join("tmp")).join("exports")
 
   belongs_to :member
   has_one_attached :archive

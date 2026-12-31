@@ -71,7 +71,7 @@ In this order, with the version you had and your own backup's file:
 
 ```sh
 docker compose stop datum
-git checkout v0.5.0
+git checkout v0.6.0
 docker compose build
 docker compose run --rm -T datum bin/datum restore - --replace < backups/datum-2026-11-30-020000.tar
 docker compose up -d

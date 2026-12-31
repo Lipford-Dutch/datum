@@ -98,6 +98,8 @@ pub fn configure_rails_cmd(
     cmd.current_dir(app_dir)
         .env("RAILS_ENV", "production")
         .env("RACK_ENV", "production")
+        // Nothing may be written in the app's own folder (config/puma.rb).
+        .env("DATUM_DESKTOP", "1")
         .env("DATUM_DATA", data_dir)
         .env("DATUM_URL", format!("http://127.0.0.1:{port}"))
         .env("SECRET_KEY_BASE", secret_key_base)
@@ -899,6 +901,16 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_server_is_told_that_the_desktop_app_runs_it() {
+        let dir = temp_dir("env");
+        let mut cmd = Command::new("ruby");
+        configure_rails_cmd(&mut cmd, Path::new("ruby"), &dir, &dir, &dir, "key", 1);
+        let desktop = cmd.get_envs().find(|(name, _)| *name == "DATUM_DESKTOP");
+        assert_eq!(desktop.unwrap().1, Some("1".as_ref()));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -107,6 +107,27 @@ jobs:
           rm -rf src-tauri/target/release/bundle src-tauri/target/release/resources
           tauri build --bundles app -- --locked
 
+      # Signed for this machine only: what is checked is that the app is still
+      # as it was signed after its server has run. The copy is spoiled at the
+      # end, to see that the check notices.
+      - name: The app does not change itself
+        timeout-minutes: 10
+        env:
+          PATH: /usr/bin:/bin:/usr/sbin:/sbin
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/unchanged/Datum.app"
+          mkdir -p "$RUNNER_TEMP/unchanged"
+          ditto desktop/src-tauri/target/release/bundle/macos/Datum.app "$app"
+          chmod -R u+w "$app"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          /bin/bash scripts/desktop-smoke.sh "$app/Contents/Resources/resources"
+          codesign --verify --deep --strict "$app"
+          touch "$app/Contents/Resources/resources/app/tmp/restart.txt"
+          if codesign --verify --deep --strict "$app"; then echo "the check does not notice a file added" >&2; exit 1; fi
+          rm -rf "$RUNNER_TEMP/unchanged"
+
       - name: Sign, Apple-notarize, staple DMG & upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

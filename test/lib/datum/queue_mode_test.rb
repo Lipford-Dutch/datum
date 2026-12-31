@@ -21,7 +21,23 @@ class QueueModeTest < ActiveSupport::TestCase
     assert_nil puma_options({})[:solid_queue_mode]
   end
 
+  # The plugin writes tmp/restart.txt, in the desktop app inside the app itself.
+  test "config/puma.rb leaves the restart file to servers the desktop app does not run" do
+    assert_equal %w[tmp_restart], plugins({})
+    assert_empty plugins("DATUM_DESKTOP" => "1")
+  end
+
   private
+    def plugins(env)
+      asked = []
+      original = Puma::DSL.instance_method(:plugin)
+      Puma::DSL.define_method(:plugin) { |name| asked << name.to_s }
+      puma_options(env)
+      asked
+    ensure
+      Puma::DSL.define_method(:plugin, original)
+    end
+
     # The options config/puma.rb gives Puma, read without booting it.
     def puma_options(env)
       saved = ENV.to_h

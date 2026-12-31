@@ -15,9 +15,18 @@ under **Assets**:
 |---|---|
 | macOS on Apple silicon (M1 and later) | `Datum-<version>-macOS-arm64-signed.dmg`: open it and drag Datum to Applications |
 | Windows, 64-bit (x64) | `Datum-<version>-Windows-x64-setup.exe`: run it to install |
-| Linux, 64-bit (x86_64) | `Datum-<version>-Linux-x86_64.AppImage` (make it executable and run it), or `Datum-<version>-Linux-amd64.deb` for Debian and Ubuntu |
+| Linux, 64-bit (x86_64) | `Datum-<version>-Linux-x86_64.AppImage` (make it executable and run it), or `Datum-<version>-Linux-amd64.deb`. See which one your system can run, below |
 
 There is no build for Intel Macs, or for Windows or Linux on ARM.
+
+**On a Mac**, Datum was tested on macOS 26. Older versions were not tried.
+
+**On Linux**, the two packages need different systems:
+
+- The `.AppImage` needs glibc 2.43 or newer, such as Ubuntu 26.04. It does not
+  start on Ubuntu 24.04.
+- The `.deb` needs glibc 2.39 or newer. It runs on Ubuntu 24.04 and 26.04. On a
+  minimal system, install `tzdata` as well.
 
 ## Local Workspace
 
