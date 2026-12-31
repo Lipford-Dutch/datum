@@ -44,6 +44,8 @@ change what an earlier one did.
   not saved.
 - Sign-in, first setup, joining and choosing a new password: the form is empty
   when you come back to it.
+- **Editing an old comment that holds a file or an embedded view says, before you
+  type, that saving removes it** (#282). Cancel keeps it.
 
 ## 0.7.0 (2026-12-30)
 
