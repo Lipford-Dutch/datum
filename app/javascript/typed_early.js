@@ -64,7 +64,7 @@ const DONE = [ "keydown", "pointerdown", "mousedown", "touchstart", "click", "be
 let heard = false
 DONE.forEach(type => window.addEventListener(type, event => { heard ||= event.isTrusted }, { capture: true, passive: true }))
 
-function acted() {
+export function acted() {
   if (heard) return true
   if (performance.eventCounts) return DONE.some(type => performance.eventCounts.get(type) > 0)
   return performance.getEntriesByType("navigation")[0]?.type === "navigate"
