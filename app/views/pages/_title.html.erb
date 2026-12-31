@@ -1,6 +1,6 @@
 <% if editable %>
   <%# The title saves on its own, sending only itself. %>
-  <%= form_with model: page, url: page_path(page), class: "page-form page-head__title", autocomplete: "off",
+  <%= form_with model: page, url: page_path(page), class: "page-form page-head__title", html: { autocomplete: "off" },
         data: { controller: "autosave", autosave_status_value: "save-status",
                 action: "submit->autosave#submit input->autosave#change" } do |form| %>
     <h1 class="page-title">

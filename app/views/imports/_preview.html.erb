@@ -25,25 +25,25 @@
 
 <%# Text saves as it is typed (autosave), so a reload or a rotation keeps it;
     a select or box submits the form, which draws the preview again. %>
-<%= form_with model: import, url: import_path(import), method: :patch, scope: :import, class: "import-preview section", autocomplete: "off",
+<%= form_with model: import, url: import_path(import), method: :patch, scope: :import, class: "import-preview section", html: { autocomplete: "off" },
       data: { controller: "autosave", autosave_status_value: "import-save-status", action: "change->autosave#redraw" } do |form| %>
   <div class="import-preview__settings">
     <% unless import.appending? %>
       <div class="field">
         <%= form.label :name, "Name of the new table" %>
-        <%= form.text_field :name, value: import.name, class: "input", maxlength: Page::TITLE_MAXIMUM, data: { action: "input->autosave#change" } %>
+        <%= form.text_field :name, value: import.name, class: "input", autocomplete: "off", maxlength: Page::TITLE_MAXIMUM, data: { action: "input->autosave#change" } %>
       </div>
     <% end %>
     <div class="field">
       <%= form.label :header, "Header row" %>
       <%= form.select :header, options_for_select([ [ "No header row: name the fields Field 1, Field 2…", 0 ] ] +
             import.header_choices.each_with_index.map { |(line, cells), index| [ "Row #{line}: #{cells.reject(&:blank?).join(", ").truncate(60)}", index + 1 ] }, import.header),
-            {}, class: "input" %>
+            {}, class: "input", autocomplete: "off" %>
     </div>
     <% unless import.appending? %>
       <div class="field">
         <%= form.label :primary, "Primary field (each row's title)" %>
-        <%= form.select :primary, options_for_select(columns.each_with_index.map { |column, index| [ column["name"], index ] }, import.primary), {}, class: "input" %>
+        <%= form.select :primary, options_for_select(columns.each_with_index.map { |column, index| [ column["name"], index ] }, import.primary), {}, class: "input", autocomplete: "off" %>
       </div>
     <% end %>
   </div>
@@ -60,7 +60,7 @@
       </ul>
       <input type="hidden" name="import[add_choices]" value="0">
       <label class="import-preview__skip checkbox-line" for="import_add_choices">
-        <input type="checkbox" id="import_add_choices" name="import[add_choices]" value="1" <%= "checked" if import.add_choices? %>>
+        <input type="checkbox" id="import_add_choices" name="import[add_choices]" value="1" autocomplete="off" <%= "checked" if import.add_choices? %>>
         Add these choices
       </label>
       <% unless import.add_choices? %><p class="hint">Unticked, these values are left blank and listed in the report.</p><% end %>
@@ -77,21 +77,21 @@
               <% if import.appending? %>
                 <div class="field">
                   <label for="<%= id %>_target"><%= column["name"] %></label>
-                  <select id="<%= id %>_target" name="import[columns][<%= index %>][target]" class="input">
+                  <select id="<%= id %>_target" name="import[columns][<%= index %>][target]" class="input" autocomplete="off">
                     <%= options_for_select([ [ "Skip this column", "" ] ] + targets, column["target"]) %>
                   </select>
                 </div>
               <% else %>
                 <div class="field">
                   <label for="<%= id %>_name">Field name</label>
-                  <input type="text" id="<%= id %>_name" name="import[columns][<%= index %>][name]" value="<%= column["name"] %>" class="input" maxlength="<%= Field::NAME_MAXIMUM %>" data-action="input->autosave#change">
+                  <input type="text" id="<%= id %>_name" name="import[columns][<%= index %>][name]" value="<%= column["name"] %>" class="input" autocomplete="off" maxlength="<%= Field::NAME_MAXIMUM %>" data-action="input->autosave#change">
                 </div>
                 <% if index == import.primary %>
                   <p class="hint">The primary field: text.</p>
                 <% else %>
                   <div class="field">
                     <label for="<%= id %>_type">Type</label>
-                    <select id="<%= id %>_type" name="import[columns][<%= index %>][type]" class="input">
+                    <select id="<%= id %>_type" name="import[columns][<%= index %>][type]" class="input" autocomplete="off">
                       <%= options_for_select(Import::TYPES.map { [ Field.type_class(it).label, it ] }, column["type"]) %>
                     </select>
                     <% if column["guessed"] != column["type"] %><p class="hint">datum guessed <%= Field.type_class(column["guessed"]).label.downcase %>.</p><% end %>
@@ -103,7 +103,7 @@
                 <% if column["type"] == "date" && (column["date_hint"].nil? || column["date_format"] != column["date_hint"]) %>
                   <div class="field">
                     <label for="<%= id %>_date_format">Dates are written</label>
-                    <select id="<%= id %>_date_format" name="import[columns][<%= index %>][date_format]" class="input">
+                    <select id="<%= id %>_date_format" name="import[columns][<%= index %>][date_format]" class="input" autocomplete="off">
                       <%= options_for_select([ [ "Choose…", "" ] ] + Import::DATE_FORMATS.map { |key, label| [ label, key ] }, column["date_format"]) %>
                     </select>
                     <% if column["date_format"].blank? %><p class="hint">These dates read either way: 03/04/2026 could be March 4 or 3 April. Which is it?</p><% end %>
@@ -112,7 +112,7 @@
                 <% unless import.appending? %>
                   <input type="hidden" name="import[columns][<%= index %>][skip]" value="0">
                   <label class="import-preview__skip checkbox-line" for="<%= id %>_skip">
-                    <input type="checkbox" id="<%= id %>_skip" name="import[columns][<%= index %>][skip]" value="1" <%= "checked" if column["skip"] %>>
+                    <input type="checkbox" id="<%= id %>_skip" name="import[columns][<%= index %>][skip]" value="1" autocomplete="off" <%= "checked" if column["skip"] %>>
                     Skip this column
                   </label>
                 <% end %>

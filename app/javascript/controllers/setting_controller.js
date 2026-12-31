@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { typedEarly } from "typed_early"
 
 // One setting of the workspace (#100): it saves when it changes and says so
 // in one line, the server's own sentence, as a row's fields do. The Save
@@ -8,6 +9,7 @@ export default class extends Controller {
 
   connect() {
     if (this.hasSaveTarget) this.saveTarget.hidden = true
+    if (typedEarly(this.element).length) this.save() // chosen before this was ready
   }
 
   submit(event) {

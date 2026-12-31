@@ -39,6 +39,9 @@ change what an earlier one did.
 - A comment you are editing stays when the activity list changes.
 - Leaving a comment you have not posted, or changes to one you have not saved,
   asks first.
+- A workspace setting changed right after the page opens is saved.
+- A value the browser puts back in a field by itself, after Back or a reload, is
+  not saved.
 
 ## 0.7.0 (2026-12-30)
 

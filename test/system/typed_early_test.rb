@@ -103,6 +103,26 @@ class TypedEarlyTest < ApplicationSystemTestCase
     assert_equal "Bring the keys", pages(:handbook).reload.body.to_plain_text
   end
 
+  test "a workspace setting chosen early is saved, and opening the page saves nothing" do
+    sign_out
+    sign_in_as members(:owner)
+    workspace = Workspace.current
+    workspace.update!(week_start: 0, time_zone: "UTC")
+    hold(/setting_controller/) { visit workspace_path }
+    find_field("Weeks in calendars start on").click # the driver chooses without a press, as nobody can
+    select "Monday", from: "Weeks in calendars start on"
+    assert_equal 0, workspace.reload.week_start
+    release
+    assert_selector ".setting .save-status", text: "Weeks now start on Monday."
+    assert_equal [ 1, "UTC" ], workspace.reload.then { [ it.week_start, it.time_zone ] }
+    workspace.update!(week_start: 3)
+    visit workspace_path
+    assert_no_button "Save"
+    assert_select "Weeks in calendars start on", selected: "Wednesday"
+    sleep 1
+    assert_equal [ "", "" ], all(".setting .save-status").map(&:text), "opening it saves nothing"
+  end
+
   test "opening pages saves nothing, whatever kinds of field they hold" do
     [ %w[When date], %w[At date], %w[Notes long_text], %w[Who person], %w[Site url], %w[Done checkbox] ].each do |name, type|
       add_field(@jobs.table, name, type, name == "At" ? { "include_time" => true } : {})
