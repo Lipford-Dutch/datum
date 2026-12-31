@@ -74,12 +74,13 @@ class Access::ViewLink
     @kept[row.id] = false
   end
 
-  # Which of ids, rows of the view's table, the view shows now.
+  # Which of ids, rows of the view's table, the view shows now: none while
+  # the table is in the trash.
   def kept_ids(ids)
     return Set.new if ids.empty?
 
     rows_query.kept_ids(ids)
-  rescue Rows::Query::Invalid
+  rescue Rows::Query::Invalid, Access::Denied
     Set.new
   end
 

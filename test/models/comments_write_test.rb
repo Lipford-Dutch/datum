@@ -32,6 +32,9 @@ class CommentsWriteTest < ActiveSupport::TestCase
     attached = %(<action-text-attachment sgid="#{blob.attachable_sgid}"></action-text-attachment>)
     assert_equal [ "Comments cannot hold files or images." ], write.create(@page, "<p>See #{attached}</p>").problems
     assert_equal [ "Comments cannot hold files or images." ], write.create(@page, %(<p>See <img src="https://example.com/a.png"></p>)).problems
+
+    named = %(<action-text-attachment sgid="#{@page.to_sgid(for: ActionText::Attachable::LOCATOR_NAME)}"></action-text-attachment>)
+    assert_equal [ "Comments cannot hold files or images." ], write.create(@page, "<p>See #{named}</p>").problems, "a signed id of something that is no attachment (#240)"
     assert_equal 0, Comment.count
   end
 

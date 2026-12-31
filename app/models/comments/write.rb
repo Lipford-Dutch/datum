@@ -20,9 +20,10 @@ class Comments::Write
   end
 
   def create(page, sent)
-    html = AttachmentTags.rewrite(sent)
+    text = AttachmentTags.mentions_only(sent)
+    html = AttachmentTags.rewrite(text)
     in_transaction(page) do
-      problems = check(page, sent)
+      problems = too_long(sent) || check(page, text)
       next Result.new(comment: Comment.new(page: page, body: html), problems: problems) if problems.any?
 
       comment = Comment.create!(page: page, member: member, body: html)
@@ -35,12 +36,13 @@ class Comments::Write
   # Only the author, and not once it is deleted. A mention added in the edit
   # notifies; one already there does not again.
   def update(comment, sent)
-    html = AttachmentTags.rewrite(sent)
+    text = AttachmentTags.mentions_only(sent)
+    html = AttachmentTags.rewrite(text)
     in_transaction(comment.page) do
       comment.reload
       deny! unless comment.member_id == member.id && !comment.deleted?
       before = comment.mentioned
-      problems = check(comment.page, sent, already: before)
+      problems = too_long(sent) || check(comment.page, text, already: before)
       next Result.new(comment: comment.tap { it.body = html }, problems: problems) if problems.any?
 
       comment.update!(body: html, edited_at: Time.current)
@@ -95,14 +97,18 @@ class Comments::Write
       result
     end
 
-    # html is the comment as it was sent, so a picture in it is refused rather
-    # than left out unsaid. already: members the comment mentioned before an edit, who stay
-    # mentioned even if they have lost access since.
+    def too_long(sent)
+      [ "The comment is too long to save: over #{MAXIMUM_BYTES / 1.kilobyte} KB." ] if sent.to_s.bytesize > MAXIMUM_BYTES
+    end
+
+    # html is the comment before what it may not carry is taken out, so a
+    # picture in it is refused rather than left out unsaid. already: members the
+    # comment mentioned before an edit, who stay mentioned even if they have lost
+    # access since.
     def check(page, html, already: [])
-      content = ActionText::Content.new(html.to_s)
-      return [ "The comment is too long to save: over #{MAXIMUM_BYTES / 1.kilobyte} KB." ] if html.to_s.bytesize > MAXIMUM_BYTES
-      return [ "Write something before posting." ] if blank?(content)
+      content = ActionText::Content.new(html)
       return [ "Comments cannot hold files or images." ] if holds_files?(content)
+      return [ "Write something before posting." ] if blank?(content)
 
       [ Mentions.refusal(page, Mentions.in(html) - already) ].compact
     end

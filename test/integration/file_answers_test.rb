@@ -23,32 +23,44 @@ class FileAnswersTest < ActionDispatch::IntegrationTest
   end
 
   test "who gets a file, at every address" do
-    everyone = [ @open, @under_link, @shown, @other_field, @left_out, @row_notes ]
-    { owner: everyone + [ @loose, @private, @shared, @cut_off, @hidden_row ], editor: everyone + [ @loose, @shared ], viewer: everyone }.each do |name, theirs|
-      sign_in_as members(name)
-      files.each { |file| member_addresses(file).each { |way, url| assert_equal answer(theirs.include?(file)), ask(url), "#{file.filename}, #{way}, #{name}" } }
-      reset!
-    end
-    files.each do |file|
-      member_addresses(file).each do |way, url|
-        assert_equal :sign_in, ask(url), "#{file.filename}, #{way}, signed out"
-        assert_equal :sign_in, ask(url, "Authorization" => "Bearer #{@agent_token}"), "#{file.filename}, #{way}, an agent's token"
-      end
-      { @page_token => [ @under_link ], @view_token => [ @shown ], "not-a-link" => [] }.each do |token, theirs|
-        assert_equal answer(theirs.include?(file)), ask(public_file_path(file.signed_id, token: token)), "#{file.filename}, a public link"
-      end
-    end
+    assert_each_gets_theirs
   end
 
   test "a file that cannot be shown gets one answer whatever the reason" do
-    sign_in_as members(:viewer)
-    [ @private, @trashed, @cut_off, @hidden_row, @gone, never_was ].map { member_addresses(it) }.then do |all|
-      all.first.each_key { |way| assert_alike way, all.map { it.fetch(way) } }
+    assert_one_answer_for_the_rest
+  end
+
+  test "both hold where the stored lists of files have something in them that is no file's id (#248)" do
+    Page.rows.select { it.files.any? }.each do |row|
+      lists = row.parent.fields.select { it.type == "attachment" }.to_h { [ it.key, [ 5, nil, { "a" => 1 }, "no id", *row.values[it.key] ] ] }
+      row.update_columns(vals: row.values.merge(lists).to_json)
     end
+    assert_each_gets_theirs
     reset!
-    { "a page's link" => [ @page_token, @open, @cut_off ], "a view's link" => [ @view_token, @open, @other_field, @left_out, @row_notes ] }.each do |way, (token, *not_theirs)|
-      assert_alike way, [ *not_theirs, @private, @trashed, @gone, never_was ].map { public_file_path(it.signed_id, token: token) }
-    end
+    assert_one_answer_for_the_rest
+  end
+
+  test "a view's link gives that one answer too once its table is in the trash (#248)" do
+    Page.find_by!(title: "Jobs").trash(by: members(:owner))
+    assert_alike "a view's link", [ @shown, @open, @other_field, @left_out, @row_notes, @private, @trashed, @gone, never_was ].map { public_file_path(it.signed_id, token: @view_token) }
+  end
+
+  test "no file is allowed under a view's link once its table is in the trash (#248)" do
+    allowed = -> { Access.new(nil, link: Share.find_link(@view_token)).allow_file?(@shown) }
+    assert allowed.()
+    Page.find_by!(title: "Jobs").trash(by: members(:owner))
+    assert_equal false, allowed.()
+  end
+
+  test "something in a stored list of files that is no file's id is passed over, where the file opens and where it is listed (#248)" do
+    row = Page.rows.find { |page| page.files.any? { it.blob_id == @shown.id } }
+    key = row.parent.fields.find_by!(name: "Photos").key
+    row.update_columns(vals: row.values.merge(key => [ 5, nil, { "a" => 1 }, "no id", *row.values[key] ]).to_json)
+    assert_equal :file, ask(public_file_path(@shown.signed_id, token: @view_token))
+    view = View.find_by!(name: "Kept")
+    pages = [ public_view_path(view, token: @view_token), public_view_row_path(view, row, token: @view_token) ]
+    sign_in_as members(:owner)
+    [ *pages, page_path(row) ].each { |url| get(url) && assert_response(:success, url) }
   end
 
   test "a file is looked up by index, whatever the number of pages" do
@@ -72,6 +84,35 @@ class FileAnswersTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def assert_each_gets_theirs
+      everyone = [ @open, @under_link, @shown, @other_field, @left_out, @row_notes ]
+      { owner: everyone + [ @loose, @private, @shared, @cut_off, @hidden_row ], editor: everyone + [ @loose, @shared ], viewer: everyone }.each do |name, theirs|
+        sign_in_as members(name)
+        files.each { |file| member_addresses(file).each { |way, url| assert_equal answer(theirs.include?(file)), ask(url), "#{file.filename}, #{way}, #{name}" } }
+        reset!
+      end
+      files.each do |file|
+        member_addresses(file).each do |way, url|
+          assert_equal :sign_in, ask(url), "#{file.filename}, #{way}, signed out"
+          assert_equal :sign_in, ask(url, "Authorization" => "Bearer #{@agent_token}"), "#{file.filename}, #{way}, an agent's token"
+        end
+        { @page_token => [ @under_link ], @view_token => [ @shown ], "not-a-link" => [] }.each do |token, theirs|
+          assert_equal answer(theirs.include?(file)), ask(public_file_path(file.signed_id, token: token)), "#{file.filename}, a public link"
+        end
+      end
+    end
+
+    def assert_one_answer_for_the_rest
+      sign_in_as members(:viewer)
+      [ @private, @trashed, @cut_off, @hidden_row, @gone, never_was ].map { member_addresses(it) }.then do |all|
+        all.first.each_key { |way| assert_alike way, all.map { it.fetch(way) } }
+      end
+      reset!
+      { "a page's link" => [ @page_token, @open, @cut_off ], "a view's link" => [ @view_token, @open, @other_field, @left_out, @row_notes ] }.each do |way, (token, *not_theirs)|
+        assert_alike way, [ *not_theirs, @private, @trashed, @gone, never_was ].map { public_file_path(it.signed_id, token: token) }
+      end
+    end
+
     def files = [ @open, @private, @shared, @trashed, @under_link, @cut_off, @loose, @gone, @shown, @other_field, @left_out, @row_notes, @hidden_row ]
 
     def blob(name) = ActiveStorage::Blob.create_and_upload!(io: Rails.root.join("public/icon.png").open, filename: name, content_type: "image/png")

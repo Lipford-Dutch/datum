@@ -27,14 +27,15 @@ class Field::Types::Attachment < Field::Type
 
   def convert(_value, from:) = nil
 
-  # The files of a value, in its order; ids that no longer resolve are skipped.
+  # The files of a value, in its order; ids that no longer resolve are skipped,
+  # as is anything else in it.
   def blobs(value)
-    Array(value).filter_map { ActiveStorage::Blob.find_signed(it) }
+    Array(value).grep(String).filter_map { ActiveStorage::Blob.find_signed(it) }
   end
 
   # Whether a value names this file, told from its signed ids alone.
   def holds?(value, blob_id)
-    Array(value).any? { ActiveStorage.verifier.verified(it, purpose: :blob_id) == blob_id }
+    Array(value).grep(String).any? { ActiveStorage.verifier.verified(it, purpose: :blob_id) == blob_id }
   end
 
   private
