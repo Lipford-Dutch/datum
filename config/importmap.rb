@@ -28,6 +28,7 @@ pin "uploads" # the largest file taken, checked before it is sent
 pin "web_address" # what a value opens: a page, an email or a call
 pin "typed_early" # what was typed before the scripts were ready
 pin "signed_out" # the signed-out forms are empty when come back to
+pin "comment_forms" # a comment being written or edited, until it is sent
 pin "leaving" # nothing unsaved is left without asking
 pin "outside_files" # pictures pasted from other sites, left out of an editor
 pin "cursor" # an editor knows where the cursor is before the next key
