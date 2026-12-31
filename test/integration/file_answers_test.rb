@@ -63,6 +63,17 @@ class FileAnswersTest < ActionDispatch::IntegrationTest
     [ *pages, page_path(row) ].each { |url| get(url) && assert_response(:success, url) }
   end
 
+  test "a change to files beside something in the list that is no file is told in the row's activity (#281)" do
+    row = Page.rows.find { |page| page.files.any? { it.blob_id == @shown.id } }
+    key = row.parent.fields.find_by!(name: "Photos").key
+    row.update_columns(vals: row.values.merge(key => [ 5, *row.values[key] ]).to_json)
+    assert Rows::Write.new(members(:owner)).update(row.reload, { key => { "add" => [ blob("added.png").signed_id ], "remove" => [] } }).ok?
+    sign_in_as members(:owner)
+    get page_activity_path(row)
+    assert_response :success
+    assert_match "added.png", response.body
+  end
+
   test "a file is looked up by index, whatever the number of pages" do
     top = Page.create!(title: "Top", created_by: members(:owner))
     Page.insert_all!(3000.times.map { { parent_id: top.id, title: "Page #{it}", kind: "page", position: it, created_by_id: members(:owner).id } })

@@ -47,7 +47,7 @@ module Computed::Values
     when "date", "created_time", "updated_time" then time_or_date(value, value_type(field))
     when "single_select", "multi_select" then names(field, value)
     when "person" then field.value_type.text(value).presence
-    when "attachment" then Array(value).map { ActiveStorage::Blob.find_signed(it)&.filename&.to_s || "file" }
+    when "attachment" then Array(value).grep(String).map { ActiveStorage::Blob.find_signed(it)&.filename&.to_s || "file" }
     when "lookup"
       target = field.value_type.target_field
       Array(value).flat_map { item = target ? from_stored(target, it) : it; item.is_a?(Array) ? item : [ item ] }

@@ -1,7 +1,8 @@
 // Files: how many, and the first image small. The panel editor adds and
 // removes them. Copying gives the file names (files themselves do not paste).
+// Something in the list that is not text is no file, and is passed over.
 export function filesOf(value, row) {
-  return [].concat(value ?? []).map(id => ({ id, ...(row?.files?.[id] || { name: "File" }) }))
+  return [].concat(value ?? []).filter(id => typeof id === "string").map(id => ({ id, ...(row?.files?.[id] || { name: "File" }) }))
 }
 
 export default {
