@@ -18,10 +18,14 @@ export function panelParts(controller) {
 
 // Escape in the panel closes it; J/K (when not typing in a field) or
 // Alt+Up/Down steps to the previous or next row in view order (panelStep).
-// The phone's list has no panel, so no closeRow or stepRow.
+// The phone's list has no panel, so no closeRow or stepRow. On the panel's
+// name, where the focus goes from a field when the next row is asked for
+// (showRow), what is typed on does nothing, here or on the page.
 export function panelKey(event, view) {
   if (event.defaultPrevented) return
   if (event.key === "Escape") return view.closeRow?.()
+  const typed = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
+  if (typed && event.target === view.el.panelTitle) return event.stopPropagation()
   const by = panelStep(event)
   if (by) { event.preventDefault(); view.stepRow?.(by) }
 }
@@ -78,7 +82,7 @@ export function showRow(el, id, title, failed) {
   if (el.comingFrame !== old) el.comingFrame?.remove()
   el.comingFrame = fresh
   if (el.shownRow) {
-    if (old.contains(document.activeElement)) el.panelClose.focus()
+    if (old.contains(document.activeElement)) el.panelTitle.focus({ preventScroll: true })
     old.inert = true
     fresh.hidden = true
     old.after(fresh)

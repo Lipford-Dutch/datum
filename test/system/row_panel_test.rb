@@ -38,6 +38,44 @@ class RowPanelTest < ApplicationSystemTestCase
       end
     end
 
+    test "what is typed while the next row is on its way is saved in no row: #{layout}" do
+      roof, fence, = in_order(layout)
+      hold_answer_of fence
+      open_row layout, roof
+      assert_row roof
+      step
+      settled { page.evaluate_script("late.asked") }
+      click_price
+      page.driver.browser.action.send_keys("55", :tab).perform
+      page.execute_script("late.answer()")
+      assert_selector ".row-panel form#row_values[action='#{page_values_path(fence)}']"
+      assert_empty changed_prices
+      assert_row fence
+      type_price "77"
+      assert_equal({ fence.id => 77 }, changed_prices)
+    end
+
+    test "typing on after stepping away from a field does nothing: #{layout}" do
+      roof, fence, deck = in_order(layout)
+      hold_answer_of fence
+      open_row layout, roof
+      assert_row roof
+      find(".row-panel [data-key='#{@jobs.price.key}'] input").click
+      step
+      settled { page.evaluate_script("late.asked") }
+      page.driver.browser.action.send_keys("5 jk/?", :enter, :space).perform
+      page.execute_script("late.answer()")
+      assert_row fence
+      page.driver.browser.action.send_keys("j/ ", :enter).perform
+      a_few_repaints
+      assert_row fence
+      assert_no_selector "dialog[open]"
+      assert_equal "row-panel-title", page.evaluate_script("document.activeElement.id")
+      assert_empty changed_prices
+      step
+      assert_row deck
+    end
+
     test "while the next row is on its way the one shown takes no input: #{layout}" do
       roof, fence, = in_order(layout)
       hold_answer_of fence
@@ -48,8 +86,7 @@ class RowPanelTest < ApplicationSystemTestCase
       settled { page.evaluate_script("late.asked") }
       assert_selector ".row-panel[aria-busy=true]"
       assert_row roof
-      box = page.evaluate_script("(b => [ b.x + b.width / 2, b.y + b.height / 2 ])(document.querySelector(\".row-panel [data-key='#{@jobs.price.key}'] input\").getBoundingClientRect())")
-      %w[mousePressed mouseReleased].each { page.driver.browser.execute_cdp("Input.dispatchMouseEvent", type: it, x: box[0], y: box[1], button: "left", clickCount: 1) }
+      click_price
       page.driver.browser.action.send_keys("55").perform
       page.execute_script("late.answer()")
       assert_row fence
@@ -107,6 +144,12 @@ class RowPanelTest < ApplicationSystemTestCase
       assert_selector ".row-panel form#row_values[action='#{page_values_path(row)}']", count: 1
       assert_selector ".row-panel__title", text: name, visible: :all
       assert_selector ".row-panel__head a[href='#{page_path(row)}']"
+    end
+
+    # A real click where the field is, whether or not it takes one.
+    def click_price
+      box = page.evaluate_script("(b => [ b.x + b.width / 2, b.y + b.height / 2 ])(document.querySelector(\".row-panel [data-key='#{@jobs.price.key}'] input\").getBoundingClientRect())")
+      %w[mousePressed mouseReleased].each { page.driver.browser.execute_cdp("Input.dispatchMouseEvent", type: it, x: box[0], y: box[1], button: "left", clickCount: 1) }
     end
 
     def type_price(price)
