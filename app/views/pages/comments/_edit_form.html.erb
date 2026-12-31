@@ -3,6 +3,9 @@
     <% if problems.any? %>
       <div class="flash flash--alert" role="alert"><%= problems.to_sentence %></div>
     <% end %>
+    <% if (not_kept = Comments::NotKept.sentence(comment)) %>
+      <p class="flash comment__not-kept" role="note"><%= not_kept %></p>
+    <% end %>
     <%= render "pages/comments/editor", form: form, page: page, label: "Edit your comment", placeholder: "" %>
     <div class="comment__actions">
       <%= form.submit "Save", class: "button button--primary" %>

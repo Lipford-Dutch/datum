@@ -12,6 +12,11 @@ class Comments::Write
     def ok? = problems.empty?
   end
 
+  # Whether a comment says nothing: no words and no mention.
+  def self.blank?(content)
+    content.to_plain_text.strip.empty? && content.attachables.none? { it.is_a?(Member) }
+  end
+
   attr_reader :member
 
   def initialize(member)
@@ -112,13 +117,9 @@ class Comments::Write
     def check(page, html, already: [])
       content = ActionText::Content.new(html)
       return [ "Comments cannot hold files or images." ] if holds_files?(content)
-      return [ "Write something before posting." ] if blank?(content)
+      return [ "Write something before posting." ] if self.class.blank?(content)
 
       [ Mentions.refusal(page, Mentions.in(html) - already) ].compact
-    end
-
-    def blank?(content)
-      content.to_plain_text.strip.empty? && content.attachables.none? { it.is_a?(Member) }
     end
 
     # Mentions are the only attachments a comment holds.
