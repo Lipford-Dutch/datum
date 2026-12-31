@@ -1,7 +1,7 @@
 require "test_helper"
 require "open3"
 
-# CI's two Mac jobs each run half of the system tests (scripts/accept.sh,
+# CI's two jobs for Linux, and for the Mac, each run half of the system tests (scripts/accept.sh,
 # SYSTEM_HALF): together they run every file, and none twice. The function is
 # taken from the script as it stands and run in bash.
 class AcceptHalvesTest < ActiveSupport::TestCase

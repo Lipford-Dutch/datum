@@ -162,7 +162,7 @@ cleanup() {
 trap cleanup EXIT
 
 # SYSTEM_HALF=1 or 2 runs that half of the system tests and all the rest (CI's
-# two Mac jobs); unset, all of them.
+# jobs for Linux and for the Mac); unset, all of them.
 half="${SYSTEM_HALF:-}"
 case "$half" in "" | 1 | 2) ;; *) fail "SYSTEM_HALF is 1 or 2, not \"$half\"" ;; esac
 

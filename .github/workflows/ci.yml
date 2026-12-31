@@ -22,8 +22,27 @@ permissions:
   contents: read
 
 jobs:
+  # main requires the check named linux. It passes only when both halves have:
+  # failed, cancelled and skipped are not success.
   linux:
+    needs: linux-half
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both halves passed
+        run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.linux-half.result }}
+
+  linux-half:
+    name: linux (${{ matrix.half }})
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Two jobs, each with half of the system tests; the rest runs in both.
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,6 +63,8 @@ jobs:
         run: test "$(awk '/^## /{s=($0=="## Status")} s' AGENTS.md | wc -l)" -le 20
       - name: Acceptance
         run: bash scripts/accept.sh
+        env:
+          SYSTEM_HALF: ${{ matrix.half }}
 
   macos:
     if: github.event_name == 'workflow_dispatch' && !inputs.linux_only
