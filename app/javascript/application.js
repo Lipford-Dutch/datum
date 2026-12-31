@@ -1,5 +1,6 @@
 // Configure your import map in config/importmap.rb. Read more: https://github.com/rails/importmap-rails
 import "history_guard" // first: its back-gesture listener must run before Turbo's (M14)
+import "signed_in" // before presses: a hidden page's notice handles its own keys and clicks
 import "presses" // before anything else listens for a press
 import { Turbo } from "@hotwired/turbo-rails"
 import "controllers"

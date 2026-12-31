@@ -18,6 +18,20 @@ module Authentication
   end
 
   private
+    # Says whom an answer is for, so a page never takes in one for somebody else
+    # (app/javascript/signed_in.js). Only on answers already marked no-store for
+    # a signed-in member, or "nobody" when signed out.
+    def process_action(*)
+      super
+      if Current.member
+        if response.cache_control[:no_store] || response.headers["Cache-Control"].to_s.include?("no-store")
+          response.headers["X-Signed-In-As"] = Current.member.id.to_s
+        end
+      else
+        response.headers["X-Signed-In-As"] = "nobody"
+      end
+    end
+
     def authenticated?
       resume_session
     end
@@ -48,12 +62,30 @@ module Authentication
     def request_authentication
       return head(:unauthorized) if request.format.json?
 
-      session[:return_to_after_authenticating] = request.url
+      session[:return_to_after_authenticating] = request.fullpath if page_visit?
       redirect_to new_session_path
     end
 
+    # Only a page the person asked for is worth returning to: not a form post,
+    # not a frame or background fetch, and not a link prefetched ahead.
+    def page_visit?
+      accept = request.headers["Accept"].to_s
+      request.get? && !request.xhr? && request.headers["Turbo-Frame"].blank? && !prefetch? &&
+        accept.include?("text/html") && !accept.include?("turbo-stream")
+    end
+
+    # Turbo sends X-Sec-Purpose; browsers send Sec-Purpose.
+    def prefetch?
+      %w[X-Sec-Purpose Sec-Purpose].any? { |name| request.headers[name].to_s.start_with?("prefetch") }
+    end
+
     def after_authentication_url
-      session.delete(:return_to_after_authenticating) || root_url
+      path = session.delete(:return_to_after_authenticating)
+      safe_return_path?(path) ? path : root_url
+    end
+
+    def safe_return_path?(path)
+      path.is_a?(String) && path.start_with?("/") && !path.start_with?("//", "/\\")
     end
 
     def start_new_session_for(member)
@@ -76,6 +108,7 @@ module Authentication
         ended.destroy
         ended.member.disconnect # live updates stop with it
       end
+      Current.session = nil
       cookies.delete(SESSION_COOKIE)
       cookies.delete(PREVIOUS_SESSION_COOKIE)
       cookies.delete(LEGACY_SESSION_COOKIE)

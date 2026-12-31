@@ -547,6 +547,34 @@ select.input { width: auto; }
 .link-box__snippet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); }
 .link-box__snippet .input { width: 100%; font: var(--type-formula); resize: vertical; }
 
+/* A page hidden until the server confirms its member is still signed in (signed_in.js).
+   Hidden in place so scroll position is kept; only the notice stays visible and interactive. */
+.put-away > body :not(.put-away-note, .put-away-note *) {
+  visibility: hidden !important;
+}
+.put-away-note, .signed-out-note {
+  position: fixed;
+  inset-inline: 0;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  width: min(520px, calc(100vw - 2 * var(--space-4)));
+  margin-inline: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+  color: var(--ink);
+  box-shadow: var(--shadow-dialog);
+}
+.put-away-note { inset-block: 15vh auto; visibility: visible; }
+.put-away-note::backdrop { background: none; }
+.put-away .put-away-note, .put-away .put-away-note * { pointer-events: auto !important; }
+.signed-out-note { bottom: var(--space-4); }
+.put-away-note p, .signed-out-note p { flex: 1 1 16rem; margin: 0; }
+
 /* Phone: 16px inputs (iOS zooms on smaller) and 44px tap targets. */
 @media (max-width: 600px), (max-width: 960px) and (pointer: coarse) {
   .input, .button { min-height: 44px; font-size: 16px; }

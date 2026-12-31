@@ -19,6 +19,7 @@
         }, time)
       }
       const ignore = event => {
+        if (root.classList.contains("put-away")) return
         const key = event instanceof KeyboardEvent ? event.key : null
         if (!event.isTrusted || (key && key !== "Enter" && key !== " ")) return
         if (key !== "Enter" && event.target.matches?.("textarea, input:not([type]), input:is([type=text], [type=email], [type=password], [type=search])")) return

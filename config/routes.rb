@@ -1,6 +1,8 @@
 Rails.application.routes.draw do
   resource :setup, only: %i[ show create ]
-  resource :session, only: %i[ new create destroy ]
+  resource :session, only: %i[ new create destroy ] do
+    get :check
+  end
 
   # One-time links carry their token as ?token=, never in the path, so the
   # log's filtered path masks it ("token" is a filtered parameter).

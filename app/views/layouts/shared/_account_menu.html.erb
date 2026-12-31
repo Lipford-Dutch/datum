@@ -37,7 +37,7 @@
     </div>
     <div class="menu__divider" role="separator"></div>
     <%# A whole page load: nothing of this document (Turbo's memory included) survives signing out. %>
-    <%= button_to "Sign out", session_path, method: :delete, class: "menu__item menu__item--danger", form_class: "menu__form", form: { data: { turbo: false } } %>
+    <%= button_to "Sign out", session_path, method: :delete, class: "menu__item menu__item--danger", form_class: "menu__form", form: { data: { turbo: false, signs_out: true } } %>
     <p class="header-menu__version label muted">datum <%= Datum::VERSION %></p>
   </div>
 </details>

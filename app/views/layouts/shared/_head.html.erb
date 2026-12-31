@@ -11,7 +11,11 @@
     if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
   } catch (e) {}
 <% end %>
+<% if Current.member %>
+  <meta name="signed-in-as" content="<%= Current.member.id %>" data-check="<%= check_session_path %>" data-sign-in="<%= new_session_path %>">
+<% end %>
 <%= render "layouts/shared/press_script" %>
+<%= render "layouts/shared/signed_in_script" %>
 <%= render "layouts/shared/web_app" %>
 <%= csrf_meta_tags %>
 <%= csp_meta_tag %>
