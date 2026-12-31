@@ -6,8 +6,8 @@
     <%= render "pages/comments/editor", form: form, page: page, label: "Edit your comment", placeholder: "" %>
     <div class="comment__actions">
       <%= form.submit "Save", class: "button button--primary" %>
-      <%= link_to "Cancel", page_activity_path(page), class: "button button--quiet",
-            data: { turbo_frame: Activity::Signal.list_id(page) } %>
+      <%= link_to "Cancel", page_comment_path(page, comment), class: "button button--quiet",
+            data: { turbo_frame: dom_id(comment) } %>
     </div>
   <% end %>
 </turbo-frame>

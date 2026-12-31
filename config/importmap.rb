@@ -32,4 +32,5 @@ pin "outside_files" # pictures pasted from other sites, left out of an editor
 pin "cursor" # an editor knows where the cursor is before the next key
 pin "block_formats" # choosing a heading, list or quote leaves the cursor where it was
 pin "row_forms" # leaving a row open in a side panel, its changes saved first
+pin "comment_edits" # a comment being edited stays when the activity list is loaded again
 pin "carry" # a side panel's unsaved row text, carried to the row's page when the layout changes

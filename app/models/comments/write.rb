@@ -33,16 +33,16 @@ class Comments::Write
     end
   end
 
-  # Only the author, and not once it is deleted. A mention added in the edit
-  # notifies; one already there does not again.
+  # Only the author; once it is deleted, a problem says so. A mention added in
+  # the edit notifies; one already there does not again.
   def update(comment, sent)
     text = AttachmentTags.mentions_only(sent)
     html = AttachmentTags.rewrite(text)
     in_transaction(comment.page) do
       comment.reload
-      deny! unless comment.member_id == member.id && !comment.deleted?
+      deny! unless comment.member_id == member.id
       before = comment.mentioned
-      problems = too_long(sent) || check(comment.page, text, already: before)
+      problems = gone(comment) || too_long(sent) || check(comment.page, text, already: before)
       next Result.new(comment: comment.tap { it.body = html }, problems: problems) if problems.any?
 
       comment.update!(body: html, edited_at: Time.current)
@@ -95,6 +95,10 @@ class Comments::Write
       end
       Activity::Signal.new(page).send_after_commit if result.ok?
       result
+    end
+
+    def gone(comment)
+      [ "This comment was deleted, so your changes are not saved. Copy what you want to keep." ] if comment.deleted?
     end
 
     def too_long(sent)

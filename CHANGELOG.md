@@ -36,6 +36,7 @@ change what an earlier one did.
   Before, it changed the word that had been selected.
 - The clean-up of the desktop app's earlier exports folder never removes the one in
   use, however the two are written, and stays when datum cannot tell.
+- A comment you are editing stays when the activity list changes.
 
 ## 0.7.0 (2026-12-30)
 

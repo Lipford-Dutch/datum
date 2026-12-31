@@ -19,6 +19,11 @@ class Pages::CommentsController < ApplicationController
     end
   end
 
+  # The comment on its own, for its frame: Cancel puts it back.
+  def show
+    respond_to { |format| format.html { render partial: "activity/comment", locals: { comment: @comment } } }
+  end
+
   # The author's editor, in place of the comment.
   def edit
     raise ActiveRecord::RecordNotFound unless @comment.member_id == Current.member.id && !@comment.deleted?

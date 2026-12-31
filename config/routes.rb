@@ -69,7 +69,7 @@ Rails.application.routes.draw do
       resources :shares, only: %i[ create update destroy ]
       resource :public_link, only: %i[ create destroy ]
       # Activity (M10): comments, the panel with the change log, who may be mentioned.
-      resources :comments, only: %i[ create edit update destroy ]
+      resources :comments, only: %i[ show create edit update destroy ]
       resource :activity, only: :show
       resources :mentions, only: :index
       resource :attachable, only: :show # whether something pasted could be saved here
