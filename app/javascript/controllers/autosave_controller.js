@@ -16,6 +16,7 @@ import { typedEarly, writtenEarly } from "typed_early"
 // from. When someone else saved first the server answers 409: the member's
 // text stays in the editor, saving stops, and they choose to load the other
 // version or keep theirs (which saves over it, knowingly).
+const connected = new Set()
 const TEXT = "input[type=text], textarea"
 
 export default class extends Controller {
@@ -23,12 +24,14 @@ export default class extends Controller {
   static values = { delay: { type: Number, default: 500 }, status: String }
 
   connect() {
+    connected.add(this)
     this.changes = 0
     this.unguard = guardLeaving(this)
     this.takeEarly()
   }
 
   disconnect() {
+    connected.delete(this)
     this.unguard()
     if (this.timer && !this.stopped) this.save({ keepalive: true })
   }
@@ -132,7 +135,7 @@ export default class extends Controller {
     }
 
     this.changed = false
-    let done
+    let done, saved
     this.saving = new Promise(resolve => { done = resolve })
     this.show("Saving…")
     try {
@@ -142,7 +145,7 @@ export default class extends Controller {
         headers: { "Accept": "application/json" },
         keepalive
       })
-      await this.handle(response)
+      saved = await this.handle(response)
     } catch {
       this.changed ||= this.waiting
       this.refused("Not saved. Check the connection and try again.")
@@ -152,6 +155,10 @@ export default class extends Controller {
       if (this.pending && !this.stopped) {
         this.pending = false
         this.save()
+      } else if (saved && connected.has(this)) {
+        // The title and body share a status. Either can have another edit waiting.
+        const busy = [ ...connected ].some(form => form.statusValue === this.statusValue && form.unsaved)
+        if (!busy) this.show("Saved")
       }
     }
   }
@@ -163,7 +170,7 @@ export default class extends Controller {
       this.stop("Not saved: you are signed out. Sign in again in another tab; your text is still here.")
     } else if (response.ok) {
       if (this.hasVersionTarget && answer.version !== undefined) this.versionTarget.value = answer.version
-      this.show("Saved")
+      return true
     } else if (response.status === 409 && this.hasConflictTarget) {
       this.theirVersion = answer.version
       this.conflictTarget.hidden = false
