@@ -19,6 +19,8 @@ change what an earlier one did.
 - A file the app does not use is no longer shipped.
 - **On a busy page, pressing Shift during a drag no longer makes Backspace remove
   too much** (#245).
+- **In the grid, a change to a cell's files no longer undoes another one made
+  while it is being saved**, by you or by somebody else (#234).
 
 ## 0.7.0 (2026-12-30)
 

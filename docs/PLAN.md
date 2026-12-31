@@ -310,7 +310,8 @@ Rules that hold the design together:
   name marked "(deactivated)".
 - **Other types.** An attachment is a list of signed blob ids for files attached
   to the row (`Page#files`); a value may name a file just uploaded or already
-  on that row, never one that belongs to something else. Autonumber keeps its
+  on that row, never one that belongs to something else. The grid sends
+  `{ add: [files], remove: [signed ids] }`, applied to the list as it is then. Autonumber keeps its
   last number in its options; created time and updated time are the row's own
   `created_at` and `updated_at` (a value, the title or the body counts as an
   update). Text is one line (10,000 characters; the primary field 255), long

@@ -4,14 +4,18 @@
 # copy of a table (#96) names the files of the source table's rows: the copy
 # shares the stored file, which Active Storage purges only once nothing
 # else is attached to it.
+#
+# A submitted value is a list (replacing the list), or { add: [files],
+# remove: [signed ids] } (as the grid sends it), changed in the list as it is
+# now, so what someone else did to it meanwhile stays (#234).
 class Field::Types::Attachment < Field::Type
   MAXIMUM = 20
 
   def self.sortable? = false
 
   def cast(raw, row: nil, from: nil)
-    raw = raw.values if raw.is_a?(Hash)
-    items = Array(raw).reject { it.is_a?(String) && it.strip.empty? }
+    raw = changes?(raw) ? changed_list(raw, row ? Array(row.values[key]) : []) : raw.values if raw.is_a?(Hash)
+    items = given(raw)
     return nil if items.empty?
     invalid "can hold at most #{MAXIMUM} files" if items.size > MAXIMUM
 
@@ -39,6 +43,18 @@ class Field::Types::Attachment < Field::Type
   end
 
   private
+    def given(raw) = Array(raw).reject { it.is_a?(String) && it.strip.empty? }
+
+    # Not a list sent as an object, whose keys are its positions.
+    def changes?(raw) = raw.key?("add") || raw.key?("remove")
+
+    def changed_list(ops, current)
+      invalid "changes with add and remove, lists of files" if (ops.keys - %w[add remove]).any?
+
+      kept = current - given(ops["remove"])
+      kept + (given(ops["add"]) - kept)
+    end
+
     def signed_id(item, row, from = nil)
       return upload(item).signed_id if item.respond_to?(:original_filename) && item.respond_to?(:read)
       invalid "has a file that could not be found" unless item.is_a?(String)

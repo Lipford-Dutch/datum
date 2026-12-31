@@ -54,7 +54,7 @@ export class Grid {
       editable: this.editable,
       wrapped: false,
       addChoice: (field, name) => this.addChoice(field, name),
-      saveFiles: (field, keep, added) => this.saveFiles(field, keep, added),
+      saveFiles: (field, ops) => this.saveFiles(field, ops),
       saveLinks: (field, ops) => this.saveLinks(field, ops), // M6: the link editor
       left: () => this.closed,
       tableId: this.tableId,
