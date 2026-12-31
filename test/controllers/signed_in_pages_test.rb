@@ -164,6 +164,51 @@ class SignedInPagesTest < ActionDispatch::IntegrationTest
     assert_redirected_to page_path(handbook)
   end
 
+  test "a signed-out GET of a view CSV export or download with an extension returns there after sign-in" do
+    owner = members(:owner)
+    table = create_jobs_table(owner).table
+    view = table.views.first
+
+    export_path = page_view_export_path(table, view)
+    get export_path, headers: { "Accept" => "text/html,application/xhtml+xml", "Sec-Fetch-Dest" => "document" }
+    assert_redirected_to new_session_path
+    post session_path, params: { email: owner.email, password: SessionTestHelper::PASSWORD }
+    assert_redirected_to export_path
+    sign_out
+
+    csv_path = "#{export_path}.csv"
+    get csv_path, headers: { "Accept" => "text/html,application/xhtml+xml", "Sec-Fetch-Dest" => "document" }
+    assert_redirected_to new_session_path
+    post session_path, params: { email: owner.email, password: SessionTestHelper::PASSWORD }
+    assert_redirected_to csv_path
+    sign_out
+
+    report_path = "/imports/1/report.csv"
+    get report_path, headers: { "Accept" => "text/html,application/xhtml+xml", "Sec-Fetch-Dest" => "document" }
+    assert_redirected_to new_session_path
+    post session_path, params: { email: owner.email, password: SessionTestHelper::PASSWORD }
+    assert_redirected_to report_path
+  end
+
+  test "an image subresource or Turbo-Frame request in between never overwrites the return address, while a Turbo Drive visit is remembered" do
+    handbook = pages(:handbook)
+    projects = pages(:projects)
+    editor = members(:editor)
+
+    # Turbo Drive navigation sends Sec-Fetch-Dest: empty with Accept: text/html.
+    get page_path(handbook), headers: { "Accept" => "text/html, application/xhtml+xml", "Sec-Fetch-Dest" => "empty" }
+    assert_redirected_to new_session_path
+
+    # An image subresource and a Turbo-Frame request in between must not become the return address.
+    get page_path(projects), headers: { "Accept" => "image/avif,image/webp,*/*", "Sec-Fetch-Dest" => "image" }
+    assert_redirected_to new_session_path
+    get search_path(frame: 1, q: "Handbook"), headers: { "Accept" => "text/html", "Turbo-Frame" => "search_results", "Sec-Fetch-Dest" => "empty" }
+    assert_redirected_to new_session_path
+
+    post session_path, params: { email: editor.email, password: SessionTestHelper::PASSWORD }
+    assert_redirected_to page_path(handbook)
+  end
+
   test "after_authentication_url only ever redirects to a path on this site" do
     controller = SessionsController.new
     assert controller.send(:safe_return_path?, "/pages/1")

@@ -66,12 +66,16 @@ module Authentication
       redirect_to new_session_path
     end
 
-    # Only a page the person asked for is worth returning to: not a form post,
-    # not a frame or background fetch, and not a link prefetched ahead.
+    # Only a top-level GET navigation (or a Turbo Drive HTML visit) is worth
+    # returning to: not a form post, Turbo frame, XHR, prefetch, turbo-stream,
+    # or browser subresource. Clients that send no Sec-Fetch-Dest (curl, older
+    # browsers) count as navigations.
     def page_visit?
       accept = request.headers["Accept"].to_s
+      dest = request.headers["Sec-Fetch-Dest"].to_s
       request.get? && !request.xhr? && request.headers["Turbo-Frame"].blank? && !prefetch? &&
-        (request.format.html? || request.format.to_s == "*/*") && !accept.include?("turbo-stream")
+        !accept.include?("turbo-stream") &&
+        (dest.blank? || dest == "document" || (dest == "empty" && accept.include?("text/html")))
     end
 
     # Turbo sends X-Sec-Purpose; browsers send Sec-Purpose.
