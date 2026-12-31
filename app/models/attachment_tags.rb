@@ -20,21 +20,31 @@ module AttachmentTags
   end
 
   # html with each mention as a tag that names it, and any other attachment as
-  # a bare tag: a comment holds no other, whatever the tag names. What each id
-  # names is read once, however often it is there.
+  # a bare tag: a comment holds no other, whatever the tag names. Each thing
+  # named is read once, however often it is there.
   def mentions_only(html)
     fragment = ActionText::Fragment.wrap(html.to_s)
-    found = Hash.new { |all, sgid| all[sgid] = resolve(sgid) }
+    names, found = {}, {}
     fragment.find_all("#{ActionText::Attachment.tag_name}, #{ActionText::TrixAttachment::SELECTOR}").each do |node|
       # Trix's form of a tag comes first, as in Action Text; one that says
       # nothing makes no attachment.
-      trix = ActionText::TrixAttachment.new(node).attributes
-      next if trix.empty? && node.name != ActionText::Attachment.tag_name
+      trix = trix_attributes(node)
+      next if trix == {} && node.name != ActionText::Attachment.tag_name
 
-      sgid = trix.any? ? trix["sgid"] : node["sgid"]
-      node.replace(ActionText::HtmlConversion.create_element(ActionText::Attachment.tag_name, found[sgid].is_a?(Member) ? { "sgid" => sgid } : {}))
+      sgid = trix == {} ? node["sgid"] : trix&.fetch("sgid", nil)
+      name = names.fetch(sgid) { names[sgid] = named(sgid) }
+      thing = found.fetch(name) { found[name] = resolve(sgid) } if name
+      node.replace(ActionText::HtmlConversion.create_element(ActionText::Attachment.tag_name, thing.is_a?(Member) ? { "sgid" => sgid } : {}))
     end
     fragment.to_html
+  end
+
+  # What an attachment in Trix's form says; nil when it is not in pairs of
+  # names and values, which Action Text cannot read.
+  def trix_attributes(node)
+    ActionText::TrixAttachment.new(node).attributes
+  rescue NoMethodError, TypeError
+    nil
   end
 
   # A stored rich text to fill an editor with: a copy, never saved.
