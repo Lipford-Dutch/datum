@@ -7,6 +7,7 @@ import { closePopup, element } from "grid/menu"
 import { listen } from "grid/live"
 import { PrivateView } from "grid/private_view"
 import { get, send } from "grid/api"
+import { sentBy } from "sends"
 import ownView from "grid/own_view"
 
 // The grid on a phone (M14): the same view's rows, from the same JSON in the
@@ -247,8 +248,8 @@ export class RowList {
 
   // --- Adding a row: it opens on its own page, to fill in. ---
 
-  async addRow() {
-    const answer = await send("POST", `/pages/${this.tableId}/rows`, { values: {} })
+  async addRow(button) {
+    const answer = await sentBy(button, send("POST", `/pages/${this.tableId}/rows`, { values: {} }))
     if (!answer.ok) return this.say(`Not added: ${answer.errors.join(" ")}`)
     window.Turbo.visit(`/pages/${answer.data.row.id}`)
   }

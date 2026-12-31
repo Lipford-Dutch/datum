@@ -1,0 +1,34 @@
+<%# The second press of a double click may come just after a page was loaded in
+    full, even before the app's scripts run. double_press.js left the time of the
+    first one, and until half a second after it this page takes no press; one
+    that is ignored starts the half second again. Text can be typed at once. The
+    page says data-answered meanwhile, as after a question (confirm.js). %>
+<%= javascript_tag nonce: true do %>
+  try {
+    const ago = Date.now() - Number(sessionStorage.getItem("datum:pressed"))
+    sessionStorage.removeItem("datum:pressed")
+    if (ago >= 0 && ago < 500) {
+      const root = document.documentElement
+      const types = [ "pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend", "click", "dblclick", "auxclick", "keydown", "keypress", "keyup" ]
+      let timer = null
+      const wait = time => {
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          types.forEach(type => window.removeEventListener(type, ignore, true))
+          root.removeAttribute("data-answered")
+        }, time)
+      }
+      const ignore = event => {
+        const key = event instanceof KeyboardEvent ? event.key : null
+        if (!event.isTrusted || (key && key !== "Enter" && key !== " ")) return
+        if (key !== "Enter" && event.target.matches?.("textarea, input:not([type]), input:is([type=text], [type=email], [type=password], [type=search])")) return
+        if (event.cancelable && event.type !== "touchstart") event.preventDefault()
+        event.stopImmediatePropagation()
+        wait(500)
+      }
+      root.toggleAttribute("data-answered", true)
+      types.forEach(type => window.addEventListener(type, ignore, { capture: true, passive: false }))
+      wait(500 - ago)
+    }
+  } catch (e) {}
+<% end %>

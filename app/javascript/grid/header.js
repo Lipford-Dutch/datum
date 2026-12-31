@@ -2,6 +2,7 @@ import { cellFor } from "grid/cells"
 import { MIN_WIDTH, MAX_WIDTH } from "grid/columns"
 import { openMenu, openPanel, element, select, reposition } from "grid/menu"
 import { send } from "grid/api"
+import { sentBy } from "sends"
 import { confirm } from "confirm"
 import { fieldOptions, formulaOptions } from "grid/field_options"
 
@@ -258,13 +259,13 @@ export default {
         event.preventDefault()
         const options = extra.options()
         if (options === null) return (status.textContent = "Choose what this field reads first.")
-        const answer = await send("POST", `/pages/${this.tableId}/fields`, { field: { name: name.value, type: type.value, options } })
+        const answer = await sentBy(event.submitter, send("POST", `/pages/${this.tableId}/fields`, { field: { name: name.value, type: type.value, options } }))
         if (!answer.ok) return (status.textContent = answer.errors.join(" "))
         popup.close({ refocus: false })
         await this.reloadShape()
         this.moveTo(-1, this.columns.list.findIndex(column => column.field.key === answer.data.field.key))
         answer.data.tasks?.forEach(task => this.watchTask(task))
-      } }, name, type, more, element("button", { type: "submit", className: "button button--primary", text: "Add field" }), status)
+      } }, name, type, more, element("button", { type: "submit", className: "button button--primary", "data-sends": "", text: "Add field" }), status)
       body.append(form)
     } })
   },

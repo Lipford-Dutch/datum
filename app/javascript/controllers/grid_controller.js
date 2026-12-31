@@ -88,8 +88,8 @@ export default class extends Controller {
     })
   }
 
-  addRow() {
-    this.grid.addRow()
+  addRow({ currentTarget }) {
+    this.grid.addRow(currentTarget)
   }
 
   refresh() {

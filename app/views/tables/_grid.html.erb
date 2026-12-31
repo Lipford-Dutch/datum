@@ -23,7 +23,7 @@
   </div>
   <div class="grid-footer">
     <% if editable %>
-      <button type="button" class="button button--quiet grid-footer__add" data-action="grid#addRow"><%= icon "plus" %> Add a row</button>
+      <button type="button" class="button button--quiet grid-footer__add" data-action="grid#addRow" data-sends><%= icon "plus" %> Add a row</button>
     <% end %>
     <p class="label muted grid-footer__count" data-grid-target="count" aria-live="polite"></p>
     <p class="grid-hint label" data-grid-target="hint" hidden>

@@ -20,6 +20,9 @@ pin "phone"
 pin "history_guard"
 pin "clock" # times on the workspace's clock
 pin "confirm" # questions in a <dialog>
+pin "presses" # the second press of a double click acts only on what the first one did
+pin "double_press"
+pin "sends"
 pin "toast" # what was just done, with a way to undo it
 pin "uploads" # the largest file taken, checked before it is sent
 pin "web_address" # what a value opens: a page, an email or a call
