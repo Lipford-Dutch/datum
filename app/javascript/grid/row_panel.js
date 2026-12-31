@@ -72,6 +72,7 @@ export function showRow(el, id, title, failed) {
     el.shownRow = id
     name()
     panel.scrollTop = 0 // each row starts at the top
+    if (el.status?.textContent === ROW_UNREAD) el.status.replaceChildren() // no longer so
   }
   const refused = event => {
     if (event.target !== fresh || el.comingFrame !== fresh) return

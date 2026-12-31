@@ -112,7 +112,11 @@ class RowPanelTest < ApplicationSystemTestCase
     end
     type_price "78"
     assert_equal({ roof.id => 78 }, changed_prices)
-    2.times { |n| step; assert_row [ fence, deck ][n] }
+    2.times do |n|
+      step
+      assert_row [ fence, deck ][n]
+      assert_no_selector ".grid-footer__status", text: "could not be opened"
+    end
   end
 
   private
