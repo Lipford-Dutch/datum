@@ -1,6 +1,8 @@
 # A small HTTP server on a free port of 127.0.0.1 for webhook tests (M11):
 # it keeps each request it receives and answers as told (a status, a
-# redirect, a pause, or a long body).
+# redirect, a pause, or a long body). One for a path the test did not give out
+# is some other program on the computer looking what answers there: it gets a
+# 404 and is not kept.
 class WebhookListener
   Received = Data.define(:verb, :path, :headers, :body)
 
@@ -11,12 +13,16 @@ class WebhookListener
     @server = TCPServer.new("127.0.0.1", 0)
     @port = @server.addr[1]
     @received = Queue.new
+    @paths = Set["/hook"]
     @status = 200
     @written = 0
     @thread = Thread.new { loop { serve(@server.accept) } }
   end
 
-  def url(path = "/hook") = "http://127.0.0.1:#{port}#{path}"
+  def url(path = "/hook")
+    @paths << path
+    "http://127.0.0.1:#{port}#{path}"
+  end
 
   # The next request received, waiting up to timeout seconds.
   def next_request(timeout: 5) = @received.pop(timeout: timeout)
@@ -43,6 +49,8 @@ class WebhookListener
       end
       body = socket.read(headers["content-length"].to_i)
       method, path = line.split(" ")
+      return socket.write("HTTP/1.1 404 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") unless @paths.include?(path)
+
       @received << Received.new(verb: method, path: path, headers: headers, body: body)
       sleep pause if pause
       answer(socket)

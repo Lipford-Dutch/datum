@@ -134,7 +134,8 @@ class DatumCliTest < ActiveSupport::TestCase
           end
           len = headers["content-length"].to_i
           body = len.positive? ? socket.read(len) : ""
-          requests << { method: method, path: path, auth: headers["authorization"], body: body }
+          # "/" is some other program on the computer looking what answers there.
+          requests << { method: method, path: path, auth: headers["authorization"], body: body } unless path == "/"
 
           status, resp_body =
             if path.start_with?("/api/v1/pages")

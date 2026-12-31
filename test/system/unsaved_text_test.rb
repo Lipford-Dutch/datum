@@ -254,10 +254,8 @@ class UnsavedTextTest < ApplicationSystemTestCase
   end
 
   test "nothing pasted asks another site for anything, in a page or a comment" do
-    asked = Queue.new
-    outside = TCPServer.new("127.0.0.1", 0)
-    listener = Thread.new { loop { outside.accept.then { asked << it.gets; it.close } } }
-    picture = "http://127.0.0.1:#{outside.addr[1]}/roof.png"
+    outside = OutsideSite.new
+    picture = outside.url("/roof.png")
     escaped = ERB::Util.html_escape(%(<b>Roof</b><img src="#{picture}">))
     styled = ERB::Util.html_escape(%(<b style="background-image: url(#{picture})">Roof</b>))
     sign_in_as members(:editor)
@@ -271,11 +269,10 @@ class UnsavedTextTest < ApplicationSystemTestCase
       [ ".page-form", ".comment-form" ].each { |form| paste_and_type("<p>From elsewhere</p>#{attachment}", form: form) }
     end
 
-    assert_empty Array.new(asked.size) { asked.pop }, "another site was asked for a picture"
+    assert_empty outside.asked, "another site was asked for a picture"
     assert_selector ".save-status", text: /\ASaved\z/
     assert_includes @page.reload.body.to_plain_text, "typed after"
   ensure
-    listener&.kill
     outside&.close
   end
 

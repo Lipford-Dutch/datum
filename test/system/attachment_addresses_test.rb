@@ -4,20 +4,17 @@ require "application_system_test_case"
 # cut to another page, and a page holding one opens with it shown from here.
 class AttachmentAddressesSystemTest < ApplicationSystemTestCase
   setup do
-    @asked = Queue.new
-    @earlier = TCPServer.new("127.0.0.1", 0)
-    @listener = Thread.new { loop { @earlier.accept.then { @asked << it.gets; it.close } } }
+    @earlier = OutsideSite.new
     @page = pages(:handbook)
     @blob = ActiveStorage::Blob.create_and_upload!(io: Rails.root.join("public/icon.png").open, filename: "roof.png", content_type: "image/png")
     @tag = %(<action-text-attachment sgid="#{@blob.attachable_sgid}" content-type="image/png" filename="roof.png" ) +
-      %(url="http://127.0.0.1:#{@earlier.addr[1]}/rails/active_storage/blobs/redirect/x/roof.png"></action-text-attachment>)
+      %(url="#{@earlier.url("/rails/active_storage/blobs/redirect/x/roof.png")}"></action-text-attachment>)
     pages(:projects).update!(body: "<p>Roof plan</p>#{@tag}")
     @own = Rails.application.routes.url_helpers.rails_blob_path(@blob, only_path: true)
     sign_in_as members(:editor)
   end
 
   teardown do
-    @listener.kill
     @earlier.close
   end
 
@@ -67,7 +64,7 @@ class AttachmentAddressesSystemTest < ApplicationSystemTestCase
 
     visit page_path(@page)
     { "another datum's" => "#{data}--#{signature.reverse}", "deleted" => deleted, "on a page they cannot see" => theirs.attachable_sgid, "from another session" => unheld.attachable_sgid }.each do |why, sgid|
-      [ "http://127.0.0.1:#{@earlier.addr[1]}/roof.png", "/rails/active_storage/blobs/redirect/x/roof.png" ].each_with_index do |address, index|
+      [ @earlier.url("/roof.png"), "/rails/active_storage/blobs/redirect/x/roof.png" ].each_with_index do |address, index|
         words = "#{why} #{index}"
         paste %(<p>#{words}</p><action-text-attachment sgid="#{sgid}" content-type="image/png" filename="roof.png" url="#{address}"></action-text-attachment>)
         assert_selector ".toast", text: "was left out"
@@ -157,7 +154,7 @@ class AttachmentAddressesSystemTest < ApplicationSystemTestCase
   end
 
   test "reading a page that links to pictures and video elsewhere asks nothing there, and keeps its words" do
-    away = "http://127.0.0.1:#{@earlier.addr[1]}/roof"
+    away = @earlier.url("/roof")
     @page.update!(body: "<p>x</p>")
     ActionText::RichText.where(record: @page).update_all(body: <<~HTML)
       <p>One</p><action-text-attachment content-type="image/png" url="#{away}.png"></action-text-attachment>
@@ -195,5 +192,5 @@ class AttachmentAddressesSystemTest < ApplicationSystemTestCase
       page.evaluate_script("[...document.querySelectorAll('.page-form lexxy-editor figure img')].filter(each => each.naturalWidth > 0).length")
     end
 
-    def assert_nothing_asked = assert_empty(Array.new(@asked.size) { @asked.pop }, "the earlier address was asked for something")
+    def assert_nothing_asked = assert_empty(@earlier.asked, "the earlier address was asked for something")
 end
