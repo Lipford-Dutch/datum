@@ -27,5 +27,5 @@ check() {
 
 for system in ubuntu:24.04 ubuntu:26.04 debian:13; do
   check "$system" "$1"
+  check "$system" "$2"
 done
-check ubuntu:26.04 "$2"

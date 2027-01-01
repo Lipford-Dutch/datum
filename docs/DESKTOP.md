@@ -21,12 +21,7 @@ There is no build for Intel Macs, or for Windows or Linux on ARM.
 
 **On a Mac**, Datum was tested on macOS 26. Older versions were not tried.
 
-**On Linux**, the two packages need different systems:
-
-- The `.AppImage` needs glibc 2.43 or newer, such as Ubuntu 26.04. It does not
-  start on Ubuntu 24.04.
-- The `.deb` needs glibc 2.39 or newer. It runs on Ubuntu 24.04 or newer,
-  or Debian 13. Installing the `.deb` with apt also installs `tzdata` for time zones.
+**On Linux**, both packages need glibc 2.39 or newer and run on Ubuntu 24.04 or newer, or Debian 13. Installing the `.deb` with apt also installs `tzdata` for time zones.
 
 ## Local Workspace
 
