@@ -35,8 +35,9 @@ class PublishRelease
   Refused = Class.new(StandardError)
 
   KINDS = %w[Linux-amd64.deb Linux-x86_64.AppImage macOS-arm64-signed.dmg Windows-x64-setup.exe].freeze
-  GH = lambda do |*command|
-    out, err, status = Open3.capture3("gh", *command)
+  GH = lambda do |*command, stdin_data: nil|
+    opts = stdin_data ? { stdin_data: stdin_data } : {}
+    out, err, status = Open3.capture3("gh", *command, **opts)
     raise Refused, "gh #{command.first(2).join(" ")} failed: #{err.strip.tr("\n", " ")}" unless status.success?
     out.force_encoding(Encoding::UTF_8) # Whatever language the computer is set to.
   end
@@ -91,11 +92,12 @@ class PublishRelease
       return "Would upload #{missing.size} of #{@names.size} files to #{@tag} and publish it, not marked Latest. Nothing was changed."
     end
 
-    unless release
-      gh "release", "create", @tag, "--draft", "--verify-tag", "--title", "Datum #{@tag}", "--notes", notes
-      release = wait_for_created_draft
+    if release
+      @release_id = release["id"]
+    else
+      @release_id = create_draft(notes)
+      release = wait_for_created_draft(@release_id)
     end
-    @release_id = release["id"]
 
     if missing.any?
       # Recheck immediately before upload when reusing an existing draft.
@@ -213,12 +215,23 @@ class PublishRelease
     end
   end
 
-  def wait_for_created_draft
+  def create_draft(notes)
+    payload = JSON.generate(tag_name: @tag, name: "Datum #{@tag}", body: notes, draft: true)
+    created = JSON.parse(@gh.call("api", "--method", "POST", "repos/#{@repo}/releases", "--input", "-", stdin_data: payload))
+    id = created["id"]
+    unless id.is_a?(Integer) && id.positive? && created["draft"] == true && created["tag_name"] == @tag
+      raise Refused, "unexpected response creating draft #{@tag}: id=#{id.inspect}, draft=#{created["draft"].inspect}, tag_name=#{created["tag_name"].inspect}"
+    end
+    id
+  end
+
+  def wait_for_created_draft(release_id)
     @just_created = true
     LOOKS.times do |look|
       @pause.call(SECONDS_BETWEEN) if look.positive?
       release = find_release
       next unless release
+      check_release_id(release, expected_id: release_id)
       raise Refused, "#{@tag} is already published; refusing to upload, fill, or change a published release" unless release["draft"]
       return release
     end
@@ -235,9 +248,9 @@ class PublishRelease
     release
   end
 
-  def check_release_id(release)
-    return unless @release_id && release["id"] != @release_id
-    raise Refused, "#{@tag} release ID changed from #{@release_id} to #{release["id"]}"
+  def check_release_id(release, expected_id: @release_id)
+    return unless expected_id && release["id"] != expected_id
+    raise Refused, "#{@tag} release ID changed from #{expected_id} to #{release["id"]}"
   end
 
   def read_back(published: false)

@@ -11,7 +11,7 @@ class PublishReleaseTest < ActiveSupport::TestCase
   NAMES = PublishRelease.names(TAG)
   NOTES = "Updating: see the [update guide](https://github.com/Lipford-Dutch/datum/blob/#{TAG}/docs/getting-started/updating.md). Update every copy.\n\nOne change (#1).\n\n- A list that goes on\n- **Bold** second"
   EVERY = Rails.root.join(".github/release-notes.md").read.strip
-  CREATE = "release create #{TAG} --draft --verify-tag --title Datum #{TAG} --notes #{NOTES}\n\n#{EVERY.gsub("THIS_TAG", TAG)}"
+  CREATE = "api POST repos/o/r/releases #{JSON.generate(tag_name: TAG, name: "Datum #{TAG}", body: "#{NOTES}\n\n#{EVERY.gsub("THIS_TAG", TAG)}", draft: true)}"
   PUBLISH = "release edit #{TAG} --draft=false --latest=false"
 
   # Stands in for GitHub: it answers from what it holds, and does what it is told
@@ -26,7 +26,7 @@ class PublishReleaseTest < ActiveSupport::TestCase
 
     def release = releases.find { |release| release["tag_name"] == TAG }
 
-    def call(*command)
+    def call(*command, stdin_data: nil)
       case command
       in [ "api", *, "repos/o/r/commits/refs/tags/#{TAG}" ]
         result = answer("sha" => tag_names)
@@ -43,10 +43,17 @@ class PublishReleaseTest < ActiveSupport::TestCase
         result = answer([ releases.first(1), hidden ? [] : releases.drop(1) ])
         on_api&.call("releases", self)
         result
+      in [ "api", "--method", "POST", "repos/o/r/releases", "--input", "-" ]
+        done << "api POST repos/o/r/releases #{stdin_data}"
+        payload = JSON.parse(stdin_data)
+        created = { "id" => 2, "tag_name" => payload["tag_name"], "draft" => payload["draft"], "assets" => [] }
+        releases << created.dup
+        response = answer(created)
+        on_change&.call("create", self)
+        response
       in [ "release", verb, TAG, *rest, "--repo", "o/r" ]
         done << [ "release", verb, TAG, *rest.map { |word| word.start_with?("/") ? File.basename(word) : word } ].join(" ")
         case verb
-        when "create" then releases << { "id" => 2, "tag_name" => TAG, "draft" => true, "assets" => [] }
         when "upload" then rest.each { |path| release["assets"] << PublishReleaseTest.asset(path) }
         when "edit" then release["draft"] = false
         end
@@ -162,7 +169,8 @@ class PublishReleaseTest < ActiveSupport::TestCase
   test "leaves the lines of a fenced block alone" do
     changelog "One\nline:\n```bash\nbin/one\nbin/two\n\n  bin/three\n```\nand\non.\n\n- In a list\n  too:\n  ```\n  a\n  b\n  ```\n  after\n  it\n"
     publish
-    assert_includes @hub.done.first,
+    created_body = JSON.parse(@hub.done.first.delete_prefix("api POST repos/o/r/releases "))["body"]
+    assert_includes created_body,
       "One line:\n```bash\nbin/one\nbin/two\n\n  bin/three\n```\nand on.\n\n- In a list too:\n  ```\n  a\n  b\n  ```\n  after it\n\n"
   end
 
@@ -261,6 +269,18 @@ class PublishReleaseTest < ActiveSupport::TestCase
     error = assert_raises(PublishRelease::Refused) { publish }
     assert_match "release ID changed", error.message
     assert_equal [ upload(*NAMES.drop(1)) ], @hub.done
+  end
+
+  test "refuses if a newly created draft is replaced by another release ID while hidden" do
+    @hub.on_change = lambda do |verb, hub|
+      if verb == "create"
+        hub.hide = 1
+        hub.release["id"] = 999
+      end
+    end
+    error = assert_raises(PublishRelease::Refused) { publish }
+    assert_match "release ID changed from 2 to 999", error.message
+    assert_equal [ CREATE ], @hub.done
   end
 
   test "refuses loudly if an extra asset appears on the published release during edit" do
@@ -407,7 +427,8 @@ class PublishReleaseTest < ActiveSupport::TestCase
     assert_includes rehearse_runs, "ruby scripts/rehearse-publish.rb dist"
     assert_no_match(/publish-release\.rb/, rehearse_runs)
 
-    assert_includes script_text, '"--draft"'
+    assert_includes script_text, "draft: true"
+    assert_includes script_text, '"--draft=false"'
     assert_includes script_text, '"--latest=false"'
     non_comment_workflow = workflow_text.lines.reject { |line| line.lstrip.start_with?("#") }.join
     assert_no_match(/--clobber/, non_comment_workflow)
