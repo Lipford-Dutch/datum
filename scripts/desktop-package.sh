@@ -34,7 +34,8 @@ if [[ -f /package.deb ]]; then
   fi
 else
   # The AppImage bundles WebKit and expects a desktop with graphics libraries.
-  "${install[@]}" libgtk-3-0t64 libgl1 libegl1 libgles2 tzdata >/dev/null
+  # Debian 13 minimal images lack libgpg-error0, which the bundled WebKit needs.
+  "${install[@]}" libgtk-3-0t64 libgl1 libegl1 libgles2 libgpg-error0 tzdata >/dev/null
   export APPIMAGE_EXTRACT_AND_RUN=1
 fi
 
