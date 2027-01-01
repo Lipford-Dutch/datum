@@ -18,6 +18,27 @@ module ClearStorageForTestServer
 end
 Capybara::Selenium::Driver::ChromeDriver.prepend(ClearStorageForTestServer)
 
+# Chrome can answer a mid-navigation element query with CDP error -32000
+# ("Node with given id does not belong to the document") wrapped as
+# UnknownError instead of StaleElementReferenceError. Convert only that exact
+# message to StaleElementReferenceError so Capybara retries across synchronize,
+# selector filters, and element lookups. Drop once Chrome/Selenium reports it
+# as StaleElementReferenceError directly.
+module StaleChromeInspectorError
+  MESSAGE = "Node with given id does not belong to the document"
+
+  def error
+    ex = super
+    if ex.is_a?(Selenium::WebDriver::Error::UnknownError) && ex.message.include?(MESSAGE)
+      Selenium::WebDriver::Error::StaleElementReferenceError.new(ex.message)
+    else
+      ex
+    end
+  end
+end
+raise "Selenium::WebDriver::Remote::Response#error is missing" unless Selenium::WebDriver::Remote::Response.method_defined?(:error)
+Selenium::WebDriver::Remote::Response.prepend(StaleChromeInspectorError)
+
 # After a test, Capybara sends its browser to an empty page. A page with
 # unsaved text asks before it is left (leaving.js), and on macOS that sometimes
 # failed a test that had passed: "aborted by navigation" (#237). Every failure
