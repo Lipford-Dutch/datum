@@ -8,7 +8,7 @@ import { panelKey, panelParts } from "grid/row_panel"
 // app/javascript/layouts/calendar.js.
 export default class extends Controller {
   static targets = [ "toolbar", "title", "previous", "next", "monthMode", "weekMode", "body", "undated", "status",
-    "panel", "panelFrame", "panelLink", "panelTitle", "panelClose", "panelPrev", "panelNext", "panelPos" ]
+    "panel", "panelFrame", "panelLink", "panelTitle", "panelHold", "panelAnnounce", "panelClose", "panelPrev", "panelNext", "panelPos" ]
   static values = { table: Number, view: Object, members: Array, editable: Boolean, member: Number, weekStart: Number }
 
   connect() {

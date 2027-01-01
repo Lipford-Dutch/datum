@@ -4,7 +4,7 @@
 <%# The grid opens a row in its side panel, a frame of this page: there the
     fields save inside the panel, and every link leaves for the whole page. %>
 <turbo-frame id="row_panel" target="_top">
-<div class="page-head">
+<div class="page-head" data-row-name="<%= @page.name %>">
   <%= render "pages/breadcrumb", page: @page %>
   <%= render "pages/actions", page: @page if @editable %>
 </div>

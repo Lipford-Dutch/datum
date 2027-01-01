@@ -31,6 +31,7 @@ class RowPanelTest < ApplicationSystemTestCase
         type_price "77"
         page.execute_script("late.answer()")
         settled { page.evaluate_script("late.answered") }
+        assert_late_delivered fence
         a_few_repaints
         assert_row deck
         assert_field "Price", with: "77.00"
@@ -94,6 +95,79 @@ class RowPanelTest < ApplicationSystemTestCase
       type_price "77"
       assert_equal({ fence.id => 77 }, changed_prices)
     end
+
+    test "stepping from a field announces only the opened row once, even after rapid steps: #{layout}" do
+      roof, fence, deck = in_order(layout)
+      hold_answer_of fence
+      open_row layout, roof
+      assert_row roof
+      record_panel_announcements
+
+      find(".row-panel [data-key='#{@jobs.price.key}'] input").click
+      step
+      settled { page.evaluate_script("late.asked") }
+      assert_equal [], panel_announcements
+
+      step
+      assert_row deck
+      page.execute_script("late.answer()")
+      settled { page.evaluate_script("late.answered") }
+      assert_late_delivered fence
+      a_few_repaints
+      assert_equal [ Page.find(deck.id).name ], panel_announcements
+      assert_equal "row-panel-title", page.evaluate_script("document.activeElement.id")
+
+      page.execute_script("window.panelAnnouncements.length = 0")
+      page.execute_script("late.stop()")
+      step_back
+      assert_row fence
+      assert_equal [ Page.find(fence.id).name ], panel_announcements
+    end
+  end
+
+  test "stepping through unnamed rows announces each opened row once" do
+    first = Rows::Write.new(members(:owner)).create(@jobs.table, { @jobs.name.key => "", @jobs.status.key => "Open", @day.key => "2026-11-10" }).row
+    second = Rows::Write.new(members(:owner)).create(@jobs.table, { @jobs.name.key => "", @jobs.status.key => "Open", @day.key => "2026-11-10" }).row
+    visit page_path(@jobs.table)
+    assert_selector "[role=row][data-row='#{second.id}']"
+
+    open_row "grid", @deck
+    assert_row @deck
+    record_panel_announcements
+
+    find("button[aria-label='Next row']").click
+    assert_row first
+    assert_equal [ "Untitled" ], panel_announcements
+
+    find("button[aria-label='Next row']").click
+    assert_row second
+    assert_equal [ "Untitled", "Untitled" ], panel_announcements
+  end
+
+  test "stepping to a row renamed before its page arrives announces the new name" do
+    roof, fence, deck = in_order("grid")
+    hold_answer_of fence
+    open_row "grid", roof
+    assert_row roof
+    record_panel_announcements
+
+    find(".row-panel [data-key='#{@jobs.price.key}'] input").click
+    step
+    settled { page.evaluate_script("late.asked") }
+    Rows::Write.new(members(:owner)).update(fence, { @jobs.name.key => "Cedar fence" })
+    page.execute_script("late.answer()")
+    assert_row fence
+    assert_equal [ "Cedar fence" ], panel_announcements
+
+    page.execute_script("late.stop()")
+    page.execute_script("window.panelAnnouncements.length = 0")
+    hold_answer_of deck
+    find("button[aria-label='Next row']").click
+    settled { page.evaluate_script("late.asked") }
+    Rows::Write.new(members(:owner)).update(deck, { @jobs.name.key => "Back deck" })
+    page.execute_script("late.answer()")
+    assert_row deck
+    assert_equal [ "Back deck" ], panel_announcements
   end
 
   test "a row that cannot be read leaves the one shown, and says so" do
@@ -141,6 +215,30 @@ class RowPanelTest < ApplicationSystemTestCase
 
     def step = page.driver.browser.action.key_down(:alt).send_keys(:down).key_up(:alt).perform
 
+    def step_back = page.driver.browser.action.key_down(:alt).send_keys(:up).key_up(:alt).perform
+
+    def record_panel_announcements
+      page.execute_script(<<~JS)
+        const log = window.panelAnnouncements = []
+        const panel = document.querySelector(".row-panel")
+        panel.addEventListener("focusin", event => {
+          if (event.target.matches(".row-panel__title")) log.push(event.target.textContent)
+        })
+        const observer = new MutationObserver(records => {
+          for (const record of records) {
+            const node = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target
+            const text = node?.textContent?.trim()
+            if (text) log.push(text)
+          }
+        })
+        for (const region of panel.querySelectorAll(".row-panel__head [role='status'], .row-panel__head [aria-live]:not(.row-panel__pos)")) {
+          observer.observe(region, { childList: true, characterData: true, subtree: true })
+        }
+      JS
+    end
+
+    def panel_announcements = page.evaluate_script("window.panelAnnouncements")
+
     # The panel's name, its link and its form are one row's.
     def assert_row(row)
       name = Page.find(row.id).name
@@ -167,6 +265,13 @@ class RowPanelTest < ApplicationSystemTestCase
     end
 
     def price_of(id) = { @jobs.roof.id => 1200, @jobs.fence.id => 450, @deck.id => 0 }.fetch(id)
+
+    def assert_late_delivered(row)
+      assert_nil page.evaluate_script("late.error")
+      assert_equal 200, page.evaluate_script("late.status")
+      assert_equal [ false, page_values_path(row) ],
+        page.evaluate_script("[ late.frame?.isConnected, late.frame?.querySelector('form#row_values')?.getAttribute('action') ]")
+    end
 
     def a_few_repaints = page.evaluate_async_script("let n = 6; const next = () => --n ? requestAnimationFrame(next) : arguments[0](true); next()")
 
@@ -195,14 +300,33 @@ class RowPanelTest < ApplicationSystemTestCase
         window.fetch = async (input, options) => {
           const url = new URL(input.url || input, location.href)
           if (url.pathname !== path || (options?.method || "GET").toUpperCase() !== "GET") return send(input, options)
+          const frame = Array.from(document.querySelectorAll(".row-panel turbo-frame")).find(f => f.src && new URL(f.src, location.href).pathname === path)
+          late.frame = frame
           late.asked = true
           await go
-          setTimeout(() => { late.answered = true }, 300)
-          if (how === "fail") throw new TypeError("Failed to fetch")
-          // Read without the signal: an answer on its way comes even if nobody waits for it any more.
-          const response = await send(input, options)
-          if (how !== "empty") return response
-          return Object.defineProperty(new Response("<html><body>Bad gateway</body></html>", { status: 502, headers: { "Content-Type": "text/html" } }), "url", { value: url.href })
+          const settle = () => {
+            const loaded = frame?.loaded?.catch(() => null) || Promise.resolve()
+            loaded.finally(() => setTimeout(() => draw(() => draw(() => { late.answered = true })), 0))
+          }
+          try {
+            if (how === "fail") throw new TypeError("Failed to fetch")
+            // Read without the signal: an answer on its way comes even if nobody waits for it any more.
+            const forward = { ...(options || {}) }
+            delete forward.signal
+            if (input instanceof Request && !forward.headers) forward.headers = input.headers
+            const response = await send(url.href, forward)
+            late.status = response.status
+            if (how === "empty") {
+              return Object.defineProperty(new Response("<html><body>Bad gateway</body></html>", { status: 502, headers: { "Content-Type": "text/html" } }), "url", { value: url.href })
+            }
+            const body = await response.text()
+            return Object.defineProperty(new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers }), "url", { value: response.url })
+          } catch (error) {
+            if (how !== "fail") late.error = error.message
+            throw error
+          } finally {
+            settle()
+          }
         }
       JS
     end

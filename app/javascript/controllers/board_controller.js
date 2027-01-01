@@ -6,7 +6,7 @@ import { panelKey, panelParts } from "grid/row_panel"
 // field can name and whether this member may edit; the columns and cards
 // it reads as JSON. The work is in app/javascript/layouts/board.js.
 export default class extends Controller {
-  static targets = [ "toolbar", "columns", "status", "panel", "panelFrame", "panelLink", "panelTitle", "panelClose", "panelPrev", "panelNext", "panelPos" ]
+  static targets = [ "toolbar", "columns", "status", "panel", "panelFrame", "panelLink", "panelTitle", "panelHold", "panelAnnounce", "panelClose", "panelPrev", "panelNext", "panelPos" ]
   static values = { table: Number, view: Object, members: Array, editable: Boolean, member: Number }
 
   connect() {
