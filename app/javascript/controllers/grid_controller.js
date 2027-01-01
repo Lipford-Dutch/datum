@@ -12,7 +12,7 @@ import { panelKey, panelParts } from "grid/row_panel"
 // the same rows are a list of cards instead (RowList,
 // M14); turning the phone or resizing the window switches between them.
 export default class extends Controller {
-  static targets = [ "toolbar", "bulk", "viewport", "list", "count", "status", "typed", "returned", "hint", "panel", "panelFrame", "panelLink", "panelTitle", "panelClose", "panelPrev", "panelNext", "panelPos", "icon" ]
+  static targets = [ "toolbar", "bulk", "viewport", "list", "count", "status", "typed", "returned", "hint", "panel", "panelFrame", "panelLink", "panelTitle", "panelHold", "panelAnnounce", "panelClose", "panelPrev", "panelNext", "panelPos", "icon" ]
   static values = { table: Number, view: Object, members: Array, types: Object, editable: Boolean, member: Number }
 
   connect() {

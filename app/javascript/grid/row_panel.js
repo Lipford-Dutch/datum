@@ -10,6 +10,8 @@ export function panelParts(controller) {
   return {
     panel: controller.panelTarget, panelFrame: controller.panelFrameTarget, panelLink: controller.panelLinkTarget,
     panelTitle: controller.panelTitleTarget, panelClose: controller.panelCloseTarget,
+    panelHold: controller.hasPanelHoldTarget ? controller.panelHoldTarget : null,
+    panelAnnounce: controller.hasPanelAnnounceTarget ? controller.panelAnnounceTarget : null,
     panelPrev: controller.hasPanelPrevTarget ? controller.panelPrevTarget : null,
     panelNext: controller.hasPanelNextTarget ? controller.panelNextTarget : null,
     panelPos: controller.hasPanelPosTarget ? controller.panelPosTarget : null
@@ -28,7 +30,7 @@ export function panelKey(event, view) {
     return view.closeRow?.()
   }
   const typed = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
-  if (typed && event.target === view.el.panelTitle) return event.stopPropagation()
+  if (typed && (event.target === view.el.panelTitle || event.target === view.el.panelHold)) return event.stopPropagation()
   const by = panelStep(event)
   if (by) { event.preventDefault(); view.stepRow?.(by) }
 }
@@ -56,8 +58,10 @@ export function focusClose({ panel, panelClose }) {
 export function showRow(el, id, title, failed) {
   const { panel, panelFrame: old } = el
   const fresh = blank(old)
+  const label = title?.trim() ? title : "Untitled"
+  const stepping = Boolean(el.shownRow || el.comingFrame)
   const name = () => {
-    el.panelTitle.textContent = title || "Untitled"
+    el.panelTitle.textContent = label
     el.panelLink.href = `/pages/${id}`
   }
   const done = () => {
@@ -73,6 +77,11 @@ export function showRow(el, id, title, failed) {
     name()
     panel.scrollTop = 0 // each row starts at the top
     if (el.status?.textContent === ROW_UNREAD) el.status.replaceChildren() // no longer so
+    if (el.panelHold && document.activeElement === el.panelHold) {
+      el.panelTitle.focus({ preventScroll: true })
+    } else if (stepping && el.panelAnnounce) {
+      el.panelAnnounce.textContent = label
+    }
   }
   const refused = event => {
     if (event.target !== fresh || el.comingFrame !== fresh) return
@@ -83,10 +92,11 @@ export function showRow(el, id, title, failed) {
     failed(el.shownRow)
   }
 
+  el.panelAnnounce?.replaceChildren()
   if (el.comingFrame !== old) el.comingFrame?.remove()
   el.comingFrame = fresh
   if (el.shownRow) {
-    if (old.contains(document.activeElement)) el.panelTitle.focus({ preventScroll: true })
+    if (old.contains(document.activeElement)) (el.panelHold || el.panelTitle).focus({ preventScroll: true })
     old.inert = true
     fresh.hidden = true
     old.after(fresh)
@@ -115,6 +125,7 @@ export function emptyPanel(el) {
   if (el.comingFrame !== el.panelFrame) el.comingFrame?.remove()
   el.panelFrame.replaceWith(fresh)
   Object.assign(el, { panelFrame: fresh, comingFrame: null, shownRow: null })
+  el.panelAnnounce?.replaceChildren()
   el.panel.removeAttribute("aria-busy")
 }
 

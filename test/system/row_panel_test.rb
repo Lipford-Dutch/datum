@@ -94,6 +94,52 @@ class RowPanelTest < ApplicationSystemTestCase
       type_price "77"
       assert_equal({ fence.id => 77 }, changed_prices)
     end
+
+    test "stepping from a field announces only the opened row once, even after rapid steps: #{layout}" do
+      roof, fence, deck = in_order(layout)
+      hold_answer_of fence
+      open_row layout, roof
+      assert_row roof
+      record_panel_announcements
+
+      find(".row-panel [data-key='#{@jobs.price.key}'] input").click
+      step
+      settled { page.evaluate_script("late.asked") }
+      assert_equal [], panel_announcements
+
+      step
+      assert_row deck
+      page.execute_script("late.answer()")
+      settled { page.evaluate_script("late.answered") }
+      a_few_repaints
+      assert_equal [ Page.find(deck.id).name ], panel_announcements
+      assert_equal "row-panel-title", page.evaluate_script("document.activeElement.id")
+
+      page.execute_script("window.panelAnnouncements.length = 0")
+      page.execute_script("late.stop()")
+      step_back
+      assert_row fence
+      assert_equal [ Page.find(fence.id).name ], panel_announcements
+    end
+  end
+
+  test "stepping through unnamed rows announces each opened row once" do
+    first = Rows::Write.new(members(:owner)).create(@jobs.table, { @jobs.name.key => "", @jobs.status.key => "Open", @day.key => "2026-11-10" }).row
+    second = Rows::Write.new(members(:owner)).create(@jobs.table, { @jobs.name.key => "", @jobs.status.key => "Open", @day.key => "2026-11-10" }).row
+    visit page_path(@jobs.table)
+    assert_selector "[role=row][data-row='#{second.id}']"
+
+    open_row "grid", @deck
+    assert_row @deck
+    record_panel_announcements
+
+    find("button[aria-label='Next row']").click
+    assert_row first
+    assert_equal [ "Untitled" ], panel_announcements
+
+    find("button[aria-label='Next row']").click
+    assert_row second
+    assert_equal [ "Untitled", "Untitled" ], panel_announcements
   end
 
   test "a row that cannot be read leaves the one shown, and says so" do
@@ -140,6 +186,30 @@ class RowPanelTest < ApplicationSystemTestCase
     end
 
     def step = page.driver.browser.action.key_down(:alt).send_keys(:down).key_up(:alt).perform
+
+    def step_back = page.driver.browser.action.key_down(:alt).send_keys(:up).key_up(:alt).perform
+
+    def record_panel_announcements
+      page.execute_script(<<~JS)
+        const log = window.panelAnnouncements = []
+        const panel = document.querySelector(".row-panel")
+        panel.addEventListener("focusin", event => {
+          if (event.target.matches(".row-panel__title")) log.push(event.target.textContent)
+        })
+        const observer = new MutationObserver(records => {
+          for (const record of records) {
+            const node = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target
+            const text = node?.textContent?.trim()
+            if (text) log.push(text)
+          }
+        })
+        for (const region of panel.querySelectorAll(".row-panel__head [role='status'], .row-panel__head [aria-live]:not(.row-panel__pos)")) {
+          observer.observe(region, { childList: true, characterData: true, subtree: true })
+        }
+      JS
+    end
+
+    def panel_announcements = page.evaluate_script("window.panelAnnouncements")
 
     # The panel's name, its link and its form are one row's.
     def assert_row(row)
