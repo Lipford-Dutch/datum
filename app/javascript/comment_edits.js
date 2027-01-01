@@ -1,3 +1,29 @@
+// Post and Save replace just the form or its comment. Other members get
+// only a reload of the activity list. Leave focus alone if it has moved on.
+const EDIT_LINK = ".comment > .comment__actions > a[data-turbo-frame]"
+const focusIfLost = element => {
+  if (document.activeElement === document.body) element?.focus()
+}
+
+document.addEventListener("turbo:before-stream-render", ({ target: stream, detail }) => {
+  if (stream.action !== "replace" || !stream.target?.startsWith("comment_")) return
+  const { render } = detail
+  detail.render = async message => {
+    await render(message)
+    const replacement = document.getElementById(stream.target)
+    if (replacement?.matches("form.comment-form:not(:has([role=alert]))")) {
+      replacement.addEventListener("lexxy:initialize", ({ target }) => focusIfLost(target), { once: true })
+    } else {
+      focusIfLost(replacement?.querySelector(EDIT_LINK))
+    }
+  }
+})
+
+// Cancel loads the comment back into its own frame.
+document.addEventListener("turbo:frame-render", ({ target }) => {
+  if (target.matches("turbo-frame.comment")) focusIfLost(target.querySelector(EDIT_LINK))
+})
+
 // A page's activity list is loaded again whenever something in it changes. A
 // comment open for editing in it stays as it is, never taken out of the page,
 // so its text, the cursor and undo stay too: the new list is put around it.
@@ -9,10 +35,13 @@ document.addEventListener("turbo:before-frame-render", event => {
   const { render } = event.detail
   event.detail.render = (current, next) => {
     const edited = [ ...current.querySelectorAll(EDITED) ].map(comment => comment.id)
-    if (!edited.length) return render(current, next)
+    // The signal from Save can arrive after its answer focused Edit.
+    const focused = current.querySelector(`${EDIT_LINK}:focus`)?.closest(".comment")
     // One further down than the new list goes: the list as it is, until then.
     if (edited.some(id => !within(next, id))) return whenEdited(list, () => list.reload())
-    around(current, next, edited)
+    if (edited.length) around(current, next, edited)
+    else render(current, next)
+    if (focused) focusIfLost(within(current, focused.id)?.querySelector(EDIT_LINK))
   }
 })
 
