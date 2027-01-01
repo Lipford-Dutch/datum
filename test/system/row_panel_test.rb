@@ -31,6 +31,7 @@ class RowPanelTest < ApplicationSystemTestCase
         type_price "77"
         page.execute_script("late.answer()")
         settled { page.evaluate_script("late.answered") }
+        assert_late_delivered fence
         a_few_repaints
         assert_row deck
         assert_field "Price", with: "77.00"
@@ -111,6 +112,7 @@ class RowPanelTest < ApplicationSystemTestCase
       assert_row deck
       page.execute_script("late.answer()")
       settled { page.evaluate_script("late.answered") }
+      assert_late_delivered fence
       a_few_repaints
       assert_equal [ Page.find(deck.id).name ], panel_announcements
       assert_equal "row-panel-title", page.evaluate_script("document.activeElement.id")
@@ -264,6 +266,13 @@ class RowPanelTest < ApplicationSystemTestCase
 
     def price_of(id) = { @jobs.roof.id => 1200, @jobs.fence.id => 450, @deck.id => 0 }.fetch(id)
 
+    def assert_late_delivered(row)
+      assert_nil page.evaluate_script("late.error")
+      assert_equal 200, page.evaluate_script("late.status")
+      assert_equal [ false, page_values_path(row) ],
+        page.evaluate_script("[ late.frame?.isConnected, late.frame?.querySelector('form#row_values')?.getAttribute('action') ]")
+    end
+
     def a_few_repaints = page.evaluate_async_script("let n = 6; const next = () => --n ? requestAnimationFrame(next) : arguments[0](true); next()")
 
     # The page of one row waits for late.answer(), and on demand the drawing of
@@ -291,19 +300,32 @@ class RowPanelTest < ApplicationSystemTestCase
         window.fetch = async (input, options) => {
           const url = new URL(input.url || input, location.href)
           if (url.pathname !== path || (options?.method || "GET").toUpperCase() !== "GET") return send(input, options)
+          const frame = Array.from(document.querySelectorAll(".row-panel turbo-frame")).find(f => f.src && new URL(f.src, location.href).pathname === path)
+          late.frame = frame
           late.asked = true
           await go
+          const settle = () => {
+            const loaded = frame?.loaded?.catch(() => null) || Promise.resolve()
+            loaded.finally(() => setTimeout(() => draw(() => draw(() => { late.answered = true })), 0))
+          }
           try {
             if (how === "fail") throw new TypeError("Failed to fetch")
             // Read without the signal: an answer on its way comes even if nobody waits for it any more.
-            const response = await send(input, options)
+            const forward = { ...(options || {}) }
+            delete forward.signal
+            if (input instanceof Request && !forward.headers) forward.headers = input.headers
+            const response = await send(url.href, forward)
+            late.status = response.status
             if (how === "empty") {
               return Object.defineProperty(new Response("<html><body>Bad gateway</body></html>", { status: 502, headers: { "Content-Type": "text/html" } }), "url", { value: url.href })
             }
             const body = await response.text()
             return Object.defineProperty(new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers }), "url", { value: response.url })
+          } catch (error) {
+            if (how !== "fail") late.error = error.message
+            throw error
           } finally {
-            setTimeout(() => draw(() => draw(() => { late.answered = true })), 0)
+            settle()
           }
         }
       JS
