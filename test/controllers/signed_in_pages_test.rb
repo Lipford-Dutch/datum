@@ -170,9 +170,17 @@ class SignedInPagesTest < ActionDispatch::IntegrationTest
     table = create_jobs_table(owner).table
     view = table.views.first
 
+    # Normal HTML return keeps Turbo enabled on the sign-in form.
+    get page_path(pages(:handbook)), headers: { "Accept" => "text/html,application/xhtml+xml", "Sec-Fetch-Dest" => "document" }
+    assert_redirected_to new_session_path
+    follow_redirect!
+    assert_select "form[action='#{session_path}']:not([data-turbo='false'])"
+
     export_path = page_view_export_path(table, view)
     get export_path, headers: { "Accept" => "text/html,application/xhtml+xml", "Sec-Fetch-Dest" => "document" }
     assert_redirected_to new_session_path
+    follow_redirect!
+    assert_select "form[action='#{session_path}'][data-turbo='false']"
     post session_path, params: { email: owner.email, password: SessionTestHelper::PASSWORD }
     assert_redirected_to export_path
     sign_out
@@ -180,6 +188,8 @@ class SignedInPagesTest < ActionDispatch::IntegrationTest
     csv_path = "#{export_path}.csv"
     get csv_path, headers: { "Accept" => "text/html,application/xhtml+xml", "Sec-Fetch-Dest" => "document" }
     assert_redirected_to new_session_path
+    follow_redirect!
+    assert_select "form[action='#{session_path}'][data-turbo='false']"
     post session_path, params: { email: owner.email, password: SessionTestHelper::PASSWORD }
     assert_redirected_to csv_path
     sign_out
@@ -187,8 +197,19 @@ class SignedInPagesTest < ActionDispatch::IntegrationTest
     report_path = "/imports/1/report.csv"
     get report_path, headers: { "Accept" => "text/html,application/xhtml+xml", "Sec-Fetch-Dest" => "document" }
     assert_redirected_to new_session_path
+    follow_redirect!
+    assert_select "form[action='#{session_path}'][data-turbo='false']"
     post session_path, params: { email: owner.email, password: SessionTestHelper::PASSWORD }
     assert_redirected_to report_path
+    sign_out
+
+    download_path = export_download_path(token: "example-token")
+    get download_path, headers: { "Accept" => "text/html,application/xhtml+xml", "Sec-Fetch-Dest" => "document" }
+    assert_redirected_to new_session_path
+    follow_redirect!
+    assert_select "form[action='#{session_path}'][data-turbo='false']"
+    post session_path, params: { email: owner.email, password: SessionTestHelper::PASSWORD }
+    assert_redirected_to download_path
   end
 
   test "an image subresource or Turbo-Frame request in between never overwrites the return address, while a Turbo Drive visit is remembered" do

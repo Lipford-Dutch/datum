@@ -5,10 +5,15 @@ module Authentication
   SESSION_COOKIE = :datum_sign_in
   PREVIOUS_SESSION_COOKIE = :datum_session_id # removed when next seen
   LEGACY_SESSION_COOKIE = :session_id # other apps on the same host may use this name
+  DOWNLOAD_CONTROLLERS = %w[
+    pages/views/exports
+    exports/downloads
+    imports/reports
+  ].freeze
 
   included do
     before_action :require_authentication
-    helper_method :authenticated?
+    helper_method :authenticated?, :returning_to_download?
   end
 
   class_methods do
@@ -90,6 +95,16 @@ module Authentication
 
     def safe_return_path?(path)
       path.is_a?(String) && path.start_with?("/") && !path.start_with?("//", "/\\")
+    end
+
+    def returning_to_download?
+      path = session[:return_to_after_authenticating]
+      return false unless safe_return_path?(path)
+
+      route = Rails.application.routes.recognize_path(path.split(/[?#]/, 2).first, method: :get)
+      DOWNLOAD_CONTROLLERS.include?(route[:controller])
+    rescue ActionController::RoutingError
+      false
     end
 
     def start_new_session_for(member)
