@@ -167,8 +167,10 @@ export class Toolbar {
   openFilters(anchor, added) {
     openPanel({ anchor, title: "Filters", returnTo: this.opener(anchor), build: body => {
       const status = this.status()
-      const shape = filterShape(this.view.filters)
-      if (!shape) return this.mixedFilters(body, status)
+      // A live update can change the view without changing the open panel.
+      let applied = this.view.filters
+      const shape = filterShape(applied)
+      if (!shape) return this.mixedFilters(body, status, applied)
       this.match = shape.match
       this.drafts = shape.conditions.map(filter => ({ ...filter }))
       if (added) this.drafts.push(added)
@@ -177,7 +179,9 @@ export class Toolbar {
       const save = () => {
         const complete = this.drafts.filter(filter => this.complete(filter))
         status.textContent = complete.length < this.drafts.length ? "Choose a value for each filter to use it." : ""
-        const changes = filterChanges(this.view.filters, filtersFor(this.match, complete))
+        const filters = filtersFor(this.match, complete)
+        const changes = filterChanges(applied, filters)
+        applied = filters
         if (changes.remove_filters.length || changes.add_filters.length) this.applyPrivate(changes, status)
         mark()
       }
@@ -189,7 +193,7 @@ export class Toolbar {
           const badge = rows.children[index]?.querySelector(".grid-toolbar__mine")
           if (badge) badge.hidden = !mine || saved.includes(conditionKey(filter))
         })
-        const kept = this.drafts.map(conditionKey)
+        const kept = conditionsOf(this.view.filters).map(conditionKey)
         const gone = mine ? saved.filter(key => !kept.includes(key)).length : 0
         off.hidden = gone === 0
         off.textContent = gone === 1 ? "1 of the view's filters is off for you." : `${gone} of the view's filters are off for you.`
@@ -223,11 +227,11 @@ export class Toolbar {
   }
 
   // Filters this panel cannot show: say so, and offer to clear them.
-  mixedFilters(body, status) {
+  mixedFilters(body, status, filters) {
     const clear = element("button", { type: "button", className: "button", text: "Clear the filters", onclick: () => {
-      this.applyPrivate(filterChanges(this.view.filters, []), status)
+      this.applyPrivate(filterChanges(filters, []), status)
     } })
-    body.append(element("p", { className: "muted", text: `This view has ${conditionsOf(this.view.filters).length} filters, some matching all and some any, set through the API. This panel cannot change them; clear them to start again here.` }), clear, status)
+    body.append(element("p", { className: "muted", text: `This view has ${conditionsOf(filters).length} filters, some matching all and some any, set through the API. This panel cannot change them; clear them to start again here.` }), clear, status)
   }
 
   complete(filter) {
@@ -370,12 +374,14 @@ export class Toolbar {
   openSorts(anchor) {
     openPanel({ anchor, title: "Sorts", returnTo: this.opener(anchor), build: body => {
       const sortable = this.fields.filter(field => field.sortable)
-      let sorts = this.view.sorts.map(sort => ({ direction: "asc", ...sort }))
+      let applied = this.view.sorts
+      let sorts = applied.map(sort => ({ direction: "asc", ...sort }))
       const rows = element("div", { className: "popup__rows" })
       const status = this.status()
       const off = element("p", { className: "hint grid-toolbar__off" })
       const save = () => {
-        this.applyPrivate(sortChanges(this.view.sorts, sorts), status)
+        this.applyPrivate(sortChanges(applied, sorts), status)
+        applied = sorts.map(sort => ({ ...sort }))
         mark()
       }
       // #102: each sort that is this member's own says so, and so do the view's they took away.
@@ -386,7 +392,7 @@ export class Toolbar {
           const badge = rows.children[index]?.querySelector(".grid-toolbar__mine")
           if (badge) badge.hidden = !mine || saved.includes(sortKey(sort))
         })
-        const gone = mine ? this.grid.privateView.saved.sorts.filter(old => !sorts.some(sort => sort.field === old.field)).length : 0
+        const gone = mine ? this.grid.privateView.saved.sorts.filter(old => !this.view.sorts.some(sort => sort.field === old.field)).length : 0
         off.hidden = gone === 0
         off.textContent = gone === 1 ? "1 of the view's sorts is off for you." : `${gone} of the view's sorts are off for you.`
       }

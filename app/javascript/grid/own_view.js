@@ -1,4 +1,3 @@
-import { patchView } from "grid/view_patch"
 import { DROPPED } from "grid/private_view"
 
 // This member's own changes to a view, mixed into the phone's list (RowList)
@@ -44,18 +43,17 @@ export default {
   },
 
   async savePrivate() {
-    if (!this.editable || !this.privateView.active) return
+    if (!this.editable || !this.privateView.active || this.privateView.saving) return
     this.unpin?.()
     const patch = this.privateView.savePatch()
     if (Object.keys(patch).length === 0) return this.resetPrivate()
     this.say("Saving for everyone…")
-    const answer = await patchView(this.tableId, this.view.id, patch, { left: () => this.closed })
+    const answer = await this.privateView.save(patch, { left: () => this.closed })
     if (this.closed) return answer
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
     }
-    this.privateView.reset()
     this.syncSavedView(answer.data.view, this.fields)
     this.say("Saved for everyone.")
     this.toolbar.render()

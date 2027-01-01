@@ -1,3 +1,4 @@
+import { patchView } from "grid/view_patch"
 import { applySettings, sortChanges, filterChanges } from "grid/view_settings"
 import { ROW_HEIGHTS } from "grid/constants"
 
@@ -94,6 +95,7 @@ export class PrivateView {
   // the rows must be read again (the filters, sorts or group changed).
   apply(patch, fields = []) {
     if (fields.length) this.fields = fields
+    this.pendingEdits?.push(clone(patch))
     const before = this.effective
     const next = applySettings(before, patch, this.fields)
     const touched = new Set(Object.keys(patch).map(name => PART_OF[name]).filter(Boolean))
@@ -153,8 +155,30 @@ export class PrivateView {
 
   // Drops every private part and returns to the shared view.
   reset() {
+    if (this.pendingEdits) this.pendingEdits.length = 0
     this.draft = { values: {}, base: {} }
     this.write()
+  }
+
+  get saving() { return Boolean(this.pendingEdits) }
+
+  // Replay only edits made during the request on top of the returned view.
+  // Even an edit back to the old shared value matters: prune drops it locally.
+  async save(patch, options) {
+    const edits = []
+    this.pendingEdits = edits
+    let answer
+    try {
+      answer = await patchView(this.tableId, this.saved.id, patch, options)
+    } finally {
+      this.pendingEdits = null
+    }
+    if (answer.ok && !options.left()) {
+      this.saved = answer.data.view
+      this.reset()
+      edits.forEach(edit => this.apply(edit))
+    }
+    return answer
   }
 
   // The PATCH that saves every private part for everyone in one request,
