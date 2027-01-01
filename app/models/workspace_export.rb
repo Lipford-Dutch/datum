@@ -25,6 +25,10 @@ class WorkspaceExport < ApplicationRecord
   CHUNK = 64.kilobytes # a backup is sent this much at a time
   # An export with no progress this long was lost with its process.
   STALE = 10.minutes
+  # A used link's file stays this long before clean-up removes it, so a
+  # clean-up running between marking the link used and opening the file does
+  # not break the download. The download itself removes the file when it ends.
+  DOWNLOAD_GRACE = 5.minutes
   # Where a zip is written before it is kept. The desktop app may not write in
   # its own folder (config/puma.rb), so there it is the app's folder for
   # temporary files.
@@ -47,11 +51,13 @@ class WorkspaceExport < ApplicationRecord
     create!(member: member, kind: kind).tap { |export| WorkspaceExportJob.perform_later(export) }
   end
 
-  # The recurring clean up: files of exports used, expired, revoked or
-  # failed; exports whose process stopped; zips left half written.
+  # The recurring clean up: files of exports used (past DOWNLOAD_GRACE),
+  # expired, revoked or failed; exports whose process stopped; zips left half
+  # written.
   def self.remove_old
     where(state: %w[queued running]).where(updated_at: ...STALE.ago).find_each(&:stopped)
-    where.not(id: usable.select(:id)).or(where(state: "failed")).find_each(&:remove_file)
+    keep = usable.or(where(used_at: DOWNLOAD_GRACE.ago..))
+    where.not(id: keep.select(:id)).or(where(state: "failed")).find_each(&:remove_file)
     # A file being written changes as it grows; one untouched this long was left.
     Dir.glob(TMP.join("*.{zip,part}")).each { |path| delete_if_there(path) { File.mtime(path) < STALE.ago } }
     remove_earlier_folder
