@@ -30,7 +30,14 @@ module StaleChromeInspectorError
   def error
     ex = super
     if ex.is_a?(Selenium::WebDriver::Error::UnknownError) && ex.message.include?(MESSAGE)
-      Selenium::WebDriver::Error::StaleElementReferenceError.new(ex.message)
+      stale = Selenium::WebDriver::Error::StaleElementReferenceError.allocate
+      StandardError.instance_method(:initialize).bind_call(stale, ex.message)
+      begin
+        raise stale, cause: ex.cause
+      rescue Selenium::WebDriver::Error::StaleElementReferenceError
+        stale.set_backtrace(ex.backtrace)
+        stale
+      end
     else
       ex
     end

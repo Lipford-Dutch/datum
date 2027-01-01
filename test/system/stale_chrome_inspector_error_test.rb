@@ -34,6 +34,25 @@ class StaleChromeInspectorErrorTest < ActiveSupport::TestCase
     assert_equal 2, @calls
   end
 
+  test "preserves message, backtrace, and remote stacktrace cause on converted Response error" do
+    stacktrace = [
+      { "className" => "Inspector", "fileName" => "inspector.cc", "lineNumber" => 42, "methodName" => "getText" }
+    ]
+
+    error = assert_raises(Selenium::WebDriver::Error::StaleElementReferenceError) do
+      Selenium::WebDriver::Remote::Response.new(
+        500,
+        "value" => { "error" => "unknown error", "message" => DETACHED, "stacktrace" => stacktrace }
+      )
+    end
+
+    assert_equal DETACHED, error.message
+    assert_operator error.message.scan(Selenium::WebDriver::Error::SUPPORT_MSG).length, :<=, 1
+    assert_not_nil error.cause
+    assert_equal [ "[remote server] Inspector(inspector.cc):42:in `getText'" ], error.cause.backtrace
+    assert_not_empty error.backtrace
+  end
+
   private
     # Exercise Capybara's synchronization loop and Selenium's response parser without starting Chrome.
     def page_with_error(command, error_code, message)
