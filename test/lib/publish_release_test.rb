@@ -17,7 +17,7 @@ class PublishReleaseTest < ActiveSupport::TestCase
   # Stands in for GitHub: it answers from what it holds, and does what it is told
   # so that reading back is real. on_change may spoil what a command did.
   class Hub
-    attr_accessor :releases, :latest, :tag_names, :on_change, :silent, :hide
+    attr_accessor :releases, :latest, :tag_names, :on_change, :on_api, :silent, :hide
     attr_reader :done
 
     def initialize
@@ -28,13 +28,21 @@ class PublishReleaseTest < ActiveSupport::TestCase
 
     def call(*command)
       case command
-      in [ "api", *, "repos/o/r/commits/refs/tags/#{TAG}" ] then answer("sha" => tag_names)
-      in [ "api", "repos/o/r/releases/latest" ] then answer("tag_name" => latest)
+      in [ "api", *, "repos/o/r/commits/refs/tags/#{TAG}" ]
+        result = answer("sha" => tag_names)
+        on_api&.call("tag", self)
+        result
+      in [ "api", "repos/o/r/releases/latest" ]
+        result = answer("tag_name" => latest)
+        on_api&.call("latest", self)
+        result
       # Two pages.
       in [ "api", "--paginate", "--slurp", "repos/o/r/releases?per_page=100" ]
         hidden = hide.to_i.positive?
         self.hide = hide - 1 if hidden
-        answer([ releases.first(1), hidden ? [] : releases.drop(1) ])
+        result = answer([ releases.first(1), hidden ? [] : releases.drop(1) ])
+        on_api&.call("releases", self)
+        result
       in [ "release", verb, TAG, *rest, "--repo", "o/r" ]
         done << [ "release", verb, TAG, *rest.map { |word| word.start_with?("/") ? File.basename(word) : word } ].join(" ")
         case verb
@@ -217,6 +225,53 @@ class PublishReleaseTest < ActiveSupport::TestCase
     assert_match "published while uploading", error.message
     assert_match "is PUBLIC", error.message
     assert_equal [ upload(*NAMES.drop(1)) ], @hub.done
+  end
+
+  test "refuses before upload if a leftover draft is published after initial lookup" do
+    there draft: true, files: NAMES.first(1)
+    looks = 0
+    @hub.on_api = lambda do |kind, hub|
+      next unless kind == "releases"
+      looks += 1
+      hub.release["draft"] = false if looks == 1
+    end
+    error = assert_raises(PublishRelease::Refused) { run_with(out: @out) }
+    assert_match "already published", error.message
+    assert_match "is PUBLIC", error.message
+    assert_empty @hub.done
+  end
+
+  test "refuses before edit if a draft is published during final tag check" do
+    there draft: true
+    tag_checks = 0
+    @hub.on_api = lambda do |kind, hub|
+      next unless kind == "tag"
+      tag_checks += 1
+      hub.release["draft"] = false if tag_checks == 2
+    end
+    error = assert_raises(PublishRelease::Refused) { run_with(out: @out) }
+    assert_match "already published", error.message
+    assert_match "is PUBLIC", error.message
+    assert_empty @hub.done
+  end
+
+  test "refuses if the release ID changes between steps" do
+    there draft: true, files: NAMES.first(1)
+    @hub.on_change = ->(verb, hub) { hub.release["id"] = 999 if verb == "upload" }
+    error = assert_raises(PublishRelease::Refused) { publish }
+    assert_match "release ID changed", error.message
+    assert_equal [ upload(*NAMES.drop(1)) ], @hub.done
+  end
+
+  test "refuses loudly if an extra asset appears on the published release during edit" do
+    @hub.on_change = lambda do |verb, hub|
+      if verb == "edit"
+        hub.release["assets"] << { "id" => 99, "name" => "extra.txt", "state" => "uploaded", "size" => 5, "digest" => "sha256:abc" }
+      end
+    end
+    error = assert_raises(PublishRelease::Refused) { publish }
+    assert_match "other files are on it: extra.txt", error.message
+    assert_match "is PUBLIC", error.message
   end
 
   test "does not send a person to mark it Latest when a newer version is" do

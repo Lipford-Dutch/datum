@@ -19,8 +19,12 @@
 # - A new release is created as a draft, uploaded without --clobber, verified by
 #   reading back all four assets (state == "uploaded", exact sha256 digest, no
 #   extra files) and re-checking the tag SHA, then published with --draft=false
-#   --latest=false. It never marks a release Latest: a person does, after opening
-#   the four files (AGENTS.md).
+#   --latest=false. Every step binds to the draft's release ID and rechecks that
+#   it is still a draft immediately before upload and edit; because GitHub
+#   Releases has no atomic compare-and-swap on draft, per-tag concurrency
+#   (release-<tag>) and avoiding manual edits during a run cover the remaining
+#   non-atomic interval. It never marks a release Latest: a person does, after
+#   opening the four files (AGENTS.md).
 # - With --dry-run it asks GitHub the same questions and changes nothing.
 require "digest"
 require "json"
@@ -89,16 +93,31 @@ class PublishRelease
 
     unless release
       gh "release", "create", @tag, "--draft", "--verify-tag", "--title", "Datum #{@tag}", "--notes", notes
+      release = wait_for_created_draft
     end
-    # Without --clobber: a name taken since the look above is an error.
-    gh "release", "upload", @tag, *missing.map { |name| File.join(@folder, name) } if missing.any?
+    @release_id = release["id"]
+
+    if missing.any?
+      # Recheck immediately before upload when reusing an existing draft.
+      if release["assets"].any? || !@just_created
+        release = require_bound_draft
+        check_extra_assets(release)
+        missing = missing_from(release)
+      end
+      # Without --clobber: a name taken since the look above is an error.
+      gh "release", "upload", @tag, *missing.map { |name| File.join(@folder, name) } if missing.any?
+    end
     release = read_back
     unless release["draft"]
       raise Refused, "#{@tag} was published while uploading; refusing to change a published release"
     end
 
-    check_extra_assets(release)
     check_tag
+    # Recheck bound draft and exact asset set immediately before publishing.
+    release = require_bound_draft
+    wrong = wrong_with(release)
+    raise Refused, wrong if wrong
+
     gh "release", "edit", @tag, "--draft=false", "--latest=false"
     read_back(published: true)
 
@@ -194,11 +213,39 @@ class PublishRelease
     end
   end
 
+  def wait_for_created_draft
+    @just_created = true
+    LOOKS.times do |look|
+      @pause.call(SECONDS_BETWEEN) if look.positive?
+      release = find_release
+      next unless release
+      raise Refused, "#{@tag} is already published; refusing to upload, fill, or change a published release" unless release["draft"]
+      return release
+    end
+    raise Refused, "GitHub does not show the release"
+  end
+
+  def require_bound_draft
+    release = find_release
+    raise Refused, "GitHub does not show the release" unless release
+    check_release_id(release)
+    unless release["draft"]
+      raise Refused, "#{@tag} is already published; refusing to upload, fill, or change a published release"
+    end
+    release
+  end
+
+  def check_release_id(release)
+    return unless @release_id && release["id"] != @release_id
+    raise Refused, "#{@tag} release ID changed from #{@release_id} to #{release["id"]}"
+  end
+
   def read_back(published: false)
     wrong = nil
     LOOKS.times do |look|
       @pause.call(SECONDS_BETWEEN) if look.positive?
       release = find_release
+      check_release_id(release) if release
       wrong = wrong_with(release) || ("it is still a draft after publishing" if published && release["draft"])
       return release unless wrong
     end
@@ -207,6 +254,9 @@ class PublishRelease
 
   def wrong_with(release)
     return "GitHub does not show the release" unless release
+    return "#{@tag} release ID changed from #{@release_id} to #{release["id"]}" if @release_id && release["id"] != @release_id
+    others = release["assets"].map { |asset| asset["name"] } - @names
+    return "other files are on it: #{others.join(", ")}" if others.any?
     wrong = @names.reject do |name|
       release["assets"].any? { |asset| asset["name"] == name && asset["state"] == "uploaded" && asset["digest"] == @digests[name] }
     end

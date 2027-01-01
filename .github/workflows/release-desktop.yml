@@ -9,8 +9,10 @@ name: Build & Release Desktop Apps
 # - Only the publish job has contents: write, and it builds nothing.
 # - The release starts as a draft, uploads without --clobber, reads back all
 #   four assets (state == "uploaded", exact sha256 digest, no extra files), and
-#   publishes with --draft=false --latest=false. A person marks Latest only
-#   after opening the four files (AGENTS.md).
+#   publishes with --draft=false --latest=false. Because GitHub Releases has no
+#   atomic compare-and-swap on draft, per-tag concurrency (release-<tag>) and
+#   avoiding manual edits during a publish run cover the remaining non-atomic
+#   interval. A person marks Latest only after opening the four files (AGENTS.md).
 # - Already-published releases are always refused. Never run or re-run this
 #   workflow for v0.7.2 or older.
 # - A leftover draft from a failed run can be retried cleanly: matching
