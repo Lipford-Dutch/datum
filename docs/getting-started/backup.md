@@ -156,7 +156,9 @@ something when it has not.
 
 If a restore says that the disk did not confirm the last step, the restore is
 done, and the data from before is still in the folder it names. Check the disk.
-Delete that folder once datum works and you do not need it.
+Delete that folder once datum works and you do not need it. If it also says that
+the backup could not be restored, the data from before is back in place, and the
+folder holds only what the restore copied.
 
 If the command says that it changed nothing, keep the whole data folder as it
 is, and restore your backup into a new, empty one. With Docker the data folder

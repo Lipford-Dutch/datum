@@ -191,6 +191,9 @@ there: everything entered since the update is lost.
   the word while the page was still busy.
 - **On a busy page, Backspace after dragging the mouse removes what is
   selected**, no more and no less (#219).
+- **A restore or a backup that cannot go on says more about what to do**: when
+  the data folder cannot be locked or is not a folder, when the disk did not
+  confirm that the old data is back, and when to run `bin/datum restore --undo`.
 
 ### Tables
 

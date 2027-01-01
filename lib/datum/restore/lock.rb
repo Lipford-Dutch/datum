@@ -22,12 +22,15 @@ module Datum
       # it. Taken when another process holds the lock.
       def self.hold(data)
         data = Pathname.new(data)
-        made, file = nil
+        made, file, refused = nil
         TRIES.times do
           made ||= !data.exist?
+          refused = nil
           break if (file = take(data))
+        rescue Errno::EINVAL => refused # macOS, while the folder goes; or a disk that locks no file
+          next
         end
-        raise Taken unless file
+        raise refused || Taken unless file
 
         yield file
       ensure
@@ -48,8 +51,8 @@ module Datum
       end
 
       # The locked file, or nil when a restore that ended took the file or its
-      # folder away meanwhile (macOS may say EINVAL), and there is a new one to
-      # lock.
+      # folder away meanwhile (macOS may raise EINVAL), and there is a new one
+      # to lock.
       def self.take(data)
         FileUtils.mkdir_p(data, mode: 0o700)
         path = data.join(Swap::LOCK)
@@ -60,11 +63,11 @@ module Datum
 
         file.close
         nil
-      rescue Errno::ENOENT, Errno::EINVAL
+      rescue Errno::ENOENT
         file&.close
         nil
-      rescue Taken
-        file.close
+      rescue Taken, Errno::EINVAL
+        file&.close
         raise
       end
       private_class_method :take, :remove
