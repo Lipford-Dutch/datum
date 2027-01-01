@@ -142,6 +142,32 @@ class RowPanelTest < ApplicationSystemTestCase
     assert_equal [ "Untitled", "Untitled" ], panel_announcements
   end
 
+  test "stepping to a row renamed before its page arrives announces the new name" do
+    roof, fence, deck = in_order("grid")
+    hold_answer_of fence
+    open_row "grid", roof
+    assert_row roof
+    record_panel_announcements
+
+    find(".row-panel [data-key='#{@jobs.price.key}'] input").click
+    step
+    settled { page.evaluate_script("late.asked") }
+    Rows::Write.new(members(:owner)).update(fence, { @jobs.name.key => "Cedar fence" })
+    page.execute_script("late.answer()")
+    assert_row fence
+    assert_equal [ "Cedar fence" ], panel_announcements
+
+    page.execute_script("late.stop()")
+    page.execute_script("window.panelAnnouncements.length = 0")
+    hold_answer_of deck
+    find("button[aria-label='Next row']").click
+    settled { page.evaluate_script("late.asked") }
+    Rows::Write.new(members(:owner)).update(deck, { @jobs.name.key => "Back deck" })
+    page.execute_script("late.answer()")
+    assert_row deck
+    assert_equal [ "Back deck" ], panel_announcements
+  end
+
   test "a row that cannot be read leaves the one shown, and says so" do
     roof, fence, deck = in_order("grid")
     open_row "grid", roof
@@ -267,12 +293,18 @@ class RowPanelTest < ApplicationSystemTestCase
           if (url.pathname !== path || (options?.method || "GET").toUpperCase() !== "GET") return send(input, options)
           late.asked = true
           await go
-          setTimeout(() => { late.answered = true }, 300)
-          if (how === "fail") throw new TypeError("Failed to fetch")
-          // Read without the signal: an answer on its way comes even if nobody waits for it any more.
-          const response = await send(input, options)
-          if (how !== "empty") return response
-          return Object.defineProperty(new Response("<html><body>Bad gateway</body></html>", { status: 502, headers: { "Content-Type": "text/html" } }), "url", { value: url.href })
+          try {
+            if (how === "fail") throw new TypeError("Failed to fetch")
+            // Read without the signal: an answer on its way comes even if nobody waits for it any more.
+            const response = await send(input, options)
+            if (how === "empty") {
+              return Object.defineProperty(new Response("<html><body>Bad gateway</body></html>", { status: 502, headers: { "Content-Type": "text/html" } }), "url", { value: url.href })
+            }
+            const body = await response.text()
+            return Object.defineProperty(new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers }), "url", { value: response.url })
+          } finally {
+            setTimeout(() => draw(() => draw(() => { late.answered = true })), 0)
+          }
         }
       JS
     end

@@ -60,8 +60,8 @@ export function showRow(el, id, title, failed) {
   const fresh = blank(old)
   const label = title?.trim() ? title : "Untitled"
   const stepping = Boolean(el.shownRow || el.comingFrame)
-  const name = () => {
-    el.panelTitle.textContent = label
+  const name = text => {
+    el.panelTitle.textContent = text
     el.panelLink.href = `/pages/${id}`
   }
   const done = () => {
@@ -74,13 +74,14 @@ export function showRow(el, id, title, failed) {
     fresh.hidden = false
     el.panelFrame = fresh
     el.shownRow = id
-    name()
+    const opened = frameLabel(fresh, label)
+    name(opened)
     panel.scrollTop = 0 // each row starts at the top
     if (el.status?.textContent === ROW_UNREAD) el.status.replaceChildren() // no longer so
     if (el.panelHold && document.activeElement === el.panelHold) {
       el.panelTitle.focus({ preventScroll: true })
     } else if (stepping && el.panelAnnounce) {
-      el.panelAnnounce.textContent = label
+      el.panelAnnounce.textContent = opened
     }
   }
   const refused = event => {
@@ -103,7 +104,7 @@ export function showRow(el, id, title, failed) {
   } else {
     old.replaceWith(fresh)
     el.panelFrame = fresh
-    name()
+    name(label)
   }
   panel.setAttribute("aria-busy", "true")
   fresh.addEventListener("turbo:before-frame-render", event => {
@@ -127,6 +128,11 @@ export function emptyPanel(el) {
   Object.assign(el, { panelFrame: fresh, comingFrame: null, shownRow: null })
   el.panelAnnounce?.replaceChildren()
   el.panel.removeAttribute("aria-busy")
+}
+
+function frameLabel(frame, fallback) {
+  const rendered = frame.querySelector("[data-row-name]")?.dataset.rowName
+  return rendered?.trim() ? rendered : fallback
 }
 
 function blank(frame) {
