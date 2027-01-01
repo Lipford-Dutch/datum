@@ -18,7 +18,7 @@ let cells = null // the grid whose cells took the last key
 let pointer = null // the last one pressed: a mouse's or a touch's own events do not say theirs
 
 function guard(event) {
-  if (!event.isTrusted) return
+  if (!event.isTrusted || root.classList.contains("put-away")) return
   const { type } = event
   const key = event instanceof KeyboardEvent ? event.key : null
   if (type === "pointerdown") {

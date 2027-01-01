@@ -27,6 +27,7 @@ pin "toast" # what was just done, with a way to undo it
 pin "uploads" # the largest file taken, checked before it is sent
 pin "web_address" # what a value opens: a page, an email or a call
 pin "typed_early" # what was typed before the scripts were ready
+pin "signed_in" # a signed-in page stays hidden or warns once its member is signed out
 pin "signed_out" # the signed-out forms are empty when come back to
 pin "comment_forms" # a comment being written or edited, until it is sent
 pin "leaving" # nothing unsaved is left without asking

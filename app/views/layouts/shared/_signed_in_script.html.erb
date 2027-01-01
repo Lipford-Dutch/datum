@@ -1,0 +1,15 @@
+<%# A signed-in page taken from the browser's store on Back/Forward or hidden
+    while in the background must not be read before the server confirms its
+    member is still signed in (app/javascript/signed_in.js, .put-away in
+    application.css), so it is hidden before it is drawn. %>
+<%= javascript_tag nonce: true do %>
+  window.putAway = () => {
+    const root = document.documentElement
+    if (!document.head.querySelector("meta[name=signed-in-as]") || root.classList.contains("put-away")) return
+    root.dataset.title = document.title
+    window.focusLeft = document.activeElement
+    document.title = "datum"
+    root.classList.add("put-away")
+  }
+  if (performance.getEntriesByType("navigation")[0]?.type === "back_forward") window.putAway()
+<% end %>

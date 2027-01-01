@@ -1,8 +1,11 @@
 <% content_for :title, "Sign in · datum" %>
+<% content_for(:head) { tag.meta(name: "just-signed-out") } if flash[:signed_out] %>
 
 <h1 class="panel__title">Sign in</h1>
 
-<%= form_with url: session_path, class: "form" do |form| %>
+<%# A saved download returns an attachment that Turbo Drive cannot save to disk,
+    so submit natively only when returning to one; normal sign-ins keep Turbo. %>
+<%= form_with url: session_path, class: "form", data: ({ turbo: false } if returning_to_download?) do |form| %>
   <div class="field">
     <%= form.label :email %>
     <%= form.email_field :email, required: true, autofocus: true, autocomplete: "username", value: params[:email], class: "input" %>

@@ -163,6 +163,7 @@ takeBackGesture(event => {
 })
 
 window.addEventListener("beforeunload", event => {
+  if (document.documentElement.classList.contains("put-away")) return
   const unsaved = unsavedIn(document)
   if (!unsaved.length) return
   unsaved.forEach(guard => guard.save())
