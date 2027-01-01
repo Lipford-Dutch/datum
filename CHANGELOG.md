@@ -4,6 +4,31 @@ What changed in each version of datum. Versions follow
 [Semantic Versioning](https://semver.org); until 1.0 a minor version may
 change what an earlier one did.
 
+## 0.7.2 (2027-01-01)
+
+Before updating, make a backup and follow the [update guide](https://github.com/Lipford-Dutch/datum/blob/main/docs/getting-started/updating.md). Reload any tabs you had open during the update.
+
+### Writing and saving
+
+- The editor responds to a second press of the same formatting button even if the page saves between presses.
+- A page says **Saved** only when your latest changes to both the title and the text are saved.
+- If the title saves but the text does not, you can still see why.
+
+### Views
+
+- Saving a view keeps filters and sorts added while you had the panel open.
+- Changes you make while the view is saving stay private until you save again.
+
+### Signing in
+
+- After you sign out, returning to another datum tab or pressing Back takes you to sign-in.
+- If datum asks you to sign in while you’re searching or editing a comment, you can sign back in with the same account and keep what you typed.
+- If a download asks you to sign in, the download starts as soon as you do.
+
+### Linux
+
+- Installing the `.deb` with apt also installs `tzdata` for time zones.
+
 ## 0.7.1 (2026-12-31)
 
 **Fixes to 0.7.0**, many of them for writing and comments.
