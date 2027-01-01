@@ -38,19 +38,27 @@ class StaleChromeInspectorErrorTest < ActiveSupport::TestCase
     stacktrace = [
       { "className" => "Inspector", "fileName" => "inspector.cc", "lineNumber" => 42, "methodName" => "getText" }
     ]
+    original = nil
+    response_class = Class.new(Selenium::WebDriver::Remote::Response) do
+      define_method(:error) do
+        original = Selenium::WebDriver::Remote::Response.instance_method(:error).super_method.bind_call(self)
+      end
+    end
+    response_class.prepend(StaleChromeInspectorError)
 
     error = assert_raises(Selenium::WebDriver::Error::StaleElementReferenceError) do
-      Selenium::WebDriver::Remote::Response.new(
+      response_class.new(
         500,
         "value" => { "error" => "unknown error", "message" => DETACHED, "stacktrace" => stacktrace }
       )
     end
 
-    assert_equal DETACHED, error.message
+    assert_instance_of Selenium::WebDriver::Error::UnknownError, original
+    assert_equal original.message, error.message
     assert_operator error.message.scan(Selenium::WebDriver::Error::SUPPORT_MSG).length, :<=, 1
-    assert_not_nil error.cause
+    assert_equal original.backtrace, error.backtrace
+    assert_same original.cause, error.cause
     assert_equal [ "[remote server] Inspector(inspector.cc):42:in `getText'" ], error.cause.backtrace
-    assert_not_empty error.backtrace
   end
 
   private
