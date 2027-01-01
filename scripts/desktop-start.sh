@@ -26,9 +26,11 @@ alive() {
 ready() {
   [[ -s "$port_file" ]] || return 1
   local base path status
+  local flags=-s
   base="http://127.0.0.1:$(cat "$port_file")"
   for path in /up /; do
-    status=$(curl -sL --max-time 5 -o "$HOME/page" -w '%{http_code}' "$base$path") || return 1
+    if [[ "$path" == / ]]; then flags=-sL; fi
+    status=$(curl "$flags" --max-time 5 -o "$HOME/page" -w '%{http_code}' "$base$path") || return 1
     if [[ "$status" != 200 ]]; then
       echo "$path returned HTTP $status" >&2
       exit 1

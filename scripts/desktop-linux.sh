@@ -5,13 +5,23 @@ set -euo pipefail
   echo "Expected one .deb and one AppImage, both with absolute paths" >&2
   exit 1
 }
+
+tag=${RELEASE_TAG:-}
+if [[ -z "$tag" && ${GITHUB_REF:-} == refs/tags/v* ]]; then
+  tag=$GITHUB_REF_NAME
+fi
+version=${tag#v}
+if [[ -z "$tag" ]]; then
+  version=$(ruby -r ./lib/datum/version -e 'puts Datum::VERSION')
+fi
+
 check() {
   local system=$1 package=$2 recommended
   for recommended in false true; do
     echo "Starting $package on $system (recommended=$recommended)"
     docker run --rm --init --shm-size=512m \
       -v "$PWD/scripts:/scripts:ro" -v "$package:/package.${package##*.}:ro" \
-      "$system" bash /scripts/desktop-package.sh "$recommended"
+      "$system" bash /scripts/desktop-package.sh "$recommended" "$version"
   done
 }
 
