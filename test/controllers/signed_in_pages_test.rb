@@ -96,6 +96,7 @@ class SignedInPagesTest < ActionDispatch::IntegrationTest
     assert_includes response.headers["Cache-Control"], "no-store"
     assert_equal editor.id.to_s, response.headers["X-Signed-In-As"]
     assert_select "meta[name=signed-in-as][content='#{editor.id}'][data-check='#{check_session_path}'][data-sign-in='#{new_session_path}']"
+    assert_select "meta[name=turbo-prefetch][content=false]"
     # The meta tag must precede the inline putAway script so back_forward sees it immediately.
     assert_operator response.body.index('name="signed-in-as"'), :<, response.body.index("window.putAway")
 

@@ -2,8 +2,9 @@
 <html lang="en">
   <head>
     <%= render "layouts/shared/head" %>
-    <%# M14: Turbo keeps no snapshot of a member's page, so going back always asks the server (signed out: the sign-in page). %>
+    <%# M14: Turbo keeps no snapshot or hover-prefetched copy of a member's page, so navigation always asks the server. %>
     <meta name="turbo-cache-control" content="no-cache">
+    <meta name="turbo-prefetch" content="false">
   </head>
 
   <body>

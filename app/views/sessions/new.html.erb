@@ -3,7 +3,7 @@
 
 <h1 class="panel__title">Sign in</h1>
 
-<%= form_with url: session_path, class: "form" do |form| %>
+<%= form_with url: session_path, class: "form", data: { turbo: false } do |form| %>
   <div class="field">
     <%= form.label :email %>
     <%= form.email_field :email, required: true, autofocus: true, autocomplete: "username", value: params[:email], class: "input" %>

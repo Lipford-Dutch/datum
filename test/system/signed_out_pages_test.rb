@@ -153,9 +153,11 @@ class SignedOutPagesTest < ApplicationSystemTestCase
     # The first tab must hide in the background on the storage event (before tab return),
     # and must not let leaving.js block beforeunload while put-away.
     page.execute_script(<<~JS)
-      window.hiddenInBackground = false
+      sessionStorage.removeItem("test:hiddenInBackground")
       new MutationObserver(() => {
-        if (document.documentElement.classList.contains("put-away") && document.hidden) window.hiddenInBackground = true
+        if (document.documentElement.classList.contains("put-away") && document.hidden) {
+          sessionStorage.setItem("test:hiddenInBackground", "1")
+        }
       }).observe(document.documentElement, { attributes: true, attributeFilter: [ "class" ] })
     JS
     tab1 = page.current_window
@@ -173,6 +175,8 @@ class SignedOutPagesTest < ApplicationSystemTestCase
     assert_no_text TYPED
     assert_selector "summary[aria-label='Account menu']"
     assert_text @editor.name
+    assert_equal "1", page.evaluate_script("sessionStorage.getItem('test:hiddenInBackground')"),
+      "expected the first tab to hide in the background before returning to it"
   end
 
   test "returning to a tab of the same member does not flicker and makes one check request" do
@@ -354,6 +358,82 @@ class SignedOutPagesTest < ApplicationSystemTestCase
     JS
     assert_button "Sign in"
     assert_no_text PRIVATE
+  end
+
+  test "hovering a sidebar link before the session ends does not serve a prefetched page on click" do
+    sign_in_as @owner
+    load_in_full page_path(@projects)
+
+    page.execute_script(<<~JS)
+      window.__inflight = 0
+      const origFetch = window.fetch.bind(window)
+      window.fetch = (...args) => {
+        window.__inflight += 1
+        return origFetch(...args).finally(() => { window.__inflight -= 1 })
+      }
+    JS
+
+    find("#sidebar_tree a", text: "Handbook").hover
+    page.evaluate_async_script("const done = arguments[0]; setTimeout(() => done(true), 300)")
+    settled { page.evaluate_script("window.__inflight") == 0 }
+
+    Session.delete_all
+    within("#sidebar_tree") { click_link "Handbook" }
+    assert_button "Sign in"
+    assert_no_text PRIVATE
+  end
+
+  test "signing in after visiting a saved view CSV export or ready workspace export downloads the file" do
+    skip "download behavior check requires Chrome CDP" unless cdp?
+
+    dir = Dir.mktmpdir("datum-downloads-")
+    @undo << -> { FileUtils.rm_rf(dir) }
+    browser.execute_cdp("Browser.setDownloadBehavior", behavior: "allow", downloadPath: dir)
+
+    jobs = create_jobs_table(@owner)
+    visit page_view_export_path(jobs.table, jobs.table.default_view)
+    assert_current_path new_session_path
+
+    # Bad password re-renders with alert while keeping the saved download destination.
+    fill_in "Email", with: @owner.email
+    fill_in "Password", with: "wrong password"
+    click_button "Sign in"
+    assert_text "That email and password do not match an active member."
+    assert_presses_work
+
+    fill_in "Email", with: @owner.email
+    fill_in "Password", with: SessionTestHelper::PASSWORD
+    click_button "Sign in"
+
+    csv = nil
+    settled { csv = Dir.glob(File.join(dir, "*.csv")).find { |path| File.size(path).positive? } }
+    assert csv, "expected the view CSV export to download after sign-in"
+    content = File.read(csv)
+    assert_includes content, "Roof"
+    assert_includes content, "Fence"
+
+    # Normal navigation after sign-in works, then sign out for the one-time export test.
+    visit root_path
+    assert_selector "summary[aria-label='Account menu']"
+    sign_out
+
+    export = WorkspaceExport.start(@owner)
+    export.build
+    assert export.reload.ready?
+
+    visit export_download_path(token: export.token)
+    assert_current_path new_session_path
+    fill_in "Email", with: @owner.email
+    fill_in "Password", with: SessionTestHelper::PASSWORD
+    click_button "Sign in"
+
+    zip = nil
+    settled { zip = Dir.glob(File.join(dir, "*.zip")).find { |path| File.size(path).positive? } }
+    assert zip, "expected the ready workspace export to download after sign-in"
+    assert_not export.reload.usable?, "expected the one-time export link to be consumed on download"
+
+    visit export_download_path(token: export.token)
+    assert_text "This export link cannot be used"
   end
 
   # Notice button works by real click and by Enter over every kind of dialog and popover Datum has:
