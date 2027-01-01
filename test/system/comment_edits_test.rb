@@ -10,6 +10,22 @@ class CommentEditsTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
   end
 
+  test "an activity reload keeps focus on Edit after Save and leaves it alone once it moves" do
+    start_editing @first
+    within("##{comment_id(@first)}") { click_on "Save" }
+    edit = "##{comment_id(@first)} a:focus"
+    assert_selector edit, text: "Edit"
+    comment!(members(:owner), @roof, "<p>After Save</p>")
+    assert_selector "#activity .comment__body", text: "After Save"
+    assert_selector edit, text: "Edit"
+
+    price = "[data-key='#{@jobs.price.key}'] input"
+    find(price).click
+    comment!(members(:owner), @roof, "<p>After moving on</p>")
+    assert_selector "#activity .comment__body", text: "After moving on"
+    assert_selector "#{price}:focus"
+  end
+
   test "it stays, with its cursor and undo, when another member comments" do
     start_editing @first
     comment!(members(:owner), @roof, "<p>From another</p>")

@@ -32,6 +32,31 @@ class UnsentCommentsTest < ApplicationSystemTestCase
     sign_in_as members(:editor)
   end
 
+  %w[Comment Save Cancel].each do |action|
+    LAYOUTS.each do |layout|
+      test "focus after #{action} lets the panel step: #{layout}" do
+        open_middle_row layout
+        here = row_shown
+        finish_comment action, keyboard: layout == "board"
+        alt :down
+        assert_selector ".row-panel__pos", text: "3 of 3"
+        assert_no_selector ".row-panel[aria-busy]"
+        alt :up
+        assert_selector ".row-panel form#row_values[action='#{here[1]}']"
+        assert_no_selector ".row-panel[aria-busy]"
+        assert_equal here, row_shown
+      end
+    end
+
+    test "focus after #{action} on a page and a row's own page" do
+      visit page_path(@page)
+      finish_comment action, keyboard: true
+      visit page_path(@jobs.roof)
+      @comment = @jobs.roof.comments.first
+      finish_comment action, keyboard: false
+    end
+  end
+
   LAYOUTS.product(KINDS.to_a).each do |layout, (kind, said)|
     test "#{kind} in a row's panel asks before the panel goes on or closes: #{layout}" do
       open_middle_row layout
@@ -308,6 +333,21 @@ class UnsentCommentsTest < ApplicationSystemTestCase
   teardown { without nil if Missing.pattern }
 
   private
+    def finish_comment(action, keyboard:)
+      posting = action == "Comment"
+      write(posting ? "a new comment" : "an edit")
+      scope = posting ? "#{place}.activity > .comment-form" : "##{comment_here}"
+      control = find(scope).find(:link_or_button, action)
+      keyboard ? control.send_keys(:enter) : control.click
+      if posting
+        assert_selector "#{place}.comment__body", text: "a draft"
+        assert_selector "#{scope} [data-lexical-editor]:focus", exact_text: ""
+      else
+        assert_selector "#{scope} .comment__body", exact_text: action == "Save" ? "First words a draft" : "First words"
+        assert_selector "#{scope} a:focus", text: "Edit"
+      end
+    end
+
     # The pages opened from here on do without the scripts that match.
     def without(pattern)
       Missing.pattern = pattern
