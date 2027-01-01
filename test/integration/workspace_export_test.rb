@@ -312,6 +312,67 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
     assert_response :gone
   end
 
+  test "an export download stays intact if the clean up runs after the link is used and before the file is opened (#298)" do
+    in_a_folder_of_its_own do
+      export = WorkspaceExport.start(members(:owner))
+      perform_enqueued_jobs(only: WorkspaceExportJob)
+      sign_in_as members(:owner)
+
+      clean_up_after_mark_used { get export_download_path(token: export.token) }
+
+      assert_response :success
+      assert_equal "application/zip", response.headers["Content-Type"]
+      files = unzip(response.body)
+      assert_equal Datum::VERSION, JSON.parse(files.fetch("manifest.json"))["datum_version"]
+      assert_not export.reload.archive.attached?, "the download removes the file once sent"
+
+      get export_download_path(token: export.token)
+      assert_response :gone, "the link cannot be reused"
+    end
+  end
+
+  test "a backup download stays intact if the clean up runs after the link is used and before the file is opened (#298)" do
+    in_a_folder_of_its_own do
+      backup = WorkspaceExport.start(members(:owner), kind: "backup")
+      perform_enqueued_jobs(only: WorkspaceExportJob)
+      sign_in_as members(:owner)
+
+      clean_up_after_mark_used { get export_download_path(token: backup.token) }
+
+      assert_response :success
+      assert_equal "application/x-tar", response.headers["Content-Type"]
+      assert_equal response.body.bytesize.to_s, response.headers["Content-Length"]
+      entries = {}
+      Gem::Package::TarReader.new(StringIO.new(response.body)).each { entries[it.full_name] = it.file? ? it.read : nil }
+      assert_equal Datum::VERSION, JSON.parse(entries.fetch("manifest.json"))["datum"]
+      assert_not backup.reload.ready?, "the download removes the file once sent"
+
+      get export_download_path(token: backup.token)
+      assert_response :gone, "the link cannot be reused"
+    end
+  end
+
+  test "the clean up removes a used export and a used backup once the download grace period has passed (#298)" do
+    in_a_folder_of_its_own do
+      export = WorkspaceExport.start(members(:owner))
+      backup = WorkspaceExport.start(members(:owner), kind: "backup")
+      perform_enqueued_jobs(only: WorkspaceExportJob)
+
+      export.reload.download!
+      backup.reload.download!
+
+      WorkspaceExport.remove_old
+      assert export.reload.archive.attached?, "an export used moments ago is kept during the grace period"
+      assert backup.reload.ready?, "a backup used moments ago is kept during the grace period"
+
+      travel WorkspaceExport::DOWNLOAD_GRACE + 1.minute do
+        WorkspaceExport.remove_old
+      end
+      assert_not export.reload.archive.attached?, "a used export left behind is removed after the grace period"
+      assert_not backup.reload.ready?, "a used backup left behind is removed after the grace period"
+    end
+  end
+
   test "a table's rows come in the table's order, past a block of them" do
     table = Page.add_table(created_by: members(:owner), title: "Long list")
     write = Rows::Write.new(members(:owner))
@@ -357,6 +418,16 @@ class WorkspaceExportTest < ActionDispatch::IntegrationTest
         folder = Pathname(dir)
         stub_const(WorkspaceExport, :TMP, folder) { stub_const(WorkspaceExport, :OLD_TMP, folder) { yield folder } }
       end
+    end
+
+    def clean_up_after_mark_used
+      download = WorkspaceExport.instance_method(:download!)
+      WorkspaceExport.define_method(:download!) do
+        download.bind_call(self).tap { WorkspaceExport.remove_old }
+      end
+      yield
+    ensure
+      WorkspaceExport.define_method(:download!, download)
     end
 
     def make_old(path) = path.tap { it.utime(Time.now, Time.now - 2 * 3600) }
