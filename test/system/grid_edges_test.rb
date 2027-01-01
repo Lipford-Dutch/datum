@@ -345,26 +345,21 @@ class GridEdgesTest < ApplicationSystemTestCase
     assert_equal 0, page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth")
   end
 
-  test "a sort and a filter added from a grid that has not heard of another member's keep theirs too" do
+  test "a filter panel open when a save returns keeps the other member's filter and sort" do
     sign_in_as members(:editor)
     visit page_path(@jobs.table)
-    assert_selector "[data-live=connected]"
-    # This grid stops hearing the table, so its copy of the view goes stale.
-    page.execute_script(<<~JS)
-      const element = document.querySelector("[data-controller=grid]")
-      window.Stimulus.getControllerForElementAndIdentifier(element, "grid").grid.listening.then(subscription => subscription.unsubscribe())
-    JS
+    disconnect_grid
     view = @jobs.table.default_view
     Views::Edit.new(members(:owner), @jobs.table).update(view, "add_sorts" => [ { "field" => @jobs.name.key, "direction" => "asc" } ],
       "add_filters" => [ { "field" => @jobs.status.key, "op" => "is_not_empty" } ])
 
     find(:grid_header, "Price").click
     within("[role=menu]") { click_on "Sort descending" }
+    hold_view_save
     click_on "Save for everyone"
-    wait_for { view.reload.sorts.size == 2 }
-    assert_equal [ [ @jobs.price.key, "desc" ], [ @jobs.name.key, "asc" ] ], view.sorts.map { it.values_at("field", "direction") }
-
     click_on "Filter"
+    page.execute_script("window.releaseSave()")
+    assert_button "Filter: 1"
     within("[role=dialog][aria-label=Filters]") do
       click_on "Add a filter"
       all("select[aria-label=Field]").last.select("Price")
@@ -372,11 +367,74 @@ class GridEdgesTest < ApplicationSystemTestCase
     end
     send_keys :escape
     click_on "Save for everyone"
-    wait_for { view.reload.filters.size == 2 }
+    assert_no_button "Save for everyone"
+    assert_equal [ [ @jobs.price.key, "desc" ], [ @jobs.name.key, "asc" ] ], view.reload.sorts.map { it.values_at("field", "direction") }
     assert_equal [ [ @jobs.status.key, "is_not_empty" ], [ @jobs.price.key, "is_not_empty" ] ], view.filters.map { it.values_at("field", "op") }
   end
 
+  test "a board sort panel keeps a sort broadcast while it was open" do
+    edit = Views::Edit.new(members(:owner), @jobs.table)
+    board = edit.create("layout" => "board", "name" => "By status").view
+    sign_in_as members(:editor)
+    visit page_view_path(@jobs.table, board)
+    assert_selector "[data-live=connected]"
+    assert_selector ".board-column .card"
+    click_on "Sort"
+    reads = find("[data-controller=board]")["data-reads"]
+    edit.update(board, "add_sorts" => [ { "field" => @jobs.price.key, "direction" => "desc" } ])
+    assert_button "Sort: 1"
+    assert_selector "[data-controller=board]:not([data-reads='#{reads}'])"
+    click_on "Add a sort"
+    select "Descending", from: "Direction"
+    send_keys :escape
+    click_on "Save for everyone"
+    assert_no_button "Save for everyone"
+    assert_equal [ [ @jobs.price.key, "desc" ], [ @jobs.name.key, "desc" ] ], board.reload.sorts.map { it.values_at("field", "direction") }
+  end
+
+  test "removing a sort during a save stays private until the next save" do
+    sign_in_as members(:editor)
+    visit page_path(@jobs.table)
+    disconnect_grid
+    click_on "Sort"
+    click_on "Add a sort"
+    send_keys :escape
+    hold_view_save
+    click_on "Save for everyone"
+    click_on "Sort: 1"
+    click_on "Remove the sort on Name"
+    send_keys :escape
+    page.execute_script("window.releaseSave()")
+    assert_text "Saved for everyone."
+    view = @jobs.table.default_view
+    assert_equal @jobs.name.key, view.reload.sorts.sole["field"]
+    assert_button "Save for everyone"
+    click_on "Save for everyone"
+    assert_no_button "Save for everyone"
+    assert_empty view.reload.sorts
+  end
+
   private
+    def disconnect_grid
+      assert_selector "[data-live=connected]"
+      page.evaluate_async_script(<<~JS)
+        const element = document.querySelector("[data-controller=grid]")
+        const grid = window.Stimulus.getControllerForElementAndIdentifier(element, "grid").grid
+        grid.listening.then(subscription => subscription.unsubscribe()).then(() => arguments[0](true))
+      JS
+    end
+
+    def hold_view_save
+      page.execute_script(<<~JS)
+        const original = window.fetch
+        window.fetch = (url, options) => {
+          if (options?.method !== "PATCH" || !String(url).includes("/views/")) return original(url, options)
+          window.fetch = original
+          return new Promise(resolve => { window.releaseSave = () => resolve(original(url, options)) })
+        }
+      JS
+    end
+
     def seed_rows(count)
       Rows::Write.new(members(:owner)).create_rows(@jobs.table, count.times.map { { @jobs.name.key => "Seeded #{it}", @jobs.price.key => "1" } }).map(&:row)
     end

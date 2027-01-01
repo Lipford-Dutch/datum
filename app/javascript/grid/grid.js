@@ -6,7 +6,6 @@ import { closePopup } from "grid/menu"
 import { listen } from "grid/live"
 import { PrivateView, DROPPED } from "grid/private_view"
 import { get } from "grid/api"
-import { patchView } from "grid/view_patch"
 import { confirm } from "confirm"
 import { GridHistory } from "grid/history"
 import fillHandle from "grid/fill_handle"
@@ -412,22 +411,21 @@ export class Grid {
   // Saves every change of this member's own for everyone, in one request
   // (editors only; the server refuses a viewer).
   async savePrivate() {
-    if (!this.editable || !this.privateView.active) return
-    const patch = this.privateView.savePatch()
-    if (Object.keys(patch).length === 0) return this.resetPrivate()
+    if (!this.editable || !this.privateView.active || this.privateView.saving) return
     // #103: a view with a public link: anyone with it will see the change.
     const confirmed = Boolean(this.privateView.saved?.public_link)
     if (confirmed &&
         !await confirm("Save for everyone? This view has a public link: anyone with it will see this change.", { action: "Save for everyone", danger: false })) return
+    const patch = this.privateView.savePatch()
+    if (Object.keys(patch).length === 0) return this.resetPrivate()
     this.say("Saving for everyone…")
-    const answer = await patchView(this.tableId, this.view.id, patch, { confirmed, left: () => this.closed })
+    const answer = await this.privateView.save(patch, { confirmed, left: () => this.closed })
     if (this.closed) return answer
     if (!answer.ok) {
       this.say(`The view is not saved: ${answer.errors.join(" ")}`)
       return answer
     }
     const before = this.view
-    this.privateView.reset()
     this.privateView.sync(answer.data.view, this.fields)
     this.say("Saved for everyone.")
     this.privateChanged(before, QUERY.some(key => JSON.stringify(before[key]) !== JSON.stringify(this.privateView.effective[key])))
