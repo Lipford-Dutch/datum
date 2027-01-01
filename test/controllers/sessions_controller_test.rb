@@ -40,6 +40,29 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
   end
 
+  # The rows are changed directly: the browser still sends its cookie.
+  test "a session asks for the password again 30 days after its last use, and its JSON gets 401" do
+    sign_in_as members(:editor)
+    session = members(:editor).sessions.sole
+
+    session.update_columns(last_active_at: (30.days - 1.minute).ago)
+    get root_path
+    assert_response :success
+    assert_in_delta Time.current, session.reload.last_active_at, 60, "using it starts the 30 days again"
+
+    session.update_columns(last_active_at: (30.days + 1.minute).ago)
+    assert_signed_out
+  end
+
+  test "a member deactivated since signing in is signed out at the next request" do
+    sign_in_as members(:editor)
+    get root_path
+    assert_response :success
+
+    members(:editor).update_columns(deactivated_at: Time.current)
+    assert_signed_out
+  end
+
   test "sign-in is rate limited" do
     10.times { post session_path, params: { email: "eddie@example.com", password: "not the password" } }
     post session_path, params: { email: "eddie@example.com", password: PASSWORD }
@@ -210,4 +233,12 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
   private
     PASSWORD = SessionTestHelper::PASSWORD
+
+    # A page sends the browser to sign in; the grid's JSON gets 401.
+    def assert_signed_out
+      get root_path
+      assert_redirected_to new_session_path
+      get page_rows_path(pages(:handbook), format: :json)
+      assert_response :unauthorized
+    end
 end

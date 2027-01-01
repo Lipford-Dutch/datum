@@ -35,6 +35,28 @@ class ApplicationCable::ConnectionTest < ActionCable::Connection::TestCase
     assert_reject_connection { connect }
   end
 
+  # The rows are changed directly: the browser still sends its cookie.
+  test "rejects a session 30 days after its last use" do
+    session = members(:editor).sessions.create!
+    cookies.signed[:datum_sign_in] = session.secret
+
+    session.update_columns(last_active_at: (30.days - 1.minute).ago)
+    connect
+    assert_equal members(:editor), connection.current_member
+
+    session.update_columns(last_active_at: (30.days + 1.minute).ago)
+    assert_reject_connection { connect }
+  end
+
+  test "rejects the session of a member deactivated since" do
+    cookies.signed[:datum_sign_in] = members(:editor).sessions.create!.secret
+    connect
+    assert_equal members(:editor), connection.current_member
+
+    members(:editor).update_columns(deactivated_at: Time.current)
+    assert_reject_connection { connect }
+  end
+
   test "rejects without a valid session cookie" do
     assert_reject_connection { connect }
   end
