@@ -76,6 +76,14 @@ is the largest file it takes; unset, 25 (`Datum.max_upload_mb`).
 `DATUM_TRUSTED_PROXIES` and `DATUM_URL`
 say how it is served behind a proxy or over HTTPS (M15, `docs/INSTALL.md`).
 
+## Release
+- Pushing a `v*` tag runs `.github/workflows/release-desktop.yml`: `preflight` checks the tag against `lib/datum/version.rb`, `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `CHANGELOG.md`, and required Apple/Azure signing secrets; `acceptance`, `desktop`, and the three signed desktop builds run with `contents: read`; only `publish` has `contents: write` (under per-tag concurrency `release-<tag>`, `cancel-in-progress: false`).
+- `scripts/publish-release.rb` creates a **draft** release (with `CHANGELOG.md` notes pinning `blob/main/` links to the tag plus `.github/release-notes.md`), uploads the four assets without `--clobber`, reads all four back (`state == "uploaded"`, exact `sha256:` digest, no extra files), re-checks the tag SHA, and publishes with `--draft=false --latest=false`.
+- **Published releases are always refused**: `scripts/publish-release.rb` never uploads, fills, or changes an already-published release. **Nobody runs or re-runs the release workflow for `v0.7.2` or older.**
+- **Leftover drafts**: if a failed run leaves a draft for the tag, retrying skips assets already uploaded with matching `sha256:` digest and uploads only the missing files without `--clobber`. Differing or incomplete assets on a draft are refused with exact `gh api --method DELETE` hand-cleanup commands.
+- **Marking Latest**: a person downloads and opens all four published files and verifies the version inside before running `gh release edit <tag> --latest`.
+- Manual `workflow_dispatch` is always a tagless dry run (`rehearse` runs read-only checks against the newest public release and changes nothing).
+
 ## Pointers
 - `CONTEXT.md` — the glossary. Use its words (table, row, field, view, rule) in code, UI and docs.
 - `docs/SPEC.md` — what v1 must do: user stories and how each kind of behaviour is tested.
